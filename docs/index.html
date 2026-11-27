@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kintsugi</title>
+<meta name="description" content="Three clean guitar amps, mended with gold: chime, glass and ember, with chorus, echoes and hall.">
+<style>
+:root{--night:#0a1328;--deep:#12224a;--lac:#1a3266;--ivory:#eee6d3;--mist:#8d9bbd;--gold:#d9b25f;--goldhi:#f6dc97}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 700px at 20% 0%,#1a3266 0%,#0d1a38 55%,#0a1328 100%) fixed;color:var(--ivory);font:17px/1.6 Georgia,"Times New Roman",serif}
+main{max-width:900px;margin:0 auto;padding:40px 16px 80px}
+h1{font-style:italic;font-weight:400;font-size:clamp(48px,10vw,84px);margin:0;line-height:1;background:linear-gradient(100deg,var(--goldhi),var(--gold) 55%,#8a6a2c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tag{font:12px/1.4 -apple-system,"Helvetica Neue",Arial,sans-serif;letter-spacing:.3em;color:var(--mist);margin:10px 0 28px}
+img{width:100%;height:auto;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.55);border:1px solid rgba(217,178,95,.35)}
+p{color:#d9d2c2}
+.btns{margin:26px 0 6px;display:flex;flex-wrap:wrap;gap:12px}
+a.btn{font:600 14px/1 -apple-system,"Helvetica Neue",Arial,sans-serif;letter-spacing:.08em;padding:13px 18px;border-radius:999px;text-decoration:none;border:1px solid var(--gold);color:var(--goldhi)}
+a.btn.main{background:linear-gradient(180deg,#e7c77a,#b98f3e);color:#1a1408;border:0}
+h2{font:600 12px/1 -apple-system,"Helvetica Neue",Arial,sans-serif;letter-spacing:.35em;color:var(--gold);margin:48px 0 14px;display:flex;align-items:center;gap:14px}
+h2::after{content:"";flex:1;height:1px;background:rgba(217,178,95,.3)}
+.voices{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.voice b{font-style:italic;font-weight:400;font-size:24px;color:var(--goldhi)}
+.voice small{display:block;font:12px -apple-system,"Helvetica Neue",Arial,sans-serif;letter-spacing:.12em;color:var(--mist);margin:2px 0 6px}
+.voice p{margin:0;font-size:15px}
+ol.smp{list-style:none;padding:0;margin:0}
+ol.smp li{display:flex;gap:16px;padding:16px 0;border-top:1px solid rgba(217,178,95,.18)}
+ol.smp .n{font-style:italic;color:var(--gold);min-width:2ch;padding-top:2px}
+ol.smp .t{flex:1;min-width:0}
+ol.smp .v{font-style:italic;font-size:20px;color:var(--goldhi)}
+ol.smp .k{font:14px/1.5 -apple-system,"Helvetica Neue",Arial,sans-serif;color:var(--mist)}
+audio{display:block;width:100%;margin-top:10px;filter:sepia(.25) saturate(.8)}
+label{font:14px -apple-system,"Helvetica Neue",Arial,sans-serif;color:var(--mist)}
+footer{margin-top:56px;text-align:right;font-style:italic;color:var(--gold)}
+a{color:var(--goldhi)}
+</style></head><body><main>
+<h1>kintsugi</h1>
+<div class="tag">THREE AMPS, MENDED WITH GOLD</div>
+<img src="screenshot.png" alt="The Kintsugi plugin: a blue lacquered panel crossed by gold seams, with three glazed bowls for the voices and gold knobs">
+<p><i>Kintsugi</i> is the Japanese art of mending broken pottery with gold, so the repair becomes the most beautiful part of the bowl. This is a guitar amp plug-in with three clean amps inside, each built from its circuit, and the air around them: a bucket-brigade chorus that splits across two speakers, two echoes that answer each other, and a long, slowly moving hall.</p>
+<div class="btns">
+<a class="btn main" href="https://github.com/ClayShentrup/kintsugi/releases/latest">Download for Mac or Windows</a>
+<a class="btn" href="#samples">Listen</a>
+<a class="btn" href="https://github.com/ClayShentrup/kintsugi">Source</a>
+</div>
+<p style="font-size:15px;color:var(--mist)">Mac: <code>Kintsugi.pkg</code>. Windows: <code>Kintsugi-Setup.exe</code>. VST3, AU, CLAP and a standalone app; works in Reason 12.5 and newer and in any DAW that loads VST3, AU or CLAP.</p>
+
+<h2>THE VOICES</h2>
+<div class="voices">
+<div class="voice"><b>Chime</b><small>BRITISH VALVES, TOP BOOST</small><p>A 1960s Top Boost circuit, part by part, into four EL84s with no feedback. Under volume 3 it rings; past 5 its edges tear.</p></div>
+<div class="voice"><b>Glass</b><small>SOLID STATE, STEREO CHORUS</small><p>A 1970s solid-state stereo amp, clean to the rails, with its bucket-brigade chorus: dry on the left, chorus on the right.</p></div>
+<div class="voice"><b>Ember</b><small>WARM VALVE CLEAN</small><p>Two preamp stages, a two-knob tone stack and four EL84s under a master: round, warm, a little smoky when pushed.</p></div>
+</div>
+
+<section id="samples"><h2>SAMPLES</h2>
+<p>One guitar part, the lead from Broken Ladder's <i>the puzzle remains</i> (a Gretsch Duo Jet, straight in, no processing), through Kintsugi at ten settings, all at the same loudness.</p>
+<label><input type="checkbox" id="cont" checked> play the next one when one ends</label>
+<ol class="smp">
+<li><div class="n">01</div><div class="t"><div class="v">Chime</div><div class="k">volume 2, treble 6, bass 4, cut 2 - no effects</div><audio controls preload="none" src="samples/01%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%202%20-%20no%20effects.mp3"></audio></div></li>
+<li><div class="n">02</div><div class="t"><div class="v">Chime</div><div class="k">volume 2, treble 6, bass 4, cut 2 - chorus 3, echoes 3 at 250 ms, hall 3</div><audio controls preload="none" src="samples/02%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%202%20-%20chorus%203%2C%20echoes%203%20at%20250%20ms%2C%20hall%203.mp3"></audio></div></li>
+<li><div class="n">03</div><div class="t"><div class="v">Chime</div><div class="k">volume 6, treble 5, bass 4, cut 4 - echoes 3, hall 3</div><audio controls preload="none" src="samples/03%20Chime%20-%20volume%206%2C%20treble%205%2C%20bass%204%2C%20cut%204%20-%20echoes%203%2C%20hall%203.mp3"></audio></div></li>
+<li><div class="n">04</div><div class="t"><div class="v">Chime</div><div class="k">volume 2, treble 6, bass 4, cut 3 - chorus 6, echoes 6 at 260 ms, repeats 6, hall 5, decay 8</div><audio controls preload="none" src="samples/04%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%203%20-%20chorus%206%2C%20echoes%206%20at%20260%20ms%2C%20repeats%206%2C%20hall%205%2C%20decay%208.mp3"></audio></div></li>
+<li><div class="n">05</div><div class="t"><div class="v">Glass</div><div class="k">volume 5, treble 6, middle 5, bass 4 - no effects</div><audio controls preload="none" src="samples/05%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20no%20effects.mp3"></audio></div></li>
+<li><div class="n">06</div><div class="t"><div class="v">Glass</div><div class="k">volume 5, treble 6, middle 5, bass 4 - chorus 5, rate 3</div><audio controls preload="none" src="samples/06%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20chorus%205%2C%20rate%203.mp3"></audio></div></li>
+<li><div class="n">07</div><div class="t"><div class="v">Glass</div><div class="k">volume 5, treble 6, middle 5, bass 4 - chorus 5, echoes 2 at 330 ms, hall 3</div><audio controls preload="none" src="samples/07%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20chorus%205%2C%20echoes%202%20at%20330%20ms%2C%20hall%203.mp3"></audio></div></li>
+<li><div class="n">08</div><div class="t"><div class="v">Ember</div><div class="k">volume 3, treble 5, bass 5, master 5 - no effects</div><audio controls preload="none" src="samples/08%20Ember%20-%20volume%203%2C%20treble%205%2C%20bass%205%2C%20master%205%20-%20no%20effects.mp3"></audio></div></li>
+<li><div class="n">09</div><div class="t"><div class="v">Ember</div><div class="k">volume 6, treble 5, bass 5, master 8 - echoes 2 at 380 ms, hall 2</div><audio controls preload="none" src="samples/09%20Ember%20-%20volume%206%2C%20treble%205%2C%20bass%205%2C%20master%208%20-%20echoes%202%20at%20380%20ms%2C%20hall%202.mp3"></audio></div></li>
+<li><div class="n">10</div><div class="t"><div class="v">Glass</div><div class="k">volume 5, treble 5, middle 5, bass 4 - swell 6, chorus 3, echoes 5 at 480 ms, repeats 6, hall 7, decay 10</div><audio controls preload="none" src="samples/10%20Glass%20-%20volume%205%2C%20treble%205%2C%20middle%205%2C%20bass%204%20-%20swell%206%2C%20chorus%203%2C%20echoes%205%20at%20480%20ms%2C%20repeats%206%2C%20hall%207%2C%20decay%2010.mp3"></audio></div></li>
+</ol></section>
+<footer>for kintsugi station</footer>
+</main>
+<script>
+document.addEventListener('play', e => { document.querySelectorAll('audio').forEach(a => { if (a !== e.target) a.pause(); }); }, true);
+document.addEventListener('ended', e => { const all = [...document.querySelectorAll('audio')]; const i = all.indexOf(e.target); if (i >= 0 && i + 1 < all.length && document.getElementById('cont') && document.getElementById('cont').checked) all[i + 1].play(); }, true);
+</script>
+</body></html>
