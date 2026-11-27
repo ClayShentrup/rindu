@@ -41,28 +41,32 @@ Every sample uses one guitar part: the lead from Broken Ladder's *the puzzle rem
 
 ## The knobs
 
+Each control, what it does to the sound, and the part of the circuit it is. The same text is in the plug-in: hover over any control.
+
 **The amp**
 
-- **Volume**: how hard the first JFET stages are driven. Under 3 it rings; past 5 its edges start to tear.
-- **Treble** and **Bass**: the Top Boost tone stack.
-- **Body**: the tone stack's middle resistor, made variable. Low is the scooped chime of a Top Boost; up is fuller and warmer.
-- **Cut**: a capacitor across the phase inverter's outputs that files the sharpest edge off the treble. Up is darker.
-- **Master**: how hard the power stage is driven. Turn it up for warmth.
-- **Glass**: feedback from the speaker back into the phase inverter. At 0 the speaker shapes the sound, as in a valve amp with no feedback; turned up, the lows tighten and the response gets flatter and cleaner, toward solid state.
-- **Clip**: red LEDs clip the peaks before the tone stack (two one way, one the other). Flatter tops, more squash and sustain. At 0 they are switched out.
-- **Output**: the final level.
+- **Volume**: How hard the first JFET stages are driven. Under 3 it rings like glass; past 5 its edges start to tear. *Circuit:* the first J201 stage and the volume pot (47k log) feeding the Top Boost stage.
+- **Treble**: The top of the stack. Treble and bass lean on each other, so move them slowly. *Circuit:* the treble pot (100k log) of the Top Boost tone stack.
+- **Bass**: The low end. High bass with high volume blooms into a soft growl. *Circuit:* the bass pot (100k log) of the tone stack.
+- **Body**: Low is the scooped chime of a Top Boost (about 3 is the classic); up is fuller, flatter, thicker mids, the warm British clean. *Circuit:* the tone stack's middle resistor, made variable (330R plus a 10k pot).
+- **Cut**: Files the sharpest edge off the treble after the tone stack. Up is darker. *Circuit:* a 100k pot and 16.9n across the phase inverter's two sides.
+- **Master**: How hard the power stage is pushed (a J201 pair with a junction limiter, built to bend like four EL84 valves). Higher is more compression and a warm, rounded edge. *Circuit:* the master pot (100k log) before the phase inverter.
+- **Glass**: At 0 the speaker shapes the sound, like a valve amp with no feedback, loose and blooming; up gives tighter lows and a flatter, steadier, cleaner response, toward solid-state glass. *Circuit:* global feedback from the speaker to the phase inverter's second gate.
+- **Clip**: Flatter tops, more squash and sustain, and thicker, because the LEDs clip unevenly. 0 switches them out. The idea is the diode clipping of Marshall's split-channel JCM800 heads (2205/2210, 1982), carried into the Silver Jubilee 2555 (1987), which used LEDs. *Circuit:* red LEDs, two one way and one the other, to ground through a 100k pot, after the Top Boost stage and before the tone stack.
+- **Output**: In decibels. It doesn't change the tone. *Circuit:* the final level, after the speaker.
 
 **The air**
 
-- **Chorus**: 0 is off. The dry signal plays in the left speaker and the chorus in the right.
-- **Rate**: the chorus speed.
-- **Echoes**, **Time** and **Repeats**: two echoes. Time sets the left echo; the right one is half again as long.
-- **Hall** and **Decay**: the hall's level and length, from 1.5 to 12 seconds.
-- **Swell**: fades every new note in, like a volume pedal. 0 is off.
+- **Chorus**: Dry in the left speaker, chorus in the right, so the room does the swirling. 0 is off. *Circuit:* a bucket-brigade chorus (MN3004, analog in hardware).
+- **Rate**: How fast the chorus moves, from a slow tide (0.1 Hz) to a shimmer (3 Hz). *Circuit:* the chorus's triangle LFO.
+- **Echoes**: The echo level: filtered, gently wobbling repeats, stacked the way Robin Guthrie stacks them. *Circuit:* two delays, left and right, feeding each other (DSP chip in hardware).
+- **Time**: 60 to 900 ms. The right echo is half again as long, so the repeats fall between each other. *Circuit:* the left delay's length.
+- **Repeats**: How long the echoes keep answering each other. Past 8 they hang in the air a long time. *Circuit:* the echoes' feedback.
+- **Hall**: The level of a large, slowly moving hall, for the space after the note. *Circuit:* an 8-line feedback-delay-network hall (DSP chip in hardware).
+- **Decay**: How long the hall rings, from 1.5 to 12 seconds. *Circuit:* the hall's feedback.
+- **Swell**: Fades every new note in, like a volume pedal under your foot. 0 is off; higher is slower, longer swells. *Circuit:* an envelope follower opening a JFET attenuator (analog in hardware).
 
-In hardware, the chorus (a bucket brigade) and the swell (an envelope follower opening a JFET attenuator) are analog; the echoes and the hall run on a DSP chip.
-
-Hover over any control to read what it does. Eight presets are in your DAW's preset menu, starting with *Kintsugi Station*.
+Eight presets are in your DAW's preset menu, starting with *Kintsugi Station*.
 
 ## The circuit
 
@@ -119,7 +123,7 @@ When the sound is meant to change, `rindu_tests --update` rewrites the goldens i
 
 Circuit references: the Vox AC30/6 and Top Boost drawings collected at [voxac30.org.uk](https://www.voxac30.org.uk/), the Roland JC-120 service schematic, and the Orange AD30 main board. Tube models by [Norman Koren](https://www.normankoren.com/Audio/Tubemodspice_article.html) and [Duncan Munro](https://www.duncanamps.com/). J201 model from the vendor datasheet. Simulated in [ngspice](https://ngspice.sourceforge.io/). Built with [JUCE](https://juce.com) and [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions). The wordmark is set in [Poiret One](https://fonts.google.com/specimen/Poiret+One) by Denis Masharov (SIL Open Font License).
 
-Vox, AC30, Roland, Jazz Chorus, JC-120 and Orange are trademarks of their owners. They are named here only to describe the circuits studied, and this project is not affiliated with them.
+Vox, AC30, Roland, Jazz Chorus, JC-120, Orange, Marshall, JCM800 and Silver Jubilee are trademarks of their owners. They are named here only to describe the circuits studied, and this project is not affiliated with them.
 
 Licensed under the [GNU AGPL v3](LICENSE).
 

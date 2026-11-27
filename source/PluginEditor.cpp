@@ -74,7 +74,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         {"cut", "cut", 0, 4, "Cut: a capacitor across the phase inverter that files the sharpest edge off the treble after the tone stack. Up = darker."},
         {"master", "master", 0, 5, "Master: how hard the power stage is pushed (a JFET pair built to bend like four EL84 valves). Higher = more compression and a warm, rounded edge."},
         {"glass", "glass", 0, 6, "Glass: feedback from the speaker back into the phase inverter. 0 = loose and blooming, the speaker shaping the sound like a valve amp with no feedback; up = tighter lows and a flatter, steadier, cleaner response, toward solid-state glass."},
-        {"clip", "clip", 0, 7, "Clip: red LEDs clip the peaks before the tone stack. Flatter tops, more squash and sustain, and thicker, because they clip unevenly (two one way, one the other). 0 switches them out."},
+        {"clip", "clip", 0, 7, "Clip: red LEDs clip the peaks before the tone stack, the diode-clipping idea of Marshall's split-channel JCM800 heads (1982), carried into the Silver Jubilee (1987), which used LEDs. Flatter tops, more squash and sustain, thicker because they clip unevenly (two one way, one the other). 0 switches them out."},
         {"output", "output", 0, 8, "Output: the final level, in decibels. Doesn't change the tone."},
         {"chorus", "chorus", 1, 0, "Chorus: the bucket-brigade chorus of the solid-state stereo amp. Dry in the left speaker, chorus in the right, so the room itself does the swirling. 0 = off."},
         {"rate", "rate", 1, 1, "Rate: how fast the chorus moves, from a slow tide (0.1 Hz) to a shimmer (3 Hz)."},

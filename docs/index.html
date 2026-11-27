@@ -77,20 +77,31 @@ brew install --cask rindu</pre>
 </ol></section>
 
 <h2>THE KNOBS</h2>
+<p style="font-size:15px">Each control, what it does to the sound, and the part of the circuit it is.</p>
+<p style="font-size:13px;letter-spacing:.25em;color:var(--gold);margin:18px 0 8px">THE AMP</p>
 <dl class="knobs">
-<dt>Volume</dt><dd>How hard the first JFET stages are driven. Under 3 it rings; past 5 its edges start to tear.</dd>
-<dt>Treble, Bass</dt><dd>The Top Boost tone stack.</dd>
-<dt>Body</dt><dd>The tone stack's middle resistor, made variable. Low is the scooped chime of a Top Boost; up is fuller and warmer.</dd>
-<dt>Cut</dt><dd>Files the sharpest edge off the treble. Up is darker.</dd>
-<dt>Master</dt><dd>How hard the power stage is driven. Turn it up for warmth.</dd>
-<dt>Glass</dt><dd>Feedback from the speaker into the phase inverter. At 0 the speaker shapes the sound; up, the lows tighten and it turns flatter and cleaner, toward solid state.</dd>
-<dt>Clip</dt><dd>Red LEDs clip the peaks before the tone stack: flatter tops, more squash and sustain. 0 switches them out.</dd>
-<dt>Chorus, Rate</dt><dd>A bucket-brigade chorus: dry in the left speaker, chorus in the right. 0 is off.</dd>
-<dt>Echoes, Time, Repeats</dt><dd>Two echoes. The right one is half again as long as the left.</dd>
-<dt>Hall, Decay</dt><dd>A long, slowly moving hall, from 1.5 to 12 seconds.</dd>
-<dt>Swell</dt><dd>Fades every new note in, like a volume pedal. 0 is off.</dd>
+<dt>Volume</dt><dd>How hard the first JFET stages are driven. Under 3 it rings like glass; past 5 its edges start to tear. <span style="color:var(--mist)">Circuit: the first J201 stage and the volume pot (47k log) feeding the Top Boost stage.</span></dd>
+<dt>Treble</dt><dd>The top of the stack. Treble and bass lean on each other, so move them slowly. <span style="color:var(--mist)">Circuit: the treble pot (100k log) of the Top Boost tone stack.</span></dd>
+<dt>Bass</dt><dd>The low end. High bass with high volume blooms into a soft growl. <span style="color:var(--mist)">Circuit: the bass pot (100k log) of the tone stack.</span></dd>
+<dt>Body</dt><dd>Low is the scooped chime of a Top Boost (about 3 is the classic); up is fuller, flatter, thicker mids, the warm British clean. <span style="color:var(--mist)">Circuit: the tone stack&#x27;s middle resistor, made variable (330R plus a 10k pot).</span></dd>
+<dt>Cut</dt><dd>Files the sharpest edge off the treble after the tone stack. Up is darker. <span style="color:var(--mist)">Circuit: a 100k pot and 16.9n across the phase inverter&#x27;s two sides.</span></dd>
+<dt>Master</dt><dd>How hard the power stage is pushed (a J201 pair with a junction limiter, built to bend like four EL84 valves). Higher is more compression and a warm, rounded edge. <span style="color:var(--mist)">Circuit: the master pot (100k log) before the phase inverter.</span></dd>
+<dt>Glass</dt><dd>At 0 the speaker shapes the sound, like a valve amp with no feedback, loose and blooming; up gives tighter lows and a flatter, steadier, cleaner response, toward solid-state glass. <span style="color:var(--mist)">Circuit: global feedback from the speaker to the phase inverter&#x27;s second gate.</span></dd>
+<dt>Clip</dt><dd>Flatter tops, more squash and sustain, and thicker, because the LEDs clip unevenly. 0 switches them out. The idea is the diode clipping of Marshall&#x27;s split-channel JCM800 heads (2205/2210, 1982), carried into the Silver Jubilee 2555 (1987), which used LEDs. <span style="color:var(--mist)">Circuit: red LEDs, two one way and one the other, to ground through a 100k pot, after the Top Boost stage and before the tone stack.</span></dd>
+<dt>Output</dt><dd>In decibels. It doesn&#x27;t change the tone. <span style="color:var(--mist)">Circuit: the final level, after the speaker.</span></dd>
 </dl>
-<p style="font-size:15px">In hardware, the chorus and the swell are analog; the echoes and the hall run on a DSP chip. Eight presets come with it, starting with <i>Kintsugi Station</i>.</p>
+<p style="font-size:13px;letter-spacing:.25em;color:var(--gold);margin:22px 0 8px">THE AIR</p>
+<dl class="knobs">
+<dt>Chorus</dt><dd>Dry in the left speaker, chorus in the right, so the room does the swirling. 0 is off. <span style="color:var(--mist)">Circuit: a bucket-brigade chorus (MN3004, analog in hardware).</span></dd>
+<dt>Rate</dt><dd>How fast the chorus moves, from a slow tide (0.1 Hz) to a shimmer (3 Hz). <span style="color:var(--mist)">Circuit: the chorus&#x27;s triangle LFO.</span></dd>
+<dt>Echoes</dt><dd>The echo level: filtered, gently wobbling repeats, stacked the way Robin Guthrie stacks them. <span style="color:var(--mist)">Circuit: two delays, left and right, feeding each other (DSP chip in hardware).</span></dd>
+<dt>Time</dt><dd>60 to 900 ms. The right echo is half again as long, so the repeats fall between each other. <span style="color:var(--mist)">Circuit: the left delay&#x27;s length.</span></dd>
+<dt>Repeats</dt><dd>How long the echoes keep answering each other. Past 8 they hang in the air a long time. <span style="color:var(--mist)">Circuit: the echoes&#x27; feedback.</span></dd>
+<dt>Hall</dt><dd>The level of a large, slowly moving hall, for the space after the note. <span style="color:var(--mist)">Circuit: an 8-line feedback-delay-network hall (DSP chip in hardware).</span></dd>
+<dt>Decay</dt><dd>How long the hall rings, from 1.5 to 12 seconds. <span style="color:var(--mist)">Circuit: the hall&#x27;s feedback.</span></dd>
+<dt>Swell</dt><dd>Fades every new note in, like a volume pedal under your foot. 0 is off; higher is slower, longer swells. <span style="color:var(--mist)">Circuit: an envelope follower opening a JFET attenuator (analog in hardware).</span></dd>
+</dl>
+<p style="font-size:15px">Eight presets come with it, starting with <i>Kintsugi Station</i>.</p>
 
 <h2>THE CIRCUIT</h2>
 <p style="font-size:15px">Each JFET stage was chosen by sweeping J201 resistor values in ngspice and matching its transfer curve to the valve stage it replaces. The error is RMS over the stage's whole input range, as a share of its output swing.</p>
@@ -111,6 +122,7 @@ brew install --cask rindu</pre>
 </table></div>
 <p style="font-size:15px">Everything on 10 is the loosest match. When every stage clips at once, the sound there is close, not exact. Every pot except Glass is 100k or less, so a production amp could recall presets with digital pots. Glass is still 1M; scaling its network by ten gives the same response, and that is the next hardware change. The schematic, parts list and verification scripts are in <a href="https://github.com/ClayShentrup/rindu/tree/main/hardware">hardware/</a>.</p>
 
+<p style="font-size:13px;color:var(--mist)">Vox, AC30, Roland, Jazz Chorus, JC-120, Orange, Marshall, JCM800 and Silver Jubilee are trademarks of their owners, named here only to describe the circuits studied. Rindu is not affiliated with them.</p>
 <footer>for kintsugi station</footer>
 </main>
 <script>
