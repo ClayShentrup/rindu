@@ -1,0 +1,76 @@
+{
+ "name": "Rindu",
+ "cli": "build/rindu_cli",
+ "io": "wav",
+ "fixed": {
+  "chorus": 0,
+  "delaymix": 0,
+  "hallmix": 0,
+  "swell": 0
+ },
+ "cab_on": {
+  "cab": 1
+ },
+ "cab_off": {
+  "cab": 0
+ },
+ "knobs": [
+  "volume",
+  "treble",
+  "bass",
+  "body",
+  "cut",
+  "master",
+  "glass",
+  "clip",
+  "sag"
+ ],
+ "base": {
+  "volume": 3,
+  "treble": 6,
+  "bass": 4,
+  "body": 3,
+  "cut": 3,
+  "master": 7,
+  "glass": 2,
+  "clip": 0,
+  "sag": 0
+ },
+ "gain_knobs": [
+  "volume",
+  "master",
+  "clip",
+  "sag"
+ ],
+ "hot_context": [
+  "volume",
+  "master"
+ ],
+ "presets": [
+  {
+   "name": "Torn chime",
+   "knobs": {
+    "volume": 7,
+    "treble": 5,
+    "bass": 4,
+    "body": 3,
+    "cut": 4,
+    "master": 9,
+    "glass": 0,
+    "clip": 0,
+    "sag": 0
+   }
+  }
+ ],
+ "level_free": [
+  "clip",
+  "sag"
+ ],
+ "soft_thd_max_db": -10.0,
+ "alive_context": {
+  "sag": {
+   "volume": 7,
+   "master": 9
+  }
+ }
+}

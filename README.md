@@ -2,11 +2,11 @@
 
 ![Rindu](docs/screenshot.png)
 
-*Rindu* means longing in Indonesian. Casey chose the name.
+*Rindu* means longing in Indonesian.
 
-Rindu is one guitar amp that carries the three sounds Casey loves: the chime of a British Top Boost amp, the glass of a Japanese solid-state stereo chorus amp, and the warmth of a British valve clean. They aren't three channels. You move between them with the knobs. The air around the amp comes with it: a bucket-brigade chorus split across two speakers, two echoes that answer each other, a long hall, and a swell that fades each note in.
+Rindu is one guitar amp that carries three sounds: the chime of a British Top Boost amp, the glass of a Japanese solid-state stereo chorus amp, and the warmth of a British valve clean. They aren't three channels. You move between them with the knobs. The air around the amp comes with it: a bucket-brigade chorus split across two speakers, two echoes that answer each other, a long hall, and a swell that fades each note in.
 
-The amp is designed as a real circuit first: J201 JFET stages, each matched in SPICE to the valve stage it replaces, a J201 long-tailed pair, a J201 pair with a junction limiter in place of four EL84s, and an LM3886 class AB power amp. The plug-in simulates that netlist, sample by sample.
+The amp is designed as a real circuit first: J201 JFET stages, each matched in SPICE to the valve stage it replaces, a J201 long-tailed pair, a J201 pair with a junction limiter in place of four EL84s, a power supply that sags under load, and an LM3886 class AB power amp. The plug-in simulates that netlist, sample by sample.
 
 **[Download for Mac or Windows](https://github.com/ClayShentrup/rindu/releases/latest)**: `Rindu.pkg` (Mac) or `Rindu-Setup.exe` (Windows). VST3, AU, CLAP and a standalone app. It works in Reason 12.5 and newer, and in any other DAW that loads VST3, AU or CLAP plug-ins.
 
@@ -24,7 +24,7 @@ The installer asks for your Mac password, because it puts the plug-ins in the sy
 
 **[Listen in your browser](https://clayshentrup.github.io/rindu/#samples)**, with one player per sample, or open any file below.
 
-Every sample uses one guitar part: the lead from Broken Ladder's *the puzzle remains*, played on a Gretsch Duo Jet and recorded straight in with no processing. It runs through Rindu at ten settings, alone and all at the same loudness. Each file is named by its mood and its knobs.
+Every sample uses one guitar part: the lead from Broken Ladder's *the puzzle remains*, played on a Gretsch Duo Jet and recorded straight in with no processing. It runs through Rindu at twelve settings, alone and all at the same loudness. Each file is named by its mood and its knobs. Version 2.1 re-rendered all of them (see [What changed in 2.1](#what-changed-in-21)); 11 and 12 show Sag.
 
 | | | Settings |
 |---|---|---|
@@ -38,6 +38,8 @@ Every sample uses one guitar part: the lead from Broken Ladder's *the puzzle rem
 | 08 | [Clip 5](docs/samples/08%20Clip%205%20-%20volume%204%2C%20treble%206%2C%20body%205%20-%20no%20effects.opus) | volume 4, treble 6, body 5 - no effects |
 | 09 | [Long sustain, wide water](docs/samples/09%20Long%20sustain%2C%20wide%20water%20-%20volume%204%2C%20body%205%2C%20clip%207%20-%20chorus%205%2C%20echoes%206%20at%20380%20ms%2C%20repeats%207%2C%20hall%207%2C%20decay%209.opus) | volume 4, body 5, clip 7 - chorus 5, echoes 6 at 380 ms, repeats 7, hall 7, decay 9 |
 | 10 | [Swell and cathedral](docs/samples/10%20Swell%20and%20cathedral%20-%20volume%204%2C%20body%206%2C%20glass%207%2C%20clip%203%20-%20swell%206%2C%20chorus%203%2C%20echoes%205%20at%20480%20ms%2C%20hall%207%2C%20decay%2010.opus) | volume 4, body 6, glass 7, clip 3 - swell 6, chorus 3, echoes 5 at 480 ms, hall 7, decay 10 |
+| 11 | [Torn chime, sagging](docs/samples/11%20Torn%20chime%2C%20sagging%20-%20volume%207%2C%20treble%205%2C%20body%203%2C%20cut%204%2C%20master%209%2C%20sag%208%20-%20no%20effects.opus) | volume 7, treble 5, body 3, cut 4, master 9, sag 8 - no effects |
+| 12 | [Ember, pushed and sagging](docs/samples/12%20Ember%2C%20pushed%20and%20sagging%20-%20volume%207%2C%20body%209%2C%20master%2010%2C%20sag%2010%20-%20no%20effects.opus) | volume 7, body 9, master 10, sag 10 - no effects |
 
 ## The knobs
 
@@ -45,12 +47,13 @@ Each control, what it does to the sound, and the part of the circuit it is. The 
 
 **The amp**
 
-- **Volume**: How hard the first JFET stages are driven. Under 3 it rings like glass; past 5 its edges start to tear. *Circuit:* the first J201 stage and the volume pot (47k log) feeding the Top Boost stage.
+- **Volume**: How hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 6 its edges start to tear, and it still cleans up when you play softly. *Circuit:* the first J201 stage and the volume pot (47k log) feeding the Top Boost stage.
 - **Treble**: The top of the stack. Treble and bass lean on each other, so move them slowly. *Circuit:* the treble pot (100k log) of the Top Boost tone stack.
 - **Bass**: The low end. High bass with high volume blooms into a soft growl. *Circuit:* the bass pot (100k log) of the tone stack.
 - **Body**: Low is the scooped chime of a Top Boost (about 3 is the classic); up is fuller, flatter, thicker mids, the warm British clean. *Circuit:* the tone stack's middle resistor, made variable (330R plus a 10k pot).
 - **Cut**: Files the sharpest edge off the treble after the tone stack. Up is darker. *Circuit:* a 100k pot and 16.9n across the phase inverter's two sides.
 - **Master**: How hard the power stage is pushed (a J201 pair with a junction limiter, built to bend like four EL84 valves). Higher is more compression and a warm, rounded edge. *Circuit:* the master pot (100k log) before the phase inverter.
+- **Sag**: The power stage's supply gives under hard playing: each pick's attack comes through, then the note settles a little lower and swells back as it decays, the way a valve amp's supply does. It matters most when the amp is pushed. 0 is a stiff supply. *Circuit:* the power pair's own 24 V rail (an LM317), whose adjust node a transconductor pulls down in proportion to the power amp's output current; the Sag pot (100k lin) sets that transconductor's gain.
 - **Glass**: At 0 the speaker shapes the sound, like a valve amp with no feedback, loose and blooming; up gives tighter lows and a flatter, steadier, cleaner response, toward solid-state glass. *Circuit:* global feedback from the speaker to the phase inverter's second gate.
 - **Clip**: Flatter tops, more squash and sustain, and thicker, because the LEDs clip unevenly. 0 switches them out. The idea is the diode clipping of Marshall's split-channel JCM800 heads (2205/2210, 1982), carried into the Silver Jubilee 2555 (1987), which used LEDs. *Circuit:* red LEDs, two one way and one the other, to ground through a 100k pot, after the Top Boost stage and before the tone stack.
 - **Output**: In decibels. It doesn't change the tone. *Circuit:* the final level, after the speaker.
@@ -66,7 +69,7 @@ Each control, what it does to the sound, and the part of the circuit it is. The 
 - **Decay**: How long the hall rings, from 1.5 to 12 seconds. *Circuit:* the hall's feedback.
 - **Swell**: Fades every new note in, like a volume pedal under your foot. 0 is off; higher is slower, longer swells. *Circuit:* an envelope follower opening a JFET attenuator (analog in hardware).
 
-Eight presets are in your DAW's preset menu, starting with *Kintsugi Station*.
+Eight presets are in your DAW's preset menu, starting with *Kintsugi Station*. *Torn Chime* has Sag at 4.
 
 ## The circuit
 
@@ -79,20 +82,35 @@ Each JFET stage was chosen by sweeping J201 resistor values in ngspice and match
 | Phase inverter (long-tailed pair) | J201 pair, 47k drains, 47R per side, 47k tail | 0.68% |
 | Four EL84s, push-pull | J201 pair, 4.7k drains, 1k per side, 6.8k tail, plus a limiter of 4 gate junctions each way through 4.7k | 0.80% shape, 3.1% middle slope |
 
-Every pot except Glass is 100k or less (Volume 47k, Treble, Bass, Master, Cut and Clip 100k, Body 10k), so a production amp could recall presets with digital pots. Networks whose valve-era values were higher are scaled (R ÷ 10, C × 10). Glass is still a 1M reverse-audio pot in a 91k + 1M, 4.7k ‖ 10n network. Scaling it by ten gives the same response, and that is the next hardware change.
+Every pot is 100k or less (Volume 47k, Treble, Bass, Master, Cut, Clip, Glass and Sag 100k, Body 10k), so a production amp could recall presets with digital pots. Networks whose valve-era values were higher are scaled (R ÷ 10, C × 10). Glass was the last: since 2.1 it is 9.1k plus a 100k reverse-audio pot into 470R ‖ 100n, the old 91k + 1M into 4.7k ‖ 10n scaled by ten, with the same divider and pole (the goldens matched the old network to −152 dB).
 
-**Checked against SPICE.** [`hardware/verify/verify_rindu.py`](hardware/verify/verify_rindu.py) runs the netlist ([`hardware/spice/rindu.cir.tmpl`](hardware/spice/rindu.cir.tmpl)) in ngspice and the plug-in's own circuit on the same tone bursts (440 Hz, -40 to -4 dBFS). It compares seven nodes, from the first drain to the power pair, and reports the residual after DC is removed. Glass is at 0 in these runs; the speaker stage is not in the netlist.
+**Sag** is a real supply circuit. The power pair runs on its own 24 V rail, an LM317 whose adjust node (4.53k ‖ 1u, 4.5 ms) a transconductor pulls down in proportion to the LM3886's output current, read from the current-drive sense resistor, rectified and smoothed over 2.2 ms. The Sag pot sets the transconductor's gain; it carries no supply current. The rail feeds the pair's drains and its bias (rail ÷ 6), so as it sinks the pair's current and gain sink with it. It never falls below 12.4 V, and at 0 the circuit is out and the rail is a stiff 24 V.
 
-| Setting | Residual across the seven nodes |
-|---|---|
-| volume 3 (the default) | -40 to -47 dB |
-| volume 5, clip 6 | -42 to -51 dB |
-| volume 8, master 9 | -26 to -34 dB |
-| everything on 10, clip 10 | -17 to -32 dB |
+**Checked against SPICE.** [`hardware/verify/verify_rindu.py`](hardware/verify/verify_rindu.py) runs the netlist ([`hardware/spice/rindu.cir.tmpl`](hardware/spice/rindu.cir.tmpl)) in ngspice and the plug-in's own circuit on the same tone bursts (440 Hz, -40 to -4 dBFS), or on a plucked string. Since 2.1 the netlist runs all the way to the speaker: the LM3886, the speaker's electrical model, Glass and Sag. It compares eight nodes, from the first drain to the speaker, and reports the residual after DC is removed, then the speaker's fundamental and THD for each burst, and the Sag rail.
 
-Everything on 10 is the loosest match: when every stage is clipping at once, small timing differences between the two solvers show up as residual. The sound at that corner is close, not exact.
+| Setting | Residual, eight nodes | Speaker: fundamental, THD (4 levels) | Sag rail (ngspice / plug-in) |
+|---|---|---|---|
+| volume 3 (the default) | -40 to -47 dB | within 0.10 dB, 0.1 points | |
+| volume 5, clip 6 | -41 to -51 dB | within 0.09 dB, 0.1 points | |
+| volume 4, body 7, master 5, glass 9 | -40 to -47 dB | within 0.08 dB, 0.2 points | |
+| volume 8, master 9 | -22 to -47 dB | within 0.10 dB, 0.3 points | |
+| volume 7, treble 5, cut 4, master 9 (Torn chime) | -33 to -47 dB | within 0.09 dB, 0.3 points | |
+| the same, sag 5 | -33 to -47 dB | within 0.09 dB, 0.3 points | lowest 18.54 / 18.53 V |
+| the same, sag 10 | -33 to -47 dB | within 0.09 dB, 0.2 points | lowest 14.22 / 14.21 V |
+| everything on 10, clip 10 | -17 to -47 dB | within 0.06 dB, 0.4 points | |
+| everything on 10, glass 10, sag 10 | -17 to -47 dB | within 0.05 dB, 0.9 points | lowest 17.41 / 17.40 V |
+
+At sag 10 the rail's droop, the time it takes (63% of it in 5.9 to 9.7 ms) and its recovery after each burst (5.9 to 28.7 ms) agree to 0.1 ms. On a hard plucked string at the Torn chime setting with sag 10 the rail sinks 7.20 / 7.18 V and sits at 19.09 / 19.24, 17.67 / 17.72 and 17.09 / 17.11 V 0.1, 0.3 and 0.5 s after the pluck. Everything on 10 is the loosest match: when every stage clips at once, small timing differences between the two solvers show up as residual, though the speaker's level and THD still agree.
 
 [`hardware/README.md`](hardware/README.md) describes the schematic, lists the parts, and explains how to run the verification.
+
+## What changed in 2.1
+
+- **Sag**, a new knob and a real supply circuit (above).
+- **Glass** is a 100k pot now, the last one over 100k, with the same response.
+- **The hot settings clean up when you play softly.** In 2.0 the phase inverter drove the power pair ten times past its knee, so Torn chime and Volume 10 were fully distorted even at soft picking (distortion within 2 dB of the fundamental at -30 dBFS) and barely cleaned up (1 to 2 dB). The stage between the pairs now attenuates (×0.6 instead of ×2.14) and the master divider is 0.28 instead of 0.395: soft picking at Torn chime is now 12.5 dB under the fundamental and cleans up by 11 dB, Volume 10 by 12 dB. The default setting rings cleaner when you dig in, and the output is level-matched to 2.0 at the default.
+- **The LM3886 never reaches its rails.** In 2.0 its rails clipped the peaks at every setting, by up to 14 dB at the hot ones, because in current drive the speaker's resonance raises the voltage fivefold. Its input is now padded 16.5 dB, and Glass's pickoff gains the same, so its loop gain is unchanged.
+- Every sample was re-rendered, and two Sag samples were added.
 
 ## Build it yourself
 
@@ -107,17 +125,21 @@ The whole sound is in [`source/dsp/Rindu.h`](source/dsp/Rindu.h), with the JFET 
 
 ## Tests
 
-`ctest --test-dir build -C Release` runs [`tests/rindu_tests.cpp`](tests/rindu_tests.cpp), 50 checks, on every CI build for macOS and Windows:
+`ctest --test-dir build -C Release` runs [`tests/rindu_tests.cpp`](tests/rindu_tests.cpp), 63 checks, on every CI build for macOS and Windows:
 
-- **Goldens.** Ten input/output pairs (plucked strings through the amp and the effects) must match [`tests/golden`](tests/golden) to -100 dB, so any change to the sound fails.
-- **Convergence.** A 1 ppm change at the input must move the output by no more than -95 dB at seven settings. No JFET solve may run out of iterations anywhere in the suite.
+- **Goldens.** Eleven input/output pairs (one of them with Sag at 7) (plucked strings through the amp and the effects) must match [`tests/golden`](tests/golden) to -100 dB, so any change to the sound fails.
+- **Convergence.** A 1 ppm change at the input must move the output by no more than -95 dB at eight settings. No JFET solve may run out of iterations anywhere in the suite.
 - **High notes.** Hard high notes, with Clip and without, must stay clean of subharmonics and aliasing.
 - **Exact solvers.** J201 gate conduction, the LED strings, the drain and tail currents of both J201 pairs, and the state-space tone stack are checked against their exact equations.
-- **Knob moves.** Moving Treble, Body, Glass, Volume or Clip mid-note must not click.
+- **Knob moves.** Moving Treble, Body, Glass, Volume, Clip or Sag mid-note must not click, nor switching Sag in from 0 or back out to 0.
+- **Sag.** At 0 the rail stays exactly 24 V and the circuit is out; at 5 and 10 a hard note pulls it down, never below its 12.4 V floor; it recovers within half a second; more Sag lets a held note settle lower; turned back to 0 it switches out once the rail has recovered; and the rail's steady state matches its equation.
+- **Rails.** With everything on 10 and hard plucks, the speaker voltage stays inside the LM3886's rails (under 80% of them).
 - **Stability.** The Glass feedback loop must settle after an impulse at every corner of Glass, Cut and Master.
 - **Extremes.** Everything on 0 and everything on 10 must stay finite with an 8× hot input and fall silent afterwards.
 
 When the sound is meant to change, `rindu_tests --update` rewrites the goldens in the same commit.
+
+**Sanity suite.** [`tools/amp_sanity.py`](tools/amp_sanity.py) runs the offline renderer through checks for the faults that make an amp sound broken rather than different: blocking (dropouts as a gain knob rises), level collapse, compression running backwards, hiss brought up into the playing, an amp that no longer cleans up when you pick softly, aliasing on the top notes, self-oscillation, DC and ringing tails at extreme settings, level jumps between knob steps, dead knobs, and 44.1 / 48 / 96 kHz disagreeing. Every signal is synthetic, so CI runs it on each build: `python3 tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli` (add `--quick` for the short version). Limits are at the top of the file; WARN lines are reported but don't fail the build. Rindu's spec ([`tests/sanity/rindu.json`](tests/sanity/rindu.json)) holds soft-picking distortion under -10 dB at every single knob's maximum and at the Torn Chime preset, because it is a chime amp that breaks up at the edges.
 
 ## Credits
 

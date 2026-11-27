@@ -1,9 +1,9 @@
-// Rindu ("longing", in Indonesian): one clean amp that carries what Casey loves in three amps (the chime of a Top Boost, the
-// glass of a Jazz Chorus, the warmth of an Orange clean) along continuous knobs, plus a bucket-brigade chorus, two echoes and
-// a long hall. The amp is a buildable solid-state circuit: J201 JFET stages, each translated from a valve stage by matching
-// its transfer curve in SPICE (hardware/spice), a J201 long-tailed pair, a J201 pair standing in for four EL84s, and an
-// LM3886 class AB power amp in current drive. This header simulates that netlist (JfetKit: the vendor J201 model, solved
-// every sample). Signals are in volts. Header-only C++20. SPDX-License-Identifier: AGPL-3.0-or-later
+// Rindu ("longing", in Indonesian): one clean amp that carries three loves (the chime of a Top Boost, the glass of a Jazz
+// Chorus, the warmth of an Orange clean) along continuous knobs, plus a bucket-brigade chorus, two echoes and a long hall.
+// The amp is a buildable solid-state circuit: J201 JFET stages, each translated from a valve stage by matching its transfer
+// curve in SPICE (hardware/spice), a J201 long-tailed pair, a J201 pair standing in for four EL84s on a rail that sags under
+// load, and an LM3886 class AB power amp in current drive. This header simulates that netlist (JfetKit: the vendor J201
+// model, solved every sample). Signals are in volts. Header-only C++20. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <cmath>
 #include <vector>
@@ -149,6 +149,7 @@ struct Params {
     double delayMix = 0, delayMs = 250, feedback = 4;   // 0..10, ms, 0..10
     double hallMix = 0, decay = 5;         // 0..10, 0..10 (1.5 s .. 12 s)
     double swell = 0;                      // 0 off .. 10 (1.6 s)
+    double sag = 0;                        // 0 (stiff supply, switched out) .. 10
     double inputVolts = 1.6, trimDb = 0;
     bool cabOn = true;                     // false: speaker/mic filters off (measurement only)
     bool operator==(const Params&) const = default;
@@ -200,20 +201,22 @@ struct CoupledGate {
 };
 
 // ---------------------------------------------------------------- the amp
-// Signal path (hardware/README.md has the schematic and parts list). Every pot is 100k or less, so a production run can
-// recall presets with digital pots; networks whose valve-era values were higher are scaled (R / 10, C x 10).
+// Signal path (hardware/README.md has the schematic and parts list). Every pot is 100k or less (Glass too, since v2.1), so a
+// production run can recall presets with digital pots; networks whose valve-era values were higher are scaled (R / 10, C x 10).
 //   input pad (0.168) -> J201 V1 (22k / 100R || 470u, 24 V)  [the Brilliant channel's first triode, 0.92% shape match]
 //   -> buffer -> 5.1k -> 5n -> Volume 47k log (1n across its top)                       [500p into 470k log, scaled]
 //   -> J201 Top Boost stage (82k / 3.3k || 10u) DC-coupled into a J201 follower (100k)  [gain triode + cathode follower]
 //   -> TL072 buffer -> 1u -> 22k -> CLIP: red LEDs (2 one way, 1 the other) + Clip 100k rev-log to ground, switched out at 0
 //      (a J201 follower alone can't sink the LED current: it only pulls down through its 100k)
-//   -> buffer -> treble/bass stack (Body = its mid resistor: 330R + 10k audio) -> Master 100k log -> 0.395 divider
+//   -> buffer -> treble/bass stack (Body = its mid resistor: 330R + 10k audio) -> Master 100k log -> 0.28 divider
 //   -> J201 long-tailed pair (47k drains, 47R per side, 47k tail, gates at 4 V)   [the AC30 phase inverter, 0.68%]
-//   -> TL072 x1.64 each side -> 22k -> CUT (100k pot + 16.9n between the sides)
+//   -> TL072 x0.6 each side -> 22k -> CUT (100k pot + 16.9n between the sides)
 //   -> 4.7k -> 0.39u -> J201 pair (4.7k drains, 1k per side, 6.8k tail, gates at 4 V; 100k leaks), with a limiter across
 //      its drains (4 J201 gate junctions each way through 4.7k): a straight middle and a soft knee  [four EL84s, 0.80%]
-//   -> LM3886 (one per speaker), current drive with a 70-ohm-equivalent output impedance, +/-35 V rails
-//   GLASS: speaker -> 91k + 1M rev-audio -> 4.7k || 10n -> the phase inverter's second gate (global feedback)
+//   -> LM3886 (one per speaker), current drive with a 70-ohm-equivalent output impedance, +/-35 V rails, its input padded
+//      so the rails are never reached (v2.1)
+//   SAG: the pair's 24 V rail is an LM317 whose adjust node a V-to-I converter pulls down with the power amp's current
+//   GLASS: speaker -> 9.1k + 100k rev-audio -> 470R || 100n -> the phase inverter's second gate (global feedback)
 class Engine {
 public:
     void prepare(double sampleRate) {
@@ -235,7 +238,7 @@ public:
         for (auto* g : {&ga, &gb}) g->reset();
         stack.reset(); spk.reset(); vol.reset(); fbN.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
-        vfb = 0;
+        vfb = 0; vSag = 24; iSense = 0; sagRun = sagOn;
         chorus.reset(); delay.reset(); hall.reset();
         swEnvF = swEnvS = 0; swGain = 1; swArmed = true;
     }
@@ -282,13 +285,20 @@ private:
     static constexpr double kPad = 0.175 * 1e6 / 1.068e6;   // the input pad: J201 gate volts per guitar volt (0.168 matched, +0.37 dB for V1's small-signal gain)
     static constexpr double kPadR = 82e3;                   // its Thevenin resistance
     static constexpr double kVolBuf = 1.066;                // V1 drain -> Top Boost gate level (0.083 x 11.9, +0.67 dB for the stage's small-signal gain)
-    static constexpr double kMix = 0.3946;                  // stack -> pair gate divider (0.0756 x 0.45 x 11.6)
+    static constexpr double kMix = 0.28;                    // stack -> pair gate divider (v2.0: 0.3946 = 0.0756 x 0.45 x 11.6; v2.1 -3 dB)
     static constexpr double kLtpA = 0.0756;                 // phase inverter: J201 gate volts per valve-grid volt
-    static constexpr double kGainPP = 2.137;                // TL072 between the pairs (0.0674 x 27.5, +1.24 dB for the phase inverter's small-signal gain)
+    // TL072 between the pairs. v2.0 had x2.137 (0.0674 x 27.5, +1.24 dB), so the phase inverter's full swing drove the power
+    // pair ten times past its knee and even soft picking was torn; v2.1 attenuates (x0.6, -11 dB) so the pair reaches its
+    // knee on hard picking at the hot settings and cleans up as you play softer
+    static constexpr double kGainPP = 0.6;
     static constexpr double kPP = -242.5;                   // power stage: valve-primary volts per volt across the limiter
     static constexpr double kLimN = 4, kLimR = 4.7e3;      // the limiter: 4 J201 gate junctions each way, through 4.7k
     static constexpr double kPiBias = 4.0, kPpBias = 4.0;
     static constexpr double kRail = 32.0 / 3.125;           // LM3886 swing (+/-32 V at the speaker) in this model's units
+    // the LM3886's gain (v2.1): its input is padded by 0.15 (-16.5 dB) relative to v2.0, so the power stage's full swing, even
+    // where the speaker's resonance (42 ohms, in current drive) raises the voltage, stays inside the rails: they never clip.
+    // Glass takes its feedback from the speaker, so its pickoff gains the same 16.5 dB and the loop gain is unchanged.
+    static constexpr double kLM = 0.15, kFbA = kLtpA / kLM * (2.137 / kGainPP);   // Glass: the v2.0 loop gain, kept
     Params p;
     double fs = 48000, FSI = 384000;
     rnd::Butter8 aaup, aadn;
@@ -297,6 +307,8 @@ private:
     Biquad cutA, cutB, mixHP, otHP, otLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
     double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, rClip = 1e9; bool fbOn = false, clipOn = false;
     double ledIsU = 0, ledIsD = 0, hClip = 0, vcClip = 0, iClip = 0;
+    // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
+    bool sagOn = false, sagRun = false; double gSag = 0, vSag = 24, iSense = 0, aSense = 0;
     double* probe = nullptr;   // verification: the engine writes its internal nodes here
     static constexpr double ledNvtU = 0.13, ledNvtD = 0.12;   // red LED + 2 x 1N4007 one way, red LED + 1 x 1N4007 the other
     // effects
@@ -304,6 +316,25 @@ private:
     bool chorusOn = false, swellOn = false; double chRate = 0.5, chDepth = 1.5, delayMix = 0, fbk = 0, hallMix = 0;
     double swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0; bool swArmed = true;
 
+    // amps of LM3886 output current per unit of the speaker network's port current (model volts -> speaker volts / ohms)
+    static constexpr double kAmpA = 3.125 * (70 + 8.0) / 8.0 / 70 * kLM;
+    // SAG. The power pair runs on its own 24 V rail, an LM317 (from the +35 V rail) set by R1 240R (out to adjust) and
+    // R2 4.53k (adjust to ground) with 1u across R2. R1 carries a fixed 5.2 mA, so the adjust node is just R2 || 1u (4.5 ms).
+    // The current drive's 0.1R sense resistor -> a precision full-wave rectifier x30 (3 V per amp) -> 10k / 220n (2.2 ms) ->
+    // the Sag pot (100k lin, a divider) -> a V-to-I converter (TL072 + BC550, 470R emitter; its input clamped at 1.2 V by an
+    // LM385-1.2) that sinks current from the adjust node. So the rail droops by 4.53k x the sink current, at most 11.6 V (the
+    // rail stays above 12.4 V), and recovers with 4.5 ms. The rail feeds the pair's drains and its bias (rail / 6: 100k / 20k
+    // into a TL072 follower), which sets both gate leaks and the reference of the two buffers that drive the gates, so the
+    // gates follow the bias at once. Sag 0 switches the converter off; once the rail is back at 24 V the circuit is out.
+    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagTau = 10e3 * 220e-9, kSagRect = 3.0, kSagRE = 470, kSagVmax = 1.2;
+    static constexpr double kSagDiv = 20e3 / (100e3 + 20e3);
+    inline void sagStep(double iOut) {
+        const double dt = 1 / FSI;
+        iSense += aSense * (std::abs(iOut) - iSense);
+        const double isink = std::min(gSag * kSagRect * iSense, kSagVmax) / kSagRE;
+        vSag += dt / kSagC * ((24.0 - vSag) / kSagR2 - isink);
+        if (!sagOn && 24.0 - vSag < 1e-7) { sagRun = false; vSag = 24; iSense = 0; ga.Vb = gb.Vb = kPpBias; pp.Vp = 24; }
+    }
     static inline double rail(double x, double lim) { return x / std::pow(1 + std::pow(std::abs(x) / lim, 8), 1.0 / 8); }
 
     inline double amp(double vin) {
@@ -328,19 +359,29 @@ private:
         const double st = stack.process(x);
         if (probe) probe[3] = st;
         const double vg = mixHP.process(st * masA * kMix);
-        pi.solve(kPiBias + vg, kPiBias - kLtpA * vfb);
+        pi.solve(kPiBias + vg, kPiBias - kFbA * vfb);
         if (probe) { probe[4] = pi.d1(); probe[5] = pi.d2(); }
         const double oa = cutA.process((pi.d1() - pi.q1) * kGainPP), ob = cutB.process((pi.d2() - pi.q2) * kGainPP);
         // the J201 pair in place of the EL84s, its gates coupled and conducting like the valves' grids
-        const double gA = ga.tick(oa, pp.s1()), gB = gb.tick(ob, pp.s2());
+        double gA, gB;
+        if (!sagRun) { gA = ga.tick(oa, pp.s1()); gB = gb.tick(ob, pp.s2()); }
+        else {   // on the sag rail: the bias (VS / 6) moves the leaks and the buffers' reference together
+            const double vb = vSag * kSagDiv, off = vb - kPpBias;
+            ga.Vb = gb.Vb = vb; pp.Vp = vSag;
+            gA = ga.tick(oa + off, pp.s1()); gB = gb.tick(ob + off, pp.s2());
+        }
         pp.solve(gA, gB);
         // the limiter across the drains (the pair's drains are current sources into their 4.7k loads: Thevenin 2 Rd)
         const double vo = (pp.d1() - pp.d2()) - (pp.q1 - pp.q2), rth = 2 * pp.Rd;
         const double vl = vo - jk::diodeString(vo, rth + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT) * rth;
         const double vprim = kPP * vl;
         if (probe) probe[6] = vl;
-        // LM3886 in current drive: the speaker's own impedance shapes the response; the rails set the ceiling
-        const double vs = rail(spk.process(otLP.process(otHP.process(vprim))) * spkNorm, kRail);
+        // LM3886 in current drive: the speaker's own impedance shapes the response; the rails are never reached
+        const double vamp = otLP.process(otHP.process(vprim));
+        const double ipre = sagRun ? (spk.portG() * vamp - spk.portJ()) * kAmpA : 0;   // its output current (the sense)
+        const double xs = spk.process(vamp) * spkNorm, vs = rail(xs, kRail);
+        if (probe) { probe[7] = xs; probe[8] = vs; probe[9] = vSag; }
+        if (sagRun) sagStep(xs != 0 ? ipre * vs / xs : ipre);
         vfb = fbOn ? fbN.process(vs) : 0;
         return cab(vs);
     }
@@ -399,13 +440,18 @@ private:
             { const double Re = 6.4, Le = 0.45e-3, fsr = 75, Qms = 5.0, Qes = 0.9, Res = Re * Qms / Qes, wr = 2 * kPi * fsr;
               spk.R(0, 1, Re); spk.L(1, 2, Le); spk.R(2, -1, Res); spk.L(2, -1, Res / (wr * Qms)); spk.C(2, -1, Qms / (wr * Res)); }
             spk.out = 0; spk.build(FSI);
-            spkNorm = (70 + 8.0) / 8.0 / 70;
-            // Glass: speaker -> 91k + 1M rev-audio -> node -> 4.7k || 10n; at full, half the feedback that would make it ring
+            spkNorm = (70 + 8.0) / 8.0 / 70 * kLM;
+            // Glass: speaker -> 9.1k + 100k rev-audio -> node -> 470R || 100n; at full, half the feedback that would make it ring
+            // (the valve-era 91k + 1M, 4.7k || 10n network scaled by ten: the same divider and the same pole)
             const double gl = clampd(p.glass / 10, 0, 1);
             fbOn = gl > 0.01;
-            fbN.clear(); fbN.rs = 91e3 + 1e6 * taperA(1 - gl); fbN.R(0, -1, 4700); fbN.C(0, -1, 10e-9); fbN.out = 0; fbN.build(FSI);
+            fbN.clear(); fbN.rs = 9.1e3 + 100e3 * taperA(1 - gl); fbN.R(0, -1, 470); fbN.C(0, -1, 100e-9); fbN.out = 0; fbN.build(FSI);
             setCab(kCab);
         }
+        // Sag: the pot divides the rectified sense voltage; 0 switches the converter out (and the rail is stiff again once
+        // it has recovered)
+        sagOn = p.sag >= 0.05; gSag = sagOn ? clampd(p.sag / 10, 0, 1) : 0; if (sagOn) sagRun = true;
+        aSense = 1 - std::exp(-1 / (kSagTau * FSI));
         chorusOn = p.chorus > 0.05;
         chDepth = 0.25 * p.chorus;
         chRate = 0.1 + 0.29 * p.rate;
@@ -416,9 +462,9 @@ private:
         swellOn = p.swell > 0.05;
         swStep = swellOn ? 1.0 / (0.16 * p.swell * fs) : 1;
         gOut = std::pow(10.0, p.trimDb / 20);
-        gAmp = kOut;
+        gAmp = kOut / kLM;
     }
-    double kOut = 0.001508 * 0.9226;   // level-matched to the valve design at the centre setting (-0.7 dB)
+    double kOut = 0.001508 * 0.9226 * 3.96;   // level-matched to v2.0 (and so to the valve design) at the centre setting
 };
 
 } // namespace rnd

@@ -67,15 +67,16 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     help = kIdleHelp;
     struct Def { const char* id; const char* label; int row, col; const char* help; };
     const Def defs[] = {
-        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Under 3 it rings like glass; past 5 its edges start to tear."},
+        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 6 its edges start to tear, and it still cleans up when you play softly."},
         {"treble", "treble", 0, 1, "Treble: the top of the Top Boost tone stack. Treble and bass lean on each other, so move them slowly."},
         {"bass", "bass", 0, 2, "Bass: the low end of the stack. High bass with high volume blooms into a soft growl."},
         {"body", "body", 0, 3, "Body: the tone stack's mid resistor, made variable. Low = the scooped chime of a Top Boost (about 3 is the classic); up = fuller, flatter, thicker mids, the warm British clean."},
         {"cut", "cut", 0, 4, "Cut: a capacitor across the phase inverter that files the sharpest edge off the treble after the tone stack. Up = darker."},
         {"master", "master", 0, 5, "Master: how hard the power stage is pushed (a JFET pair built to bend like four EL84 valves). Higher = more compression and a warm, rounded edge."},
-        {"glass", "glass", 0, 6, "Glass: feedback from the speaker back into the phase inverter. 0 = loose and blooming, the speaker shaping the sound like a valve amp with no feedback; up = tighter lows and a flatter, steadier, cleaner response, toward solid-state glass."},
-        {"clip", "clip", 0, 7, "Clip: red LEDs clip the peaks before the tone stack, the diode-clipping idea of Marshall's split-channel JCM800 heads (1982), carried into the Silver Jubilee (1987), which used LEDs. Flatter tops, more squash and sustain, thicker because they clip unevenly (two one way, one the other). 0 switches them out."},
-        {"output", "output", 0, 8, "Output: the final level, in decibels. Doesn't change the tone."},
+        {"sag", "sag", 0, 6, "Sag: the power stage's supply gives under hard playing. Each pick's attack comes through, then the note settles a little lower and swells back as it decays, the way a valve amp's supply does. 0 = a stiff supply, switched out."},
+        {"glass", "glass", 0, 7, "Glass: feedback from the speaker back into the phase inverter. 0 = loose and blooming, the speaker shaping the sound like a valve amp with no feedback; up = tighter lows and a flatter, steadier, cleaner response, toward solid-state glass."},
+        {"clip", "clip", 0, 8, "Clip: red LEDs clip the peaks before the tone stack, the diode-clipping idea of Marshall's split-channel JCM800 heads (1982), carried into the Silver Jubilee (1987), which used LEDs. Flatter tops, more squash and sustain, thicker because they clip unevenly (two one way, one the other). 0 switches them out."},
+        {"output", "output", 0, 9, "Output: the final level, in decibels. Doesn't change the tone."},
         {"chorus", "chorus", 1, 0, "Chorus: the bucket-brigade chorus of the solid-state stereo amp. Dry in the left speaker, chorus in the right, so the room itself does the swirling. 0 = off."},
         {"rate", "rate", 1, 1, "Rate: how fast the chorus moves, from a slow tide (0.1 Hz) to a shimmer (3 Hz)."},
         {"echo", "echoes", 1, 2, "Echoes: two delays, left and right, feeding each other, filtered and gently wobbling, stacked the way Robin Guthrie stacks them."},
@@ -118,7 +119,7 @@ void Panel::timerCallback() {
 }
 
 juce::Point<int> Panel::knobCentre(int row, int col) const {
-    if (row == 0) return {96 + (int)std::lround(col * 784.0 / 8.0), 222};
+    if (row == 0) return {96 + (int)std::lround(col * 784.0 / 9.0), 222};
     return {96 + col * 112, 398};
 }
 

@@ -32,6 +32,12 @@ jobs:
         run: |
           cmake --build build --config Release --target rindu_tests
           ctest --test-dir build -C Release --output-on-failure
+      - name: Sanity suite (blocking, touch, aliasing, stability, knobs, sample rates)
+        if: runner.os == 'macOS'
+        run: |
+          cmake --build build --config Release --target rindu_cli
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile
+          python3 tools/amp_sanity.py tests/sanity/rindu.json --quick --cli build/rindu_cli --json sanity.json
       - name: Package (macOS installer)
         if: runner.os == 'macOS'
         run: |
@@ -43,7 +49,7 @@ jobs:
           ditto "$A/CLAP/Rindu.clap" "$R/Library/Audio/Plug-Ins/CLAP/Rindu.clap"
           ditto "$A/Standalone/Rindu.app" "$R/Applications/Rindu.app"
           for b in "$R"/Library/Audio/Plug-Ins/*/Rindu.* "$R/Applications/Rindu.app"; do codesign --force --deep -s - "$b"; done
-          V="${GITHUB_REF_NAME#v}"; case "$V" in [0-9]*) ;; *) V="2.0.0";; esac
+          V="${GITHUB_REF_NAME#v}"; case "$V" in [0-9]*) ;; *) V="2.1.0";; esac
           pkgbuild --root "$R" --install-location / --identifier com.rindu.amp.pkg --version "$V" dist/Rindu.pkg
           mkdir -p "dist/Rindu-macOS" && cp dist/Rindu.pkg "dist/Rindu-macOS/" && cp docs/INSTALL-macOS.txt "dist/Rindu-macOS/INSTALL.txt"
           cd dist && ditto -c -k --keepParent Rindu-macOS Rindu-macOS.zip
@@ -52,7 +58,7 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          $v = "$env:GITHUB_REF_NAME".TrimStart("v"); if ($v -notmatch '^[0-9]') { $v = "2.0.0" }
+          $v = "$env:GITHUB_REF_NAME".TrimStart("v"); if ($v -notmatch '^[0-9]') { $v = "2.1.0" }
           $env:RINDU_VERSION = $v
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\rindu.iss

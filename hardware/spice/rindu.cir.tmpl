@@ -1,5 +1,7 @@
-* Rindu: the whole amp up to the speaker, as built (J201 vendor model, ideal op-amp buffers, LED and junction diodes).
-* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBODY, RCLIP, MAS, RCUT; input is a PWL file.
+* Rindu: the whole amp to the speaker, as built (J201 vendor model, ideal op-amp buffers, LED and junction diodes; the LM3886
+* is a behavioural block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
+* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBODY, RCLIP, MAS, RCUT, RGLASS (Glass's series
+* resistance, 1e12 = off), GSAG (Sag pot fraction, 0 = off); input is a file read by the XSPICE filesource.
 .include j201.lib
 .model LEDU D(IS=__ISU__ N=__NU__)
 .model LEDD D(IS=__ISD__ N=__ND__)
@@ -54,9 +56,11 @@ RLD s5 0 40k
 EMX mx 0 s5 0 {__MAS__*__KMIX__}
 CMX mx gpi 0.53u
 RMX gpi b4 100k
-* phase inverter: J201 pair, 47k drains, 47R per side, 47k tail; second gate at 4 V (Glass off)
+* phase inverter: J201 pair, 47k drains, 47R per side, 47k tail; second gate at 4 V less the Glass feedback (x kFbA)
+VB4G b4g 0 DC 4
+EG2 g2 b4g gfb 0 -__KFB__
 J4 pd1 gpi ps1 J201
-J5 pd2 b4 ps2 J201
+J5 pd2 g2 ps2 J201
 RPD1 dd pd1 47k
 RPD2 dd pd2 47k
 RPS1 ps1 pt 47
@@ -75,20 +79,35 @@ CCA cak 0 16.9n
 ROB ob cb 22k
 RCB cb cbk {__RCUT__/2}
 CCB cbk 0 16.9n
-EA2 ca2 0 ca 0 1
-EB2 cb2 0 cb 0 1
-* coupled gates of the power pair: 4.7k -> 0.39u -> gate, 100k leak to 4 V
+* the two buffers that drive the power pair take the pair's bias as their reference (out = in + bias - 4 V)
+BA2 ca2 0 V=V(ca)+V(b4s)-4
+BB2 cb2 0 V=V(cb)+V(b4s)-4
+* coupled gates of the power pair: 4.7k -> 0.39u -> gate, 100k leak to the pair's bias
 RGA ca2 gaa 4.7k
 CGA gaa ga 0.39u
-RLA ga b4 100k
+RLA ga b4s 100k
 RGB cb2 gbb 4.7k
 CGB gbb gb 0.39u
-RLB gb b4 100k
+RLB gb b4s 100k
+* the pair's own rail (Sag): an LM317 (out = adjust + 1.25 V); R1 249R carries a fixed current into the adjust node, which is
+* R2 4.53k || 1u to ground, so the rail rests at 24 V; the Sag converter sinks current from the adjust node
+ISET 0 adj DC {22.75/4530}
+RADJ adj 0 4530
+CADJ adj 0 1u IC=22.75
+BREG vsg 0 V=V(adj)+1.25
+* the pair's bias: rail through 100k / 20k into a TL072 follower
+BB4S b4s 0 V=V(vsg)*20/120
+* sense: the power amp's output current, precision-rectified x30 (3 V per amp), 10k / 220n (2.2 ms); the Sag pot (a fraction
+* GSAG of it) into a V-to-I converter (470R emitter, input clamped at 1.2 V)
+BISE 0 isn I=__KAMPA__*abs(I(VSNS))*V(railf)
+RISE isn 0 1
+CISE isn 0 2.2m
+BSINK adj 0 I=min(__GSAG__*3*V(isn),1.2)/470
 * power pair (4.7k drains, 1k per side, 6.8k tail) with the limiter across its drains: 4 junctions each way through 4.7k
 J6 qd1 ga qs1 J201
 J7 qd2 gb qs2 J201
-RQD1 dd qd1 4.7k
-RQD2 dd qd2 4.7k
+RQD1 vsg qd1 4.7k
+RQD2 vsg qd2 4.7k
 RQS1 qs1 qt 1k
 RQS2 qs2 qt 1k
 RQT qt 0 6.8k
@@ -101,11 +120,38 @@ DM1 qd2 m1 JJ
 DM2 m1 m2 JJ
 DM3 m2 m3 JJ
 DM4 m3 l0 JJ
-.options method=gear reltol=1e-4 abstol=1e-11 vntol=1e-6 gmin=1e-12 rshunt=1e12
+* LM3886 (behavioural, as in the plug-in): x kPP, 35 Hz input coupling, 16 kHz (Q 0.6, Sallen-Key) bandwidth, current drive through 70R
+* into the speaker's electrical model (Re 6.4, Le 0.45m, fs 75 Hz, Qms 5, Qes 0.9); the output is the speaker voltage x the
+* amp's scale, with the rails' soft limit (never reached since v2.1)
+BPR p0 0 V=__KPWR__*(V(qd1)-V(qd2))
+CHP p0 p1 {1/(2*3.14159265358979*35*10k)}
+RHP p1 0 10k
+EBF p1b 0 p1 0 1
+RK1 p1b k1 828.9320
+RK2 k1 k2 828.9320
+CK1 k1 p2 14.4n
+CK2 k2 0 10n
+EK p2 0 k2 0 1
+EBS p3 0 p2 0 1
+RS70 p3 p4 70
+VSNS p4 spk 0
+RSE spk spa 6.4
+LSE spa spb 0.45m
+RES spb 0 35.5556
+LES spb 0 {35.5556/(2*3.14159265358979*75*5)}
+CES spb 0 {5/(2*3.14159265358979*75*35.5556)}
+BX spx 0 V=V(spk)*__SPKN__
+Brailf railf 0 V=1/pow(1+pow(abs(V(spx))/__KRAIL__,8),0.125)
+BVS vs 0 V=V(spx)*V(railf)
+* Glass: speaker -> 9.1k + 100k reverse-audio -> node gfb -> 470R || 100n
+RGL vs gfb __RGLASS__
+RFB gfb 0 470
+CFB gfb 0 100n
+.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control
 run
 linearize
-wrdata __OUT__ v(d1) v(f) v(x) v(s5) v(pd1) v(pd2) v(qd1) v(qd2)
+wrdata __OUT__ v(d1) v(f) v(x) v(s5) v(pd1) v(pd2) v(qd1) v(qd2) v(spx) v(vs) v(vsg)
 .endc
 .end

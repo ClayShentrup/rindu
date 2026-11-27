@@ -51,7 +51,7 @@ static rnd::Params parse(int argc, char** argv, int from) {
     rnd::Params p;
     std::map<std::string, double*> m = {{"volume", &p.volume}, {"treble", &p.treble}, {"body", &p.body}, {"bass", &p.bass}, {"glass", &p.glass}, {"clip", &p.clip},
         {"cut", &p.cut}, {"master", &p.master}, {"chorus", &p.chorus}, {"rate", &p.rate}, {"delaymix", &p.delayMix},
-        {"delayms", &p.delayMs}, {"feedback", &p.feedback}, {"hallmix", &p.hallMix}, {"decay", &p.decay}, {"swell", &p.swell},
+        {"delayms", &p.delayMs}, {"feedback", &p.feedback}, {"hallmix", &p.hallMix}, {"decay", &p.decay}, {"swell", &p.swell}, {"sag", &p.sag},
         {"involts", &p.inputVolts}, {"trim", &p.trimDb}};
     for (int i = from; i < argc; ++i) {
         std::string a = argv[i]; const auto eq = a.find('='); if (eq == std::string::npos) continue;

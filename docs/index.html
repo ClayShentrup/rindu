@@ -45,9 +45,9 @@ dl.knobs dd{margin:0;color:#d9d2c2;font-size:15px}
 </style></head><body><main>
 <h1>rindu</h1>
 <div class="tag">THREE LOVES, ONE AMP</div>
-<img src="screenshot.png" alt="The Rindu plugin: a deep blue panel crossed by gold seams, with nine amp knobs and eight effects knobs">
-<p><i>Rindu</i> means longing in Indonesian; Casey chose the name. It is one guitar amp that carries the three sounds he loves: the chime of a British Top Boost amp, the glass of a Japanese solid-state stereo chorus amp, and the warmth of a British valve clean. You move between them with the knobs, not with channels. Around the amp is the air: a bucket-brigade chorus split across two speakers, two echoes that answer each other, a long hall, and a swell.</p>
-<p>It was designed as a real circuit first: J201 JFET stages, each matched in SPICE to the valve stage it replaces, and an LM3886 class AB power amp. The plug-in simulates that netlist, sample by sample.</p>
+<img src="screenshot.png" alt="The Rindu plugin: a deep blue panel crossed by gold seams, with ten amp knobs and eight effects knobs">
+<p><i>Rindu</i> means longing in Indonesian. It is one guitar amp that carries three sounds: the chime of a British Top Boost amp, the glass of a Japanese solid-state stereo chorus amp, and the warmth of a British valve clean. You move between them with the knobs, not with channels. Around the amp is the air: a bucket-brigade chorus split across two speakers, two echoes that answer each other, a long hall, and a swell.</p>
+<p>It was designed as a real circuit first: J201 JFET stages, each matched in SPICE to the valve stage it replaces, a power supply that sags under load, and an LM3886 class AB power amp. The plug-in simulates that netlist, sample by sample.</p>
 <div class="btns">
 <a class="btn main" href="https://github.com/ClayShentrup/rindu/releases/latest">Download for Mac or Windows</a>
 <a class="btn" href="#samples">Listen</a>
@@ -61,7 +61,7 @@ brew install --cask rindu</pre>
 <p style="font-size:14px;color:var(--mist)">The installer asks for your Mac password, because it puts the plug-ins in the system's plug-in folders.</p>
 
 <section id="samples"><h2>SAMPLES</h2>
-<p>Every sample uses one guitar part: the lead from Broken Ladder's <i>the puzzle remains</i>, played on a Gretsch Duo Jet and recorded straight in with no processing. It runs through Rindu at ten settings, alone and all at the same loudness.</p>
+<p>Every sample uses one guitar part: the lead from Broken Ladder's <i>the puzzle remains</i>, played on a Gretsch Duo Jet and recorded straight in with no processing. It runs through Rindu at twelve settings, alone and all at the same loudness. 11 and 12 show Sag.</p>
 <label><input type="checkbox" id="cont" checked> play the next one when one ends</label>
 <ol class="smp">
 <li><div class="n">01</div><div class="t"><div class="v">Bare chime</div><div class="k">volume 2, treble 6, bass 4, body 2, cut 2, glass 0 - no effects</div><audio controls preload="none" src="samples/01%20Bare%20chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20body%202%2C%20cut%202%2C%20glass%200%20-%20no%20effects.opus"></audio></div></li>
@@ -74,18 +74,21 @@ brew install --cask rindu</pre>
 <li><div class="n">08</div><div class="t"><div class="v">Clip 5</div><div class="k">volume 4, treble 6, body 5 - no effects</div><audio controls preload="none" src="samples/08%20Clip%205%20-%20volume%204%2C%20treble%206%2C%20body%205%20-%20no%20effects.opus"></audio></div></li>
 <li><div class="n">09</div><div class="t"><div class="v">Long sustain, wide water</div><div class="k">volume 4, body 5, clip 7 - chorus 5, echoes 6 at 380 ms, repeats 7, hall 7, decay 9</div><audio controls preload="none" src="samples/09%20Long%20sustain%2C%20wide%20water%20-%20volume%204%2C%20body%205%2C%20clip%207%20-%20chorus%205%2C%20echoes%206%20at%20380%20ms%2C%20repeats%207%2C%20hall%207%2C%20decay%209.opus"></audio></div></li>
 <li><div class="n">10</div><div class="t"><div class="v">Swell and cathedral</div><div class="k">volume 4, body 6, glass 7, clip 3 - swell 6, chorus 3, echoes 5 at 480 ms, hall 7, decay 10</div><audio controls preload="none" src="samples/10%20Swell%20and%20cathedral%20-%20volume%204%2C%20body%206%2C%20glass%207%2C%20clip%203%20-%20swell%206%2C%20chorus%203%2C%20echoes%205%20at%20480%20ms%2C%20hall%207%2C%20decay%2010.opus"></audio></div></li>
+<li><div class="n">11</div><div class="t"><div class="v">Torn chime, sagging</div><div class="k">volume 7, treble 5, body 3, cut 4, master 9, sag 8 - no effects</div><audio controls preload="none" src="samples/11%20Torn%20chime%2C%20sagging%20-%20volume%207%2C%20treble%205%2C%20body%203%2C%20cut%204%2C%20master%209%2C%20sag%208%20-%20no%20effects.opus"></audio></div></li>
+<li><div class="n">12</div><div class="t"><div class="v">Ember, pushed and sagging</div><div class="k">volume 7, body 9, master 10, sag 10 - no effects</div><audio controls preload="none" src="samples/12%20Ember%2C%20pushed%20and%20sagging%20-%20volume%207%2C%20body%209%2C%20master%2010%2C%20sag%2010%20-%20no%20effects.opus"></audio></div></li>
 </ol></section>
 
 <h2>THE KNOBS</h2>
 <p style="font-size:15px">Each control, what it does to the sound, and the part of the circuit it is.</p>
 <p style="font-size:13px;letter-spacing:.25em;color:var(--gold);margin:18px 0 8px">THE AMP</p>
 <dl class="knobs">
-<dt>Volume</dt><dd>How hard the first JFET stages are driven. Under 3 it rings like glass; past 5 its edges start to tear. <span style="color:var(--mist)">Circuit: the first J201 stage and the volume pot (47k log) feeding the Top Boost stage.</span></dd>
+<dt>Volume</dt><dd>How hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 6 its edges start to tear, and it still cleans up when you play softly. <span style="color:var(--mist)">Circuit: the first J201 stage and the volume pot (47k log) feeding the Top Boost stage.</span></dd>
 <dt>Treble</dt><dd>The top of the stack. Treble and bass lean on each other, so move them slowly. <span style="color:var(--mist)">Circuit: the treble pot (100k log) of the Top Boost tone stack.</span></dd>
 <dt>Bass</dt><dd>The low end. High bass with high volume blooms into a soft growl. <span style="color:var(--mist)">Circuit: the bass pot (100k log) of the tone stack.</span></dd>
 <dt>Body</dt><dd>Low is the scooped chime of a Top Boost (about 3 is the classic); up is fuller, flatter, thicker mids, the warm British clean. <span style="color:var(--mist)">Circuit: the tone stack&#x27;s middle resistor, made variable (330R plus a 10k pot).</span></dd>
 <dt>Cut</dt><dd>Files the sharpest edge off the treble after the tone stack. Up is darker. <span style="color:var(--mist)">Circuit: a 100k pot and 16.9n across the phase inverter&#x27;s two sides.</span></dd>
 <dt>Master</dt><dd>How hard the power stage is pushed (a J201 pair with a junction limiter, built to bend like four EL84 valves). Higher is more compression and a warm, rounded edge. <span style="color:var(--mist)">Circuit: the master pot (100k log) before the phase inverter.</span></dd>
+<dt>Sag</dt><dd>The power stage&#x27;s supply gives under hard playing: each pick&#x27;s attack comes through, then the note settles a little lower and swells back as it decays, the way a valve amp&#x27;s supply does. It matters most when the amp is pushed. 0 is a stiff supply. <span style="color:var(--mist)">Circuit: the power pair&#x27;s own 24 V rail (an LM317), whose adjust node a transconductor pulls down in proportion to the power amp&#x27;s output current; the Sag pot (100k lin) sets that transconductor&#x27;s gain.</span></dd>
 <dt>Glass</dt><dd>At 0 the speaker shapes the sound, like a valve amp with no feedback, loose and blooming; up gives tighter lows and a flatter, steadier, cleaner response, toward solid-state glass. <span style="color:var(--mist)">Circuit: global feedback from the speaker to the phase inverter&#x27;s second gate.</span></dd>
 <dt>Clip</dt><dd>Flatter tops, more squash and sustain, and thicker, because the LEDs clip unevenly. 0 switches them out. The idea is the diode clipping of Marshall&#x27;s split-channel JCM800 heads (2205/2210, 1982), carried into the Silver Jubilee 2555 (1987), which used LEDs. <span style="color:var(--mist)">Circuit: red LEDs, two one way and one the other, to ground through a 100k pot, after the Top Boost stage and before the tone stack.</span></dd>
 <dt>Output</dt><dd>In decibels. It doesn&#x27;t change the tone. <span style="color:var(--mist)">Circuit: the final level, after the speaker.</span></dd>
@@ -101,7 +104,10 @@ brew install --cask rindu</pre>
 <dt>Decay</dt><dd>How long the hall rings, from 1.5 to 12 seconds. <span style="color:var(--mist)">Circuit: the hall&#x27;s feedback.</span></dd>
 <dt>Swell</dt><dd>Fades every new note in, like a volume pedal under your foot. 0 is off; higher is slower, longer swells. <span style="color:var(--mist)">Circuit: an envelope follower opening a JFET attenuator (analog in hardware).</span></dd>
 </dl>
-<p style="font-size:15px">Eight presets come with it, starting with <i>Kintsugi Station</i>.</p>
+<p style="font-size:15px">Eight presets come with it, starting with <i>Kintsugi Station</i>. <i>Torn Chime</i> has Sag at 4.</p>
+
+<h2>NEW IN 2.1</h2>
+<p style="font-size:15px"><b>Sag</b>, a new knob and a real supply circuit. <b>The hot settings clean up when you play softly</b>: in 2.0 the power stage was driven ten times past its knee, so Torn chime and Volume 10 stayed torn however lightly you picked; now soft picking there is 11 to 12 dB cleaner than hard picking. <b>The power amp never reaches its rails</b>: in 2.0 they clipped the peaks at every setting, by up to 14 dB at the hot ones. Glass is a 100k pot now, with the same response. Every sample was re-rendered.</p>
 
 <h2>THE CIRCUIT</h2>
 <p style="font-size:15px">Each JFET stage was chosen by sweeping J201 resistor values in ngspice and matching its transfer curve to the valve stage it replaces. The error is RMS over the stage's whole input range, as a share of its output swing.</p>
@@ -112,15 +118,17 @@ brew install --cask rindu</pre>
 <tr><td>Phase inverter</td><td>J201 long-tailed pair, 47k drains, 47R per side, 47k tail</td><td>0.68%</td></tr>
 <tr><td>Four EL84s, push-pull</td><td>J201 pair, 4.7k drains, 1k per side, 6.8k tail, plus a junction limiter</td><td>0.80% shape, 3.1% middle slope</td></tr>
 </table></div>
-<p style="font-size:15px">The plug-in's circuit was checked node by node against ngspice running the netlist (tone bursts from -40 to -4 dBFS, seven nodes, Glass at 0):</p>
+<p style="font-size:15px">The plug-in's circuit was checked node by node against ngspice running the netlist, which since 2.1 runs all the way to the speaker: the LM3886, the speaker's electrical model, Glass and Sag (tone bursts from -40 to -4 dBFS, eight nodes; the speaker's level and THD for each burst; the Sag rail):</p>
 <div class="scroll"><table>
-<tr><th>Setting</th><th>Residual</th></tr>
-<tr><td>volume 3 (the default)</td><td>-40 to -47 dB</td></tr>
-<tr><td>volume 5, clip 6</td><td>-42 to -51 dB</td></tr>
-<tr><td>volume 8, master 9</td><td>-26 to -34 dB</td></tr>
-<tr><td>everything on 10, clip 10</td><td>-17 to -32 dB</td></tr>
+<tr><th>Setting</th><th>Residual</th><th>Speaker level, THD</th></tr>
+<tr><td>volume 3 (the default)</td><td>-40 to -47 dB</td><td>within 0.10 dB, 0.1 points</td></tr>
+<tr><td>volume 5, clip 6</td><td>-41 to -51 dB</td><td>within 0.09 dB, 0.1 points</td></tr>
+<tr><td>volume 4, body 7, master 5, glass 9</td><td>-40 to -47 dB</td><td>within 0.08 dB, 0.2 points</td></tr>
+<tr><td>volume 8, master 9</td><td>-22 to -47 dB</td><td>within 0.10 dB, 0.3 points</td></tr>
+<tr><td>Torn chime, sag 0 / 5 / 10</td><td>-33 to -47 dB</td><td>within 0.09 dB, 0.3 points; Sag rail within 0.02 V at its lowest</td></tr>
+<tr><td>everything on 10, glass 10, sag 10</td><td>-17 to -47 dB</td><td>within 0.05 dB, 0.9 points</td></tr>
 </table></div>
-<p style="font-size:15px">Everything on 10 is the loosest match. When every stage clips at once, the sound there is close, not exact. Every pot except Glass is 100k or less, so a production amp could recall presets with digital pots. Glass is still 1M; scaling its network by ten gives the same response, and that is the next hardware change. The schematic, parts list and verification scripts are in <a href="https://github.com/ClayShentrup/rindu/tree/main/hardware">hardware/</a>.</p>
+<p style="font-size:15px">Everything on 10 is the loosest match. When every stage clips at once, the sound there is close, not exact. Every pot is 100k or less, Glass included since 2.1 (its network scaled by ten, with the same response), so a production amp could recall presets with digital pots; the Sag pot only sets a control voltage. The schematic, parts list and verification scripts are in <a href="https://github.com/ClayShentrup/rindu/tree/main/hardware">hardware/</a>.</p>
 
 <p style="font-size:13px;color:var(--mist)">Vox, AC30, Roland, Jazz Chorus, JC-120, Orange, Marshall, JCM800 and Silver Jubilee are trademarks of their owners, named here only to describe the circuits studied. Rindu is not affiliated with them.</p>
 <footer>for kintsugi station</footer>

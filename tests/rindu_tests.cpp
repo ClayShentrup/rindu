@@ -87,12 +87,12 @@ static Params P(std::initializer_list<std::pair<const char*, double>> kv) {
         if (s == "volume") p.volume = v; else if (s == "treble") p.treble = v; else if (s == "bass") p.bass = v; else if (s == "body") p.body = v;
         else if (s == "cut") p.cut = v; else if (s == "master") p.master = v; else if (s == "glass") p.glass = v; else if (s == "clip") p.clip = v;
         else if (s == "chorus") p.chorus = v; else if (s == "rate") p.rate = v; else if (s == "delaymix") p.delayMix = v; else if (s == "delayms") p.delayMs = v;
-        else if (s == "feedback") p.feedback = v; else if (s == "hallmix") p.hallMix = v; else if (s == "decay") p.decay = v; else if (s == "swell") p.swell = v;
+        else if (s == "feedback") p.feedback = v; else if (s == "hallmix") p.hallMix = v; else if (s == "decay") p.decay = v; else if (s == "swell") p.swell = v; else if (s == "sag") p.sag = v;
         else if (s == "cab") p.cabOn = v > 0.5;
     }
     return p;
 }
-static Params max10() { return P({{"volume", 10}, {"treble", 10}, {"bass", 10}, {"body", 10}, {"cut", 0}, {"master", 10}, {"glass", 10}, {"clip", 10}}); }
+static Params max10() { return P({{"volume", 10}, {"treble", 10}, {"bass", 10}, {"body", 10}, {"cut", 0}, {"master", 10}, {"glass", 10}, {"clip", 10}, {"sag", 10}}); }
 static Params min0() { return P({{"volume", 0}, {"treble", 0}, {"bass", 0}, {"body", 0}, {"cut", 10}, {"master", 0}, {"glass", 0}}); }
 
 // ---------------------------------------------------------------- reference nodal network (the original per-sample solve)
@@ -138,6 +138,7 @@ int main(int argc, char** argv) {
         {"chorus", P({{"chorus", 6}, {"rate", 3}}), 0.4},
         {"echoes_hall", P({{"volume", 3}, {"delaymix", 6}, {"delayms", 120}, {"feedback", 6}, {"hallmix", 5}}), 0.5},
         {"swell", P({{"swell", 3}}), 0.5},
+        {"sag", P({{"volume", 7}, {"treble", 5}, {"cut", 4}, {"master", 9}, {"glass", 0}, {"sag", 7}}), 0.5},
     };
     if (update) {
         for (auto& g : golden) {
@@ -164,7 +165,7 @@ int main(int argc, char** argv) {
         const auto x = plucks(1.0);
         for (auto& [name, p] : std::vector<std::pair<const char*, Params>>{
                  {"chime", P({{"volume", 2}, {"glass", 0}})}, {"centre", Params{}}, {"torn", P({{"volume", 8}, {"master", 10}, {"cut", 0}})},
-                 {"glass 10", P({{"glass", 10}, {"body", 8}})}, {"ember", P({{"volume", 5}, {"body", 10}, {"master", 10}})}, {"clip 8", P({{"volume", 6}, {"clip", 8}})}, {"all on 10", max10()}}) {
+                 {"glass 10", P({{"glass", 10}, {"body", 8}})}, {"ember", P({{"volume", 5}, {"body", 10}, {"master", 10}})}, {"clip 8", P({{"volume", 6}, {"clip", 8}})}, {"sag 10, pushed", P({{"volume", 7}, {"master", 9}, {"sag", 10}})}, {"all on 10", max10()}}) {
             const Out a = render(p, x), b = render(p, x, 1 + 1e-6);
             check(residualDb(a.L, b.L) < -95, name, "%.1f dB (limit %.0f)", residualDb(a.L, b.L), -95);
         }
@@ -221,16 +222,46 @@ int main(int argc, char** argv) {
     }
 
     std::printf("behaviour\n");
-    for (int which = 0; which < 5; ++which) {
-        Engine e; e.prepare(FS); Params p = P({{"volume", 5}, {"treble", 6}, {"glass", 5}, {"clip", which == 4 ? 3.0 : 0.0}}); e.setParams(p);
+    for (int which = 0; which < 8; ++which) {
+        Engine e; e.prepare(FS); Params p = P({{"volume", 5}, {"treble", 6}, {"glass", 5}, {"clip", which == 4 ? 3.0 : 0.0}, {"sag", which == 5 || which == 7 ? 5.0 : 0.0}}); e.setParams(p);
         double prev = 0, normal = 0, atMove = 0;
         for (int i = 0; i < 96000; ++i) {
-            if (i == 48123) { if (which == 0) p.treble = 6.2; else if (which == 1) p.body = p.body + 0.3; else if (which == 2) p.glass = 5.5; else if (which == 3) p.volume = 5.1; else p.clip = 3.3; e.setParams(p); }
+            if (i == 48123) { if (which == 0) p.treble = 6.2; else if (which == 1) p.body = p.body + 0.3; else if (which == 2) p.glass = 5.5; else if (which == 3) p.volume = 5.1; else if (which == 4) p.clip = 3.3;
+                else if (which == 5) p.sag = 5.5; else if (which == 6) p.sag = 3; else p.sag = 0; e.setParams(p); }
             double l, r; e.tick(0.3 * std::sin(2 * kPi * 110 * i / FS), l, r); const double st = std::abs(l - prev); prev = l;
             if (i > 24000 && i < 48000) normal = std::max(normal, st); if (i >= 48123 && i < 48200) atMove = std::max(atMove, st);
         }
-        const char* kn[5] = {"treble", "body", "glass", "volume", "clip"};
-        check(atMove / normal < 2.5, (std::string("a ") + kn[which] + " nudge mid-note does not click").c_str(), "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
+        const char* kn[8] = {"a treble nudge", "a body nudge", "a glass nudge", "a volume nudge", "a clip nudge", "a sag nudge", "sag switched in (0 to 3)", "sag switched out (5 to 0)"};
+        check(atMove / normal < 2.5, (std::string(kn[which]) + " mid-note does not click").c_str(), "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
+    }
+    // Sag: the power pair's rail droops under load (never below its floor), recovers, and at 0 the supply is stiff again
+    {
+        const auto tone = sine(196, -12, 0.4); std::vector<float> x = tone; x.resize((size_t)(0.9 * FS), 0.f);
+        double lo[3] = {24, 24, 24}, back[3] = {0, 0, 0}, settled[3] = {0, 0, 0}; int k = 0; bool stiff = true;
+        for (double sg : {0.0, 5.0, 10.0}) {
+            Engine e; e.prepare(FS); e.setParams(P({{"volume", 7}, {"treble", 5}, {"cut", 4}, {"master", 9}, {"sag", sg}})); double s2 = 0;
+            for (size_t i = 0; i < x.size(); ++i) { double l, r; e.tick(x[i], l, r); lo[k] = std::min(lo[k], e.vSag); if (i > 0.25 * FS && i < 0.4 * FS) s2 += l * l; if (sg == 0) stiff = stiff && e.vSag == 24 && !e.sagRun; }
+            back[k] = e.vSag; settled[k] = 10 * std::log10(s2); ++k;
+        }
+        check(stiff, "sag 0: the rail stays exactly 24 V (the circuit is out)", "%.0f (limit %.0f)", stiff ? 1.0 : 0.0, 1);
+        check(lo[1] < 22 && lo[2] < lo[1], "sag 5 and 10 droop the rail under a hard note", "%.2f V at sag 10 (limit below sag 5's)", lo[2], lo[1]);
+        check(lo[2] > 24 - 4.53e3 * 1.2 / 470 - 1e-6, "the rail never falls below its floor (12.4 V)", "%.3f V (limit %.3f)", lo[2], 24 - 4.53e3 * 1.2 / 470);
+        check(back[2] > 23.99, "the rail recovers within 0.5 s of the note", "%.3f V (limit %.2f)", back[2], 23.99);
+        check(settled[1] < settled[0] && settled[2] < settled[1], "more sag, more give: the held note settles lower", "%.2f dB at sag 10 vs sag 0 (limit < 0)", settled[2] - settled[0], 0);
+        Engine e; e.prepare(FS); Params p = P({{"volume", 7}, {"master", 9}, {"sag", 6}}); e.setParams(p);
+        for (int i = 0; i < (int)(0.3 * FS); ++i) { double l, r; e.tick(tone[(size_t)i], l, r); }
+        p.sag = 0; e.setParams(p); for (int i = 0; i < (int)(0.5 * FS); ++i) { double l, r; e.tick(0.0, l, r); }
+        check(!e.sagRun && e.vSag == 24, "turned back to 0, the circuit switches out once the rail has recovered", "%.0f (limit %.0f)", !e.sagRun ? 1.0 : 0.0, 1);
+        // the rail's equation: a steady sense current settles the rail at 24 V - R2 x the sink current
+        Engine q; q.prepare(FS); q.setParams(P({{"sag", 5}})); for (int i = 0; i < 400000; ++i) q.sagStep(0.5);
+        const double want = 24 - q.kSagR2 * std::min(0.5 * q.kSagRect * 0.5, q.kSagVmax) / q.kSagRE;
+        check(std::abs(q.vSag - want) < 1e-6, "sag rail: steady state matches its equation", "%.2g V (limit %.0g)", std::abs(q.vSag - want), 1e-6);
+    }
+    // the LM3886 never reaches its rails: the speaker voltage before the rails stays inside them, everything on 10
+    {
+        Engine e; e.prepare(FS); e.setParams(max10()); double pr[10] = {}; e.probe = pr; double pk = 0; const auto x = plucks(1.0, 1.0);
+        for (size_t i = 0; i < x.size(); ++i) for (int k = 0; k < 8; ++k) { const double u = e.aaup.process(k == 0 ? x[i] * 1.6 * 8 : 0.0); e.aadn.process(e.amp(u)); pk = std::max(pk, std::abs(pr[7])); }
+        check(pk < 0.8 * e.kRail, "everything on 10, hard plucks: the LM3886 stays off its rails", "%.2f (limit %.2f)", pk, 0.8 * e.kRail);
     }
     // the feedback loop must not ring above the audio band (the 48 kHz output would hide it): primary voltage after an impulse
     for (double gl : {0.0, 5.0, 10.0}) for (double cut : {0.0, 10.0}) for (double mas : {3.0, 10.0}) {

@@ -8,3 +8,5 @@
 08 Clip 5 - volume 4, treble 6, body 5 - no effects|volume=4 treble=6 bass=4 body=5 cut=3 master=7 glass=2 clip=5
 09 Long sustain, wide water - volume 4, body 5, clip 7 - chorus 5, echoes 6 at 380 ms, repeats 7, hall 7, decay 9|volume=4 treble=6 bass=4 body=5 cut=3 master=7 glass=2 clip=7 chorus=5 rate=2 delaymix=6 delayms=380 feedback=7 hallmix=7 decay=9
 10 Swell and cathedral - volume 4, body 6, glass 7, clip 3 - swell 6, chorus 3, echoes 5 at 480 ms, hall 7, decay 10|volume=4 treble=5 bass=4 body=6 cut=3 master=6 glass=7 clip=3 swell=6 chorus=3 rate=2 delaymix=5 delayms=480 feedback=6 hallmix=7 decay=10
+11 Torn chime, sagging - volume 7, treble 5, body 3, cut 4, master 9, sag 8 - no effects|volume=7 treble=5 bass=4 body=3 cut=4 master=9 glass=0 clip=0 sag=8
+12 Ember, pushed and sagging - volume 7, body 9, master 10, sag 10 - no effects|volume=7 treble=5 bass=5 body=9 cut=4 master=10 glass=3 clip=0 sag=10
