@@ -9,3 +9,4 @@ samples/tmp/
 tools/fit/*.json
 samples/out/
 docs/screenshot_*.png
+!tests/golden/*.f32

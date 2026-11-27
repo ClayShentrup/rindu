@@ -28,6 +28,10 @@ jobs:
         run: cmake -S . -B build
       - name: Build
         run: cmake --build build --config Release --parallel 4 --target Kintsugi_All Kintsugi_CLAP
+      - name: Tests
+        run: |
+          cmake --build build --config Release --target kintsugi_tests
+          ctest --test-dir build -C Release --output-on-failure
       - name: Package (macOS installer)
         if: runner.os == 'macOS'
         run: |

@@ -43,3 +43,8 @@ target_compile_definitions(kintsugi_screenshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_U
 target_link_libraries(kintsugi_screenshot PRIVATE juce::juce_audio_utils juce::juce_gui_basics PUBLIC juce::juce_recommended_config_flags)
 
 add_executable(kintsugi_cli tools/kintsugi_cli.cpp)
+
+# tests: tests/kintsugi_tests.cpp (run with ctest, or kintsugi_tests --update to rewrite the goldens on purpose)
+enable_testing()
+add_executable(kintsugi_tests tests/kintsugi_tests.cpp)
+add_test(NAME kintsugi_tests COMMAND kintsugi_tests)

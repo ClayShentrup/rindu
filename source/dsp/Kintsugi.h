@@ -1,7 +1,7 @@
 // Kintsugi — three clean amps (after the Vox AC30 Top Boost, Roland JC-120 and Orange AD30 clean circuits),
 // each modelled from its circuit, plus the JC-120's BBD chorus, two delays and a long hall.
 // Signals are in volts. Tubes: Koren 12AX7 (normankoren.com), Duncan Munro's datasheet EL84/6BQ5 (duncanamps.com).
-// Header-only C++17, no dependencies.
+// Header-only C++20, no dependencies.
 #pragma once
 #include <cmath>
 #include <vector>
@@ -56,6 +56,7 @@ struct Koren12AX7 {
         return e1 > 0 ? 2 * std::pow(e1, EX) / KG1 : 0;
     }
     // grid conduction (Koren: diode + 2k): ~v/2k once conducting, quadratic onset
+    static constexpr double IGR = 2000, IGC = 0.2;
     static double ig(double v) { return v > 0 ? v * v / (2000 * (v + 0.2)) : 0; }
     static double dig(double v) { return v > 0 ? (v * v + 0.4 * v) / (2000 * (v + 0.2) * (v + 0.2)) : 0; }
 };
@@ -85,55 +86,76 @@ struct EL84 {   // Duncan Munro 6BQ5/EL84 (duncanamps.com/spice/valves/6bq5.inc,
 // nodal analysis, trapezoidal companions for C and L; one voltage source with series resistance into node 0
 template <int N>
 struct Network {
-    struct El { int a, b, type; double val, g = 0, v = 0, i = 0; };   // type 0 R, 1 C, 2 L
-    std::vector<El> el;
-    double rs = 1, MI[N * N] = {};
-    int out = N - 1;
-    void clear() { el.clear(); }
+    // Solved once per rebuild into state-space form: the state is the trapezoidal history current of each C and L,
+    // s' = A s + B vs and out = C s + D vs, so a sample costs K^2 + 2K multiplies (K reactive parts) instead of a full nodal solve.
+    // The state survives a rebuild (a pot moving), matched part by part, so turning a knob does not discharge the capacitors.
+    struct El { int a, b, type; double val, g = 0, s = 0; };   // type 0 R, 1 C, 2 L; s: history current
+    static constexpr int KMAX = 6;
+    std::vector<El> el, old;
+    double rs = 1;
+    int out = N - 1, K = 0, ri[KMAX] = {};
+    double A[KMAX * KMAX] = {}, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {};
+    void clear() { for (int k = 0; k < K; ++k) el[(size_t)ri[k]].s = st[k]; old = el; el.clear(); }
     void R(int a, int b, double r) { el.push_back({a, b, 0, r}); }
     void C(int a, int b, double c) { el.push_back({a, b, 1, c}); }
     void L(int a, int b, double l) { el.push_back({a, b, 2, l}); }
-    void build(double fs) {   // keeps element states; call again after a pot moves
-        double M[N * N] = {};
+    void build(double fs) {
+        double M[N * N] = {}, MI[N * N];
         auto stamp = [&](int a, int b, double g) {
             if (a >= 0) M[a * N + a] += g;
             if (b >= 0) M[b * N + b] += g;
             if (a >= 0 && b >= 0) { M[a * N + b] -= g; M[b * N + a] -= g; }
         };
         stamp(0, -1, 1 / rs);
-        for (auto& e : el) {
+        K = 0;
+        std::vector<bool> used(old.size(), false);
+        for (size_t n = 0; n < el.size(); ++n) {
+            auto& e = el[n];
             e.g = e.type == 0 ? 1 / e.val : (e.type == 1 ? 2 * e.val * fs : 1 / (2 * e.val * fs));
             stamp(e.a, e.b, e.g);
+            if (e.type == 0) continue;
+            ri[K++] = (int)n; e.s = 0;
+            for (size_t o = 0; o < old.size(); ++o)
+                if (!used[o] && old[o].type == e.type && old[o].a == e.a && old[o].b == e.b && old[o].val == e.val) { e.s = old[o].s; used[o] = true; break; }
         }
-        double A[N * 2 * N];
-        for (int i = 0; i < N; ++i) for (int j = 0; j < N; ++j) { A[i * 2 * N + j] = M[i * N + j]; A[i * 2 * N + N + j] = (i == j); }
+        old.clear();
+        double Ag[N * 2 * N];
+        for (int i = 0; i < N; ++i) for (int j = 0; j < N; ++j) { Ag[i * 2 * N + j] = M[i * N + j]; Ag[i * 2 * N + N + j] = (i == j); }
         for (int k = 0; k < N; ++k) {
-            int pr = k; for (int i = k + 1; i < N; ++i) if (std::abs(A[i * 2 * N + k]) > std::abs(A[pr * 2 * N + k])) pr = i;
-            if (pr != k) for (int j = 0; j < 2 * N; ++j) std::swap(A[k * 2 * N + j], A[pr * 2 * N + j]);
-            const double piv = A[k * 2 * N + k];
-            for (int j = 0; j < 2 * N; ++j) A[k * 2 * N + j] /= piv;
-            for (int i = 0; i < N; ++i) if (i != k) { const double f = A[i * 2 * N + k]; if (f != 0) for (int j = 0; j < 2 * N; ++j) A[i * 2 * N + j] -= f * A[k * 2 * N + j]; }
+            int pr = k; for (int i = k + 1; i < N; ++i) if (std::abs(Ag[i * 2 * N + k]) > std::abs(Ag[pr * 2 * N + k])) pr = i;
+            if (pr != k) for (int j = 0; j < 2 * N; ++j) std::swap(Ag[k * 2 * N + j], Ag[pr * 2 * N + j]);
+            const double piv = Ag[k * 2 * N + k];
+            for (int j = 0; j < 2 * N; ++j) Ag[k * 2 * N + j] /= piv;
+            for (int i = 0; i < N; ++i) if (i != k) { const double f = Ag[i * 2 * N + k]; if (f != 0) for (int j = 0; j < 2 * N; ++j) Ag[i * 2 * N + j] -= f * Ag[k * 2 * N + j]; }
         }
-        for (int i = 0; i < N; ++i) for (int j = 0; j < N; ++j) MI[i * N + j] = A[i * 2 * N + N + j];
-    }
-    void reset() { for (auto& e : el) e.v = e.i = 0; }
-    inline double process(double vs) {
-        double rhs[N] = {}, V[N];
-        rhs[0] = vs / rs;
-        for (auto& e : el) {
-            if (e.type == 0) continue;
-            const double ieq = e.type == 1 ? -(e.g * e.v + e.i) : (e.i + e.g * e.v);   // i = g v + ieq
-            if (e.a >= 0) rhs[e.a] -= ieq;
-            if (e.b >= 0) rhs[e.b] += ieq;
-        }
-        for (int i = 0; i < N; ++i) { double s = 0; for (int j = 0; j < N; ++j) s += MI[i * N + j] * rhs[j]; V[i] = s; }
-        for (auto& e : el) {
-            if (e.type == 0) continue;
+        for (int i = 0; i < N; ++i) for (int j = 0; j < N; ++j) MI[i * N + j] = Ag[i * 2 * N + N + j];
+        // node voltages for a unit source or a unit history current, then each part's next history current
+        auto nodes = [&](double vs, int kUnit, double* V) {
+            double rhs[N] = {}; rhs[0] = vs / rs;
+            if (kUnit >= 0) { const auto& e = el[(size_t)ri[kUnit]]; if (e.a >= 0) rhs[e.a] -= 1; if (e.b >= 0) rhs[e.b] += 1; }
+            for (int i = 0; i < N; ++i) { double t = 0; for (int j = 0; j < N; ++j) t += MI[i * N + j] * rhs[j]; V[i] = t; }
+        };
+        auto next = [&](const double* V, int j, double sj) {
+            const auto& e = el[(size_t)ri[j]];
             const double v = (e.a >= 0 ? V[e.a] : 0) - (e.b >= 0 ? V[e.b] : 0);
-            const double ieq = e.type == 1 ? -(e.g * e.v + e.i) : (e.i + e.g * e.v);
-            e.i = e.g * v + ieq; e.v = v;
+            return e.type == 1 ? -(2 * e.g * v + sj) : 2 * e.g * v + sj;
+        };
+        double V[N];
+        nodes(1, -1, V); D = V[out];
+        for (int j = 0; j < K; ++j) Bv[j] = next(V, j, 0);
+        for (int k = 0; k < K; ++k) {
+            nodes(0, k, V); Cv[k] = V[out];
+            for (int j = 0; j < K; ++j) A[j * KMAX + k] = next(V, j, j == k ? 1 : 0);
         }
-        return V[out];
+        for (int k = 0; k < K; ++k) st[k] = el[(size_t)ri[k]].s;
+    }
+    void reset() { for (auto& e : el) e.s = 0; for (auto& x : st) x = 0; }
+    inline double process(double vs) {
+        double y = D * vs, ns[KMAX];
+        for (int k = 0; k < K; ++k) y += Cv[k] * st[k];
+        for (int j = 0; j < K; ++j) { double t = Bv[j] * vs; for (int k = 0; k < K; ++k) t += A[j * KMAX + k] * st[k]; ns[j] = t; }
+        for (int j = 0; j < K; ++j) st[j] = ns[j];
+        return y;
     }
 };
 
@@ -204,26 +226,40 @@ struct CathodeFollower {
     }
 };
 
+// grid conduction, i = x^2 / (R (x + c)) (Koren's diode + series R), against a linear source i = alpha - beta x is a quadratic:
+// (1 + R beta) x^2 + R (beta c - alpha) x - R alpha c = 0. Its positive root, in the cancellation-free form.
+inline double gridRoot(double alpha, double beta, double R, double c) {
+    const double qa = 1 + R * beta, qb = R * (beta * c - alpha), qc = -R * alpha * c;
+    const double sq = std::sqrt(qb * qb - 4 * qa * qc);
+    return qb >= 0 ? 2 * qc / (-qb - sq) : (-qb + sq) / (2 * qa);
+}
+
 // grid fed through a coupling capacitor: source (vs, Rs) -> C -> grid; grid leak Rg to ground; grid current to the cathode
 template <class Tube>
 struct CoupledGrid {
     double Rs = 50e3, C = 22e-9, Rg = 1e6, h = 0, vc = 0, ic = 0, ig = 0;
     void build(double fs) { h = 1 / (2 * C * fs); }
     void reset() { vc = ic = ig = 0; }
-    inline double tick(double vs, double vk, double gridOn) {   // gridOn: vgk where conduction starts (0 for 12AX7, -1 for EL84)
+    inline double tick(double vs, double vk, double gridOn) {   // gridOn: vgk where conduction starts (0 for 12AX7 and EL34)
         const double veq = vs - vc - h * ic, req = Rs + h;
         double vg = veq * Rg / (req + Rg);
         ig = 0;
         if (vg - vk > gridOn) {
-            double lo = vk + gridOn, hi = vg; vg = 0.5 * (lo + hi);
-            for (int it = 0; it < 12; ++it) {
-                const double f = (veq - vg) / req - vg / Rg - Tube::ig(vg - vk), df = -1 / req - 1 / Rg - Tube::dig(vg - vk);
-                if (f > 0) lo = vg; else hi = vg;
-                double n = vg - f / df; if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
-                if (std::abs(n - vg) < 1e-7) { vg = n; break; }
-                vg = n;
+            if constexpr (requires { Tube::IGR; }) {
+                const double beta = 1 / req + 1 / Rg, alpha = (veq - vk) / req - vk / Rg;
+                const double x = gridRoot(alpha, beta, Tube::IGR, Tube::IGC);
+                vg = vk + x; ig = Tube::ig(x);
+            } else {
+                double lo = vk + gridOn, hi = vg; vg = 0.5 * (lo + hi);
+                for (int it = 0; it < 60; ++it) {
+                    const double f = (veq - vg) / req - vg / Rg - Tube::ig(vg - vk), df = -1 / req - 1 / Rg - Tube::dig(vg - vk);
+                    if (f > 0) lo = vg; else hi = vg;
+                    double n = vg - f / df; if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
+                    if (std::abs(n - vg) < 1e-7) { vg = n; break; }
+                    vg = n;
+                }
+                ig = Tube::ig(vg - vk);
             }
-            ig = Tube::ig(vg - vk);
         }
         const double i = (veq - vg) / req;
         vc += h * (i + ic); ic = i;
@@ -234,15 +270,7 @@ struct CoupledGrid {
 // grid fed from a Thevenin source without a capacitor (after a pot): clamps by grid current
 inline double gridClamp(double v, double rth, double vk) {
     if (v - vk <= 0) return v;
-    double lo = vk, hi = v, g = 0.5 * (lo + hi);
-    for (int it = 0; it < 12; ++it) {
-        const double f = (v - g) / rth - Koren12AX7::ig(g - vk), df = -1 / rth - Koren12AX7::dig(g - vk);
-        if (f > 0) lo = g; else hi = g;
-        double n = g - f / df; if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
-        if (std::abs(n - g) < 1e-7) return n;
-        g = n;
-    }
-    return g;
+    return vk + gridRoot((v - vk) / rth, 1 / rth, Koren12AX7::IGR, Koren12AX7::IGC);
 }
 
 // ---------------------------------------------------------------- 12AX7 long-tailed-pair phase inverter (static, tabulated)
@@ -293,7 +321,7 @@ struct LTP {
 struct PushPull {
     double Raa = 4000, Rk = 50, Ck = 250e-6, Vnl = 360, Rsup = 150, Cres = 32e-6, Rscreen = 0, preI = 0.006;
     int perSide = 2;
-    double vk = 0, B = 0, V = 0, kc = 0, kb = 0;
+    double vk = 0, B = 0, V = 0, Vp = 0, kc = 0, kb = 0;
     double ia = 0, ib = 0, isc = 0;
     void solveDC(double fs) {
         kc = 1 / (Ck * fs); kb = 1 / (Cres * fs);
@@ -307,13 +335,13 @@ struct PushPull {
             vk += 0.01 * (itot * Rk - vk);
             B += 0.01 * (Vnl - Rsup * (itot + preI) - B);
         }
-        V = 0;
+        V = Vp = 0;
     }
     // vga, vgb: total grid voltages (DC 0). Returns the primary voltage (a-a), volts
     inline double tick(double vga, double vgb) {
         const double vs = B - Rscreen * isc / (2 * perSide) - vk, n = perSide, h = Raa / 2;
-        double v = V, lo = -2 * B, hi = 2 * B;
-        for (int it = 0; it < 8; ++it) {
+        double v = 2 * V - Vp, lo = -2 * B, hi = 2 * B;   // start from the straight-line prediction of the last two samples
+        for (int it = 0; it < 60; ++it) {   // f rises with v: Newton inside a shrinking bracket, halving when a step leaves it
             const double vaa = B - v / 2 - vk, vab = B + v / 2 - vk;
             const double Ia = n * EL84::ia(vs, vga - vk, vaa), Ib = n * EL84::ia(vs, vgb - vk, vab);
             const double f = v - h * (Ia - Ib);
@@ -323,7 +351,7 @@ struct PushPull {
             if (std::abs(nv - v) < 1e-6) { v = nv; break; }
             v = nv;
         }
-        V = v;
+        Vp = V; V = v;
         const double vaa = B - v / 2 - vk, vab = B + v / 2 - vk;
         ia = n * EL84::ia(vs, vga - vk, vaa); ib = n * EL84::ia(vs, vgb - vk, vab);
         isc = n * (EL84::is(vs, vga - vk, vaa) + EL84::is(vs, vgb - vk, vab));
@@ -633,7 +661,7 @@ private:
                 // Cut: 250k pot + 4.7n between the phase-inverter outputs
                 const double rc = 250e3 * (1 - clampd(p.cut / 10, 0, 1)) + 1000, ro = 40e3, C2 = 2 * 4.7e-9;
                 acCutA.firstOrder(1, rc / 2 * C2, 1, (rc / 2 + ro) * C2, Biquad::prewarp(1000, FSI));
-                acCutB = acCutA;
+                acCutB.firstOrder(1, rc / 2 * C2, 1, (rc / 2 + ro) * C2, Biquad::prewarp(1000, FSI));   // same filter, its own state
                 // output transformer, 2 x Celestion Alnico Blue (15 ohm each, open back)
                 otHP.hp1(35, FSI); otLP.lp2(16000, 0.6, FSI);
                 buildSpeaker(acSpk, 70, 6.4, 0.45e-3, 75, 5.0, 0.9);
