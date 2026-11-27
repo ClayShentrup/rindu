@@ -1,12 +1,12 @@
-Kintsugi for Windows (64-bit)
+Rindu for Windows (64-bit)
 
-1. Double-click Kintsugi-Setup.exe.
+1. Double-click Rindu-Setup.exe.
 2. If Windows says "Windows protected your PC", click "More info", then "Run anyway".
 3. Click through the installer.
 4. Open Reason (12.5 or newer). It scans for new plug-ins when it starts.
-   In the rack: Create > Effects (or right-click > Effects), and choose Kintsugi under VST3 Plug-ins.
+   In the rack: Create > Effects (or right-click > Effects), and choose Rindu under VST3 Plug-ins.
 
 The installer puts:
-  C:\Program Files\Common Files\VST3\Kintsugi.vst3   (Reason, Ableton Live, Cubase, REAPER, ...)
-  C:\Program Files\Common Files\CLAP\Kintsugi.clap   (Bitwig, REAPER)
-  Kintsugi.exe in the Start menu                     (plays without any recording app)
+  C:\Program Files\Common Files\VST3\Rindu.vst3   (Reason, Ableton Live, Cubase, REAPER, ...)
+  C:\Program Files\Common Files\CLAP\Rindu.clap   (Bitwig, REAPER)
+  Rindu.exe in the Start menu                     (plays without any recording app)

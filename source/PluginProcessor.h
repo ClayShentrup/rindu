@@ -2,12 +2,12 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
-#include "dsp/Kintsugi.h"
+#include "dsp/Rindu.h"
 
-class KintsugiProcessor : public juce::AudioProcessor {
+class RinduProcessor : public juce::AudioProcessor {
 public:
-    KintsugiProcessor();
-    ~KintsugiProcessor() override = default;
+    RinduProcessor();
+    ~RinduProcessor() override = default;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -17,7 +17,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Kintsugi"; }
+    const juce::String getName() const override { return "Rindu"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -37,10 +37,10 @@ public:
     std::atomic<float> level{0.f};   // smoothed output level, drives the glow of the gold seams
 
 private:
-    kin::Engine engine;
+    rnd::Engine engine;
     std::vector<float> mono, outL, outR;
     int program = 0;
     double meter = 0, meterCoef = 0.001;
-    kin::Params readParams() const;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KintsugiProcessor)
+    rnd::Params readParams() const;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RinduProcessor)
 };

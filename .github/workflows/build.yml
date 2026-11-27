@@ -27,46 +27,46 @@ jobs:
         if: runner.os == 'Windows'
         run: cmake -S . -B build
       - name: Build
-        run: cmake --build build --config Release --parallel 4 --target Kintsugi_All Kintsugi_CLAP
+        run: cmake --build build --config Release --parallel 4 --target Rindu_All Rindu_CLAP
       - name: Tests
         run: |
-          cmake --build build --config Release --target kintsugi_tests
+          cmake --build build --config Release --target rindu_tests
           ctest --test-dir build -C Release --output-on-failure
       - name: Package (macOS installer)
         if: runner.os == 'macOS'
         run: |
-          A="build/Kintsugi_artefacts/Release"
+          A="build/Rindu_artefacts/Release"
           R="pkgroot"
           mkdir -p "$R/Library/Audio/Plug-Ins/VST3" "$R/Library/Audio/Plug-Ins/Components" "$R/Library/Audio/Plug-Ins/CLAP" "$R/Applications" dist
-          ditto "$A/VST3/Kintsugi.vst3" "$R/Library/Audio/Plug-Ins/VST3/Kintsugi.vst3"
-          ditto "$A/AU/Kintsugi.component" "$R/Library/Audio/Plug-Ins/Components/Kintsugi.component"
-          ditto "$A/CLAP/Kintsugi.clap" "$R/Library/Audio/Plug-Ins/CLAP/Kintsugi.clap"
-          ditto "$A/Standalone/Kintsugi.app" "$R/Applications/Kintsugi.app"
-          for b in "$R"/Library/Audio/Plug-Ins/*/Kintsugi.* "$R/Applications/Kintsugi.app"; do codesign --force --deep -s - "$b"; done
-          V="${GITHUB_REF_NAME#v}"; case "$V" in [0-9]*) ;; *) V="1.0.0";; esac
-          pkgbuild --root "$R" --install-location / --identifier com.kintsugi.amp.pkg --version "$V" dist/Kintsugi.pkg
-          mkdir -p "dist/Kintsugi-macOS" && cp dist/Kintsugi.pkg "dist/Kintsugi-macOS/" && cp docs/INSTALL-macOS.txt "dist/Kintsugi-macOS/INSTALL.txt"
-          cd dist && ditto -c -k --keepParent Kintsugi-macOS Kintsugi-macOS.zip
+          ditto "$A/VST3/Rindu.vst3" "$R/Library/Audio/Plug-Ins/VST3/Rindu.vst3"
+          ditto "$A/AU/Rindu.component" "$R/Library/Audio/Plug-Ins/Components/Rindu.component"
+          ditto "$A/CLAP/Rindu.clap" "$R/Library/Audio/Plug-Ins/CLAP/Rindu.clap"
+          ditto "$A/Standalone/Rindu.app" "$R/Applications/Rindu.app"
+          for b in "$R"/Library/Audio/Plug-Ins/*/Rindu.* "$R/Applications/Rindu.app"; do codesign --force --deep -s - "$b"; done
+          V="${GITHUB_REF_NAME#v}"; case "$V" in [0-9]*) ;; *) V="2.0.0";; esac
+          pkgbuild --root "$R" --install-location / --identifier com.rindu.amp.pkg --version "$V" dist/Rindu.pkg
+          mkdir -p "dist/Rindu-macOS" && cp dist/Rindu.pkg "dist/Rindu-macOS/" && cp docs/INSTALL-macOS.txt "dist/Rindu-macOS/INSTALL.txt"
+          cd dist && ditto -c -k --keepParent Rindu-macOS Rindu-macOS.zip
       - name: Package (Windows installer)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          $v = "$env:GITHUB_REF_NAME".TrimStart("v"); if ($v -notmatch '^[0-9]') { $v = "1.0.0" }
-          $env:KINTSUGI_VERSION = $v
+          $v = "$env:GITHUB_REF_NAME".TrimStart("v"); if ($v -notmatch '^[0-9]') { $v = "2.0.0" }
+          $env:RINDU_VERSION = $v
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\kintsugi.iss
-          New-Item -ItemType Directory -Force -Path dist/Kintsugi-Windows | Out-Null
-          Copy-Item dist/Kintsugi-Setup.exe dist/Kintsugi-Windows/
-          Copy-Item docs/INSTALL-Windows.txt dist/Kintsugi-Windows/INSTALL.txt
-          Compress-Archive -Path dist/Kintsugi-Windows -DestinationPath dist/Kintsugi-Windows.zip
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\rindu.iss
+          New-Item -ItemType Directory -Force -Path dist/Rindu-Windows | Out-Null
+          Copy-Item dist/Rindu-Setup.exe dist/Rindu-Windows/
+          Copy-Item docs/INSTALL-Windows.txt dist/Rindu-Windows/INSTALL.txt
+          Compress-Archive -Path dist/Rindu-Windows -DestinationPath dist/Rindu-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Kintsugi-${{ matrix.name }}
+          name: Rindu-${{ matrix.name }}
           path: |
             dist/*.zip
-            dist/Kintsugi.pkg
-            dist/Kintsugi-Setup.exe
+            dist/Rindu.pkg
+            dist/Rindu-Setup.exe
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -82,8 +82,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/Kintsugi.pkg
-            dist/Kintsugi-Setup.exe
-            dist/Kintsugi-macOS.zip
-            dist/Kintsugi-Windows.zip
+            dist/Rindu.pkg
+            dist/Rindu-Setup.exe
+            dist/Rindu-macOS.zip
+            dist/Rindu-Windows.zip
           generate_release_notes: true

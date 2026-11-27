@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginEditor.h"
+#include "BinaryData.h"
 
 namespace kui {
 
+static juce::Font deco(float h) {   // Poiret One: the wordmark
+    static juce::Typeface::Ptr tf = juce::Typeface::createSystemTypefaceFor(BinaryData::PoiretOneRegular_ttf, BinaryData::PoiretOneRegular_ttfSize);
+    return juce::Font(juce::FontOptions(tf).withHeight(h));
+}
 static juce::Font serif(float h, bool italic = false) {
     return juce::Font(juce::FontOptions("Georgia", h, italic ? juce::Font::italic : juce::Font::plain));
 }
@@ -55,45 +60,6 @@ void KnobLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, f
     g.setColour(kGold.withAlpha(0.9f * alpha)); g.fillEllipse(cx - 2.5f, cy - 2.5f, 5, 5);
 }
 
-// ------------------------------------------------------------------ voice stones
-void VoiceStone::paint(juce::Graphics& g) {
-    const bool on = current && current() == index;
-    const auto b = getLocalBounds().toFloat();
-    const float r = 30, cx = b.getCentreX(), cy = 36;
-    if (on) {   // halo
-        juce::ColourGradient halo(kGold.withAlpha(0.35f), cx, cy, kGold.withAlpha(0.f), cx + r * 1.9f, cy, true);
-        g.setGradientFill(halo); g.fillEllipse(cx - r * 1.9f, cy - r * 1.9f, r * 3.8f, r * 3.8f);
-    }
-    g.setColour(juce::Colours::black.withAlpha(0.5f)); g.fillEllipse(cx - r + 1, cy - r + 3, 2 * r, 2 * r);
-    // each glaze its own tint: chime = celadon blue, glass = clear ice, ember = amber
-    const juce::Colour tint = index == 0 ? juce::Colour(0xff3b6c8f) : index == 1 ? juce::Colour(0xff8fb2c9) : juce::Colour(0xffb5712e);
-    juce::ColourGradient glaze(tint.brighter(on ? 0.5f : 0.15f), cx - r * 0.4f, cy - r * 0.5f, kNight, cx + r * 0.7f, cy + r * 0.9f, true);
-    g.setGradientFill(glaze); g.fillEllipse(cx - r, cy - r, 2 * r, 2 * r);
-    g.setColour(juce::Colours::white.withAlpha(on ? 0.14f : 0.07f)); g.fillEllipse(cx - r * 0.6f, cy - r * 0.8f, r * 0.85f, r * 0.5f);
-    // a gold mend across the bowl
-    juce::Path m; m.startNewSubPath(cx - r * 0.95f, cy - r * 0.12f);
-    m.lineTo(cx - r * 0.35f, cy + r * 0.05f); m.lineTo(cx - r * 0.05f, cy - r * 0.22f); m.lineTo(cx + r * 0.38f, cy + r * 0.18f); m.lineTo(cx + r * 0.96f, cy + r * 0.02f);
-    g.setColour((on ? kGoldHi : kGold.withAlpha(0.55f))); g.strokePath(m, juce::PathStrokeType(on ? 2.f : 1.3f));
-    g.setColour(on ? kGold : kGold.withAlpha(hover ? 0.75f : 0.4f)); g.drawEllipse(cx - r, cy - r, 2 * r, 2 * r, on ? 2.f : 1.2f);
-    g.setFont(serif(19.f, true)); g.setColour(on ? kGoldHi : kIvory.withAlpha(hover ? 0.95f : 0.7f));
-    g.drawText(name, juce::Rectangle<float>(0, cy + r + 6, b.getWidth(), 22), juce::Justification::centred);
-    g.setFont(sans(10.5f)); g.setColour(kMist.withAlpha(on ? 1.f : 0.75f));
-    g.drawText(sub, juce::Rectangle<float>(0, cy + r + 28, b.getWidth(), 14), juce::Justification::centred);
-}
-
-void Toggle::paint(juce::Graphics& g) {
-    const bool on = isOn && isOn();
-    const auto b = getLocalBounds().toFloat();
-    const float cx = b.getCentreX(), cy = 36, r = 12;
-    if (on) { juce::ColourGradient halo(kGold.withAlpha(0.45f), cx, cy, kGold.withAlpha(0.f), cx + 30, cy, true); g.setGradientFill(halo); g.fillEllipse(cx - 30, cy - 30, 60, 60); }
-    g.setColour(on ? kGoldHi : kNight); g.fillEllipse(cx - r, cy - r, 2 * r, 2 * r);
-    g.setColour(kGold); g.drawEllipse(cx - r, cy - r, 2 * r, 2 * r, 1.5f);
-    g.setFont(sans(11.5f));
-    spaced(g, kIvory.withAlpha(0.85f), label.toUpperCase(), juce::Rectangle<float>(0, 76, b.getWidth(), 16), juce::Justification::horizontallyCentred, 2.2f);
-    g.setFont(sans(10.f)); g.setColour(kMist);
-    g.drawText(on ? "on" : "off", juce::Rectangle<float>(0, 92, b.getWidth(), 14), juce::Justification::centred);
-}
-
 // ------------------------------------------------------------------ panel
 static const char* kIdleHelp = "Hover over anything to hear what it does.";
 
@@ -101,13 +67,15 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     help = kIdleHelp;
     struct Def { const char* id; const char* label; int row, col; const char* help; };
     const Def defs[] = {
-        {"volume", "volume", 0, 0, "Volume: how hard the first valve is driven. Chime breaks up early: under 3 it rings like glass, past 5 its edges tear. Glass stays clean all the way up; Ember sits in between."},
-        {"treble", "treble", 0, 1, "Treble: the top of the tone stack. Each voice has its own circuit: the Top Boost's treble and bass lean on each other, so move them slowly."},
-        {"middle", "middle", 0, 2, "Middle: only Glass has one (its three-band stack). Chime and Ember have no middle control in their circuits, so here it rests."},
-        {"bass", "bass", 0, 3, "Bass: the low end of the tone stack. On Chime, high bass with high volume blooms into a soft growl."},
-        {"cut", "cut", 0, 4, "Cut (Chime): a capacitor across the phase inverter that files the sharpest edge off the treble after the tone stack. Up = darker."},
-        {"master", "master", 0, 4, "Master (Ember): how hard the four EL84 power valves are pushed. Higher = more compression and a warm, rounded edge."},
-        {"output", "output", 0, 5, "Output: the final level, in decibels. Doesn't change the tone."},
+        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Under 3 it rings like glass; past 5 its edges start to tear."},
+        {"treble", "treble", 0, 1, "Treble: the top of the Top Boost tone stack. Treble and bass lean on each other, so move them slowly."},
+        {"bass", "bass", 0, 2, "Bass: the low end of the stack. High bass with high volume blooms into a soft growl."},
+        {"body", "body", 0, 3, "Body: the tone stack's mid resistor, made variable. Low = the scooped chime of a Top Boost (about 3 is the classic); up = fuller, flatter, thicker mids, the warm British clean."},
+        {"cut", "cut", 0, 4, "Cut: a capacitor across the phase inverter that files the sharpest edge off the treble after the tone stack. Up = darker."},
+        {"master", "master", 0, 5, "Master: how hard the power stage is pushed (a JFET pair built to bend like four EL84 valves). Higher = more compression and a warm, rounded edge."},
+        {"glass", "glass", 0, 6, "Glass: feedback from the speaker back into the phase inverter. 0 = loose and blooming, the speaker shaping the sound like a valve amp with no feedback; up = tighter lows and a flatter, steadier, cleaner response, toward solid-state glass."},
+        {"clip", "clip", 0, 7, "Clip: red LEDs clip the peaks before the tone stack. Flatter tops, more squash and sustain, and thicker, because they clip unevenly (two one way, one the other). 0 switches them out."},
+        {"output", "output", 0, 8, "Output: the final level, in decibels. Doesn't change the tone."},
         {"chorus", "chorus", 1, 0, "Chorus: the bucket-brigade chorus of the solid-state stereo amp. Dry in the left speaker, chorus in the right, so the room itself does the swirling. 0 = off."},
         {"rate", "rate", 1, 1, "Rate: how fast the chorus moves, from a slow tide (0.1 Hz) to a shimmer (3 Hz)."},
         {"echo", "echoes", 1, 2, "Echoes: two delays, left and right, feeding each other, filtered and gently wobbling, stacked the way Robin Guthrie stacks them."},
@@ -129,28 +97,6 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         if (auto* prm = apvts.getParameter(d.id)) k.s->setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
         knobs.push_back(std::move(k));
     }
-    const char* names[3] = {"Chime", "Glass", "Ember"};
-    const char* subs[3] = {"british valves, top boost", "solid state, stereo chorus", "warm valve clean"};
-    const char* vhelp[3] = {
-        "Chime: a 1960s British Top Boost circuit, modelled part by part: two preamp valves, a cathode follower, and four EL84s with no negative feedback. Chime and jangle.",
-        "Glass: a 1970s Japanese solid-state stereo amp. Clean to the rails, bright and exact; its chorus is the one so many records were made with.",
-        "Ember: a British valve clean. Two preamp stages, a two-knob tone stack and four EL84s under a master: round, warm and a little smoky when pushed."};
-    for (int i = 0; i < 3; ++i) {
-        auto st = std::make_unique<VoiceStone>(names[i], subs[i], i);
-        st->current = [this] { return voice(); };
-        st->choose = [this](int v) { if (auto* prm = apvts.getParameter("voice")) prm->setValueNotifyingHost(prm->convertTo0to1((float)v)); };
-        st->setHelpText(vhelp[i]);
-        st->addMouseListener(this, false);
-        addAndMakeVisible(*st);
-        stones.push_back(std::move(st));
-    }
-    bright = std::make_unique<Toggle>("bright");
-    bright->isOn = [this] { return apvts.getRawParameterValue("bright")->load() > 0.5f; };
-    bright->onClick = [this] { if (auto* prm = apvts.getParameter("bright")) prm->setValueNotifyingHost(prm->getValue() > 0.5f ? 0.f : 1.f); };
-    bright->setHelpText("Bright (Glass): a small capacitor across the volume control that lets the highest strings sparkle, most at low volume.");
-    bright->addMouseListener(this, false);
-    addAndMakeVisible(*bright);
-    for (auto id : {"voice", "bright"}) apvts.addParameterListener(id, this);
     buildArt();
     setSize(W, H);
     handleAsyncUpdate();
@@ -158,30 +104,10 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
 }
 
 Panel::~Panel() {
-    for (auto id : {"voice", "bright"}) apvts.removeParameterListener(id, this);
     for (auto& k : knobs) k.s->setLookAndFeel(nullptr);
 }
 
-bool Panel::knobActive(const juce::String& id) const {
-    const int v = voice();
-    if (id == "middle") return v == 1;
-    if (id == "cut") return v == 0;
-    if (id == "master") return v == 2;
-    return true;
-}
-
-void Panel::handleAsyncUpdate() {
-    const int v = voice();
-    for (auto& k : knobs) {
-        if (k.id == "cut") k.s->setVisible(v == 0);
-        else if (k.id == "master") k.s->setVisible(v == 2);
-        k.s->setEnabled(knobActive(k.id));
-    }
-    bright->setVisible(v == 1);
-    for (auto& s : stones) s->repaint();
-    bright->repaint();
-    repaint();
-}
+void Panel::handleAsyncUpdate() { repaint(); }
 
 void Panel::timerCallback() {
     if (still) return;
@@ -192,18 +118,15 @@ void Panel::timerCallback() {
 }
 
 juce::Point<int> Panel::knobCentre(int row, int col) const {
-    if (row == 0) return {96 + (int)std::lround(col * 784.0 / 5.0), 222};
+    if (row == 0) return {96 + (int)std::lround(col * 784.0 / 8.0), 222};
     return {96 + col * 112, 398};
 }
 
 void Panel::resized() {
     for (auto& k : knobs) {
-        const auto c = knobCentre(k.row, k.col); const int d = k.row == 0 ? 92 : 84;
+        const auto c = knobCentre(k.row, k.col); const int d = 84;
         k.s->setBounds(c.x - d / 2, c.y - d / 2, d, d);
     }
-    const auto bc = knobCentre(0, 4);
-    bright->setBounds(bc.x - 50, bc.y - 36, 100, 112);
-    for (int i = 0; i < 3; ++i) stones[(size_t)i]->setBounds(600 + i * 128, 22, 124, 112);
 }
 
 // the ground, and the mend: a few cracks crossing the lacquer, seeded so the panel is always the same panel
@@ -277,10 +200,10 @@ void Panel::paint(juce::Graphics& g) {
 
     // title
     juce::ColourGradient gold(kGoldHi, 40, 30, kGoldLo, 330, 110, false); gold.addColour(0.55, kGold);
-    g.setGradientFill(gold); g.setFont(serif(64.f, true));
-    g.drawText("kintsugi", juce::Rectangle<float>(44, 14, 400, 80), juce::Justification::centredLeft);
+    g.setGradientFill(gold); g.setFont(deco(92.f));
+    g.drawText("rindu", juce::Rectangle<float>(42, 4, 460, 100), juce::Justification::centredLeft);
     g.setFont(sans(11.5f));
-    spaced(g, kMist, "THREE AMPS, MENDED WITH GOLD", juce::Rectangle<float>(50, 92, 400, 16), juce::Justification::left, 2.6f);
+    spaced(g, kMist, "THREE LOVES, ONE AMP", juce::Rectangle<float>(50, 104, 400, 16), juce::Justification::left, 2.6f);
 
     // section marks
     auto mark = [&](const juce::String& s, float y) {
@@ -294,13 +217,12 @@ void Panel::paint(juce::Graphics& g) {
     // knob labels
     for (auto& k : knobs) {
         if (!k.s->isVisible()) continue;
-        const auto c = knobCentre(k.row, k.col); const bool on = knobActive(k.id);
+        const auto c = knobCentre(k.row, k.col); const bool on = true;
         const float y = (float)c.y + (k.row == 0 ? 46.f : 42.f);
         g.setFont(sans(11.5f));
         spaced(g, kIvory.withAlpha(on ? 0.9f : 0.35f), k.label.toUpperCase(), juce::Rectangle<float>((float)c.x - 60, y, 120, 16), juce::Justification::horizontallyCentred, 2.2f);
         g.setFont(serif(12.5f, true));
         juce::String val = k.id == "time" ? juce::String((int)k.s->getValue()) + " ms" : (k.id == "output" ? juce::String(k.s->getValue(), 1) + " dB" : juce::String(k.s->getValue(), 1));
-        if (!on) val = k.id == "middle" ? "glass only" : "";
         g.setColour(juce::Colours::black.withAlpha(0.7f)); g.drawText(val, juce::Rectangle<float>((float)c.x - 59.2f, y + 17.2f, 120, 15), juce::Justification::centred);
         g.setColour(on ? kGold.withAlpha(0.9f) : kMist.withAlpha(0.45f)); g.drawText(val, juce::Rectangle<float>((float)c.x - 60, y + 16, 120, 15), juce::Justification::centred);
     }
@@ -320,16 +242,14 @@ void Panel::paint(juce::Graphics& g) {
 void Panel::mouseEnter(const juce::MouseEvent& e) {
     for (auto& k : knobs) if (e.eventComponent == k.s.get()) { help = k.help; repaint(0, 478, W, 82); return; }
     if (auto* c = dynamic_cast<juce::SettableTooltipClient*>(e.eventComponent)) { help = c->getTooltip(); }
-    for (auto& s : stones) if (e.eventComponent == s.get()) help = s->getHelpText();
-    if (e.eventComponent == bright.get()) help = bright->getHelpText();
     repaint(0, 478, W, 82);
 }
 void Panel::mouseExit(const juce::MouseEvent&) { help = kIdleHelp; repaint(0, 478, W, 82); }
 
 } // namespace kui
 
-KintsugiEditor::KintsugiEditor(KintsugiProcessor& p) : AudioProcessorEditor(&p), panel(p.apvts, &p.level) {
+RinduEditor::RinduEditor(RinduProcessor& p) : AudioProcessorEditor(&p), panel(p.apvts, &p.level) {
     addAndMakeVisible(panel);
     setSize(kui::Panel::W, kui::Panel::H);
 }
-void KintsugiEditor::resized() { panel.setBounds(getLocalBounds()); }
+void RinduEditor::resized() { panel.setBounds(getLocalBounds()); }

@@ -1,13 +1,15 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kintsugi</title>
-<meta name="description" content="Three clean guitar amps, mended with gold: chime, glass and ember, with chorus, echoes and hall.">
+<title>Rindu</title>
+<meta name="description" content="Rindu: one guitar amp carrying chime, glass and warmth, designed as a JFET and class AB circuit, with chorus, echoes and hall.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poiret+One&display=swap" rel="stylesheet">
 <style>
 :root{--night:#0a1328;--deep:#12224a;--lac:#1a3266;--ivory:#eee6d3;--mist:#8d9bbd;--gold:#d9b25f;--goldhi:#f6dc97}
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(1200px 700px at 20% 0%,#1a3266 0%,#0d1a38 55%,#0a1328 100%) fixed;color:var(--ivory);font:17px/1.6 Georgia,"Times New Roman",serif}
 main{max-width:900px;margin:0 auto;padding:40px 16px 80px}
-h1{font-style:italic;font-weight:400;font-size:clamp(48px,10vw,84px);margin:0;line-height:1;background:linear-gradient(100deg,var(--goldhi),var(--gold) 55%,#8a6a2c);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1{font-family:"Poiret One",Georgia,serif;font-weight:400;letter-spacing:.02em;font-size:clamp(48px,10vw,84px);margin:0;line-height:1;background:linear-gradient(100deg,var(--goldhi),var(--gold) 55%,#8a6a2c);-webkit-background-clip:text;background-clip:text;color:transparent}
 .tag{font:12px/1.4 -apple-system,"Helvetica Neue",Arial,sans-serif;letter-spacing:.3em;color:var(--mist);margin:10px 0 28px}
 img{width:100%;height:auto;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.55);border:1px solid rgba(217,178,95,.35)}
 p{color:#d9d2c2}
@@ -30,41 +32,85 @@ audio{display:block;width:100%;margin-top:10px;filter:sepia(.25) saturate(.8)}
 label{font:14px -apple-system,"Helvetica Neue",Arial,sans-serif;color:var(--mist)}
 footer{margin-top:56px;text-align:right;font-style:italic;color:var(--gold)}
 a{color:var(--goldhi)}
+pre{background:rgba(10,19,40,.6);border:1px solid rgba(217,178,95,.25);border-radius:8px;padding:12px 14px;overflow-x:auto;font:14px/1.6 ui-monospace,Menlo,monospace;color:var(--ivory)}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}
+table{width:100%;border-collapse:collapse;font:14px/1.5 -apple-system,"Helvetica Neue",Arial,sans-serif;color:#d9d2c2}
+td,th{text-align:left;padding:8px 10px 8px 0;border-top:1px solid rgba(217,178,95,.18);vertical-align:top}
+th{color:var(--mist);font-weight:600}
+.scroll{overflow-x:auto}
+dl.knobs{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}
+dl.knobs dt{font-style:italic;color:var(--goldhi)}
+dl.knobs dd{margin:0;color:#d9d2c2;font-size:15px}
+@media (max-width:560px){dl.knobs{grid-template-columns:1fr}dl.knobs dd{margin-bottom:8px}}
 </style></head><body><main>
-<h1>kintsugi</h1>
-<div class="tag">THREE AMPS, MENDED WITH GOLD</div>
-<img src="screenshot.png" alt="The Kintsugi plugin: a blue lacquered panel crossed by gold seams, with three glazed bowls for the voices and gold knobs">
-<p><i>Kintsugi</i> is the Japanese art of mending broken pottery with gold, so the repair becomes the most beautiful part of the bowl. This is a guitar amp plug-in with three clean amps inside, each built from its circuit, and the air around them: a bucket-brigade chorus that splits across two speakers, two echoes that answer each other, and a long, slowly moving hall.</p>
+<h1>rindu</h1>
+<div class="tag">THREE LOVES, ONE AMP</div>
+<img src="screenshot.png" alt="The Rindu plugin: a deep blue panel crossed by gold seams, with nine amp knobs and eight effects knobs">
+<p><i>Rindu</i> means longing in Indonesian; Casey chose the name. It is one guitar amp that carries the three sounds he loves: the chime of a British Top Boost amp, the glass of a Japanese solid-state stereo chorus amp, and the warmth of a British valve clean. You move between them with the knobs, not with channels. Around the amp is the air: a bucket-brigade chorus split across two speakers, two echoes that answer each other, a long hall, and a swell.</p>
+<p>It was designed as a real circuit first: J201 JFET stages, each matched in SPICE to the valve stage it replaces, and an LM3886 class AB power amp. The plug-in simulates that netlist, sample by sample.</p>
 <div class="btns">
-<a class="btn main" href="https://github.com/ClayShentrup/kintsugi/releases/latest">Download for Mac or Windows</a>
+<a class="btn main" href="https://github.com/ClayShentrup/rindu/releases/latest">Download for Mac or Windows</a>
 <a class="btn" href="#samples">Listen</a>
-<a class="btn" href="https://github.com/ClayShentrup/kintsugi">Source</a>
+<a class="btn" href="https://github.com/ClayShentrup/rindu">Source</a>
 </div>
-<p style="font-size:15px;color:var(--mist)">Mac: <code>Kintsugi.pkg</code>. Windows: <code>Kintsugi-Setup.exe</code>. VST3, AU, CLAP and a standalone app; works in Reason 12.5 and newer and in any DAW that loads VST3, AU or CLAP.</p>
-<p style="font-size:14px;color:var(--mist)">Or with Homebrew on a Mac: <code>brew trust clayshentrup/tap</code>, then <code>brew install --cask clayshentrup/tap/kintsugi</code></p>
-
-<h2>THE VOICES</h2>
-<div class="voices">
-<div class="voice"><b>Chime</b><small>BRITISH VALVES, TOP BOOST</small><p>A 1960s Top Boost circuit, part by part, into four EL84s with no feedback. Under volume 3 it rings; past 5 its edges tear.</p></div>
-<div class="voice"><b>Glass</b><small>SOLID STATE, STEREO CHORUS</small><p>A 1970s solid-state stereo amp, clean to the rails, with its bucket-brigade chorus: dry on the left, chorus on the right.</p></div>
-<div class="voice"><b>Ember</b><small>WARM VALVE CLEAN</small><p>Two preamp stages, a two-knob tone stack and four EL84s under a master: round, warm, a little smoky when pushed.</p></div>
-</div>
+<p style="font-size:15px;color:var(--mist)">Mac: <code>Rindu.pkg</code>. Windows: <code>Rindu-Setup.exe</code>. VST3, AU, CLAP and a standalone app. It works in Reason 12.5 and newer, and in any other DAW that loads VST3, AU or CLAP.</p>
+<p style="font-size:15px;color:var(--mist);margin-bottom:6px">Or with Homebrew on a Mac:</p>
+<pre>brew tap clayshentrup/tap
+brew trust clayshentrup/tap
+brew install --cask rindu</pre>
+<p style="font-size:14px;color:var(--mist)">The installer asks for your Mac password, because it puts the plug-ins in the system's plug-in folders.</p>
 
 <section id="samples"><h2>SAMPLES</h2>
-<p>One guitar part, the lead from Broken Ladder's <i>the puzzle remains</i> (a Gretsch Duo Jet, straight in, no processing), through Kintsugi at ten settings, all at the same loudness.</p>
+<p>Every sample uses one guitar part: the lead from Broken Ladder's <i>the puzzle remains</i>, played on a Gretsch Duo Jet and recorded straight in with no processing. It runs through Rindu at ten settings, alone and all at the same loudness.</p>
 <label><input type="checkbox" id="cont" checked> play the next one when one ends</label>
 <ol class="smp">
-<li><div class="n">01</div><div class="t"><div class="v">Chime</div><div class="k">volume 2, treble 6, bass 4, cut 2 - no effects</div><audio controls preload="none" src="samples/01%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%202%20-%20no%20effects.opus"></audio></div></li>
-<li><div class="n">02</div><div class="t"><div class="v">Chime</div><div class="k">volume 2, treble 6, bass 4, cut 2 - chorus 3, echoes 3 at 250 ms, hall 3</div><audio controls preload="none" src="samples/02%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%202%20-%20chorus%203%2C%20echoes%203%20at%20250%20ms%2C%20hall%203.opus"></audio></div></li>
-<li><div class="n">03</div><div class="t"><div class="v">Chime</div><div class="k">volume 6, treble 5, bass 4, cut 4 - echoes 3, hall 3</div><audio controls preload="none" src="samples/03%20Chime%20-%20volume%206%2C%20treble%205%2C%20bass%204%2C%20cut%204%20-%20echoes%203%2C%20hall%203.opus"></audio></div></li>
-<li><div class="n">04</div><div class="t"><div class="v">Chime</div><div class="k">volume 2, treble 6, bass 4, cut 3 - chorus 6, echoes 6 at 260 ms, repeats 6, hall 5, decay 8</div><audio controls preload="none" src="samples/04%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%203%20-%20chorus%206%2C%20echoes%206%20at%20260%20ms%2C%20repeats%206%2C%20hall%205%2C%20decay%208.opus"></audio></div></li>
-<li><div class="n">05</div><div class="t"><div class="v">Glass</div><div class="k">volume 5, treble 6, middle 5, bass 4 - no effects</div><audio controls preload="none" src="samples/05%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20no%20effects.opus"></audio></div></li>
-<li><div class="n">06</div><div class="t"><div class="v">Glass</div><div class="k">volume 5, treble 6, middle 5, bass 4 - chorus 5, rate 3</div><audio controls preload="none" src="samples/06%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20chorus%205%2C%20rate%203.opus"></audio></div></li>
-<li><div class="n">07</div><div class="t"><div class="v">Glass</div><div class="k">volume 5, treble 6, middle 5, bass 4 - chorus 5, echoes 2 at 330 ms, hall 3</div><audio controls preload="none" src="samples/07%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20chorus%205%2C%20echoes%202%20at%20330%20ms%2C%20hall%203.opus"></audio></div></li>
-<li><div class="n">08</div><div class="t"><div class="v">Ember</div><div class="k">volume 3, treble 5, bass 5, master 5 - no effects</div><audio controls preload="none" src="samples/08%20Ember%20-%20volume%203%2C%20treble%205%2C%20bass%205%2C%20master%205%20-%20no%20effects.opus"></audio></div></li>
-<li><div class="n">09</div><div class="t"><div class="v">Ember</div><div class="k">volume 6, treble 5, bass 5, master 8 - echoes 2 at 380 ms, hall 2</div><audio controls preload="none" src="samples/09%20Ember%20-%20volume%206%2C%20treble%205%2C%20bass%205%2C%20master%208%20-%20echoes%202%20at%20380%20ms%2C%20hall%202.opus"></audio></div></li>
-<li><div class="n">10</div><div class="t"><div class="v">Glass</div><div class="k">volume 5, treble 5, middle 5, bass 4 - swell 6, chorus 3, echoes 5 at 480 ms, repeats 6, hall 7, decay 10</div><audio controls preload="none" src="samples/10%20Glass%20-%20volume%205%2C%20treble%205%2C%20middle%205%2C%20bass%204%20-%20swell%206%2C%20chorus%203%2C%20echoes%205%20at%20480%20ms%2C%20repeats%206%2C%20hall%207%2C%20decay%2010.opus"></audio></div></li>
+<li><div class="n">01</div><div class="t"><div class="v">Bare chime</div><div class="k">volume 2, treble 6, bass 4, body 2, cut 2, glass 0 - no effects</div><audio controls preload="none" src="samples/01%20Bare%20chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20body%202%2C%20cut%202%2C%20glass%200%20-%20no%20effects.opus"></audio></div></li>
+<li><div class="n">02</div><div class="t"><div class="v">Chime and water</div><div class="k">volume 3, treble 6, bass 4, body 3, glass 2 - chorus 3, echoes 3 at 250 ms, hall 3</div><audio controls preload="none" src="samples/02%20Chime%20and%20water%20-%20volume%203%2C%20treble%206%2C%20bass%204%2C%20body%203%2C%20glass%202%20-%20chorus%203%2C%20echoes%203%20at%20250%20ms%2C%20hall%203.opus"></audio></div></li>
+<li><div class="n">03</div><div class="t"><div class="v">Torn chime</div><div class="k">volume 7, treble 5, body 3, cut 4, master 9 - no effects</div><audio controls preload="none" src="samples/03%20Torn%20chime%20-%20volume%207%2C%20treble%205%2C%20body%203%2C%20cut%204%2C%20master%209%20-%20no%20effects.opus"></audio></div></li>
+<li><div class="n">04</div><div class="t"><div class="v">Glass</div><div class="k">volume 4, treble 6, body 7, master 5, glass 9 - no effects</div><audio controls preload="none" src="samples/04%20Glass%20-%20volume%204%2C%20treble%206%2C%20body%207%2C%20master%205%2C%20glass%209%20-%20no%20effects.opus"></audio></div></li>
+<li><div class="n">05</div><div class="t"><div class="v">Glass and water</div><div class="k">volume 4, treble 6, body 7, glass 9 - chorus 5, echoes 2 at 330 ms, hall 3</div><audio controls preload="none" src="samples/05%20Glass%20and%20water%20-%20volume%204%2C%20treble%206%2C%20body%207%2C%20glass%209%20-%20chorus%205%2C%20echoes%202%20at%20330%20ms%2C%20hall%203.opus"></audio></div></li>
+<li><div class="n">06</div><div class="t"><div class="v">Ember</div><div class="k">volume 4, treble 5, bass 5, body 9, cut 4, master 9 - no effects</div><audio controls preload="none" src="samples/06%20Ember%20-%20volume%204%2C%20treble%205%2C%20bass%205%2C%20body%209%2C%20cut%204%2C%20master%209%20-%20no%20effects.opus"></audio></div></li>
+<li><div class="n">07</div><div class="t"><div class="v">Ember, pushed</div><div class="k">volume 7, body 9, master 10 - echoes 2 at 380 ms, hall 2</div><audio controls preload="none" src="samples/07%20Ember%2C%20pushed%20-%20volume%207%2C%20body%209%2C%20master%2010%20-%20echoes%202%20at%20380%20ms%2C%20hall%202.opus"></audio></div></li>
+<li><div class="n">08</div><div class="t"><div class="v">Clip 5</div><div class="k">volume 4, treble 6, body 5 - no effects</div><audio controls preload="none" src="samples/08%20Clip%205%20-%20volume%204%2C%20treble%206%2C%20body%205%20-%20no%20effects.opus"></audio></div></li>
+<li><div class="n">09</div><div class="t"><div class="v">Long sustain, wide water</div><div class="k">volume 4, body 5, clip 7 - chorus 5, echoes 6 at 380 ms, repeats 7, hall 7, decay 9</div><audio controls preload="none" src="samples/09%20Long%20sustain%2C%20wide%20water%20-%20volume%204%2C%20body%205%2C%20clip%207%20-%20chorus%205%2C%20echoes%206%20at%20380%20ms%2C%20repeats%207%2C%20hall%207%2C%20decay%209.opus"></audio></div></li>
+<li><div class="n">10</div><div class="t"><div class="v">Swell and cathedral</div><div class="k">volume 4, body 6, glass 7, clip 3 - swell 6, chorus 3, echoes 5 at 480 ms, hall 7, decay 10</div><audio controls preload="none" src="samples/10%20Swell%20and%20cathedral%20-%20volume%204%2C%20body%206%2C%20glass%207%2C%20clip%203%20-%20swell%206%2C%20chorus%203%2C%20echoes%205%20at%20480%20ms%2C%20hall%207%2C%20decay%2010.opus"></audio></div></li>
 </ol></section>
+
+<h2>THE KNOBS</h2>
+<dl class="knobs">
+<dt>Volume</dt><dd>How hard the first JFET stages are driven. Under 3 it rings; past 5 its edges start to tear.</dd>
+<dt>Treble, Bass</dt><dd>The Top Boost tone stack.</dd>
+<dt>Body</dt><dd>The tone stack's middle resistor, made variable. Low is the scooped chime of a Top Boost; up is fuller and warmer.</dd>
+<dt>Cut</dt><dd>Files the sharpest edge off the treble. Up is darker.</dd>
+<dt>Master</dt><dd>How hard the power stage is driven. Turn it up for warmth.</dd>
+<dt>Glass</dt><dd>Feedback from the speaker into the phase inverter. At 0 the speaker shapes the sound; up, the lows tighten and it turns flatter and cleaner, toward solid state.</dd>
+<dt>Clip</dt><dd>Red LEDs clip the peaks before the tone stack: flatter tops, more squash and sustain. 0 switches them out.</dd>
+<dt>Chorus, Rate</dt><dd>A bucket-brigade chorus: dry in the left speaker, chorus in the right. 0 is off.</dd>
+<dt>Echoes, Time, Repeats</dt><dd>Two echoes. The right one is half again as long as the left.</dd>
+<dt>Hall, Decay</dt><dd>A long, slowly moving hall, from 1.5 to 12 seconds.</dd>
+<dt>Swell</dt><dd>Fades every new note in, like a volume pedal. 0 is off.</dd>
+</dl>
+<p style="font-size:15px">In hardware, the chorus and the swell are analog; the echoes and the hall run on a DSP chip. Eight presets come with it, starting with <i>Kintsugi Station</i>.</p>
+
+<h2>THE CIRCUIT</h2>
+<p style="font-size:15px">Each JFET stage was chosen by sweeping J201 resistor values in ngspice and matching its transfer curve to the valve stage it replaces. The error is RMS over the stage's whole input range, as a share of its output swing.</p>
+<div class="scroll"><table>
+<tr><th>Stage</th><th>J201 circuit</th><th>Shape error</th></tr>
+<tr><td>V1, the bright input triode</td><td>22k drain, 100R source bypassed by 470u</td><td>0.92%</td></tr>
+<tr><td>Top Boost gain stage</td><td>82k drain, 3.3k source bypassed by 10u, into a follower</td><td>1.18%</td></tr>
+<tr><td>Phase inverter</td><td>J201 long-tailed pair, 47k drains, 47R per side, 47k tail</td><td>0.68%</td></tr>
+<tr><td>Four EL84s, push-pull</td><td>J201 pair, 4.7k drains, 1k per side, 6.8k tail, plus a junction limiter</td><td>0.80% shape, 3.1% middle slope</td></tr>
+</table></div>
+<p style="font-size:15px">The plug-in's circuit was checked node by node against ngspice running the netlist (tone bursts from -40 to -4 dBFS, seven nodes, Glass at 0):</p>
+<div class="scroll"><table>
+<tr><th>Setting</th><th>Residual</th></tr>
+<tr><td>volume 3 (the default)</td><td>-40 to -47 dB</td></tr>
+<tr><td>volume 5, clip 6</td><td>-42 to -51 dB</td></tr>
+<tr><td>volume 8, master 9</td><td>-26 to -34 dB</td></tr>
+<tr><td>everything on 10, clip 10</td><td>-17 to -32 dB</td></tr>
+</table></div>
+<p style="font-size:15px">Everything on 10 is the loosest match. When every stage clips at once, the sound there is close, not exact. Every pot except Glass is 100k or less, so a production amp could recall presets with digital pots. Glass is still 1M; scaling its network by ten gives the same response, and that is the next hardware change. The schematic, parts list and verification scripts are in <a href="https://github.com/ClayShentrup/rindu/tree/main/hardware">hardware/</a>.</p>
+
 <footer>for kintsugi station</footer>
 </main>
 <script>

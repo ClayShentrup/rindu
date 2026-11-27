@@ -1,7 +1,7 @@
 build/
 .DS_Store
 *.f32
-tools/kintsugi_cli
+tools/rindu_cli
 research/
 samples/src/
 samples/refs/
@@ -10,3 +10,6 @@ tools/fit/*.json
 samples/out/
 docs/screenshot_*.png
 !tests/golden/*.f32
+hardware/spice/jfet_check
+hardware/spice/valve_curves
+hardware/verify/plugin_nodes

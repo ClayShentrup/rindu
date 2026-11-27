@@ -1,9 +1,9 @@
 """Render docs/samples from docs/samples/permutations.txt: the puzzle-remains lead DI (samples/src, not in the repo) through
-kintsugi_cli, trimmed, -18 LUFS, Opus (128 kbps VBR, encoded straight from the float WAV).
+rindu_cli, trimmed, -18 LUFS, Opus (128 kbps VBR, encoded straight from the float WAV).
 Needs numpy, soundfile, pyloudnorm and ffmpeg with libopus."""
 import numpy as np, soundfile as sf, pyloudnorm as pl, subprocess, os, glob
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = f"{R}/samples/tmp"; os.makedirs(T, exist_ok=True)
-CLI = f"{R}/build/kintsugi_cli"
+CLI = f"{R}/build/rindu_cli"
 for line in open(f"{R}/docs/samples/permutations.txt"):
     name, args = line.rstrip("\n").split("|")
     subprocess.run([CLI, f"{R}/samples/src/puzzle_lead_cut.wav", f"{T}/r.wav"] + args.split(), check=True)

@@ -1,0 +1,111 @@
+* Rindu: the whole amp up to the speaker, as built (J201 vendor model, ideal op-amp buffers, LED and junction diodes).
+* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBODY, RCLIP, MAS, RCUT; input is a PWL file.
+.include j201.lib
+.model LEDU D(IS=__ISU__ N=__NU__)
+.model LEDD D(IS=__ISD__ N=__ND__)
+.model JJ D(IS=114.5f N=1)
+VDD dd 0 DC 24
+VB4 b4 0 DC 4
+AIN %vd([in 0]) insrc
+.model insrc filesource (file="__PWL__" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)
+* input pad and V1 (22k / 100R || 470u)
+EPAD g1 0 in 0 __KPAD__
+J1 d1 g1 s1 J201
+RD1 dd d1 22k
+RS1 s1 0 100
+CS1 s1 0 470u
+* buffer (x kVolBuf, AC) -> 5.1k -> 5n -> Volume 47k log (1n across its top)
+CB1 d1 d1a 10u
+RB1 d1a 0 10Meg
+EBUF1 b1 0 d1a 0 __KVOL__
+R51 b1 v0 5.1k
+CV1 v0 v1 5n
+RVT v1 vw {47k*(1-__VA__)+1}
+CVT v1 vw 1n
+RVB vw 0 {47k*__VA__+1}
+* Top Boost stage (82k / 3.3k || 10u) DC-coupled into its follower (100k)
+J2 d2 vw s2 J201
+RD2 dd d2 82k
+RS2 s2 0 3.3k
+CS2 s2 0 10u
+J3 dd d2 f J201
+RF f 0 100k
+* Clip: TL072 buffer -> 1u -> 22k -> node X; LED strings (+ the pot) to ground; X buffered into the stack
+EBUF3 fb 0 f 0 1
+CC fb fc 1u
+RCC fc x 22k
+RPOT x xl __RCLIP__
+DU xl 0 LEDU
+DD 0 xl LEDD
+EBUF2 sb 0 x 0 1
+* stack (scaled): 100R in; 500p; treble 100k log; bass 100k log; 220n x2; Body; 10k slope; 40k load
+RSRC sb s0 100
+C1 s0 s1t 500p
+RT1 s1t s5 {100k*(1-__TT__)}
+RT2 s5 s2t {100k*__TT__}
+RB1x s2t s4 {100k*(1-__BB__)}
+RB2x s4 0 {100k*__BB__+1}
+C2 s2t s3 220n
+C3 s3 s4 220n
+RBODY s4 0 __RBODY__
+RSL s3 s0 10k
+RLD s5 0 40k
+* Master and the 0.395 divider (x kMix), 3 Hz coupling into the first gate of the phase inverter
+EMX mx 0 s5 0 {__MAS__*__KMIX__}
+CMX mx gpi 0.53u
+RMX gpi b4 100k
+* phase inverter: J201 pair, 47k drains, 47R per side, 47k tail; second gate at 4 V (Glass off)
+J4 pd1 gpi ps1 J201
+J5 pd2 b4 ps2 J201
+RPD1 dd pd1 47k
+RPD2 dd pd2 47k
+RPS1 ps1 pt 47
+RPS2 ps2 pt 47
+RPT pt 0 47k
+* TL072 x kGainPP each side (AC), then Cut (ro 22k, rc/2 + C2 per side)
+CP1 pd1 pa 10u
+RP1 pa 0 10Meg
+CP2 pd2 pb 10u
+RP2 pb 0 10Meg
+EA oa 0 pa 0 __KPP__
+EB ob 0 pb 0 __KPP__
+ROA oa ca 22k
+RCA ca cak {__RCUT__/2}
+CCA cak 0 16.9n
+ROB ob cb 22k
+RCB cb cbk {__RCUT__/2}
+CCB cbk 0 16.9n
+EA2 ca2 0 ca 0 1
+EB2 cb2 0 cb 0 1
+* coupled gates of the power pair: 4.7k -> 0.39u -> gate, 100k leak to 4 V
+RGA ca2 gaa 4.7k
+CGA gaa ga 0.39u
+RLA ga b4 100k
+RGB cb2 gbb 4.7k
+CGB gbb gb 0.39u
+RLB gb b4 100k
+* power pair (4.7k drains, 1k per side, 6.8k tail) with the limiter across its drains: 4 junctions each way through 4.7k
+J6 qd1 ga qs1 J201
+J7 qd2 gb qs2 J201
+RQD1 dd qd1 4.7k
+RQD2 dd qd2 4.7k
+RQS1 qs1 qt 1k
+RQS2 qs2 qt 1k
+RQT qt 0 6.8k
+RL qd1 l0 4.7k
+DL1 l0 l1 JJ
+DL2 l1 l2 JJ
+DL3 l2 l3 JJ
+DL4 l3 qd2 JJ
+DM1 qd2 m1 JJ
+DM2 m1 m2 JJ
+DM3 m2 m3 JJ
+DM4 m3 l0 JJ
+.options method=gear reltol=1e-4 abstol=1e-11 vntol=1e-6 gmin=1e-12 rshunt=1e12
+.tran 2.6041667u __TEND__ 0 2.6041667u
+.control
+run
+linearize
+wrdata __OUT__ v(d1) v(f) v(x) v(s5) v(pd1) v(pd2) v(qd1) v(qd2)
+.endc
+.end
