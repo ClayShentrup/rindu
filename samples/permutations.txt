@@ -1,0 +1,10 @@
+01 Chime - volume 2, treble 6, bass 4, cut 2 - no effects|voice=0 volume=2 treble=6 bass=4 cut=2 chorus=0 delaymix=0 hallmix=0
+02 Chime - volume 2, treble 6, bass 4, cut 2 - chorus 3, echoes 3 at 250 ms, hall 3|voice=0 volume=2 treble=6 bass=4 cut=2 chorus=3 rate=3 delaymix=3 delayms=250 feedback=4 hallmix=3 decay=6
+03 Chime - volume 6, treble 5, bass 4, cut 4 - echoes 3, hall 3|voice=0 volume=6 treble=5 bass=4 cut=4 chorus=0 delaymix=3 delayms=250 feedback=4 hallmix=3 decay=5
+04 Chime - volume 2, treble 6, bass 4, cut 3 - chorus 6, echoes 6 at 260 ms, repeats 6, hall 5, decay 8|voice=0 volume=2 treble=6 bass=4 cut=3 chorus=6 rate=2 delaymix=6 delayms=260 feedback=6 hallmix=5 decay=8
+05 Glass - volume 5, treble 6, middle 5, bass 4 - no effects|voice=1 volume=5 treble=6 middle=5 bass=4 chorus=0 delaymix=0 hallmix=0
+06 Glass - volume 5, treble 6, middle 5, bass 4 - chorus 5, rate 3|voice=1 volume=5 treble=6 middle=5 bass=4 chorus=5 rate=3 delaymix=0 hallmix=0
+07 Glass - volume 5, treble 6, middle 5, bass 4 - chorus 5, echoes 2 at 330 ms, hall 3|voice=1 volume=5 treble=6 middle=5 bass=4 chorus=5 rate=3 delaymix=2 delayms=330 feedback=3 hallmix=3 decay=5
+08 Ember - volume 3, treble 5, bass 5, master 5 - no effects|voice=2 volume=3 treble=5 bass=5 master=5 chorus=0 delaymix=0 hallmix=0
+09 Ember - volume 6, treble 5, bass 5, master 8 - echoes 2 at 380 ms, hall 2|voice=2 volume=6 treble=5 bass=5 master=8 chorus=0 delaymix=2 delayms=380 feedback=3 hallmix=2 decay=4
+10 Glass - volume 5, treble 5, middle 5, bass 4 - swell 6, chorus 3, echoes 5 at 480 ms, repeats 6, hall 7, decay 10|voice=1 volume=5 treble=5 middle=5 bass=4 swell=6 chorus=3 rate=2 delaymix=5 delayms=480 feedback=6 hallmix=7 decay=10

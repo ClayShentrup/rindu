@@ -1,0 +1,11 @@
+build/
+.DS_Store
+*.f32
+tools/kintsugi_cli
+research/
+samples/src/
+samples/refs/
+samples/tmp/
+tools/fit/*.json
+samples/out/
+docs/screenshot_*.png

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
+#include "dsp/Kintsugi.h"
+
+class KintsugiProcessor : public juce::AudioProcessor {
+public:
+    KintsugiProcessor();
+    ~KintsugiProcessor() override = default;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "Kintsugi"; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 12.0; }
+
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return program; }
+    void setCurrentProgram(int) override;
+    const juce::String getProgramName(int) override;
+    void changeProgramName(int, const juce::String&) override {}
+
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    std::atomic<float> level{0.f};   // smoothed output level, drives the glow of the gold seams
+
+private:
+    kin::Engine engine;
+    std::vector<float> mono, outL, outR;
+    int program = 0;
+    double meter = 0, meterCoef = 0.001;
+    kin::Params readParams() const;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KintsugiProcessor)
+};

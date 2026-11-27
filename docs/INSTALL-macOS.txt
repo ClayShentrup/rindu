@@ -1,0 +1,15 @@
+Kintsugi for macOS (Apple Silicon and Intel)
+
+1. Double-click Kintsugi.pkg.
+2. macOS will say it can't check the developer. Click Done (or OK).
+3. Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to Kintsugi.pkg.
+   Enter your password when asked, then click through the installer.
+4. Open Reason (12.5 or newer). It scans for new plug-ins when it starts.
+   In the rack: Create > Effects (or right-click > Effects), and choose Kintsugi under VST3 Plug-ins.
+
+The installer puts Kintsugi in the standard places, for every app that loads plug-ins:
+  /Library/Audio/Plug-Ins/VST3/Kintsugi.vst3          (Reason, Ableton Live, Cubase, REAPER, ...)
+  /Library/Audio/Plug-Ins/Components/Kintsugi.component (Logic, GarageBand)
+  /Library/Audio/Plug-Ins/CLAP/Kintsugi.clap           (Bitwig, REAPER)
+  /Applications/Kintsugi.app                            (plays without any recording app:
+                                                         pick your interface in its Options)
