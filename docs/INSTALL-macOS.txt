@@ -13,3 +13,7 @@ The installer puts Kintsugi in the standard places, for every app that loads plu
   /Library/Audio/Plug-Ins/CLAP/Kintsugi.clap           (Bitwig, REAPER)
   /Applications/Kintsugi.app                            (plays without any recording app:
                                                          pick your interface in its Options)
+
+Or, with Homebrew (https://brew.sh), skip all of the above and run in Terminal:
+  brew trust clayshentrup/tap
+  brew install --cask clayshentrup/tap/kintsugi

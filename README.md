@@ -8,6 +8,8 @@ This is a guitar amp plug-in with three clean amps inside, each built from its c
 
 **[Download for Mac or Windows](https://github.com/ClayShentrup/kintsugi/releases/latest)**: `Kintsugi.pkg` (Mac) or `Kintsugi-Setup.exe` (Windows). VST3, AU, CLAP and a standalone app. It works in Reason 12.5 and newer, and in every other DAW that loads VST3, AU or CLAP plug-ins.
 
+Or with [Homebrew](https://brew.sh) on a Mac: `brew trust clayshentrup/tap`, then `brew install --cask clayshentrup/tap/kintsugi`
+
 ## The three voices
 
 | | | |
