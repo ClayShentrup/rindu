@@ -115,7 +115,15 @@ void KintsugiProcessor::getStateInformation(juce::MemoryBlock& destData) {
 }
 void KintsugiProcessor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
-        if (xml->hasTagName(apvts.state.getType())) apvts.replaceState(juce::ValueTree::fromXml(*xml));
+        if (xml->hasTagName(apvts.state.getType())) {
+            apvts.replaceState(juce::ValueTree::fromXml(*xml));
+            // replaceState skips a parameter whose rounded value already matches (a switch left at 0.48 reads as "off"),
+            // so write every stored value back explicitly
+            for (auto* p : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*>(p))
+                    if (auto* v = apvts.getRawParameterValue(rp->getParameterID()))
+                        rp->setValueNotifyingHost(rp->convertTo0to1(v->load()));
+        }
 }
 
 #ifndef KINTSUGI_NO_PLUGIN_ENTRY
