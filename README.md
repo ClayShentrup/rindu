@@ -28,16 +28,16 @@ One guitar part, the lead from Broken Ladder's *the puzzle remains* (a Gretsch D
 
 | | Settings |
 |---|---|
-| 01 | [Chime - volume 2, treble 6, bass 4, cut 2 - no effects](docs/samples/01%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%202%20-%20no%20effects.ogg) |
-| 02 | [Chime - volume 2, treble 6, bass 4, cut 2 - chorus 3, echoes 3 at 250 ms, hall 3](docs/samples/02%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%202%20-%20chorus%203%2C%20echoes%203%20at%20250%20ms%2C%20hall%203.ogg) |
-| 03 | [Chime - volume 6, treble 5, bass 4, cut 4 - echoes 3, hall 3](docs/samples/03%20Chime%20-%20volume%206%2C%20treble%205%2C%20bass%204%2C%20cut%204%20-%20echoes%203%2C%20hall%203.ogg) |
-| 04 | [Chime - volume 2, treble 6, bass 4, cut 3 - chorus 6, echoes 6 at 260 ms, repeats 6, hall 5, decay 8](docs/samples/04%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%203%20-%20chorus%206%2C%20echoes%206%20at%20260%20ms%2C%20repeats%206%2C%20hall%205%2C%20decay%208.ogg) |
-| 05 | [Glass - volume 5, treble 6, middle 5, bass 4 - no effects](docs/samples/05%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20no%20effects.ogg) |
-| 06 | [Glass - volume 5, treble 6, middle 5, bass 4 - chorus 5, rate 3](docs/samples/06%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20chorus%205%2C%20rate%203.ogg) |
-| 07 | [Glass - volume 5, treble 6, middle 5, bass 4 - chorus 5, echoes 2 at 330 ms, hall 3](docs/samples/07%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20chorus%205%2C%20echoes%202%20at%20330%20ms%2C%20hall%203.ogg) |
-| 08 | [Ember - volume 3, treble 5, bass 5, master 5 - no effects](docs/samples/08%20Ember%20-%20volume%203%2C%20treble%205%2C%20bass%205%2C%20master%205%20-%20no%20effects.ogg) |
-| 09 | [Ember - volume 6, treble 5, bass 5, master 8 - echoes 2 at 380 ms, hall 2](docs/samples/09%20Ember%20-%20volume%206%2C%20treble%205%2C%20bass%205%2C%20master%208%20-%20echoes%202%20at%20380%20ms%2C%20hall%202.ogg) |
-| 10 | [Glass - volume 5, treble 5, middle 5, bass 4 - swell 6, chorus 3, echoes 5 at 480 ms, repeats 6, hall 7, decay 10](docs/samples/10%20Glass%20-%20volume%205%2C%20treble%205%2C%20middle%205%2C%20bass%204%20-%20swell%206%2C%20chorus%203%2C%20echoes%205%20at%20480%20ms%2C%20repeats%206%2C%20hall%207%2C%20decay%2010.ogg) |
+| 01 | [Chime - volume 2, treble 6, bass 4, cut 2 - no effects](docs/samples/01%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%202%20-%20no%20effects.opus) |
+| 02 | [Chime - volume 2, treble 6, bass 4, cut 2 - chorus 3, echoes 3 at 250 ms, hall 3](docs/samples/02%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%202%20-%20chorus%203%2C%20echoes%203%20at%20250%20ms%2C%20hall%203.opus) |
+| 03 | [Chime - volume 6, treble 5, bass 4, cut 4 - echoes 3, hall 3](docs/samples/03%20Chime%20-%20volume%206%2C%20treble%205%2C%20bass%204%2C%20cut%204%20-%20echoes%203%2C%20hall%203.opus) |
+| 04 | [Chime - volume 2, treble 6, bass 4, cut 3 - chorus 6, echoes 6 at 260 ms, repeats 6, hall 5, decay 8](docs/samples/04%20Chime%20-%20volume%202%2C%20treble%206%2C%20bass%204%2C%20cut%203%20-%20chorus%206%2C%20echoes%206%20at%20260%20ms%2C%20repeats%206%2C%20hall%205%2C%20decay%208.opus) |
+| 05 | [Glass - volume 5, treble 6, middle 5, bass 4 - no effects](docs/samples/05%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20no%20effects.opus) |
+| 06 | [Glass - volume 5, treble 6, middle 5, bass 4 - chorus 5, rate 3](docs/samples/06%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20chorus%205%2C%20rate%203.opus) |
+| 07 | [Glass - volume 5, treble 6, middle 5, bass 4 - chorus 5, echoes 2 at 330 ms, hall 3](docs/samples/07%20Glass%20-%20volume%205%2C%20treble%206%2C%20middle%205%2C%20bass%204%20-%20chorus%205%2C%20echoes%202%20at%20330%20ms%2C%20hall%203.opus) |
+| 08 | [Ember - volume 3, treble 5, bass 5, master 5 - no effects](docs/samples/08%20Ember%20-%20volume%203%2C%20treble%205%2C%20bass%205%2C%20master%205%20-%20no%20effects.opus) |
+| 09 | [Ember - volume 6, treble 5, bass 5, master 8 - echoes 2 at 380 ms, hall 2](docs/samples/09%20Ember%20-%20volume%206%2C%20treble%205%2C%20bass%205%2C%20master%208%20-%20echoes%202%20at%20380%20ms%2C%20hall%202.opus) |
+| 10 | [Glass - volume 5, treble 5, middle 5, bass 4 - swell 6, chorus 3, echoes 5 at 480 ms, repeats 6, hall 7, decay 10](docs/samples/10%20Glass%20-%20volume%205%2C%20treble%205%2C%20middle%205%2C%20bass%204%20-%20swell%206%2C%20chorus%203%2C%20echoes%205%20at%20480%20ms%2C%20repeats%206%2C%20hall%207%2C%20decay%2010.opus) |
 
 ## The knobs
 
@@ -58,7 +58,7 @@ cmake --build build --config Release --target Kintsugi_All Kintsugi_CLAP
 
 The whole sound is in one header, [`source/dsp/Kintsugi.h`](source/dsp/Kintsugi.h). `tools/kintsugi_cli` renders a WAV file through it offline (`kintsugi_cli in.wav out.wav voice=0 volume=2 chorus=3 ...`).
 
-**Tests.** `ctest --test-dir build -C Release` runs [`tests/kintsugi_tests.cpp`](tests/kintsugi_tests.cpp) on every CI build: golden input/output pairs for all three voices and the effects (short plucked-string signals whose output must match [`tests/golden`](tests/golden) to -100 dB, so any change to the sound fails), a check that every solver converges (a 1 ppm input change must move the output by no more than -95 dB), hard high notes that must stay free of subharmonics and inside an aliasing budget, the grid and network solves against their exact equations, knob moves that must not click, and extreme settings that must stay finite and fall silent. When the sound is meant to change, `kintsugi_tests --update` rewrites the goldens in the same commit. `tools/render_samples.py` rebuilds the listening samples (Ogg Vorbis, quality 5).
+**Tests.** `ctest --test-dir build -C Release` runs [`tests/kintsugi_tests.cpp`](tests/kintsugi_tests.cpp) on every CI build: golden input/output pairs for all three voices and the effects (short plucked-string signals whose output must match [`tests/golden`](tests/golden) to -100 dB, so any change to the sound fails), a check that every solver converges (a 1 ppm input change must move the output by no more than -95 dB), hard high notes that must stay free of subharmonics and inside an aliasing budget, the grid and network solves against their exact equations, knob moves that must not click, and extreme settings that must stay finite and fall silent. When the sound is meant to change, `kintsugi_tests --update` rewrites the goldens in the same commit. `tools/render_samples.py` rebuilds the listening samples (Opus, 128 kbps VBR).
 
 ## Credits
 
