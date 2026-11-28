@@ -282,7 +282,7 @@ int main(int argc, char** argv) {
         check(stiff, "sag 0: the rail stays exactly 24 V (the circuit is out)", "%.0f (limit %.0f)", stiff ? 1.0 : 0.0, 1);
         check(lo[1] < 22 && lo[2] < lo[1], "sag 5 and 10 droop the rail under a hard note", "%.2f V at sag 10 (limit below sag 5's)", lo[2], lo[1]);
         check(lo[2] > 24 - 4.53e3 * 1.2 / 820 - 1e-6, "the rail never falls below its floor (17.4 V)", "%.3f V (limit %.3f)", lo[2], 24 - 4.53e3 * 1.2 / 820);
-        check(back[2] > 23.99, "the rail recovers within 0.5 s of the note", "%.3f V (limit %.2f)", back[2], 23.99);
+        check(back[2] > 23.9, "the rail recovers within 0.5 s of the note (to 0.1 V)", "%.3f V (limit %.2f)", back[2], 23.9);
         check(settled[1] < settled[0] && settled[2] < settled[1], "more sag, more give: the held note settles lower", "%.2f dB at sag 10 vs sag 0 (limit < 0)", settled[2] - settled[0], 0);
         Engine e; e.prepare(FS); Params p = P({{"volume", 7}, {"master", 9}, {"sag", 6}}); e.setParams(p);
         for (int i = 0; i < (int)(0.3 * FS); ++i) { double l, r; e.tick(tone[(size_t)i], l, r); }

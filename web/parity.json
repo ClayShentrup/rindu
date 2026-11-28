@@ -124,6 +124,60 @@
         "output": -24,
         "involts": 0.6
       }
+    },
+    {
+      "name": "pedal: drive 6, fuzz 5",
+      "knobs": {
+        "drive": 6,
+        "fuzz": 5
+      }
+    },
+    {
+      "name": "pedal: drive 10, fuzz 10, level 10, volume 7",
+      "knobs": {
+        "drive": 10,
+        "fuzz": 10,
+        "level": 10,
+        "volume": 7
+      }
+    },
+    {
+      "name": "chorus 8, feedback 6, rate 2.5",
+      "knobs": {
+        "chorus": 8,
+        "chfb": 6,
+        "rate": 2.5
+      }
+    },
+    {
+      "name": "echo 6, tape (age 9)",
+      "knobs": {
+        "echo": 6,
+        "age": 9,
+        "repeats": 6,
+        "time": 360
+      }
+    },
+    {
+      "name": "reverb 8, decay 9, shimmer 6",
+      "knobs": {
+        "hall": 8,
+        "decay": 9,
+        "shimmer": 6
+      }
+    },
+    {
+      "name": "clip 10, volume 5",
+      "knobs": {
+        "clip": 10,
+        "volume": 5
+      }
+    },
+    {
+      "name": "swell 6",
+      "knobs": {
+        "swell": 6
+      }
     }
   ]
 }

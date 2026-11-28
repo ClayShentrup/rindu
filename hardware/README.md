@@ -14,19 +14,19 @@ The signal runs from left to right. The valve stage that each JFET stage replace
    - **LEDs**: 4.7k into node K, with two strings to ground: a red LED and two 1N4007s one way (2.75 V at 1 mA), a red LED and one 1N4007 the other (2.15 V), so the clipping is asymmetric.
    - **Makeup**: the other half of the OPA2134, ×4.65 (1 + 36.5k / 10k), which undoes 0.108 × 2: just above 0 the stage is unity, and the LEDs only touch the loudest peaks at full Volume. Turning Clip up drives the LEDs harder while the makeup holds their output where the stack already saw it, so Clip adds saturation and compression at every Volume. Below about Volume 5 it also adds level, as an overdrive does (up to 13 dB at Volume 3 and Clip 10); from Volume 7 up, under 2 dB.
    - Both op-amps run on ±15 V (±13.5 V of swing). Since 2.0 Clip had been the LED string itself on the node between the follower and the stack; it clamped that node, so it starved the stages after it and from Volume 6 up lowered the amp's distortion instead of adding to it.
-5. **Tone stack.** A buffer, then the Top Boost treble/bass stack scaled ÷10: 100R source, 500p, a 100k log treble pot, a 100k log bass pot, two 220n caps, a 10k slope resistor, and a 40k load. **Body** is the stack's middle resistor (330R plus a 10k audio pot).
+5. **Tone stack.** A buffer, then the Top Boost treble/bass stack scaled ÷10: 100R source, 500p, a 100k log treble pot, a 100k log bass pot with 33k in series with its top (2.2), two 220n caps, a 10k slope resistor, and a 40k load. **Body** is the stack's middle resistor (330R plus a 10k audio pot), from the bass pot's wiper to ground. The 33k keeps full Bass from shorting the treble pot's bottom through the bass pot to Body: without it the lows fell 17 dB between Bass 9 and 10.
 6. **Master.** A 100k pot with a custom law (the usual 10% log law from 7 up; below 7, an even 5 dB per number, fading to off at 0; in a production run the digital pot follows it), then a 0.28 divider (0.395 in v2.0), then 0.53u into the first gate of the phase inverter, with 100k to the 4 V bias.
 7. **Phase inverter.** A J201 long-tailed pair: 47k drains, 47R per side, 47k tail, gates at 4 V. [The AC30's long-tailed pair.]
-8. **Cut.** A TL072 stage on each side that attenuates by 0.6 (it gained 2.14 in v2.0, which drove the power pair ten times past its knee, so even soft picking was torn), then 22k per side into a 100k pot plus 16.9n across the two sides (rc runs from 1k to 101k).
+8. **Cut.** A TL072 stage on each side that attenuates by 0.6 (it gained 2.14 in v2.0, which drove the power pair ten times past its knee, so even soft picking was torn), then 22k per side into a 100k pot in series with 8.45n (two 16.9n in series) across the two sides, rc running from 1k to 101k. Each side sees rc/2 and 16.9n to the midpoint: a shelf from 130 Hz at Cut 0 down to a low-pass from 420 Hz at Cut 10.
 9. **Power pair.** On each side, the TL072 output (referenced to the pair's bias), 4.7k, then 0.39u into a gate, with a 100k leak to the pair's bias (4 V at rest; see Sag). The pair itself is a J201 pair with 4.7k drains, 1k per side and a 6.8k tail. Across its drains is a limiter: four J201 gate junctions in series each way, through 4.7k. The degenerated pair gives a straight middle, and the limiter gives the soft knee. [Four EL84s in push-pull.]
 10. **Power amp.** An LM3886 per speaker, in current drive (about 70 Ω equivalent output impedance, sensed by a 0.1 Ω resistor in the speaker's return), on ±35 V rails. Its input is padded by 0.15 (−16.5 dB, v2.1), so the power pair's full swing stays inside the rails even at the speaker's resonance, where the impedance rises to 42 Ω and current drive raises the voltage with it. In v2.0 the rails clipped the peaks of every setting, and at the hot settings by up to 14 dB. The price is about 2 W at the speaker's nominal 8 Ω; the rest of the swing is headroom for the resonance.
 11. **Glass.** Global feedback from the speaker, through 9.1k plus a 100k reverse-audio pot, into 470R ‖ 100n, buffered into the phase inverter's second gate. This is v2.0's 91k + 1M into 4.7k ‖ 10n scaled by ten (the same divider and the same pole; the goldens matched it to −152 dB). The pickoff has the 16.5 dB that the LM3886's input lost, and makes up for the gentler Cut stage, so the loop gain is v2.0's.
 12. **Sag** (2.2): the supply's source impedance. A valve amp's supply is a reservoir behind a rectifier and a transformer with real resistance: a hard attack draws it down within milliseconds, it stays down while the playing loads it, and it comes back as the notes decay. Rindu's supplies are stiff, so Sag puts that impedance back on the power pair's rail, driven by the power amp's load current and nothing else.
     - **The rail**: the power pair's own 24 V, an LM317 from the +35 V rail, R1 249R (output to adjust) and R2 4.53k ‖ 1u (adjust to ground). R1 carries a fixed 5 mA, so the adjust node is R2 ‖ 1u (4.5 ms).
-    - **The sense**: the current drive's 0.1 Ω sense resistor, a precision full-wave rectifier (TL072, ×20: 2 V per amp of the power amp's output current).
-    - **Droop and recovery**: an ideal diode (TL072) into 1 µF through 2.2k (the droop, 2.2 ms), bled by 47k (the recovery, 47 ms).
-    - **The Sag pot**: 100k lin as a divider, with 33k from its wiper to its top, so it is 72% of the way at 5 (subtle in the first steps, most of the drama by the middle).
-    - **The sink**: a V-to-I converter (TL072 and BC550, 820R emitter resistor; its input clamped at 1.2 V by an LM385-1.2) pulls current from the adjust node, so the rail droops by 4.53k × that current: the load current through an emulated source resistance of about 11 Ω at Sag 10 (at the current's peaks), at most 6.6 V, so it never falls below 17.4 V.
+    - **The sense**: the current drive's 0.1 Ω sense resistor, a precision full-wave rectifier (TL072, ×40: 4 V per amp of the power amp's output current).
+    - **Droop and recovery**: an ideal diode (TL072) into 1 µF through 2.2k (the droop, 2.2 ms), bled by 100k (the recovery, 0.1 s).
+    - **The Sag pot**: 100k lin, as a divider.
+    - **The sink**: a V-to-I converter (TL072 and BC550, 820R emitter resistor; its input clamped at 1.2 V by an LM385-1.2) pulls current from the adjust node, so the rail droops by 4.53k × that current: the load current through an emulated source resistance of about 22 Ω at Sag 10 (at the current's peaks), at most 6.6 V, so it never falls below 17.4 V.
     - **The bias**: the rail feeds the pair's drains and its bias, 100k from the rail and 95k from −15 V into a TL072 follower: 4.0 V at 24 V, falling 0.49 V per volt of droop. That bias is where the gate leaks return and the reference of the two TL072 stages that drive the gates, so the gates follow it at once. As the rail sinks, the pair's tail current sinks faster than the rail, so its swing shrinks: hard picking breaks up earlier and squeezes, while soft picking barely draws on the supply and stays as it was.
     - **At 0** the converter is off and the rail is a stiff 24 V, as in 2.1. There is no term for overdrive and no slower stage: in 2.1 the rail recovered in 4.5 ms and its bias was rail ÷ 6, so it mostly turned the level down.
 
@@ -99,7 +99,7 @@ Digital in hardware too: they run on the head's DSP (a Daisy Seed), and the plug
 | LM317 | 1 | the power pair's rail (Sag) |
 | BC550 | 1 | the Sag converter |
 | LM385-1.2 | 1 | the Sag converter's limit |
-| Pots | 9 | Volume 47k log, Treble 100k log, Bass 100k log, Body 10k audio, Clip 100k audio (with a switch at 0), Master 100k custom law, Cut 100k, Glass 100k reverse-audio, Sag 100k lin (33k from wiper to top) |
+| Pots | 9 | Volume 47k log, Treble 100k log, Bass 100k log, Body 10k audio, Clip 100k audio (with a switch at 0), Master 100k custom law, Cut 100k, Glass 100k reverse-audio, Sag 100k lin |
 | 78L09 | 1 | the pedal's 9 V rail |
 | Relay (DPDT signal relay) | 1 | the pedal in or out (out at Drive 0) |
 | Pots, the pedal | 3 | Drive 100k log, Fuzz 100k lin, Level 100k log |
@@ -139,6 +139,10 @@ cd hardware/verify
 clang++ -std=c++20 -O3 plugin_nodes.cpp -o plugin_nodes
 python3 verify_rindu.py volume=3
 python3 verify_rindu.py volume=5 clip=6
+python3 verify_rindu.py volume=3 clip=10
+python3 verify_rindu.py volume=8 clip=3
+python3 verify_rindu.py volume=4 bass=10
+python3 verify_rindu.py volume=5 master=8 sag=10
 python3 verify_rindu.py volume=4 body=7 master=5 glass=9
 python3 verify_rindu.py volume=8 master=9
 python3 verify_rindu.py volume=7 treble=5 cut=4 master=9 sag=10
@@ -155,17 +159,21 @@ Each run feeds 440 Hz tone bursts (-40, -22, -10 and -4 dBFS), or with `pluck` a
 
 | Setting | Residual, eight nodes | Speaker: fundamental, THD | Sag rail, lowest (ngspice / plug-in) |
 |---|---|---|---|
-| volume 3 | -40 to -47 dB | within 0.10 dB, 0.1 points | |
-| volume 5, clip 6 | -41 to -51 dB | within 0.09 dB, 0.1 points | |
+| volume 3 | -40 to -47 dB | within 0.09 dB, 0.1 points | |
+| volume 5, clip 6 | -39 to -49 dB | within 0.09 dB, 0.2 points | |
+| volume 3, clip 10 | -35 to -47 dB | within 0.10 dB, 0.3 points | |
+| volume 8, clip 3 | -22 to -47 dB | within 0.10 dB, 0.5 points | |
 | volume 4, body 7, master 5, glass 9 | -40 to -47 dB | within 0.08 dB, 0.2 points | |
-| volume 8, master 9 | -22 to -47 dB | within 0.10 dB, 0.3 points | |
+| volume 4, bass 10 | -41 to -47 dB | within 0.10 dB, 0.2 points | |
+| volume 8, master 9 | -22 to -47 dB | within 0.10 dB, 0.4 points | |
 | volume 7, treble 5, cut 4, master 9 | -33 to -47 dB | within 0.09 dB, 0.3 points | |
-| the same, sag 5 | -33 to -47 dB | within 0.09 dB, 0.3 points | 18.54 / 18.53 V |
-| the same, sag 10 | -33 to -47 dB | within 0.09 dB, 0.2 points | 14.22 / 14.21 V |
-| the same, sag 10, plucked | -16 to -39 dB | | 16.80 / 16.82 V |
-| everything on 10, clip 10 | -17 to -47 dB | within 0.06 dB, 0.4 points | |
-| everything on 10, glass 10, sag 10 | -17 to -47 dB | within 0.05 dB, 0.9 points | 17.41 / 17.40 V |
+| the same, sag 5 | -34 to -47 dB | within 0.09 dB, 0.2 points | 19.39 / 19.39 V |
+| the same, sag 10 | -34 to -47 dB | within 0.08 dB, 0.1 points | 17.42 / 17.42 V |
+| the same, sag 10, plucked | -15 to -39 dB | | 18.52 / 18.52 V |
+| volume 5, master 8, sag 10 | -39 to -48 dB | within 0.09 dB, 0.3 points | 17.69 / 17.68 V |
+| everything on 10, clip 10 | -18 to -47 dB | within 0.01 dB, 0.3 points | |
+| everything on 10, glass 10, sag 10 | -18 to -47 dB | within 0.04 dB, 0.3 points | 17.38 / 17.38 V |
 
-With Sag on, the rail's droop reaches 63% in 5.9 to 9.7 ms and falls back to 37% of it 5.9 to 28.7 ms after each burst, the same in both to 0.1 ms. Everything on 10 is the loosest, and so is the hard pluck: with every stage clipping, small timing differences between the two solvers add up as residual, while the speaker's level, THD and the rail still agree.
+With Sag on, the rail's droop reaches 63% within 1 to 12 ms of each burst in both (later for the softer ones), and on the plucked string the rail sits at 19.16 / 19.22, 18.68 / 18.69 and 18.57 / 18.58 V 0.1, 0.3 and 0.5 s after the pluck. Everything on 10 is the loosest, and so is the hard pluck: with every stage clipping, small timing differences between the two solvers add up as residual, while the speaker's level, THD and the rail still agree.
 
-The netlist uses ideal voltage sources for the op-amp buffers and gain stages. It is solved with `.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12`, and reads its input through the XSPICE `filesource` model. ngspice lowercases file paths, so the script runs it from a temporary folder with relative names.
+The netlist uses ideal voltage sources for the op-amp buffers and gain stages, except the Clip drive stage: a one-pole op-amp (open-loop gain 10^5, 10 MHz gain-bandwidth) whose internal node is clamped at the ±13.5 V rails by near-ideal diodes, with a unity buffer out, because a hard clamp after an ideal high-gain stage stops ngspice at a too-small timestep where the output slams into a rail. The LED models carry 1 Ω and 10 pF for the same reason. It is solved with `.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12`, and reads its input through the XSPICE `filesource` model. ngspice lowercases file paths, so the script runs it from a temporary folder with relative names.

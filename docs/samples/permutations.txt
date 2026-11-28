@@ -21,3 +21,6 @@
 21 Edge of breakup, overdrive and fuzz - drive 6, fuzz 5 - no effects|volume=3 treble=6 bass=4 body=5 cut=4 master=7 glass=2 clip=0 drive=6 fuzz=5 level=5
 22 Crunch, fuzz - drive 6, fuzz 10 - no effects|volume=3 treble=6 bass=4 body=5 cut=4 master=7 glass=2 clip=0 drive=6 fuzz=10 level=5
 23 Edge of breakup, honey and fuzz - drive 6, fuzz 5, body 5 - chorus 3, echo 4 at 480 ms, age 6, reverb 5|volume=3 treble=6 bass=4 body=5 cut=4 master=7 glass=2 clip=0 drive=6 fuzz=5 level=5 chorus=3 rate=3 echo=4 time=480 repeats=5 age=6 reverb=5 decay=6
+24 Clean, clip 3 - volume 5, treble 6, body 4, glass 1 - no effects|volume=5 treble=6 bass=4 body=4 cut=3 master=7 glass=1 clip=3
+25 Edge of breakup, clip 6 - volume 5, treble 6, body 4, glass 1 - no effects|volume=5 treble=6 bass=4 body=4 cut=3 master=7 glass=1 clip=6
+26 Crunch, clip 10 - volume 5, treble 6, body 4, glass 1 - no effects|volume=5 treble=6 bass=4 body=4 cut=3 master=7 glass=1 clip=10
