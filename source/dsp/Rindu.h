@@ -538,6 +538,7 @@ struct Pedal {
     double fs = 384000, a = 0.1, blend = 0, level = 0.1, sA = 0, sB = 0, sF = 0, bufRest = 0;
     double aT = 0.1, blendT = 0, levelT = 0.1, kS = 2.6e-4;   // the knobs' targets; a, blend and level glide to them (10 ms)
     bool odRun = false, fzRun = false;
+    const StageTable *tBuf = &buf(), *tOd = &od(), *tFz = &fz(), *tOut = &outF();   // (no static-guard check per call)
     double* probe = nullptr;   // verification: the nodes hardware/verify/verify_drive.py compares
     void prepare(double s) {
         fs = s;
@@ -572,15 +573,15 @@ struct Pedal {
     inline double tick(double x) {   // guitar volts in, volts to the amp's input
         double vs;
         a += kS * (aT - a); blend += kS * (blendT - blend); level += kS * (levelT - level);
-        const double b = inHP.process(buf()(kBias + x, vs) - bufRest);
-        const double g1 = gA.tickTable(a * b, sA), y1 = od()(g1, sA);
+        const double b = inHP.process((*tBuf)(kBias + x, vs) - bufRest);
+        const double g1 = gA.tickTable(a * b, sA), y1 = (*tOd)(g1, sA);
         double o = 0, f = 0, lo = 0, lf = 0, g2o = 0, g2f = 0;
         double z;
         // a path whose share of the blend is nil (Fuzz at 0 or 10) is not computed: its followers keep it from loading the other
         const bool useOd = blend < 0.995 || blendT < 0.995, useFz = blend > 0.005 || blendT > 0.005;
         if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
-        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(od()(g2o, sB)); o = odDC.process(outF()(lo, z)); }
-        if (useFz) { g2f = fzB.tickTable(y1, sF); lf = fzLP.process(fz()(g2f, sF)); f = fzDC.process(outF()(lf, z)); }
+        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process((*tOd)(g2o, sB)); o = odDC.process((*tOut)(lo, z)); }
+        if (useFz) { g2f = fzB.tickTable(y1, sF); lf = fzLP.process((*tFz)(g2f, sF)); f = fzDC.process((*tOut)(lf, z)); }
         const double out = level * ((1 - blend) * o + blend * f);
         if (probe) { probe[0] = y1; probe[1] = lo; probe[2] = lf; probe[3] = out; probe[4] = g1; probe[5] = g2o; probe[6] = g2f; }
         return out;
