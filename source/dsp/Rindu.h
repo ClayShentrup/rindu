@@ -19,6 +19,7 @@
 #define RND_REFERENCE 0
 #endif
 
+
 // ---------------------------------------------------------------- profiling (tools/rindu_bench built with -DRND_PROFILE=1)
 // A lap timer on the ARM virtual counter (elsewhere the steady clock): each RND_LAP(stage) books the time since the previous lap to that stage. Compiles to
 // nothing in normal builds.
@@ -292,7 +293,10 @@ struct Reverb {
         const double alpha = std::min(0.55, 5.0 / T60);                               // high-frequency decay / low-frequency decay
         for (int i = 0; i < NL; ++i) {
             g[i] = std::pow(10.0, -3 * (len[i] / fs) / T60);
-            bd[i] = std::log(10.0) / 4 * std::log10(g[i]) * (1 - 1 / (alpha * alpha));
+            // Jot's one-pole sets the decay at Nyquist; worked out at 48 kHz and its pole moved to the host's rate, so the
+            // highs die at the same rate in Hz at every host rate (as computed at the host's own Nyquist, a 96 kHz tail was
+            // 3 dB brighter at 8 kHz)
+            bd[i] = std::pow(std::log(10.0) / 4 * std::log10(g[i]) * (1 - 1 / (alpha * alpha)), 48000.0 / fs);
         }
         shim = 0.35 * clampd(shimmerKnob / 10, 0, 1);
         // a long tail isn't much louder than a short one; the octaves take energy from the tail (the highs fade first), so
@@ -619,20 +623,21 @@ public:
         chorus.prepare(fs); echo.prepare(fs); reverb.prepare(fs); pedal.prepare(FSI);
         mixHP.hp1(3, FSI);
         padOpen = jk::J201::openBelow(kPadR);
+        clipCA = 1 / (2 * kClipCf * FSI); clipIn.hp(1 / (2 * kPi * (39e3 + 4.7e3) * 1e-6), FSI);
+        clipLeds.set(kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
         limiter.set(2 * pp.Rd + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT);
         reset(); update(p, true);
     }
     void reset() {
         aaup.reset(); aadn.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias);
-        vcClip = iClip = 0; hClip = 1 / (2 * 1e-6 * FSI);
-        clipLeds.set(hClip + 22e3 + rClip, ledIsU, ledNvtU, ledIsD, ledNvtD); clipLeds.reset(); limiter.reset();
+        clipVc = clipFb = 0; clipIn.reset(); clipLeds.reset(); limiter.reset();
         for (auto* g : {&ga, &gb}) g->reset();
         stack.reset(); spk.reset(); vol.reset(); fbN.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
         vfb = 0; vSag = 24; iSense = 0; sagRun = sagOn;
         chorus.reset(); echo.reset(); reverb.reset(); pedal.reset();
-        swEnvF = swEnvS = 0; swGain = 1; swArmed = true;
+        swEnvF = swEnvS = 0; swGain = 1; swArmed = true; swClosing = false;
     }
     void setParams(const Params& np) { if (!(np == p)) update(np, false); }
     const Params& params() const { return p; }
@@ -661,15 +666,20 @@ public:
         double a = cabBase(ydec) * gAmp;
         RND_LAP(CAB);
 #endif
-        // swell: an onset restarts a slow fade-in (an envelope follower opening a JFET attenuator)
-        if (swellOn) {
+        // swell: an onset restarts a slow fade-in (an envelope follower opening a JFET attenuator). The follower always runs
+        // (in hardware it is always powered), so turning Swell up mid-note sees no false onset; an onset closes the
+        // attenuator over 2 ms (not at once, which clicked on the last note's tail) and then the fade-in opens it again.
+        {
             const double ax = std::abs(x);
             swEnvF += (ax > swEnvF ? 0.3 : 0.002) * (ax - swEnvF);
             swEnvS += 0.0005 * (ax - swEnvS);
-            if (swArmed && swEnvF > 0.004 && swEnvF > 2.2 * swEnvS + 0.002) { swGain = 0; swArmed = false; }
-            if (!swArmed && swEnvF < 1.3 * swEnvS) swArmed = true;
-            swGain = std::min(1.0, swGain + swStep);
-            a *= swGain * swGain * (3 - 2 * swGain);
+            if (swellOn) {
+                if (swArmed && swEnvF > 0.004 && swEnvF > 2.2 * swEnvS + 0.002) { swClosing = true; swArmed = false; }
+                if (!swArmed && swEnvF < 1.3 * swEnvS) swArmed = true;
+                if (swClosing) { swGain -= swClose; if (swGain <= 0) { swGain = 0; swClosing = false; } }
+                else swGain = std::min(1.0, swGain + swStep);
+                a *= swGain * swGain * (3 - 2 * swGain);
+            } else { swGain = 1; swClosing = false; swArmed = true; }
         }
         // the air, in stereo from here: chorus -> echo -> reverb, each adding to the dry
         double L = a, R = a;
@@ -719,35 +729,58 @@ private:
     jk::CSStage v1; jk::GainFollower tb; JPair pi, pp; CoupledGate ga, gb;
     jk::Network<3> vol; jk::Network<6> stack; jk::Network<3> spk; jk::Network<2> fbN;
     Biquad cutA, cutB, mixHP, otHP, otLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
-    double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, rClip = 1e9; bool fbOn = false, clipOn = false;
-    double ledIsU = 0, ledIsD = 0, hClip = 0, vcClip = 0, iClip = 0;
+    double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5; bool fbOn = false, clipOn = false;
+    // the Clip stage: its input coupling (1u into 39k + 4.7k), the drive stage's dt / 2 Cf, its coefficients at the pot's
+    // setting, the feedback capacitor's voltage and the last inverting-input voltage
+    OnePole clipIn; double clipCA = 0, clipA = 0, clipB = 0, clipLin = 1, clipSat = 1, clipVc = 0, clipFb = 0;
+    static inline const double ledIsU = 1e-3 / std::exp(2.75 / 0.13), ledIsD = 1e-3 / std::exp(2.15 / 0.12);   // 1 mA at 2.75 V one way, 2.15 V the other
     // the fast path's precomputed pieces: the gate clamps' opening tests, the LED string and the limiter at their resistances
     double padOpen = 1, volOpen = 1, volRZi = 0; jk::DiodeString clipLeds, limiter;
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
     bool sagOn = false, sagRun = false; double gSag = 0, vSag = 24, iSense = 0, aSense = 0;
     double* probe = nullptr;   // verification: the engine writes its internal nodes here
     static constexpr double ledNvtU = 0.13, ledNvtD = 0.12;   // red LED + 2 x 1N4007 one way, red LED + 1 x 1N4007 the other
+    // CLIP (v2.2): the follower -> TL072 buffer -> 1u -> 39k / 4.7k (x 0.1076) -> an OPA2134 non-inverting drive stage, gain
+    // 1 + (4.7k + Clip 100k audio) / 4.7k, 2 to 23, 1n across the feedback resistance (the added drive falls back above
+    // 1.5 kHz at full Clip, 34 kHz at the bottom) -> 4.7k -> node K: the LED strings to ground -> the makeup, the other half
+    // of the OPA2134, x (1 + 36.5k / 10k) = 4.65, which undoes 0.1076 x 2: unity just above 0, where the LEDs only touch the
+    // loudest peaks at full Volume. Turning Clip up drives the LEDs harder while the makeup holds their output where the stack
+    // already saw it, so Clip adds saturation and compression at every Volume, not loudness. The op-amps run on +/-15 V
+    // (+/-13.5 V of swing). A switch on the pot bypasses the stage at 0 (the buffer drives the stack directly).
+    static constexpr double kClipDiv = 4.7e3 / (39e3 + 4.7e3), kClipRg = 4.7e3, kClipRf0 = 4.7e3, kClipPot = 100e3, kClipCf = 1e-9;
+    static constexpr double kClipRs = 4.7e3, kClipMake = 1 + 36.5e3 / 10e3, kSwing = 13.5;
     // effects
     Chorus chorus; Echo echo; Reverb reverb; Pedal pedal;
     bool chorusOn = false, swellOn = false, pedalOn = false; double echoMix = 0, revMix = 0;
-    double swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0; bool swArmed = true;
+    double swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0, swClose = 0.01; bool swArmed = true, swClosing = false;
 
     // amps of LM3886 output current per unit of the speaker network's port current (model volts -> speaker volts / ohms)
     static constexpr double kAmpA = 3.125 * (70 + 8.0) / 8.0 / 70 * kLM;
-    // SAG. The power pair runs on its own 24 V rail, an LM317 (from the +35 V rail) set by R1 240R (out to adjust) and
-    // R2 4.53k (adjust to ground) with 1u across R2. R1 carries a fixed 5.2 mA, so the adjust node is just R2 || 1u (4.5 ms).
-    // The current drive's 0.1R sense resistor -> a precision full-wave rectifier x30 (3 V per amp) -> 10k / 220n (2.2 ms) ->
-    // the Sag pot (100k lin, a divider) -> a V-to-I converter (TL072 + BC550, 470R emitter; its input clamped at 1.2 V by an
-    // LM385-1.2) that sinks current from the adjust node. So the rail droops by 4.53k x the sink current, at most 11.6 V (the
-    // rail stays above 12.4 V), and recovers with 4.5 ms. The rail feeds the pair's drains and its bias (rail / 6: 100k / 20k
-    // into a TL072 follower), which sets both gate leaks and the reference of the two buffers that drive the gates, so the
-    // gates follow the bias at once. Sag 0 switches the converter off; once the rail is back at 24 V the circuit is out.
-    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagTau = 10e3 * 220e-9, kSagRect = 3.0, kSagRE = 470, kSagVmax = 1.2;
-    static constexpr double kSagDiv = 20e3 / (100e3 + 20e3);
+    // SAG (v2.2): the supply's source impedance, put back. The power pair runs on its own 24 V rail, an LM317 (from the +35 V
+    // rail) set by R1 249R (out to adjust) and R2 4.53k (adjust to ground) with 1u across R2: R1 carries a fixed 5 mA, so
+    // the adjust node is just R2 || 1u (4.5 ms). The current drive's 0.1R sense resistor -> a precision full-wave rectifier
+    // x20 (2 V per amp of the power amp's output current) -> an ideal diode (TL072) into 1u through 2.2k (the droop: 2.2 ms),
+    // bled by 47k (the recovery: 47 ms) -> the Sag pot (100k lin, a divider, with 33k from its wiper to its top: 0.72 of the
+    // way at 5) -> a V-to-I converter (TL072 + BC550, 820R emitter; its input clamped at 1.2 V by an LM385-1.2) that sinks
+    // current from the adjust node. So the rail droops by 4.53k x the sink current, at most 6.6 V: the load current times an
+    // emulated source resistance (11 ohm at Sag 10, at the peak of the current), as a valve amp's supply sags under its
+    // output stage. It droops within milliseconds of
+    // a hard attack, stays down while the playing loads it and recovers as the notes decay. Nothing else moves it: no
+    // term for overdrive, no slower stage.
+    // The rail feeds the pair's drains and its bias: 100k from the rail and 95k from -15 V into a TL072 follower, 4.0 V at
+    // 24 V and 0.49 V per volt of droop, which sets both gate leaks and the reference of the two buffers that drive the gates
+    // (so the gates follow the bias at once). As the rail sinks, the pair's tail current sinks faster than the rail, so its
+    // swing shrinks: hard picking breaks up earlier and squeezes, soft picking barely draws on the supply and stays as it
+    // was. Sag 0 switches the converter off; once the rail is back at 24 V the circuit is out (the bias exactly 4 V).
+    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagVmax = 1.2, kSagRect = 2.0, kSagRA = 2.2e3, kSagRR = 47e3, kSagCE = 1e-6, kSagRE = 820;
+    static constexpr double kBiasS = 95e3 / (100e3 + 95e3), kBiasN = 100e3 / (100e3 + 95e3) * 15;   // rail x 95k / 195k - 15 V x 100k / 195k
+    // the Sag pot's wiper (100k lin, its wiper also fed from the top through 33k), as a fraction of the top
+    static constexpr double kSagLawR = 33e3;
+    static double sagLaw(double x) { if (x <= 0) return 0; if (x >= 1) return 1; const double gu = 1 / (100e3 * (1 - x)) + 1 / kSagLawR; return gu / (gu + 1 / (100e3 * x)); }
     inline void sagStep(double iOut) {
-        const double dt = 1 / FSI;
-        iSense += aSense * (std::abs(iOut) - iSense);
-        const double isink = std::min(gSag * kSagRect * iSense, kSagVmax) / kSagRE;
+        const double dt = 1 / FSI, v = kSagRect * std::abs(iOut);
+        iSense += dt / kSagCE * ((v > iSense ? (v - iSense) / kSagRA : 0.0) - iSense / kSagRR);   // iSense: the hold capacitor's voltage
+        const double isink = std::min(gSag * iSense, kSagVmax) / kSagRE;
         vSag += dt / kSagC * ((24.0 - vSag) / kSagR2 - isink);
         if (!sagOn && 24.0 - vSag < 1e-7) { sagRun = false; vSag = 24; iSense = 0; ga.Vb = gb.Vb = kPpBias; pp.Vp = 24; }
     }
@@ -788,17 +821,8 @@ private:
 #endif
         RND_LAP(TB);
         // Clip: the LED string pulls the node toward its knee
-        double x = f - vcClip;
-        if (clipOn) {   // TL072 buffer -> 1u -> 22k -> X -> pot + LED string; the capacitor charges as the LEDs rectify
-            const double voc = f - vcClip - hClip * iClip, rt = hClip + 22e3 + rClip;
-#if RND_REFERENCE
-            const double i = jk::diodeString(voc, rt, ledIsU, ledNvtU, ledIsD, ledNvtD);
-#else
-            (void)rt; const double i = clipLeds(voc);
-#endif
-            vcClip += hClip * (iClip + i); iClip = i;
-            x = f - vcClip - i * 22e3;
-        }
+        double x = f;
+        if (clipOn) x = clipStage(f);
         if (probe) { probe[0] = v1.vd; probe[1] = tb.vf; probe[2] = x; }
         RND_LAP(CLIP);
         // tone stack (Body is its mid resistor), Master, then the phase inverter with the Glass feedback at its second gate
@@ -823,7 +847,7 @@ private:
         if (!sagRun) { gA = ga.tickFast(oa, pp.s1()); gB = gb.tickFast(ob, pp.s2()); }
 #endif
         else {   // on the sag rail: the bias (VS / 6) moves the leaks and the buffers' reference together
-            const double vb = vSag * kSagDiv, off = vb - kPpBias;
+            const double vb = vSag * kBiasS - kBiasN, off = vb - kPpBias;
             ga.Vb = gb.Vb = vb; pp.Vp = vSag;
 #if RND_REFERENCE
             gA = ga.tick(oa + off, pp.s1()); gB = gb.tick(ob + off, pp.s2());
@@ -869,6 +893,24 @@ private:
 #endif
     }
 
+    // Clip: the drive stage (non-inverting, rail-limited), 4.7k, the LED strings (node K), the makeup. Returns the stack's input.
+    // The drive stage: vc, the voltage across its feedback (Rf || Cf), obeys Cf vc' = fb / Rg - vc / Rf, fb its inverting
+    // input; linear, fb is its input and the output is input + vc; at a rail the output is the rail and fb = rail - vc.
+    // Trapezoidal, exact in either case (the case is the one whose output is consistent).
+    inline double clipStage(double f) {
+        const double y = kClipDiv * clipIn.process(f);
+        const double base = clipVc * (1 - clipA) + clipB * clipFb;
+        double vc = (base + clipB * y) * clipLin, out = y + vc, fb = y;
+        if (out > kSwing || out < -kSwing) { out = out > 0 ? kSwing : -kSwing; vc = (base + clipB * out) * clipSat; fb = out - vc; }
+        clipVc = vc; clipFb = fb;
+#if RND_REFERENCE
+        const double i = jk::diodeString(out, kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
+#else
+        const double i = clipLeds(out);
+#endif
+        return clampd(kClipMake * (out - i * kClipRs), -kSwing, kSwing);
+    }
+
     inline double cab(double x) { if (!p.cabOn) return x; return cab6.process(cab5.process(cab4.process(cab3.process(cab2.process(cab1.process(cab0.process(x))))))); }
     // 2x12 open back with Alnico Blues and a close mic, fitted (least squares, 1/6 octave, 90 Hz - 9 kHz) at the centre
     // setting to the average of captures of an AC30, a JC-120 and an Orange clean playing the same DI (each family weighted
@@ -911,11 +953,12 @@ private:
             vol.R(2, -1, 47e3 * va + 1);
             vol.out = 2; vol.inj = 2; vol.build(FSI);
             volOpen = jk::J201::openBelow(vol.Zi); volRZi = 1 / vol.Zi;
-            // Clip: 22k + the 100k reverse-log pot + the follower's ~450 ohm, in series with the LED string
-            clipOn = p.clip >= 0.05;
-            rClip = 220 + 100e3 * taperA(1 - clampd(p.clip / 10, 0, 1));
-            ledIsU = 1e-3 / std::exp(2.75 / ledNvtU); ledIsD = 1e-3 / std::exp(2.15 / ledNvtD);
-            clipLeds.set(hClip + 22e3 + rClip, ledIsU, ledNvtU, ledIsD, ledNvtD);
+            // Clip: the drive stage's feedback resistance (4.7k + the 100k audio pot) sets its coefficients; switched in above 0
+            // (from rest: its feedback capacitor discharged)
+            const bool wasClip = clipOn; clipOn = p.clip >= 0.05;
+            if (clipOn && !wasClip) { clipVc = clipFb = 0; clipIn.reset(); clipLeds.reset(); }
+            { const double rf = kClipRf0 + kClipPot * taperA(clampd(p.clip / 10, 0, 1));
+              clipA = clipCA / rf; clipB = clipCA / kClipRg; clipLin = 1 / (1 + clipA); clipSat = 1 / (1 + clipA + clipB); }
             // Top Boost stack, scaled: buffer -> 100R -> 500p -> treble 100k log; treble end B -> bass 100k log -> gnd;
             // end B -> 220n -> M -> 220n -> bass wiper; bass wiper -> Body (330R + 10k audio) -> gnd; M -> 10k -> in; load 40k
             const double tt = clampd(taperA(clampd(p.treble / 10, 0.002, 0.998)), 0.001, 0.999), bb = clampd(taperA(clampd(p.bass / 10, 0.002, 0.998)), 0.001, 0.999);
@@ -953,8 +996,7 @@ private:
         }
         // Sag: the pot divides the rectified sense voltage; 0 switches the converter out (and the rail is stiff again once
         // it has recovered)
-        sagOn = p.sag >= 0.05; gSag = sagOn ? clampd(p.sag / 10, 0, 1) : 0; if (sagOn) sagRun = true;
-        aSense = 1 - std::exp(-1 / (kSagTau * FSI));
+        sagOn = p.sag >= 0.05; gSag = sagOn ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0; if (sagOn) sagRun = true;
         // an effect switched in starts from rest (no stale tail from the last time it was on)
         const bool wasPedal = pedalOn, wasChorus = chorusOn, wasEcho = echoMix > 0, wasRev = revMix > 0;
         pedalOn = p.drive >= 0.05; pedal.set(p.drive, p.fuzz, p.level);   // Drive 0: the relay takes the pedal out
@@ -969,7 +1011,7 @@ private:
             if (revMix > 0 && !wasRev) reverb.reset();
         }
         swellOn = p.swell > 0.05;
-        swStep = swellOn ? 1.0 / (0.16 * p.swell * fs) : 1;
+        swStep = swellOn ? 1.0 / (0.16 * p.swell * fs) : 1; swClose = 1.0 / (0.002 * fs);
         gOut = std::pow(10.0, p.trimDb / 20);
         gAmp = kOut / kLM;
     }

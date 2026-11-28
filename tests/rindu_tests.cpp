@@ -3,6 +3,7 @@
 //   rindu_tests --update     rewrite tests/golden/*.f32 from the current engine (only when the sound is meant to change)
 //   rindu_tests_reference    the same tests on the reference engine (-DRND_REFERENCE=1), against tests/golden/reference
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -203,7 +204,7 @@ int main(int argc, char** argv) {
         // the Clip LEDs and the power stage's limiter: KVL holds exactly along each string
         double d = 0;
         const double isU = 1e-3 / std::exp(2.75 / 0.13), isD = 1e-3 / std::exp(2.15 / 0.12);
-        for (double v = -40; v <= 40; v += 0.0071) for (double rt : {22e3, 1.2e5}) {
+        for (double v = -40; v <= 40; v += 0.0071) for (double rt : {4.7e3, 22e3, 1.2e5}) {
             const double i = jk::diodeString(v, rt, isU, 0.13, isD, 0.12), x = v - i * rt;   // string voltage
             const double law = (v >= 0 ? isU * std::expm1(x / 0.13) : -isD * std::expm1(-x / 0.12));
             if (std::abs(i) > 1e-9) d = std::max(d, std::abs(law - i) / std::abs(i));
@@ -280,17 +281,28 @@ int main(int argc, char** argv) {
         }
         check(stiff, "sag 0: the rail stays exactly 24 V (the circuit is out)", "%.0f (limit %.0f)", stiff ? 1.0 : 0.0, 1);
         check(lo[1] < 22 && lo[2] < lo[1], "sag 5 and 10 droop the rail under a hard note", "%.2f V at sag 10 (limit below sag 5's)", lo[2], lo[1]);
-        check(lo[2] > 24 - 4.53e3 * 1.2 / 470 - 1e-6, "the rail never falls below its floor (12.4 V)", "%.3f V (limit %.3f)", lo[2], 24 - 4.53e3 * 1.2 / 470);
+        check(lo[2] > 24 - 4.53e3 * 1.2 / 820 - 1e-6, "the rail never falls below its floor (17.4 V)", "%.3f V (limit %.3f)", lo[2], 24 - 4.53e3 * 1.2 / 820);
         check(back[2] > 23.99, "the rail recovers within 0.5 s of the note", "%.3f V (limit %.2f)", back[2], 23.99);
         check(settled[1] < settled[0] && settled[2] < settled[1], "more sag, more give: the held note settles lower", "%.2f dB at sag 10 vs sag 0 (limit < 0)", settled[2] - settled[0], 0);
         Engine e; e.prepare(FS); Params p = P({{"volume", 7}, {"master", 9}, {"sag", 6}}); e.setParams(p);
         for (int i = 0; i < (int)(0.3 * FS); ++i) { double l, r; e.tick(tone[(size_t)i], l, r); }
         p.sag = 0; e.setParams(p); for (int i = 0; i < (int)(0.5 * FS); ++i) { double l, r; e.tick(0.0, l, r); }
         check(!e.sagRun && e.vSag == 24, "turned back to 0, the circuit switches out once the rail has recovered", "%.0f (limit %.0f)", !e.sagRun ? 1.0 : 0.0, 1);
-        // the rail's equation: a steady sense current settles the rail at 24 V - R2 x the sink current
-        Engine q; q.prepare(FS); q.setParams(P({{"sag", 5}})); for (int i = 0; i < 400000; ++i) q.sagStep(0.5);
-        const double want = 24 - q.kSagR2 * std::min(0.5 * q.kSagRect * 0.5, q.kSagVmax) / q.kSagRE;
+        // the rail's equation: a steady sense current settles the hold capacitor at its divider (2.2k charging, 47k bleeding) and
+        // the rail at 24 V - R2 x the sink current
+        Engine q; q.prepare(FS); q.setParams(P({{"sag", 5}})); for (int i = 0; i < 400000; ++i) q.sagStep(0.25);
+        const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), want = 24 - q.kSagR2 * std::min(q.sagLaw(0.5) * env, q.kSagVmax) / q.kSagRE;
         check(std::abs(q.vSag - want) < 1e-6, "sag rail: steady state matches its equation", "%.2g V (limit %.0g)", std::abs(q.vSag - want), 1e-6);
+        // the droop is fast and the recovery slow (30-150 ms): a step of load current on, then off
+        {
+            Engine w; w.prepare(FS); w.setParams(P({{"sag", 10}})); const int n = (int)w.FSI; double t63 = -1, r37 = -1;
+            for (int i = 0; i < n / 2; ++i) w.sagStep(0.25);   // settled under the load
+            const double d0 = 24 - w.vSag; Engine u; u.prepare(FS); u.setParams(P({{"sag", 10}}));
+            for (int i = 0; i < n / 2 && t63 < 0; ++i) { u.sagStep(0.25); if (24 - u.vSag >= 0.63 * d0) t63 = i / w.FSI; }
+            for (int i = 0; i < n && r37 < 0; ++i) { w.sagStep(0); if (24 - w.vSag <= 0.37 * d0) r37 = i / w.FSI; }
+            check(t63 > 0 && t63 < 0.012, "sag: the rail droops within milliseconds of a load", "%.1f ms to 63%% (limit %.0f)", 1000 * t63, 12.0);
+            check(r37 > 0.03 && r37 < 0.15, "sag: and recovers over 30-150 ms", "%.0f ms to 37%% (limits 30, 150)", 1000 * r37, 30.0);
+        }
     }
     // the LM3886 never reaches its rails: the speaker voltage before the rails stays inside them, everything on 10
     {
@@ -397,6 +409,24 @@ int main(int argc, char** argv) {
             const char* kn[5] = {"a chorus nudge", "a chorus feedback nudge", "an age nudge", "a decay nudge", "shimmer switched in"};
             check(atMove / normal < 2.5, (std::string(kn[which]) + " mid-note does not click").c_str(), "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
         }
+    }
+
+    // denormals: the engine itself must not slow down as its states decay toward zero in silence (the plug-in sets flush-to-
+    // zero, but the browser player's WebAssembly cannot, and x86 pays dearly for subnormal arithmetic). No flush-to-zero here:
+    // 2 s of silence after 20 s of it against 2 s of playing, best of three, every effect and the pedal and Sag in
+    std::printf("denormals\n");
+    {
+        auto timeIt = [](Engine& e, const std::vector<float>& x) { double best = 1e9;
+            for (int r = 0; r < 3; ++r) { const auto t0 = std::chrono::steady_clock::now(); double acc = 0;
+                for (float v : x) { double l, rr; e.tick(v, l, rr); acc += l; }
+                best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() + 0 * acc); }
+            return best; };
+        const Params p = P({{"volume", 6}, {"master", 8}, {"clip", 5}, {"sag", 7}, {"drive", 4}, {"fuzz", 3}, {"chorus", 5}, {"chfb", 4}, {"delaymix", 4}, {"feedback", 6}, {"hallmix", 5}, {"decay", 6}, {"shimmer", 3}});
+        Engine e; e.prepare(FS); e.setParams(p); const auto play = sine(196, -12, 2.0);
+        const double tp = timeIt(e, play);
+        const std::vector<float> quiet((size_t)(2 * FS), 0.f); for (int k = 0; k < 10; ++k) { double l, r; for (float v : quiet) e.tick(v, l, r); }
+        const double ts = timeIt(e, quiet);
+        check(ts < 2.0 * tp, "silence after 20 s costs no more than playing (no denormal slow-down)", "%.2fx (limit %.1f)", ts / tp, 2.0);
     }
 
     std::printf("bookkeeping\n");

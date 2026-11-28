@@ -33,14 +33,28 @@ def run(mode="bursts", volume=3, treble=6, bass=4, body=3, cut=3, master=7, clip
     np.savetxt(os.path.join(d, "in.pwl"), np.c_[tv, u], fmt="%.9e")
     u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
     va = clamp(taperA(volume / 10), 0.001, 0.999); tt_ = clamp(taperA(clamp(treble / 10, 0.002, 0.998)), 0.001, 0.999); bb = clamp(taperA(clamp(bass / 10, 0.002, 0.998)), 0.001, 0.999)
-    rbody = 330 + 10e3 * taperA(clamp(body / 10, 0, 1)); rclip = (220 + 100e3 * taperA(1 - clamp(clip / 10, 0, 1))) if clip >= 0.05 else 1e12
+    rbody = 330 + 10e3 * taperA(clamp(body / 10, 0, 1))
+    # The drive stage's op-amp: open-loop gain 1e5 with one pole (10 MHz gain-bandwidth; the OPA2134's is 8), its internal node
+    # clamped at the +/-13.5 V rails by near-ideal diodes, a unity buffer out (a hard clamp after an ideal high-gain stage leaves
+    # ngspice at a too-small timestep where the output slams into a rail). The makeup's rails, +/-13.5 V, rounded within 14 mV.
+    sclamp = lambda u, k=0.02: f"(({u})-{k}*ln(1+exp((({u})-13.5)/{k}))+{k}*ln(1+exp((-({u})-13.5)/{k})))"
+    if clip >= 0.05:   # the Clip stage (Rindu.h clipStage): ideal op-amps clipping at +/-13.5 V
+        rf = 4.7e3 + 100e3 * taperA(clamp(clip / 10, 0, 1))
+        clipin = "\n".join(["CCL fb clc 1u", "RCL1 clc cli 39k", "RCL2 cli 0 4.7k", "GCLA 0 cloi cli clfb 1m", "CCLI cloi 0 15.9p", "RCLI cloi 0 100Meg", "DCL1 cloi clp DCLAMP", "VCLP clp 0 13.5", "DCL2 cln cloi DCLAMP", "VCLN cln 0 -13.5", "ECLO clo 0 cloi 0 1",
+                            f"RCLF clo clfb {rf}", "CCLF clo clfb 1n", "RCLG clfb 0 4.7k", "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD",
+                            f"BCLM x 0 V={sclamp('4.65*V(clk)')}"])
+    else: clipin = "EBX x 0 fb 0 1"   # the pot's switch: the stage bypassed
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 100e3 * (1 - clamp(cut / 10, 0, 1)) + 1000
     gl = clamp(glass / 10, 0, 1); rglass = 9.1e3 + 100e3 * taperA(1 - gl) if gl > 0.01 else 1e12
-    gsag = clamp(sag / 10, 0, 1) if sag >= 0.05 else 0
+    def sag_law(x):   # the Sag pot's wiper, 100k lin with 33k from the wiper to its top (Rindu.h sagLaw)
+        if x <= 0: return 0.0
+        if x >= 1: return 1.0
+        gu = 1 / (100e3 * (1 - x)) + 1 / 33e3; return gu / (gu + 1 / (100e3 * x))
+    gsag = sag_law(clamp(sag / 10, 0, 1)) if sag >= 0.05 else 0
     nU, nD = 0.13 / 0.025852, 0.12 / 0.025852; isU, isD = 1e-3 / np.exp(2.75 / 0.13), 1e-3 / np.exp(2.15 / 0.12)
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u)/FS:.6f}", VA=va, TT=tt_, BB=bb, RBODY=rbody, RCLIP=rclip,
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u)/FS:.6f}", VA=va, TT=tt_, BB=bb, RBODY=rbody, CLIPIN=clipin,
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066, KMIX=0.28, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
                      RGLASS=rglass, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))

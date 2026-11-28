@@ -9,7 +9,11 @@ The signal runs from left to right. The valve stage that each JFET stage replace
 1. **Input.** A 0.168 pad into a J201 common-source stage: 22k drain, 100R source bypassed by 470u, 24 V. [The bright channel's first 12AX7 triode.]
 2. **Volume.** A buffer (×1.066), then 5.1k, then 5n into a 47k log pot with 1n across its top. [500p into 470k log, scaled ÷10.] The wiper drives the next gate directly, so when that gate conducts, it loads the wiper, as a valve grid does.
 3. **Top Boost stage.** A J201 with an 82k drain and 3.3k source bypassed by 10u, DC-coupled into a J201 source follower (100k). [The Top Boost gain triode and cathode follower.]
-4. **Clip.** A TL072 buffer, then 1u and 22k to a node with red LEDs to ground (two one way, one the other) in series with a 100k reverse-log pot. At 0 the string is switched out. The buffer is needed because a J201 follower can only pull down through its 100k, so it cannot sink the LED current.
+4. **Clip** (2.2). A TL072 buffer (a J201 follower can only pull down through its 100k, so it cannot drive the stage), then 1u into 39k over 4.7k (×0.108), then an OPA2134 drive stage, the LED strings and the makeup. At 0 a switch on the pot bypasses all of it and the buffer drives the stack directly.
+   - **Drive**: the OPA2134 non-inverting, gain 1 + (4.7k + the Clip pot) / 4.7k, so the 100k audio pot takes it from 2 to 23. 1n across the feedback resistance: at full Clip the added drive falls back above about 1.5 kHz (at the bottom of the pot, above 34 kHz), so the boosted highs don't turn to fizz.
+   - **LEDs**: 4.7k into node K, with two strings to ground: a red LED and two 1N4007s one way (2.75 V at 1 mA), a red LED and one 1N4007 the other (2.15 V), so the clipping is asymmetric.
+   - **Makeup**: the other half of the OPA2134, ×4.65 (1 + 36.5k / 10k), which undoes 0.108 × 2: just above 0 the stage is unity, and the LEDs only touch the loudest peaks at full Volume. Turning Clip up drives the LEDs harder while the makeup holds their output where the stack already saw it, so Clip adds saturation and compression at every Volume. Below about Volume 5 it also adds level, as an overdrive does (up to 13 dB at Volume 3 and Clip 10); from Volume 7 up, under 2 dB.
+   - Both op-amps run on ±15 V (±13.5 V of swing). Since 2.0 Clip had been the LED string itself on the node between the follower and the stack; it clamped that node, so it starved the stages after it and from Volume 6 up lowered the amp's distortion instead of adding to it.
 5. **Tone stack.** A buffer, then the Top Boost treble/bass stack scaled ÷10: 100R source, 500p, a 100k log treble pot, a 100k log bass pot, two 220n caps, a 10k slope resistor, and a 40k load. **Body** is the stack's middle resistor (330R plus a 10k audio pot).
 6. **Master.** A 100k pot with a custom law (the usual 10% log law from 7 up; below 7, an even 5 dB per number, fading to off at 0; in a production run the digital pot follows it), then a 0.28 divider (0.395 in v2.0), then 0.53u into the first gate of the phase inverter, with 100k to the 4 V bias.
 7. **Phase inverter.** A J201 long-tailed pair: 47k drains, 47R per side, 47k tail, gates at 4 V. [The AC30's long-tailed pair.]
@@ -17,7 +21,14 @@ The signal runs from left to right. The valve stage that each JFET stage replace
 9. **Power pair.** On each side, the TL072 output (referenced to the pair's bias), 4.7k, then 0.39u into a gate, with a 100k leak to the pair's bias (4 V at rest; see Sag). The pair itself is a J201 pair with 4.7k drains, 1k per side and a 6.8k tail. Across its drains is a limiter: four J201 gate junctions in series each way, through 4.7k. The degenerated pair gives a straight middle, and the limiter gives the soft knee. [Four EL84s in push-pull.]
 10. **Power amp.** An LM3886 per speaker, in current drive (about 70 Ω equivalent output impedance, sensed by a 0.1 Ω resistor in the speaker's return), on ±35 V rails. Its input is padded by 0.15 (−16.5 dB, v2.1), so the power pair's full swing stays inside the rails even at the speaker's resonance, where the impedance rises to 42 Ω and current drive raises the voltage with it. In v2.0 the rails clipped the peaks of every setting, and at the hot settings by up to 14 dB. The price is about 2 W at the speaker's nominal 8 Ω; the rest of the swing is headroom for the resonance.
 11. **Glass.** Global feedback from the speaker, through 9.1k plus a 100k reverse-audio pot, into 470R ‖ 100n, buffered into the phase inverter's second gate. This is v2.0's 91k + 1M into 4.7k ‖ 10n scaled by ten (the same divider and the same pole; the goldens matched it to −152 dB). The pickoff has the 16.5 dB that the LM3886's input lost, and makes up for the gentler Cut stage, so the loop gain is v2.0's.
-12. **Sag.** The power pair runs on its own 24 V rail: an LM317 from the +35 V rail, with R1 249R (output to adjust) and R2 4.53k ‖ 1u (adjust to ground). R1 carries a fixed current, so the adjust node is simply R2 ‖ 1u (4.5 ms). The current-drive sense resistor feeds a precision full-wave rectifier (a TL072, ×30: 3 V per amp), then 10k / 220n (2.2 ms), then the Sag pot (100k lin, as a divider), then a V-to-I converter (a TL072 and a BC550 with a 470R emitter resistor, its input clamped at 1.2 V by an LM385-1.2) that sinks current from the adjust node. The rail droops by 4.53k times that current, at most 11.6 V, so it never falls below 12.4 V, and recovers in about 4.5 ms. The rail feeds the pair's drains and its bias: rail ÷ 6 (100k / 20k into a TL072 follower) is the 4 V the gate leaks return to, and the reference of the two TL072 stages that drive the gates, so the gates follow the bias at once. As the rail sinks, the pair's current and gain sink with it: the attack of each note passes, the note settles lower, and it swells back as it decays. At 0 the converter is off and the rail is a stiff 24 V.
+12. **Sag** (2.2): the supply's source impedance. A valve amp's supply is a reservoir behind a rectifier and a transformer with real resistance: a hard attack draws it down within milliseconds, it stays down while the playing loads it, and it comes back as the notes decay. Rindu's supplies are stiff, so Sag puts that impedance back on the power pair's rail, driven by the power amp's load current and nothing else.
+    - **The rail**: the power pair's own 24 V, an LM317 from the +35 V rail, R1 249R (output to adjust) and R2 4.53k ‖ 1u (adjust to ground). R1 carries a fixed 5 mA, so the adjust node is R2 ‖ 1u (4.5 ms).
+    - **The sense**: the current drive's 0.1 Ω sense resistor, a precision full-wave rectifier (TL072, ×20: 2 V per amp of the power amp's output current).
+    - **Droop and recovery**: an ideal diode (TL072) into 1 µF through 2.2k (the droop, 2.2 ms), bled by 47k (the recovery, 47 ms).
+    - **The Sag pot**: 100k lin as a divider, with 33k from its wiper to its top, so it is 72% of the way at 5 (subtle in the first steps, most of the drama by the middle).
+    - **The sink**: a V-to-I converter (TL072 and BC550, 820R emitter resistor; its input clamped at 1.2 V by an LM385-1.2) pulls current from the adjust node, so the rail droops by 4.53k × that current: the load current through an emulated source resistance of about 11 Ω at Sag 10 (at the current's peaks), at most 6.6 V, so it never falls below 17.4 V.
+    - **The bias**: the rail feeds the pair's drains and its bias, 100k from the rail and 95k from −15 V into a TL072 follower: 4.0 V at 24 V, falling 0.49 V per volt of droop. That bias is where the gate leaks return and the reference of the two TL072 stages that drive the gates, so the gates follow it at once. As the rail sinks, the pair's tail current sinks faster than the rail, so its swing shrinks: hard picking breaks up earlier and squeezes, while soft picking barely draws on the supply and stays as it was.
+    - **At 0** the converter is off and the rail is a stiff 24 V, as in 2.1. There is no term for overdrive and no slower stage: in 2.1 the rail recovered in 4.5 ms and its bias was rail ÷ 6, so it mostly turned the level down.
 
 **The cab.** The plug-in's speaker and mic filters (an open-back 2x12 with Alnico Blues, close-miked) are fitted to captures of the same DI and are outside the published circuit, like the line out's analog cab sim. In 2.2 they lean a quarter of the way further toward the Orange-clean captures: at the same loudness, lows -0.2 dB, low mids -0.4 dB, presence +0.8 to +1.3 dB, air (6-20 kHz) +1.5 to +2.3 dB (`tools/fit/fusion_fit.py lean`).
 
@@ -80,13 +91,15 @@ Digital in hardware too: they run on the head's DSP (a Daisy Seed), and the plug
 | J201 N-channel JFET | 7 | the amp: V1, Top Boost stage, follower, phase-inverter pair (2), power pair (2) |
 | J201 N-channel JFET | 11 | the pedal: input follower, three gain stages, their four followers, two output followers, the blend follower |
 | J201 used as a gate-junction diode | 8 | the power-stage limiter, four each way |
-| TL072 dual op-amp | 7 | the volume, Clip and stack buffers, the two phase-inverter stages, the two Cut buffers, the Sag rectifier, the Sag converter and the bias follower |
-| Red LED | 3 | Clip (two one way, one the other) |
+| TL072 dual op-amp | 8 | the volume, Clip and stack buffers, the two phase-inverter stages, the two Cut buffers, the Sag rectifier, the Sag droop diode, the Sag converter and the bias follower |
+| OPA2134 dual op-amp | 1 | Clip: the drive stage and the makeup (±15 V) |
+| Red LED | 2 | Clip, one in each string |
+| 1N4007 | 3 | Clip: two in the string one way, one in the other |
 | LM3886 | 2 | one per speaker |
 | LM317 | 1 | the power pair's rail (Sag) |
 | BC550 | 1 | the Sag converter |
 | LM385-1.2 | 1 | the Sag converter's limit |
-| Pots | 9 | Volume 47k log, Treble 100k log, Bass 100k log, Body 10k audio, Clip 100k reverse-log, Master 100k custom law, Cut 100k, Glass 100k reverse-audio, Sag 100k lin |
+| Pots | 9 | Volume 47k log, Treble 100k log, Bass 100k log, Body 10k audio, Clip 100k audio (with a switch at 0), Master 100k custom law, Cut 100k, Glass 100k reverse-audio, Sag 100k lin (33k from wiper to top) |
 | 78L09 | 1 | the pedal's 9 V rail |
 | Relay (DPDT signal relay) | 1 | the pedal in or out (out at Drive 0) |
 | Pots, the pedal | 3 | Drive 100k log, Fuzz 100k lin, Level 100k log |
@@ -98,7 +111,7 @@ Digital in hardware too: they run on the head's DSP (a Daisy Seed), and the plug
 | Daisy Seed (STM32H750 + codec) | 1 | the echo and the reverb |
 | Pots, read by the Daisy | 7 | Echo, Time, Repeats, Age, Reverb, Decay, Shimmer (10k lin; the program applies each law) |
 | Swell | | an envelope follower (TL072) and a J201 attenuator; Swell 100k |
-| Supplies | | 24 V and 4 V bias for the JFETs; the power pair's own 24 V (the LM317); ±35 V for the LM3886s |
+| Supplies | | 24 V and 4 V bias for the JFETs; the power pair's own 24 V (the LM317); ±35 V for the LM3886s; ±15 V for the op-amps |
 
 The other resistors and capacitors are the values given in the schematic above. Every pot is 100k or less (the amp's, the pedal's, the chorus's, and the ones the Daisy reads), so a production amp could recall presets with digital pots. The Sag pot only sets a control voltage; it carries no supply current.
 

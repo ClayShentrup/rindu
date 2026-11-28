@@ -1,11 +1,13 @@
 * Rindu: the whole amp to the speaker, as built (J201 vendor model, ideal op-amp buffers, LED and junction diodes; the LM3886
 * is a behavioural block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
-* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBODY, RCLIP, MAS, RCUT, RGLASS (Glass's series
-* resistance, 1e12 = off), GSAG (Sag pot fraction, 0 = off); input is a file read by the XSPICE filesource.
+* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBODY, CLIPIN (the Clip stage's lines), MAS,
+* RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off); input is a file read by
+* the XSPICE filesource.
 .include j201.lib
-.model LEDU D(IS=__ISU__ N=__NU__)
-.model LEDD D(IS=__ISD__ N=__ND__)
+.model LEDU D(IS=__ISU__ N=__NU__ RS=1 CJO=10p)
+.model LEDD D(IS=__ISD__ N=__ND__ RS=1 CJO=10p)
 .model JJ D(IS=114.5f N=1)
+.model DCLAMP D(IS=1e-12 N=0.05 RS=0.01)
 VDD dd 0 DC 24
 VB4 b4 0 DC 4
 AIN %vd([in 0]) insrc
@@ -32,13 +34,12 @@ RS2 s2 0 3.3k
 CS2 s2 0 10u
 J3 dd d2 f J201
 RF f 0 100k
-* Clip: TL072 buffer -> 1u -> 22k -> node X; LED strings (+ the pot) to ground; X buffered into the stack
+* Clip (v2.2), substituted by verify_rindu.py: CLIPIN is the stage (Clip above 0) or a plain buffer (Clip 0: the pot's switch
+* bypasses the stage; the TL072 buffer drives the stack). The stage: TL072 buffer -> 1u -> 39k / 4.7k -> OPA2134 non-inverting
+* (one-pole op-amp, 10 MHz, +/-13.5 V swing), gain 1 + (4.7k + Clip 100k audio) / 4.7k with 1n across the feedback resistance -> 4.7k ->
+* node K: the LED strings to ground -> the makeup (x 4.65: 1 + 36.5k / 10k, +/-13.5 V) -> node X, into the stack
 EBUF3 fb 0 f 0 1
-CC fb fc 1u
-RCC fc x 22k
-RPOT x xl __RCLIP__
-DU xl 0 LEDU
-DD 0 xl LEDD
+__CLIPIN__
 EBUF2 sb 0 x 0 1
 * stack (scaled): 100R in; 500p; treble 100k log; bass 100k log; 220n x2; Body; 10k slope; 40k load
 RSRC sb s0 100
@@ -95,14 +96,19 @@ ISET 0 adj DC {22.75/4530}
 RADJ adj 0 4530
 CADJ adj 0 1u IC=22.75
 BREG vsg 0 V=V(adj)+1.25
-* the pair's bias: rail through 100k / 20k into a TL072 follower
-BB4S b4s 0 V=V(vsg)*20/120
-* sense: the power amp's output current, precision-rectified x30 (3 V per amp), 10k / 220n (2.2 ms); the Sag pot (a fraction
-* GSAG of it) into a V-to-I converter (470R emitter, input clamped at 1.2 V)
-BISE 0 isn I=__KAMPA__*abs(I(VSNS))*V(railf)
-RISE isn 0 1
-CISE isn 0 2.2m
-BSINK adj 0 I=min(__GSAG__*3*V(isn),1.2)/470
+* the pair's bias (v2.2): 100k from the rail and 95k from -15 V into a TL072 follower (4.0 V at 24 V)
+VM15 m15 0 DC -15
+RBA vsg b4n 100k
+RBB m15 b4n 95k
+BB4S b4s 0 V=V(b4n)
+* sense (v2.2): the power amp's output current, precision-rectified x20 (2 V per amp); an ideal diode into 1u through 2.2k
+* (the droop), bled by 47k (the recovery); the Sag pot's wiper (GSAG of it) into a V-to-I converter (820R emitter, input
+* clamped at 1.2 V)
+BREC rec 0 V=2*__KAMPA__*abs(I(VSNS))*V(railf)
+BCHG 0 env I=max(V(rec)-V(env),0)/2.2k
+CENV env 0 1u
+RENV env 0 47k
+BSINK adj 0 I=min(__GSAG__*V(env),1.2)/820
 * power pair (4.7k drains, 1k per side, 6.8k tail) with the limiter across its drains: 4 junctions each way through 4.7k
 J6 qd1 ga qs1 J201
 J7 qd2 gb qs2 J201
@@ -147,7 +153,7 @@ BVS vs 0 V=V(spx)*V(railf)
 RGL vs gfb __RGLASS__
 RFB gfb 0 470
 CFB gfb 0 100n
-.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12
+.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12 itl4=200
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control
 run
