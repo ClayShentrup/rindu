@@ -526,7 +526,7 @@ struct OnePole {
 
 // Signal path (hardware/README.md, "The pedal in front"; netlist hardware/spice/drive.cir, checked by verify_drive.py).
 // All on a 9 V rail (a 78L09 from the amp's 24 V), every pot 100k or less:
-//   input:  100n -> J201 follower (gate 1M to 4.5 V, source 10k) -> 1u -> Drive (100k log over 8.2k to ground, wiper)
+//   input:  100n -> J201 follower (gate 1M to 4.5 V, source 10k) -> 1u -> Drive (100k, 6% log law, over 13k to ground, wiper)
 //   first stage: wiper -> 10k -> 1n -> gate (1M to ground) -> J201 stage (15k drain, 470R source), its drain into two J201
 //                followers (10k each), one for each of the two stages that follow, so neither loads the other
 //     overdrive: 10k -> 3.3n -> gate (1M) -> the same stage + follower again -> 10k + 4.7n (3.1 kHz) -> J201 follower -> 1u
@@ -574,10 +574,12 @@ struct Pedal {
     void restOd() { double vs; odB.reset(); odB.vc = od().rest; od()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od().rest; odDC.x1 = outF()(od().rest, vs); odDC.y1 = 0; }
     void restFz() { double vs; fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
     void set(double driveKnob, double fuzzKnob, double levelKnob) {
-        // Drive: input -> 100k (10% log) -> 8.2k -> ground, the wiper between; its divide and its source resistance. The
-        // lower half of the knob is a push (6 dB from 0 to 5), the upper half the overdrive (16 dB)
-        const double t = taperA(clampd(driveKnob / 10, 0, 1));
-        const double rt = 100e3 * (1 - t), rb = 8.2e3 + 100e3 * t;
+        // Drive: input -> 100k (a 6% log law) -> 13k -> ground, the wiper between; its divide and its source resistance. With
+        // 8.2k and a 10% law the pedal at its lowest was 3 dB under bypass; 13k puts it level with bypass (within 0.3 dB on a
+        // guitar DI) and the 6% law keeps Drive 5 and up where they were (the same divide within 0.1 dB from 5 to 10). The
+        // lower half of the knob is a push (3 dB from 0 to 5), the upper half the overdrive (16 dB)
+        const double x = clampd(driveKnob / 10, 0, 1), t = x <= 0.5 ? 0.12 * x : 0.06 + 1.88 * (x - 0.5);
+        const double rt = 100e3 * (1 - t), rb = 13e3 + 100e3 * t;
         aT = rb / (rt + rb); gA.Rs = rt * rb / (rt + rb) + 10e3; gA.constants(); gA.ct.clear();   // (its source resistance moves with Drive: no table, the exact solve)
         blendT = clampd(fuzzKnob / 10, 0, 1); levelT = taperA(clampd(levelKnob / 10, 0, 1));
     }

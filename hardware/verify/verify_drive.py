@@ -23,7 +23,8 @@ def run(mode="bursts", drive=5, fuzz=0, level=5):
     d = tempfile.mkdtemp()
     u, spans = amp_pluck(F0, 0.5, 0.75) if mode == "pluck" else bursts()
     np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(u)) / FS, u], fmt="%.9e"); u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
-    t = taperA(clamp(drive / 10, 0, 1)); rt, rb = 100e3 * (1 - t) + 1e-3, 8.2e3 + 100e3 * t
+    x = clamp(drive / 10, 0, 1); t = 0.12 * x if x <= 0.5 else 0.06 + 1.88 * (x - 0.5)   # the Drive pot's 6% log law (Rindu.h)
+    rt, rb = 100e3 * (1 - t) + 1e-3, 13e3 + 100e3 * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u) / FS:.6f}", RT=rt, RB=rb, BLEND=clamp(fuzz / 10, 0, 1), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
         net = net.replace(f"__{k}__", str(v))

@@ -37,7 +37,7 @@ The signal runs from left to right. The valve stage that each JFET stage replace
 Drive, Fuzz and Level. It sits between the input jack and the amp's input pad, all J201s on a 9 V rail (a 78L09 from the 24 V rail), every pot 100k or less. A relay takes it out of the path when Drive is at 0. Netlist: [`spice/drive.cir.tmpl`](spice/drive.cir.tmpl).
 
 1. **Input follower.** 100n into a J201 follower (gate 1M to a 4.5 V divider, 10k source), so the guitar sees 1M.
-2. **Drive.** 1u into a 100k log pot over 8.2k to ground, the wiper taken off between them: from -22 dB (Drive near 0, a light push) to 0 dB. The lower half of the knob moves 6 dB, the upper half 16.
+2. **Drive.** 1u into a 100k pot with a 6% log law (a custom taper, as Master's; a digital pot in a production run) over 13k to ground, the wiper taken off between them: from -19 dB (Drive near 0, a light push, level with the pedal switched out: within 0.3 dB on a guitar DI) to 0 dB. Before 2.2.0 it was a 10% law over 8.2k, which left the pedal 3 dB under bypass at its lowest; from Drive 5 up the divide is the same within 0.1 dB. The lower half of the knob moves 3 dB, the upper half 16.
 3. **First stage.** The wiper through a 10k gate stopper and 1n into a J201 gate (1M to ground): a 160 Hz coupling, so the low strings don't swamp the stages. The J201 has a 15k drain and an unbypassed 470R source (about ×11), and its drain feeds two J201 followers (10k each), one for each of the stages that follow, so neither loads the other.
 4. **Overdrive.** 10k and 3.3n into the same stage again (×11, gate 1M), its follower, then 10k and 4.7n (3.1 kHz) into a J201 output follower. Two gentle square-law stages: mostly even harmonics.
 5. **Fuzz.** 10k and 1n (a tight 160 Hz) into a J201 with its source grounded and a 15k drain, so it rests starved at 2 V: it swings far up and hardly down, squaring the wave unevenly, and on a hard chord its gate conducts, charges the 1n and shifts its bias, so it sags and sputters while soft notes stay round. Its follower, 10k and 6.8n (2.2 kHz), and a J201 output follower.
@@ -50,12 +50,13 @@ The plug-in simulates this at the amp's 384 kHz inner rate. A J201 stage whose s
 
 | Setting | Residual, seven nodes | Output: level, THD (4 levels) |
 |---|---|---|
-| drive 3 | -32 to -38 dB | within 0.26 dB, 0.6 points (THD up to 29%) |
-| drive 5 | -33 to -39 dB | within 0.25 dB, 0.5 points (up to 35%) |
+| drive 0.1 | -32 to -37 dB | within 0.25 dB, 0.6 points (THD up to 26%) |
+| drive 3 | -32 to -38 dB | within 0.25 dB, 0.6 points (up to 32%) |
+| drive 5 | -33 to -38 dB | within 0.25 dB, 0.5 points (up to 35%) |
 | drive 10 | -32 to -39 dB | within 0.26 dB, 0.6 points (up to 51%) |
-| drive 6, fuzz 5 | -32 to -38 dB | within 0.37 dB, 0.2 points (up to 33%) |
+| drive 6, fuzz 5 | -33 to -38 dB | within 0.36 dB, 0.2 points (up to 33%) |
 | drive 5, fuzz 10 | -31 to -36 dB | within 0.48 dB, 0.8 points (up to 32%) |
-| drive 10, fuzz 10, level 10 | -29 to -39 dB | within 0.32 dB, 1.1 points (up to 40%) |
+| drive 10, fuzz 10, level 10 | -29 to -39 dB | within 0.31 dB, 1.1 points (up to 40%) |
 | drive 6, fuzz 5, a plucked string | -13 to -21 dB | |
 
 The plug-in is about 0.25 dB louder at small signals: the J201s' junction capacitances (Miller, about 45 pF at each gate), which the plug-in leaves out, and the model's 1 Ω drain and source resistances. The plucked string is the loosest because its excitation reaches far above the audio band at 384 kHz, where those capacitances act; in the plug-in the input is band-limited to 19 kHz first.
@@ -149,6 +150,7 @@ python3 verify_rindu.py volume=7 treble=5 cut=4 master=9 sag=10
 python3 verify_rindu.py pluck volume=7 treble=5 cut=4 master=9 sag=10
 python3 verify_rindu.py volume=10 treble=10 bass=10 body=10 master=10 clip=10 glass=10 sag=10
 clang++ -std=c++20 -O3 drive_nodes.cpp -o drive_nodes
+python3 verify_drive.py drive=0.1
 python3 verify_drive.py drive=5
 python3 verify_drive.py drive=6 fuzz=5
 python3 verify_drive.py drive=10 fuzz=10 level=10
