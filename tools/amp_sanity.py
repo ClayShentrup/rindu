@@ -29,6 +29,42 @@ What each check catches (all were real bugs in these amps):
                the pedal + amp still clean up with softer picking, keep their dynamics, keep two-note chords apart instead of
                turning them to mush (intermodulation), stay near the amp's own loudness; and the drive knob 0..10 doesn't
                block or collapse (the sweep check, hiss reported as WARN as in the hot contexts). Limits in PEDAL.
+  range        each "character" knob in the spec's range_knobs makes a large, measurable difference across its travel in the
+               context where it works (a Clip that went inert at high gain, a Sag that only turned the level down, both
+               passed every other check). Optional: an amp whose spec has no range_knobs skips it.
+
+Spec fields (all optional unless marked):
+  name, cli, io ("f32" raw mono or "wav"), fixed, cab_on, cab_off, base     the renderer and its knobs (required)
+  knobs                     every knob, for continuity, alive and the random settings (required)
+  gain_knobs                knobs that add gain: swept 0..10 in sweep, and the hot corners (required)
+  hot_context               knobs set to 10 as extra sweep contexts
+  presets                   [{name, knobs}] added to the hot corners
+  level_free                gain knobs allowed to lower the level as they rise
+  soft_thd_max_db           soft-picking distortion ceiling (dB re fundamental, default -6)
+  alive_context             {knob: {other knobs}} where a knob only acts with another set (e.g. presence needs feedback)
+  fx_knobs, fx_dynamic      effects levels for the channels check; effects that shape the level on purpose
+  range_knobs               {knob: {...}} for the range check, one entry per character knob:
+     measure "saturation"   (a clipper, drive or diode knob) at each of "contexts" (a list of knob dicts on top of base),
+                            a 196 Hz sine, cab off: distortion = harmonics re the fundamental at "level" (default 0.1),
+                            compression = the 20 dB input step "soft" -> 10 x soft (default 0.01 -> 0.1) minus the output's
+                            rise. From the knob at 0 to 10, distortion must rise by "min_distortion_db" (default 2) and
+                            compression by "min_compression_db" (default 4), and neither may fall by more than 1 dB from
+                            one of the "steps" (default 0, 2.5, 5, 7.5, 10) to the next (a knob that runs backwards midway).
+     measure "attack"       (a sag or supply knob) at each context, the knob at 0 and at 10, on a power chord picked hard
+                            and held 2.5 s: its attack over its body (the level of the first 30 ms over the level 100-400 ms
+                            after the pick) must grow by "min_attack_db" (default 3); the level 1.5-2 s after the pick may
+                            sit at most "max_settle_db" (default 1.5) below the knob at 0; and the note must bloom back,
+                            rising from its lowest point 50-600 ms after the pick (re the knob at 0) to that settled level
+                            by "min_bloom_db" (default 2). On the guitar DI, the attack over the body of every note (each
+                            onset in the DI: its first 30 ms over 100-400 ms after it, averaged) must grow by
+                            "min_di_attack_db" (default 3): the same squeeze in playing with gaps and fast notes, where the
+                            supply has less time to recover. (A percentile spread of all the frames is no measure of this:
+                            it only moves once most of the playing sits low, which is a level drop, not a feel.)
+  fx_context                {effect knob: {other knobs}} set while the channels check tests that effect (Rindu)
+  stability_knobs           more knobs for the stability check's random settings (Rindu)
+  pedal                     {drive, others, sensible, contexts, sweep_blends} for the pedal check (Rindu)
+  range_pending             (Rindu) range_knobs entries known to fail and awaiting a redesign: run and reported as WARN
+                            "[pending redesign]" on every run, so the failure stays visible without blocking other work
 """
 import json, os, subprocess, sys, tempfile, time, argparse
 import numpy as np
@@ -378,9 +414,68 @@ def t_channels(amp, R, pool, quick, di):
         name = n + ("" if f is None else f", {f} {v}")
         R.check("channels", name, not bad, "; ".join(bad) if bad else "both channels follow the playing")
 
+def fund_db(y, f, sr=SR):
+    """the fundamental's level over 0.6-1.6 s (an exact-bin sum: 1 s holds a whole number of cycles of an integer f)"""
+    y = y[int(0.6 * sr):int(1.6 * sr)]; t = np.arange(len(y)) / sr
+    return 20 * np.log10(2 * np.hypot((y * np.cos(2 * np.pi * f * t)).mean(), (y * np.sin(2 * np.pi * f * t)).mean()) + 1e-15)
+
+def held_chord():
+    """an E5 power chord (E2 B2 E3) picked hard and held 2.5 s, then 0.5 s of silence"""
+    rng = np.random.default_rng(5); st = lambda k: 82.41 * 2 ** (k / 12)
+    return np.concatenate([sum(pluck(st(d), 2.5, .45, rng) for d in (0, 7, 12)), np.zeros(SR // 2)])
+
+def note_onsets(x):
+    """frames (10 ms) where the input rises by 9 dB within 30 ms, within 35 dB of its loudest: the picked notes"""
+    e = env_db(x); return [i for i in range(4, len(e) - 40) if e[i] > e[i - 3] + 9 and e[i] > e.max() - 35 and e[i - 1] <= e[i - 4] + 9]
+
+def attack_over_body(y, onsets):
+    """the output's first 30 ms after each onset over its level 100-400 ms after it, averaged over the notes"""
+    e = env_db(y); return float(np.mean([e[i:i + 3].mean() - e[i + 10:i + 40].mean() for i in onsets if i + 40 <= len(e)]))
+
+def t_range(amp, R, pool, quick, di):
+    rk = amp.s.get("range_knobs", {}); pend = amp.s.get("range_pending", {})
+    if not rk and not pend: return
+    print("range: each character knob makes a large difference across its travel where it works")
+    ctxname = lambda c: ", ".join(f"{k} {v}" for k, v in c.items()) or "base"
+    for knob, sp in list(rk.items()) + [(k, dict(v, pending=True)) for k, v in pend.items()]:
+        # (Rindu) range_pending: knobs known to fail, awaiting a redesign; reported as WARN so every run shows them
+        pending = sp.get("pending", False)
+        def check(test, name, ok, detail): R.check(test, name + (" [pending redesign]" if pending else ""), ok, detail, warn_only=pending)
+        meas = sp.get("measure", "saturation"); ctxs = sp.get("contexts", [{}])
+        if meas == "saturation":
+            steps = sp.get("steps", [0, 2.5, 5, 7.5, 10]); f = 196; lvl = sp.get("level", 0.1); soft = sp.get("soft", 0.01)
+            jobs = [(i, v, a) for i in range(len(ctxs)) for v in steps for a in sorted({lvl, soft, 10 * soft})]
+            res = dict(pool.map(lambda j: ((j[0], j[1], j[2]), amp.render(sine(f, j[2]), dict(ctxs[j[0]], **{knob: j[1]}), cab=False)), jobs))
+            for i, c in enumerate(ctxs):
+                dist = [harmonic_shares(res[(i, v, lvl)], f)[0] for v in steps]
+                comp = [20 - (fund_db(res[(i, v, 10 * soft)], f) - fund_db(res[(i, v, soft)], f)) for v in steps]
+                dd, dc = dist[-1] - dist[0], comp[-1] - comp[0]
+                back = [f"{nm} falls {a - b:.1f} dB from {knob} {steps[k]} to {steps[k + 1]}" for nm, xs in (("distortion", dist), ("compression", comp))
+                        for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0]
+                ok = dd >= sp.get("min_distortion_db", 2.0) and dc >= sp.get("min_compression_db", 4.0) and not back
+                check("range", f"{knob} ({ctxname(c)})", ok, f"distortion {dist[0]:.1f} -> {dist[-1]:.1f} dB re fundamental ({dd:+.1f}, min "
+                        f"{sp.get('min_distortion_db', 2.0):+.0f}), compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min "
+                        f"{sp.get('min_compression_db', 4.0):+.0f})" + ("; " + "; ".join(back) if back else ""))
+        elif meas == "attack":
+            ch = held_chord(); lo, hi = sp.get("steps", [0, 10])[0], sp.get("steps", [0, 10])[-1]
+            jobs = [(i, v, s) for i in range(len(ctxs)) for v in (lo, hi) for s in ("di", "chord")]
+            res = dict(pool.map(lambda j: ((j[0], j[1], j[2]), amp.render(di if j[2] == "di" else ch, dict(ctxs[j[0]], **{knob: j[1]}))), jobs))
+            for i, c in enumerate(ctxs):
+                ons = note_onsets(di); a0, a1 = attack_over_body(res[(i, lo, "di")], ons), attack_over_body(res[(i, hi, "di")], ons)
+                e0, e1 = env_db(res[(i, lo, "chord")]), env_db(res[(i, hi, "chord")]); d = e1 - e0; t = np.arange(len(d)) * FL / SR
+                aob = lambda e: e[t < 0.03].mean() - e[(t >= 0.1) & (t < 0.4)].mean()
+                ca = aob(e1) - aob(e0); settle = d[(t >= 1.5) & (t < 2.0)].mean(); dip = d[(t >= 0.05) & (t < 0.6)].min(); bloom = settle - dip
+                ok = (ca >= sp.get("min_attack_db", 3.0) and settle >= -sp.get("max_settle_db", 1.5) and bloom >= sp.get("min_bloom_db", 2.0)
+                      and a1 - a0 >= sp.get("min_di_attack_db", 3.0))
+                check("range", f"{knob} ({ctxname(c)})", ok, f"held chord: attack over body {aob(e0):.1f} -> {aob(e1):.1f} dB ({ca:+.1f}, min "
+                        f"{sp.get('min_attack_db', 3.0):+.0f}), {dip:+.1f} dB at its lowest, settles at {settle:+.1f} dB (max -{sp.get('max_settle_db', 1.5)}), "
+                        f"blooms back {bloom:.1f} dB (min {sp.get('min_bloom_db', 2.0)}); guitar DI, {len(ons)} notes: attack over body {a0:.1f} -> "
+                        f"{a1:.1f} dB ({a1 - a0:+.1f}, min {sp.get('min_di_attack_db', 3.0):+.1f})")
+        else: check("range", knob, False, f"unknown measure {meas!r}")
+
 TESTS = {"stability": t_stability, "sweep": t_sweep, "touch": t_touch, "aliasing": t_alias, "continuity": t_continuity,
-         "alive": t_alive, "rates": t_rates, "channels": t_channels, "pedal": t_pedal}
-NEEDS_DI = {"sweep", "continuity", "alive", "rates", "channels", "pedal"}
+         "alive": t_alive, "rates": t_rates, "channels": t_channels, "pedal": t_pedal, "range": t_range}
+NEEDS_DI = {"sweep", "continuity", "alive", "rates", "channels", "pedal", "range"}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true")

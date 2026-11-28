@@ -174,5 +174,47 @@
     }
    }
   ]
+ },
+ "range_knobs": {
+  "drive": {
+   "measure": "saturation",
+   "contexts": [
+    {},
+    {
+     "fuzz": 5
+    },
+    {
+     "fuzz": 10
+    }
+   ]
+  }
+ },
+ "range_pending": {
+  "clip": {
+   "measure": "saturation",
+   "contexts": [
+    {
+     "volume": 4
+    },
+    {
+     "volume": 6
+    },
+    {
+     "volume": 8
+    }
+   ]
+  },
+  "sag": {
+   "measure": "attack",
+   "contexts": [
+    {
+     "volume": 7,
+     "treble": 5,
+     "cut": 4,
+     "master": 9,
+     "glass": 0
+    }
+   ]
+  }
  }
 }
