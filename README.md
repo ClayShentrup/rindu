@@ -139,6 +139,8 @@ The whole sound is in [`source/dsp/Rindu.h`](source/dsp/Rindu.h), with the JFET 
 
 When the sound is meant to change, `rindu_tests --update` rewrites the goldens in the same commit.
 
+**Sample files.** [`tools/check_samples.py`](tools/check_samples.py) checks every published sample on each CI build: Opus at 48 kHz in two channels (neither silent or flipped), within 1 LU of -18 LUFS, true peak at or below -1 dBTP, no quiet holes, and lengths that match. Run it on the live page too: `python3 tools/check_samples.py https://clayshentrup.github.io/rindu/`.
+
 **Sanity suite.** [`tools/amp_sanity.py`](tools/amp_sanity.py) runs the offline renderer through checks for the faults that make an amp sound broken rather than different: blocking (dropouts as a gain knob rises), level collapse, compression running backwards, hiss brought up into the playing, an amp that no longer cleans up when you pick softly, aliasing on the top notes, self-oscillation, DC and ringing tails at extreme settings, level jumps between knob steps, dead knobs, and 44.1 / 48 / 96 kHz disagreeing. Every signal is synthetic, so CI runs it on each build: `python3 tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli` (add `--quick` for the short version). Limits are at the top of the file; WARN lines are reported but don't fail the build. Rindu's spec ([`tests/sanity/rindu.json`](tests/sanity/rindu.json)) holds soft-picking distortion under -10 dB at every single knob's maximum and at the Torn Chime preset, because it is a chime amp that breaks up at the edges.
 
 ## Credits

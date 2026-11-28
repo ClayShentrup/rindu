@@ -38,6 +38,12 @@ jobs:
           cmake --build build --config Release --target rindu_cli
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile
           python3 tools/amp_sanity.py tests/sanity/rindu.json --quick --cli build/rindu_cli --json sanity.json
+      - name: Sample files (format, channels, loudness, true peak, holes, length)
+        if: runner.os == 'macOS'
+        run: |
+          command -v ffmpeg >/dev/null || brew install ffmpeg
+          python3 -m pip install --quiet --break-system-packages numpy scipy pyloudnorm
+          python3 tools/check_samples.py docs
       - name: Package (macOS installer)
         if: runner.os == 'macOS'
         run: |
