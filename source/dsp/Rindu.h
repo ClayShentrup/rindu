@@ -616,15 +616,17 @@ private:
     }
 #else
     // the cab is linear and after the last nonlinearity (Glass feeds back from the speaker, before it), so its high-pass and
-    // four peaks run after the output converter at the base rate, as matched sections of the same prototypes. Its two
-    // low-passes stay at the inner rate, before the converter: they also take the amp's ultrasonic content down before the
-    // decimation filter (which alone leaves it about 50 dB down at 40 kHz, folding onto 8 kHz)
+    // its three low peaks (900, 1127, 1661 Hz) run after the output converter at the base rate, as matched sections of the
+    // same prototypes: within 0.07 dB of the inner-rate filters to 20 kHz at 44.1 and 48 kHz. The 5.6 kHz peak stays at the
+    // inner rate (matched at the base rate it is 0.14 dB off above 14 kHz), and so do the two low-passes, ahead of the
+    // converter: they also take the amp's ultrasonic content down before the decimation filter (which alone leaves it
+    // about 50 dB down at 40 kHz, folding onto 8 kHz)
     void setCab(const double* c) {
         cab0.mhp2(c[0], c[1], fs); cab1.mpeak(c[2], c[3], c[4], fs); cab2.mpeak(c[5], c[6], c[7], fs);
-        cab3.mpeak(c[8], c[9], c[10], fs); cab4.mpeak(c[11], c[12], c[13], fs); cab5.lp2(c[14], c[15], FSI); cab6.lp2(c[16], c[17], FSI);
+        cab3.peak(c[8], c[9], c[10], FSI); cab4.mpeak(c[11], c[12], c[13], fs); cab5.lp2(c[14], c[15], FSI); cab6.lp2(c[16], c[17], FSI);
     }
-    inline double cabBase(double x) { if (!p.cabOn) return x; return cab4.process(cab3.process(cab2.process(cab1.process(cab0.process(x))))); }
-    inline double cabInner(double x) { if (!p.cabOn) return x; return cab6.process(cab5.process(x)); }
+    inline double cabBase(double x) { if (!p.cabOn) return x; return cab4.process(cab2.process(cab1.process(cab0.process(x)))); }
+    inline double cabInner(double x) { if (!p.cabOn) return x; return cab6.process(cab5.process(cab3.process(x))); }
 #endif
 
     void update(const Params& np, bool force) {

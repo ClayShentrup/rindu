@@ -4,7 +4,7 @@ engine (the plug-in's engine built with -DRND_REFERENCE=1: 8x oversampling and e
 
 Like comparing an MP3 with its WAV: a faster engine may differ from the reference in the waveform, but not audibly. A
 change passes when, for every signal and setting:
-  tone       each third-octave band from 50 Hz to 8 kHz is within 0.5 dB of the reference, in each channel
+  tone       each third-octave band from 50 Hz to 20 kHz is within 0.5 dB of the reference, in each channel
   loudness   integrated loudness is within 0.2 LU
   aliasing   on 880 and 1318 Hz tones through the hot corners: within amp_sanity's limit (-50 dB, the 'all gain 10' corner
              exempt there as in amp_sanity) and no more than 3 dB above the reference, by amp_sanity's measure and by an
@@ -33,7 +33,8 @@ REF = os.path.join(ROOT, "tests", "reference")
 SR = 48000
 TOL = {"band_db": 0.5, "lufs": 0.2, "alias_rise_db": 3.0, "alias_limit_db": amp_sanity.LIMITS["alias_db"]}
 TIGHT = {"band_db": 0.01, "lufs": 0.01, "alias_rise_db": 0.1, "alias_limit_db": amp_sanity.LIMITS["alias_db"]}
-BANDS = 1000 * 2.0 ** (np.arange(-13, 10) / 3)   # third-octave centres, 50 Hz .. 8 kHz
+BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz (the top octave too: a +1 dB
+                                                  # rise at 16-20 kHz was heard as lower fidelity in a blind A/B)
 
 # the amp's knobs at the plug-in's defaults (source/PluginProcessor.cpp) with every effect off; every render names every knob
 DEFAULTS = {"volume": 3, "treble": 6, "bass": 4, "body": 3, "cut": 3, "master": 7, "glass": 2, "clip": 0, "sag": 0,
@@ -159,7 +160,7 @@ def main():
         tone, al = measure(Renderer(a.cli), pool, Renderer(a.ref_cli) if a.ref_cli else None)
         if a.write:
             json.dump({"about": "Measured from the reference engine (-DRND_REFERENCE=1, 8x) by tools/reference_check.py --write. "
-                       "bands: third-octave levels in dB, 50 Hz - 8 kHz (centres listed), per channel; lufs: integrated loudness; "
+                       "bands: third-octave levels in dB, 50 Hz - 20 kHz (centres listed), per channel; lufs: integrated loudness; "
                        "alias: off-harmonic share in dB of 880/1318 Hz tones at amp_sanity's hot corners, its measure and the exact one.",
                        "band_centres": np.round(BANDS, 2).tolist(), "settings": SETTINGS, "defaults": DEFAULTS,
                        "tone": tone, "alias": al}, open(os.path.join(REF, "reference.json"), "w"), indent=0)
