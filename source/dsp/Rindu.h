@@ -1,5 +1,7 @@
 // Rindu ("longing", in Indonesian): one clean amp that carries three loves (the chime of a Top Boost, the glass of a Jazz
-// Chorus, the warmth of an Orange clean) along continuous knobs, plus a bucket-brigade chorus, two echoes and a long hall.
+// Chorus, the warmth of an Orange clean) along continuous knobs. In front of it, a JFET overdrive and fuzz pedal (J201s, solved
+// like the amp); around it, a stereo bucket-brigade chorus, a delay that ages from 1980s digital to tape, a long ambient reverb
+// and a swell.
 // The amp is a buildable solid-state circuit: J201 JFET stages, each translated from a valve stage by matching its transfer
 // curve in SPICE (hardware/spice), a J201 long-tailed pair, a J201 pair standing in for four EL84s on a rail that sags under
 // load, and an LM3886 class AB power amp in current drive. This header simulates that netlist (JfetKit: the vendor J201
@@ -25,11 +27,11 @@
 #include <cstdio>
 #include <cstdint>
 namespace rnd::prof {
-enum Stage { UP, V1, VOL, TB, CLIP, STACK, PI, CUT, GATES, PP, LIM, SPK, SAG, FB, CAB, DOWN, FX, NSTAGE };
-inline const char* names[NSTAGE] = {"upsampling filter", "input pad + V1", "volume network + TB gate", "Top Boost + follower",
+enum Stage { UP, PEDAL, V1, VOL, TB, CLIP, STACK, PI, CUT, GATES, PP, LIM, SPK, SAG, FB, CAB, DOWN, FX, NSTAGE };
+inline const char* names[NSTAGE] = {"upsampling filter", "pedal (drive, fuzz)", "input pad + V1", "volume network + TB gate", "Top Boost + follower",
     "clip (LEDs)", "tone stack + master", "phase inverter (JPair)", "cut shelves", "coupled gates (power pair)", "power pair (JPair)",
     "limiter (junction string)", "LM3886 + speaker network", "sag", "glass network", "cab filters", "downsampling filter",
-    "swell, chorus, delay, hall"};
+    "swell, chorus, echo, reverb"};
 inline uint64_t ticks[NSTAGE] = {}, calls[NSTAGE] = {}, last = 0;
 #if defined(__aarch64__)
 inline uint64_t now() { uint64_t v; asm volatile("isb\n mrs %0, cntvct_el0" : "=r"(v)); return v; }
@@ -139,95 +141,199 @@ struct DelayLine {
         const double c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
         return ((c3 * f + c2) * f + c1) * f + y1;
     }
+    inline double tapLin(double d) const {   // the same, linear interpolation (the reverb's slowly moving lines)
+        const double p = (double)(w + (int)b.size()) - d; const int i = (int)p; const double f = p - i;
+        const double y0 = b[i & mask]; return y0 + f * (b[(i + 1) & mask] - y0);
+    }
+    inline double tapInt(int d) const { return b[(w - d) & mask]; }
 };
 
-// JC-120 chorus: MN3004 bucket brigade, triangle LFO; dry on the left speaker, wet on the right
-struct BBDChorus {
-    DelayLine d; Biquad pre1, pre2, post1, post2; double ph = 0, fs = 48000;
-    void prepare(double s) {
-        fs = s; d.init((int)(0.02 * fs));
-        pre1.lp2(9000, 0.54, fs); pre2.lp2(9000, 1.31, fs); post1.lp2(9000, 0.54, fs); post2.lp2(9000, 1.31, fs);
+// a sine and cosine by rotation (no sin() per sample), the radius held at 1
+struct Rotor {
+    double c = 1, s = 0, kc = 1, ks = 0;
+    void set(double hz, double fs) { const double w = 2 * kPi * hz / fs; kc = std::cos(w); ks = std::sin(w); }
+    void reset(double phase) { c = std::cos(2 * kPi * phase); s = std::sin(2 * kPi * phase); }
+    inline void step() { const double nc = c * kc - s * ks, ns = s * kc + c * ks, g = 1.5 - 0.5 * (nc * nc + ns * ns); c = nc * g; s = ns * g; }
+};
+inline double softSat(double x) {   // tanh's Pade form, clamped where it reaches 1: smooth, odd, cheap
+    if (x > 3) return 1; if (x < -3) return -1;
+    const double x2 = x * x; return x * (27 + x2) / (27 + 9 * x2);
+}
+
+// ---------------------------------------------------------------- the air: chorus, echo, reverb (all at the base rate)
+// A bucket-brigade line as built (hardware/README.md, "The chorus"): pre-emphasis -> compressor (2:1) -> anti-alias filter
+// (4-pole, 9 kHz) -> a 1024-stage BBD (V3207) -> reconstruction filter (the same) -> expander (1:2) -> de-emphasis. The BBD's
+// delay is stages / (2 x clock), and the LFO moves the CLOCK (a CD4046 VCO, linear in volts), so the delay moves as 1/f, the
+// bucket-brigade law: the sweep lingers at the long end. The clock stays between 70 and 200 kHz, so the BBD's own sampling
+// products sit above 50 kHz and its reconstruction filter removes them; the line is simulated as a delay at the plug-in's rate.
+// The compander (an SSI2162 VCA compander in hardware, the NE570 law): the compressor's detector follows its own output and
+// its gain cell divides by that level (2:1), the expander's follows its input and multiplies (1:2), each through a 10 ms
+// rectifier; the compressor's gain is held to +20 dB. The BBD's charge runs out of headroom softly.
+struct BBDLine {
+    static constexpr double kStages = 1024, kVref = 0.05, kHead = 0.6;
+    DelayLine d; Biquad pre, aa1, aa2, rc1, rc2, de; double envC = 0, envE = 0, aEnv = 0, gC = 1;
+    void prepare(double fs) {
+        d.init((int)(0.016 * fs) + 8);
+        const double K = Biquad::prewarp(3000, fs), wz = 1 / (2 * kPi * 1600), wp = 1 / (2 * kPi * 5300);
+        pre.firstOrder(1, wz, 1, wp, K); de.firstOrder(1, wp, 1, wz, K);   // +10.4 dB above 5.3 kHz, and back
+        aa1.lp2(9000, 0.5412, fs); aa2.lp2(9000, 1.3066, fs); rc1.lp2(9000, 0.5412, fs); rc2.lp2(9000, 1.3066, fs);
+        aEnv = 1 - std::exp(-1 / (0.010 * fs));
     }
-    void reset() { d.reset(); pre1.reset(); pre2.reset(); post1.reset(); post2.reset(); ph = 0; }
-    inline double tick(double x, double rateHz, double depthMs) {
-        d.push(std::tanh(pre2.process(pre1.process(x)) * 0.25) * 4);   // the BBD runs out of headroom softly
-        ph += rateHz / fs; if (ph >= 1) ph -= 1;
+    void reset() { d.reset(); for (auto* b : {&pre, &aa1, &aa2, &rc1, &rc2, &de}) b->reset(); envC = envE = 0; gC = 1; }
+    inline double tick(double x, double delaySamples) {
+        double v = pre.process(x) * gC;                      // compressor: gain = Vref / (its output's level)
+        envC += aEnv * (std::abs(v) - envC); gC = kVref / std::max(envC, 0.1 * kVref);
+        v = aa2.process(aa1.process(v));
+        d.push(kHead * softSat(v * (1 / kHead)));            // the buckets' headroom
+        const double z = rc2.process(rc1.process(d.tap(delaySamples)));
+        envE += aEnv * (std::abs(z) - envE);                  // expander: gain = (its input's level) / Vref
+        return de.process(z * envE * (1 / kVref));
+    }
+};
+
+// One chorus voice, from the Dimension's steadiness to a deep, feeding-back chorus. Two BBD lines are clocked from one
+// triangle LFO, line B's clock inverted, so while one delay grows the other shrinks and their average stays put: the pitch
+// wobble of one line is cancelled by the other (Boss DC-2, Roland SDD-320). Each speaker gets the dry signal, its own line,
+// and the other line inverted through a high-pass (the Dimension's cross-mix): wide, and still in mono. The Chorus knob takes
+// the clock's sweep from +/-6% to +/-36% (dual-gang: the sweep and the wet level) and lowers the centre clock, so the voice
+// deepens from Dimension shimmer to a Clone Theory-style chorus; Feedback returns each line's output to its own input (as the
+// Polychorus does), toward flanged resonance. Stereo in: line A hears the left input, line B the right.
+struct Chorus {
+    BBDLine a, b; Biquad xa, xb; double ph = 0, fs = 48000, fbA = 0, fbB = 0;
+    double rate = 0.3, d0 = 170, m = 0.1, wet = 0.4, cross = 0.5, fb = 0;          // targets (set by the knobs)
+    double sd0 = 170, sm = 0.1, swet = 0.4, sfb = 0, aS = 0.001;                  // the same, smoothed (no zipper on a knob move)
+    void prepare(double s) { fs = s; a.prepare(fs); b.prepare(fs); xa.hp1(400, fs); xb.hp1(400, fs); aS = 1 - std::exp(-1 / (0.02 * fs)); }
+    void reset() { a.reset(); b.reset(); xa.reset(); xb.reset(); ph = 0; fbA = fbB = 0; sd0 = d0; sm = m; swet = wet; sfb = fb; }
+    void set(double amount, double rateKnob, double feedback) {   // knobs 0..10
+        const double c = clampd(amount / 10, 0, 1), f = clampd(feedback / 10, 0, 1);
+        rate = 0.08 * std::pow(75.0, clampd(rateKnob / 10, 0, 1));              // 0.08 .. 6 Hz
+        const double fclk = 190e3 - 85e3 * c;                                    // centre clock 190 kHz (2.7 ms) .. 105 kHz (4.9 ms)
+        d0 = BBDLine::kStages / (2 * fclk) * fs;
+        m = 0.06 + 0.30 * c;                                                     // clock sweep, +/-
+        fb = 0.72 * f;
+        wet = (0.25 + 0.55 * std::sqrt(c)) * (1 - 0.45 * f);                     // the resonance's gain, partly made up
+        cross = 0.55 - 0.25 * c;
+    }
+    inline void tick(double inL, double inR, double& oL, double& oR) {
+        sd0 += aS * (d0 - sd0); sm += aS * (m - sm); swet += aS * (wet - swet); sfb += aS * (fb - sfb);
+        ph += rate / fs; if (ph >= 1) ph -= 1;
         const double tri = ph < 0.5 ? 4 * ph - 1 : 3 - 4 * ph;
-        const double ms = 3.3 + depthMs * tri;
-        return post2.process(post1.process(d.tap(ms * 1e-3 * fs)));
+        const double dA = sd0 / (1 + sm * tri), dB = sd0 / (1 - sm * tri);       // delay = stages / (2 f_clock)
+        const double wA = a.tick(inL + sfb * fbA, dA), wB = b.tick(inR + sfb * fbB, dB);
+        fbA = wA; fbB = wB;
+        oL = inL + swet * (wA - cross * xb.process(wB));
+        oR = inR + swet * (wB - cross * xa.process(wA));
     }
 };
 
-// two cross-fed delays (left / right), filtered and a little wobbly, in the Robin Guthrie manner
-struct DualDelay {
-    DelayLine l, r; Biquad lpl, lpr, hpl, hpr; double ph = 0, fs = 48000;
+// Echo: two delays, left and right, the right half again as long, each feeding the other (ping-pong), in the manner of a
+// 1980s rack digital delay with a modulated line and a 6 dB/octave low-pass in its feedback (the Yamaha D1500's design), which
+// the Age knob carries continuously toward tape: the loop low-pass falls from 6 to 2.4 kHz, the digital line's gentle sine
+// modulation gives way to wow and flutter, the heads' bass bump rises, and the repeats saturate as tape does. DSP chip in
+// hardware; this is its program.
+struct Echo {
+    DelayLine l, r; Biquad lpl, lpr, hpl, hpr, bpl, bpr, opl, opr; Rotor dig, wow1, wow2, flut; double fs = 48000;
+    double tgt = 12000, t = 12000, aT = 0.0001, k = 0.3, drive = 0.3, rdrive = 1 / 0.3, dDig = 0, dWow1 = 0, dWow2 = 0, dFlut = 0;
     void prepare(double s) {
-        fs = s; l.init((int)(2.2 * fs)); r.init((int)(2.2 * fs));
-        lpl.lp1(3800, fs); lpr.lp1(3800, fs); hpl.hp1(140, fs); hpr.hp1(140, fs);
+        fs = s; l.init((int)(1.6 * fs) + 64); r.init((int)(2.4 * fs) + 64);
+        dig.set(0.7, fs); wow1.set(0.45, fs); wow2.set(0.71, fs); flut.set(6.3, fs); aT = 1 - std::exp(-1 / (0.12 * fs));
     }
-    void reset() { l.reset(); r.reset(); lpl.reset(); lpr.reset(); hpl.reset(); hpr.reset(); }
-    inline void tick(double inL, double inR, double ms, double fb, double& oL, double& oR) {
-        ph += 0.31 / fs; if (ph >= 1) ph -= 1;
-        const double wob = 0.35e-3 * fs * std::sin(2 * kPi * ph);
-        const double dl = ms * 1e-3 * fs + wob, dr = 1.5 * ms * 1e-3 * fs - wob;
-        oL = l.tap(dl); oR = r.tap(dr);
-        const double fL = hpl.process(lpl.process(oR)), fR = hpr.process(lpr.process(oL));   // ping-pong
-        l.push(inL + fb * std::tanh(fL));
-        r.push(inR + fb * std::tanh(fR));
+    void reset() { l.reset(); r.reset(); for (auto* b : {&lpl, &lpr, &hpl, &hpr, &bpl, &bpr, &opl, &opr}) b->reset();
+        dig.reset(0); wow1.reset(0.25); wow2.reset(0.6); flut.reset(0.1); t = tgt; }
+    void set(double ms, double repeats, double age) {
+        const double a = clampd(age / 10, 0, 1);
+        tgt = clampd(ms, 20, 1000) * 1e-3 * fs;
+        const double flp = 6000 * std::pow(0.4, a), fhp = 90 + 50 * a, bump = 2.5 * a;
+        lpl.lp1(flp, fs); lpr.lp1(flp, fs); hpl.hp1(fhp, fs); hpr.hp1(fhp, fs);
+        bpl.peak(110, bump, 1.2, fs); bpr.peak(110, bump, 1.2, fs);
+        const double fo = 11000 * std::pow(0.5, a); opl.lp2(fo, 0.707, fs); opr.lp2(fo, 0.707, fs);
+        k = 0.93 * clampd(repeats / 10, 0, 1) / std::pow(10.0, bump / 20);   // the loop's peak gain stays under 1
+        drive = 0.3 + 2.7 * a; rdrive = 1 / drive;                            // tape saturates; digital stays clean
+        dDig = 0.35e-3 * fs * (1 - a); dWow1 = (0.10 + 0.85 * a) * 1e-3 * fs; dWow2 = 0.45 * a * 1e-3 * fs; dFlut = 0.05 * a * 1e-3 * fs;
+    }
+    inline void tick(double inL, double inR, double& oL, double& oR) {
+        dig.step(); wow1.step(); wow2.step(); flut.step();
+        t += aT * (tgt - t);   // a new time glides (the tape speeds up or slows down)
+        const double mod = dDig * dig.s + dWow1 * wow1.s + dWow2 * wow2.s + dFlut * flut.s;
+        const double yl = l.tap(t + mod + 2), yr = r.tap(1.5 * t - mod + 2);
+        const double fl = bpl.process(hpl.process(lpl.process(yr))), fr = bpr.process(hpr.process(lpr.process(yl)));   // ping-pong
+        l.push(inL + k * rdrive * softSat(drive * fl));
+        r.push(inR + k * rdrive * softSat(drive * fr));
+        oL = opl.process(yl); oR = opr.process(yr);
     }
 };
 
-// 8-line feedback delay network hall with input diffusion and slow modulation
-struct Hall {
+// Reverb: an 8-line feedback delay network (a Hadamard mix), long lines (61-138 ms), each slowly moved by its own phase of two
+// LFOs so the tail swirls instead of ringing, high frequencies dying faster than the lows (one-pole absorbent filters, Jot's
+// design; their decay is held under 5 s however long the tail), stereo in (the left input feeds the even lines through its own
+// diffusers, the right the odd) and stereo out. Shimmer crossfades two of the lines toward an octave-up reading of
+// themselves (two heads sweeping a 50 ms window, crossfaded so their gains sum to one), so octaves gather in the tail while the
+// loop's gain stays below one. DSP chip in hardware; this is its program.
+struct Reverb {
     static constexpr int NL = 8;
-    DelayLine line[NL], pre, ap[4]; Biquad damp[NL]; double len[NL] = {}, g[NL] = {}, apd[4] = {}, ph = 0, fs = 48000;
+    DelayLine line[NL], preL, preR, ap[8]; double len[NL] = {}, g[NL] = {}, bd[NL] = {}, zd[NL] = {}, apd[8] = {};
+    Biquad hpL, hpR; Rotor m1, m2, win; double fs = 48000, depth = 0, shim = 0, wph = 0, wlen = 2400, norm = 0.5;
+    static constexpr double kBase[NL] = {61.3, 68.9, 79.7, 89.9, 101.3, 111.7, 123.1, 137.9};
     void prepare(double s) {
-        fs = s;
-        for (auto& x : line) x.init((int)(0.25 * fs));
-        pre.init((int)(0.2 * fs));
-        const double a[4] = {5.3, 7.9, 11.3, 17.1};
-        for (int i = 0; i < 4; ++i) { apd[i] = a[i] * 1e-3 * fs; ap[i].init((int)apd[i] + 8); }
+        fs = s; wlen = 0.05 * fs;
+        for (int i = 0; i < NL; ++i) { len[i] = kBase[i] * 1e-3 * fs; line[i].init((int)(len[i] + 0.002 * fs + wlen) + 8); }
+        preL.init((int)(0.03 * fs) + 4); preR.init((int)(0.03 * fs) + 4);
+        const double a[8] = {4.7, 6.1, 9.7, 13.9, 5.3, 7.3, 10.9, 15.1};
+        for (int i = 0; i < 8; ++i) { apd[i] = std::round(a[i] * 1e-3 * fs); ap[i].init((int)apd[i] + 4); }
+        hpL.hp1(120, fs); hpR.hp1(120, fs); m1.set(0.11, fs); m2.set(0.23, fs); win.set(fs / wlen, fs);
+        depth = 0.6e-3 * fs;
     }
-    void reset() { for (auto& x : line) x.reset(); pre.reset(); for (auto& x : ap) x.reset(); for (auto& b : damp) b.reset(); }
-    void set(double decaySec, double size) {
-        const double base[NL] = {37.1, 41.9, 47.3, 53.3, 59.9, 67.7, 73.1, 83.9};
+    void reset() {
+        for (auto& x : line) x.reset(); preL.reset(); preR.reset(); for (auto& x : ap) x.reset(); hpL.reset(); hpR.reset();
+        for (double& z : zd) z = 0; m1.reset(0); m2.reset(0.37); win.reset(0); wph = 0;
+    }
+    void set(double decayKnob, double shimmerKnob) {
+        const double T60 = 1.6 * std::pow(25 / 1.6, clampd(decayKnob / 10, 0, 1));   // 1.6 .. 25 s
+        const double alpha = std::min(0.55, 5.0 / T60);                               // high-frequency decay / low-frequency decay
         for (int i = 0; i < NL; ++i) {
-            len[i] = base[i] * size * 1e-3 * fs;
-            g[i] = std::pow(10.0, -3 * (len[i] / fs) / decaySec);
-            damp[i].lp1(6500, fs);
+            g[i] = std::pow(10.0, -3 * (len[i] / fs) / T60);
+            bd[i] = std::log(10.0) / 4 * std::log10(g[i]) * (1 - 1 / (alpha * alpha));
         }
+        shim = 0.35 * clampd(shimmerKnob / 10, 0, 1);
+        // a long tail isn't much louder than a short one; the octaves take energy from the tail (the highs fade first), so
+        // the output makes some of it up
+        norm = 0.5 * std::pow(T60 / 3.0, -0.3) * (1 + 1.5 * shim);
     }
-    inline void tick(double x, double& oL, double& oR) {
-        pre.push(x);
-        double v = pre.tap(0.035 * fs);
-        for (int i = 0; i < 4; ++i) {   // allpass diffusers
-            const double dd = ap[i].tap(apd[i]), u = v + 0.62 * dd;
-            ap[i].push(u); v = dd - 0.62 * u;
-        }
-        ph += 0.13 / fs; if (ph >= 1) ph -= 1;
+    inline void tick(double inL, double inR, double& oL, double& oR) {
+        preL.push(hpL.process(inL)); preR.push(hpR.process(inR));
+        double vl = preL.tapInt((int)(0.028 * fs)), vr = preR.tapInt((int)(0.028 * fs));
+        for (int i = 0; i < 4; ++i) { const double dd = ap[i].tapInt((int)apd[i]), u = vl + 0.65 * dd; ap[i].push(u); vl = dd - 0.65 * u; }
+        for (int i = 4; i < 8; ++i) { const double dd = ap[i].tapInt((int)apd[i]), u = vr + 0.65 * dd; ap[i].push(u); vr = dd - 0.65 * u; }
+        m1.step(); m2.step();
+        const double md[NL] = {m1.s, -m1.s, m1.c, -m1.c, m2.s, -m2.s, m2.c, -m2.c};
         double y[NL];
-        for (int i = 0; i < NL; ++i) {
-            const double mod = (i & 1 ? 1 : -1) * 0.0004 * fs * std::sin(2 * kPi * (ph + i * 0.125));
-            y[i] = damp[i].process(line[i].tap(len[i] + (i < 4 ? mod : 0))) * g[i];
+        for (int i = 0; i < NL; ++i) y[i] = line[i].tapLin(len[i] + depth * (1 + md[i]));
+        if (shim > 0) {   // octave-up heads on lines 0 and 1: delay sweeps from the window's length to 0 (read at twice the speed)
+            win.step(); wph += 1 / wlen; if (wph >= 1) { wph -= 1; win.reset(0); }
+            double p2 = wph + 0.5; if (p2 >= 1) p2 -= 1;
+            const double w1 = 0.5 - 0.5 * win.c;   // sin^2(pi phase): zero where head 1 jumps; head 2 has the rest
+            for (int i = 0; i < 2; ++i) {
+                const double up = w1 * line[i].tapLin(len[i] + wlen * (1 - wph)) + (1 - w1) * line[i].tapLin(len[i] + wlen * (1 - p2));
+                y[i] = (1 - shim) * y[i] + shim * up;
+            }
         }
-        // 8x8 Hadamard (normalised)
+        for (int i = 0; i < NL; ++i) { zd[i] = g[i] * (1 - bd[i]) * y[i] + bd[i] * zd[i]; y[i] = zd[i]; }
         double h[NL]; for (int i = 0; i < NL; ++i) h[i] = y[i];
         for (int s = 1; s < NL; s <<= 1)
             for (int i = 0; i < NL; i += 2 * s)
                 for (int j = i; j < i + s; ++j) { const double a = h[j], b = h[j + s]; h[j] = a + b; h[j + s] = a - b; }
-        for (int i = 0; i < NL; ++i) line[i].push(h[i] * 0.35355339 + v);
-        oL = y[0] + y[2] + y[4] + y[6]; oR = y[1] + y[3] + y[5] + y[7];
-        oL *= 0.5; oR *= 0.5;
+        for (int i = 0; i < NL; ++i) line[i].push(h[i] * 0.35355339 + (i & 1 ? vr : vl));
+        oL = norm * (y[0] + y[2] + y[4] + y[6]); oR = norm * (y[1] + y[3] + y[5] + y[7]);
     }
 };
-
 
 // ---------------------------------------------------------------- parameters
 struct Params {
     double volume = 3, treble = 6, bass = 4, body = 3, cut = 3, master = 7, glass = 2, clip = 0;
-    double chorus = 0, rate = 4;           // chorus depth 0..10 (0 = off), rate 0..10
-    double delayMix = 0, delayMs = 250, feedback = 4;   // 0..10, ms, 0..10
-    double hallMix = 0, decay = 5;         // 0..10, 0..10 (1.5 s .. 12 s)
+    double drive = 0, fuzz = 0, level = 5; // the pedal in front: 0..10 (drive 0 = out), overdrive..fuzz blend, its output
+    double chorus = 0, rate = 4, chorusFb = 0;          // chorus amount 0..10 (0 = off), rate 0..10, feedback 0..10
+    double delayMix = 0, delayMs = 250, feedback = 4, age = 3;   // echo 0..10, ms, repeats 0..10, age 0 (digital) .. 10 (tape)
+    double hallMix = 0, decay = 5, shimmer = 0;         // reverb 0..10, decay 0..10 (1.6 s .. 25 s), shimmer 0..10
     double swell = 0;                      // 0 off .. 10 (1.6 s)
     double sag = 0;                        // 0 (stiff supply, switched out) .. 10
     double inputVolts = 1.6, trimDb = 0;
@@ -324,6 +430,161 @@ struct CoupledGate {
         vc += h * (i + ic); ic = i;
         return vg;
     }
+    // the same, the junction solved from a table: with the source resistance fixed, the conducting gate's voltage above its
+    // source is a function of (vth - vsrc) alone, so buildTable() tabulates the exact solve (jk::gateClampFast) once, as cubic
+    // Hermite cells of 1/256 V on the exact values and slopes (dG/du = gr / (gr + ig'(G))), from the opening voltage to 16 V;
+    // beyond it, the exact solve. The pedal's gates conduct for long stretches.
+    static constexpr double kTh = 1.0 / 256, kTrh = 256, kTmax = 16;
+    std::vector<std::array<double, 4>> ct;
+    void buildTable() {
+        const int n = (int)std::ceil((kTmax - vopen) * kTrh) + 1; std::vector<double> y(n + 1), m(n + 1); const double gr = 1 / rth;
+        for (int i = 0; i <= n; ++i) { const double u = vopen + i * kTh, g = jk::gateClampFast(u, rth, 0, vopen); double di; jk::J201::igd(g, di); y[i] = g; m[i] = gr / (gr + di) * kTh; }
+        ct.resize(n);
+        for (int i = 0; i < n; ++i) ct[i] = {y[i], m[i], 3 * (y[i + 1] - y[i]) - 2 * m[i] - m[i + 1], 2 * (y[i] - y[i + 1]) + m[i] + m[i + 1]};
+    }
+    inline double clampTable(double u) const {   // the junction's voltage for u = vth - vsrc >= vopen
+        const double p = (u - vopen) * kTrh; const int i = (int)p;
+        if (i >= (int)ct.size()) return jk::gateClampFast(u, rth, 0, vopen);
+        const double t = p - i; const auto& k = ct[(size_t)i]; return ((k[3] * t + k[2]) * t + k[1]) * t + k[0];
+    }
+    inline double tickTable(double vin, double vsrc) {
+        const double veq = vin - vc - h * ic, vth = veq * aG + Vb * aB, u = vth - vsrc;
+        const double vg = u >= vopen ? vsrc + clampTable(u) : vth;
+        const double i = (veq - vg) * rreq;
+        vc += h * (i + ic); ic = i;
+        return vg;
+    }
+};
+
+// ---------------------------------------------------------------- the pedal in front (Drive, Fuzz, Level)
+// A J201 common-source stage with its source resistor unbypassed, DC-coupled into a J201 source follower, is memoryless: its
+// output is a fixed function of its gate voltage. So each such stage is tabulated once from the exact solve (JfetKit's
+// GainFollower: the follower's gate conduction loading the drain included), as cubic Hermite cells of 1/512 V on the exact
+// values and slopes, with the stage's own source voltage beside it (the gate-conduction test needs it). The coupling
+// capacitors, the gates' conduction through them and every filter around the tables run every sample.
+struct StageTable {
+    static constexpr double h = 1.0 / 512, rh = 512;
+    double lo = -14, hi = 3; int NC = 0; bool src = true;
+    // per cell, cubics in t: the follower's output (cy) and the stage's source voltage (cs, only where it has a source resistor);
+    // float coefficients (each cell's own polynomial, so their rounding stays near 1e-7 of the swing), to keep the tables small
+    std::vector<std::array<float, 4>> cy, cs;
+    double rest = 0;                      // the output at the resting gate voltage (0, or the middle of a follower's range)
+    // vdd, rd, rs: the gain stage (rs unbypassed; 0 = the source grounded); rf: the follower's source resistor; the gate-voltage
+    // range [lo, hi]. Follower only (rd < 0): the table is the follower's source voltage against its gate.
+    StageTable(double vdd, double rd, double rs, double rf, double vlo, double vhi) : lo(vlo), hi(vhi), NC((int)std::lround((vhi - vlo) * rh)), src(rd >= 0 && rs > 0) {
+        jk::GainFollower gf; gf.a.Vdd = vdd; gf.a.Rd = rd; gf.a.Rs1 = 0; gf.a.Rs2 = rs > 0 ? rs : 1e-6; gf.a.Cs = 0; gf.Rf = rf;
+        if (rd >= 0) { gf.prepare(384000); for (double v = 0; v > lo; v -= 0.05) gf.tick(v, 0, 0); }   // walk out from rest
+        auto solve = [&](double vg, double& out, double& vs) {
+            if (rd < 0) {   // a follower: vs = rf (id + ig)(vg - vs), falling in vs; bisection to adjacent doubles
+                double a = -2 * vdd, b = 2 * vdd;
+                for (int it = 0; it < 200; ++it) { const double c = 0.5 * (a + b); if (c <= a || c >= b) break;
+                    if (rf * (jk::J201::id(vg - c, vdd - c) + jk::J201::ig(vg - c)) > c) a = c; else b = c; }
+                out = 0.5 * (a + b); vs = 0; return;
+            }
+            for (int k = 0; k < 3; ++k) gf.tick(vg, 0, 0);   // warm from the neighbouring point; converged, it has no memory
+            out = gf.vf; vs = gf.a.vs;
+        };
+        std::vector<double> y(NC + 1), m(NC + 1), s(NC + 1), ms(NC + 1);
+        for (int i = 0; i <= NC; ++i) {
+            const double v = lo + i * h, e = 1e-6; double o0, s0, o1, s1, o2, s2;
+            solve(v - e, o1, s1); solve(v + e, o2, s2); solve(v, o0, s0);
+            y[i] = o0; s[i] = s0; m[i] = (o2 - o1) / (2 * e) * h; ms[i] = (s2 - s1) / (2 * e) * h;
+        }
+        auto herm = [](double y0, double y1, double m0, double m1) { return std::array<float, 4>{(float)y0, (float)m0, (float)(3 * (y1 - y0) - 2 * m0 - m1), (float)(2 * (y0 - y1) + m0 + m1)}; };
+        cy.resize(NC); if (src) cs.resize(NC);
+        for (int i = 0; i < NC; ++i) { cy[i] = herm(y[i], y[i + 1], m[i], m[i + 1]); if (src) cs[i] = herm(s[i], s[i + 1], ms[i], ms[i + 1]); }
+        double vs; rest = (*this)(rd < 0 ? 0.5 * (lo + hi) : 0, vs);
+    }
+    // cubic Hermite: from the cell's coefficients, 3 multiply-adds each (beyond the range: held at its ends)
+    inline double operator()(double v, double& vs) const {
+        double p = (v - lo) * rh; if (p < 0) p = 0; if (p > NC - 1e-9) p = NC - 1e-9;
+        const int i = (int)p; const double t = p - i; const auto& k = cy[(size_t)i];
+        if (src) { const auto& q = cs[(size_t)i]; vs = ((q[3] * t + q[2]) * t + q[1]) * t + q[0]; } else vs = 0;
+        return ((k[3] * t + k[2]) * t + k[1]) * t + k[0];
+    }
+};
+
+// a first-order filter (bilinear), three multiplies
+struct OnePole {
+    double b0 = 1, b1 = 0, a1 = 0, x1 = 0, y1 = 0;
+    void lp(double f, double fs) { const double K = Biquad::prewarp(f, fs) / (2 * kPi * f), n = 1 + K; b0 = b1 = 1 / n; a1 = (1 - K) / n; }
+    void hp(double f, double fs) { const double K = Biquad::prewarp(f, fs) / (2 * kPi * f), n = 1 + K; b0 = K / n; b1 = -K / n; a1 = (1 - K) / n; }
+    void reset() { x1 = y1 = 0; }
+    inline double process(double x) { const double y = b0 * x + b1 * x1 - a1 * y1; x1 = x; y1 = y; return y; }
+};
+
+// Signal path (hardware/README.md, "The pedal in front"; netlist hardware/spice/drive.cir, checked by verify_drive.py).
+// All on a 9 V rail (a 78L09 from the amp's 24 V), every pot 100k or less:
+//   input:  100n -> J201 follower (gate 1M to 4.5 V, source 10k) -> 1u -> Drive (100k log over 8.2k to ground, wiper)
+//   first stage: wiper -> 10k -> 1n -> gate (1M to ground) -> J201 stage (15k drain, 470R source), its drain into two J201
+//                followers (10k each), one for each of the two stages that follow, so neither loads the other
+//     overdrive: 10k -> 3.3n -> gate (1M) -> the same stage + follower again -> 10k + 4.7n (3.1 kHz) -> J201 follower -> 1u
+//     fuzz:      10k -> 1n -> gate (1M) -> J201 stage (15k drain, source grounded) + follower -> 10k + 6.8n (2.2 kHz)
+//                -> J201 follower -> 1u
+//   Fuzz: a 100k lin pot from the overdrive's output to the fuzz's, its wiper into a J201 follower: the blend.
+//   Level: 100k log, to the amp's input. Drive at 0 (a relay) takes the pedal out of the path.
+// The overdrive is two gentle stages in a row (about x10 each): square-law JFET bending, mostly even harmonics, and a 160 Hz
+// coupling into the first that keeps the low strings from swamping the stages. The fuzz stage has its source grounded and its
+// drain starved (2 V at rest on 9 V): it swings far up and hardly down, so it squares the wave unevenly, and a hard chord drives
+// its gate into conduction, which charges its 10n coupling capacitor and shifts its bias, so it sags and sputters while a soft
+// note stays round. Gate stoppers and small coupling capacitors keep that from blocking.
+struct Pedal {
+    static constexpr double kVdd = 9.0, kBias = 4.5;
+    static const StageTable& buf() { static const StageTable t(kVdd, -1, 0, 10e3, -4.0, 13.0); return t; }
+    static const StageTable& od() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0); return t; }
+    static const StageTable& fz() { static const StageTable t(kVdd, 15e3, 0, 10e3, -14.0, 3.0); return t; }
+    static const StageTable& outF() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0); return t; }   // the output followers
+    CoupledGate gA, odB, fzB; OnePole inHP, odLP, fzLP, odDC, fzDC;
+    double fs = 384000, a = 0.1, blend = 0, level = 0.1, sA = 0, sB = 0, sF = 0, bufRest = 0;
+    double aT = 0.1, blendT = 0, levelT = 0.1, kS = 2.6e-4;   // the knobs' targets; a, blend and level glide to them (10 ms)
+    bool odRun = false, fzRun = false;
+    double* probe = nullptr;   // verification: the nodes hardware/verify/verify_drive.py compares
+    void prepare(double s) {
+        fs = s;
+        for (auto* g : {&gA, &odB, &fzB}) { g->Rg = 1e6; g->Vb = 0; }
+        gA.C = 1e-9; odB.C = 3.3e-9; fzB.C = 1e-9;
+        odB.Rs = fzB.Rs = 10e3 + 800;   // the stopper and the follower's own output resistance
+        for (auto* g : {&gA, &odB, &fzB}) g->build(fs);
+        odB.buildTable(); fzB.buildTable();
+        inHP.hp(1.6, fs);                                    // 1u into the Drive pot
+        odLP.lp(1 / (2 * kPi * 10.8e3 * 4.7e-9), fs); fzLP.lp(1 / (2 * kPi * 10.8e3 * 6.8e-9), fs);
+        odDC.hp(1.6, fs); fzDC.hp(1.6, fs);                  // 1u into the 100k blend pot
+        double vs; bufRest = buf()(kBias, vs); kS = 1 - std::exp(-1 / (0.01 * fs));
+        reset();
+    }
+    void reset() {
+        for (auto* b : {&inHP, &odLP, &fzLP, &odDC, &fzDC}) b->reset();
+        // the coupling capacitors charged to their resting voltages
+        gA.reset();
+        double vs; od()(0, vs); sA = vs; a = aT; blend = blendT; level = levelT; restOd(); restFz(); odRun = fzRun = false;
+    }
+    // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
+    void restOd() { double vs; odB.reset(); odB.vc = od().rest; od()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od().rest; odDC.x1 = outF()(od().rest, vs); odDC.y1 = 0; }
+    void restFz() { double vs; fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
+    void set(double driveKnob, double fuzzKnob, double levelKnob) {
+        // Drive: input -> 100k (10% log) -> 8.2k -> ground, the wiper between; its divide and its source resistance. The
+        // lower half of the knob is a push (6 dB from 0 to 5), the upper half the overdrive (16 dB)
+        const double t = taperA(clampd(driveKnob / 10, 0, 1));
+        const double rt = 100e3 * (1 - t), rb = 8.2e3 + 100e3 * t;
+        aT = rb / (rt + rb); gA.Rs = rt * rb / (rt + rb) + 10e3; gA.constants(); gA.ct.clear();   // (its source resistance moves with Drive: no table, the exact solve)
+        blendT = clampd(fuzzKnob / 10, 0, 1); levelT = taperA(clampd(levelKnob / 10, 0, 1));
+    }
+    inline double tick(double x) {   // guitar volts in, volts to the amp's input
+        double vs;
+        a += kS * (aT - a); blend += kS * (blendT - blend); level += kS * (levelT - level);
+        const double b = inHP.process(buf()(kBias + x, vs) - bufRest);
+        const double g1 = gA.tickTable(a * b, sA), y1 = od()(g1, sA);
+        double o = 0, f = 0, lo = 0, lf = 0, g2o = 0, g2f = 0;
+        double z;
+        // a path whose share of the blend is nil (Fuzz at 0 or 10) is not computed: its followers keep it from loading the other
+        const bool useOd = blend < 0.995 || blendT < 0.995, useFz = blend > 0.005 || blendT > 0.005;
+        if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
+        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(od()(g2o, sB)); o = odDC.process(outF()(lo, z)); }
+        if (useFz) { g2f = fzB.tickTable(y1, sF); lf = fzLP.process(fz()(g2f, sF)); f = fzDC.process(outF()(lf, z)); }
+        const double out = level * ((1 - blend) * o + blend * f);
+        if (probe) { probe[0] = y1; probe[1] = lo; probe[2] = lf; probe[3] = out; probe[4] = g1; probe[5] = g2o; probe[6] = g2f; }
+        return out;
+    }
 };
 
 // ---------------------------------------------------------------- the amp
@@ -354,7 +615,7 @@ public:
         pi.Vp = 24; pi.Rd = 47e3; pi.Rs = 47; pi.Rt = 47e3;
         pp.Vp = 24; pp.Rd = 4.7e3; pp.Rs = 1000; pp.Rt = 6.8e3;
         for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSI); }
-        chorus.prepare(fs); delay.prepare(fs); hall.prepare(fs);
+        chorus.prepare(fs); echo.prepare(fs); reverb.prepare(fs); pedal.prepare(FSI);
         mixHP.hp1(3, FSI);
         padOpen = jk::J201::openBelow(kPadR);
         limiter.set(2 * pp.Rd + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT);
@@ -369,7 +630,7 @@ public:
         stack.reset(); spk.reset(); vol.reset(); fbN.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
         vfb = 0; vSag = 24; iSense = 0; sagRun = sagOn;
-        chorus.reset(); delay.reset(); hall.reset();
+        chorus.reset(); echo.reset(); reverb.reset(); pedal.reset();
         swEnvF = swEnvS = 0; swGain = 1; swArmed = true;
     }
     void setParams(const Params& np) { if (!(np == p)) update(np, false); }
@@ -384,8 +645,10 @@ public:
         const double xin = x * p.inputVolts;
         double ydec = 0;
         for (int k = 0; k < OS; ++k) {
-            const double u = aaup.process(k == 0 ? xin * OS : 0.0);
+            double u = aaup.process(k == 0 ? xin * OS : 0.0);
             RND_LAP(UP);
+            if (pedalOn) u = pedal.tick(u);   // the pedal in front, at the amp's inner rate (it clips)
+            RND_LAP(PEDAL);
             const double ya = amp(u);
             const double y = aadn.process(ya);
             RND_LAP(DOWN);
@@ -407,10 +670,11 @@ public:
             swGain = std::min(1.0, swGain + swStep);
             a *= swGain * swGain * (3 - 2 * swGain);
         }
+        // the air, in stereo from here: chorus -> echo -> reverb, each adding to the dry
         double L = a, R = a;
-        if (chorusOn) { const double w = chorus.tick(a, chRate, chDepth); R = w; }   // dry left, chorus right, as the JC-120
-        if (delayMix > 0) { double dl, dr; delay.tick(L, R, p.delayMs, fbk, dl, dr); L += delayMix * dl; R += delayMix * dr; }
-        if (hallMix > 0) { double hl, hr; hall.tick(0.5 * (L + R), hl, hr); L += hallMix * hl; R += hallMix * hr; }
+        if (chorusOn) chorus.tick(a, a, L, R);
+        if (echoMix > 0) { double dl, dr; echo.tick(L, R, dl, dr); L += echoMix * dl; R += echoMix * dr; }
+        if (revMix > 0) { double hl, hr; reverb.tick(L, R, hl, hr); L += revMix * hl; R += revMix * hr; }
         oL = L * gOut; oR = R * gOut;
         RND_LAP(FX);
     }
@@ -463,8 +727,8 @@ private:
     double* probe = nullptr;   // verification: the engine writes its internal nodes here
     static constexpr double ledNvtU = 0.13, ledNvtD = 0.12;   // red LED + 2 x 1N4007 one way, red LED + 1 x 1N4007 the other
     // effects
-    BBDChorus chorus; DualDelay delay; Hall hall;
-    bool chorusOn = false, swellOn = false; double chRate = 0.5, chDepth = 1.5, delayMix = 0, fbk = 0, hallMix = 0;
+    Chorus chorus; Echo echo; Reverb reverb; Pedal pedal;
+    bool chorusOn = false, swellOn = false, pedalOn = false; double echoMix = 0, revMix = 0;
     double swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0; bool swArmed = true;
 
     // amps of LM3886 output current per unit of the speaker network's port current (model volts -> speaker volts / ohms)
@@ -607,8 +871,11 @@ private:
     inline double cab(double x) { if (!p.cabOn) return x; return cab6.process(cab5.process(cab4.process(cab3.process(cab2.process(cab1.process(cab0.process(x))))))); }
     // 2x12 open back with Alnico Blues and a close mic, fitted (least squares, 1/6 octave, 90 Hz - 9 kHz) at the centre
     // setting to the average of captures of an AC30, a JC-120 and an Orange clean playing the same DI (each family weighted
-    // equally): 1.3 dB rms. HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
-    static constexpr double kCab[18] = {184.0982, 1.6024, 899.9862, 7.6785, 0.3000, 1126.8211, -8.9982, 4.0000, 5558.4514, 12.9129, 2.1364, 1660.7148, -11.9755, 2.7108, 1715.0519, 1.6549, 3779.9146, 2.5000};
+    // equally): 1.3 dB rms. v2.2 leans it a quarter of the way further toward the Orange captures (tools/fit/fusion_fit.py lean:
+    // the same filters refitted, held near the old ones): at the same loudness, lows -0.2 dB, low mids -0.4, presence +0.8
+    // to +1.3, air (6-20 kHz) +1.5 to +2.3 dB; its distance from the Orange captures falls from 3.4 to 2.7 dB rms. HP2 (f, Q), four peaks (f, dB, Q),
+    // two LP2 (f, Q)
+    static constexpr double kCab[18] = {186.1588, 1.8409, 865.8219, 8.4619, 0.4526, 1107.9103, -8.3153, 3.8938, 5603.6407, 12.1493, 2.0287, 1694.2814, -9.8109, 2.1550, 1918.0655, 1.6878, 3841.1838, 2.4192};
 #if RND_REFERENCE
     void setCab(const double* c) {
         cab0.hp2(c[0], c[1], FSI); cab1.peak(c[2], c[3], c[4], FSI); cab2.peak(c[5], c[6], c[7], FSI);
@@ -687,19 +954,25 @@ private:
         // it has recovered)
         sagOn = p.sag >= 0.05; gSag = sagOn ? clampd(p.sag / 10, 0, 1) : 0; if (sagOn) sagRun = true;
         aSense = 1 - std::exp(-1 / (kSagTau * FSI));
-        chorusOn = p.chorus > 0.05;
-        chDepth = 0.25 * p.chorus;
-        chRate = 0.1 + 0.29 * p.rate;
-        delayMix = p.delayMix / 10 * 0.8;
-        fbk = p.feedback / 10 * 0.85;
-        hallMix = p.hallMix / 10 * 0.9;
-        hall.set(1.5 + 1.05 * p.decay, 1.0 + 0.06 * p.decay);
+        // an effect switched in starts from rest (no stale tail from the last time it was on)
+        const bool wasPedal = pedalOn, wasChorus = chorusOn, wasEcho = echoMix > 0, wasRev = revMix > 0;
+        pedalOn = p.drive >= 0.05; pedal.set(p.drive, p.fuzz, p.level);   // Drive 0: the relay takes the pedal out
+        chorusOn = p.chorus >= 0.05; chorus.set(p.chorus, p.rate, p.chorusFb);
+        echoMix = p.delayMix >= 0.05 ? p.delayMix / 10 * 0.8 : 0; echo.set(p.delayMs, p.feedback, p.age);
+        if (force) echo.t = echo.tgt;   // (prepare: at the host's rate from the start, no glide)
+        revMix = p.hallMix >= 0.05 ? p.hallMix / 10 * 0.9 : 0; reverb.set(p.decay, p.shimmer);
+        if (!force) {
+            if (pedalOn && !wasPedal) pedal.reset();
+            if (chorusOn && !wasChorus) chorus.reset();
+            if (echoMix > 0 && !wasEcho) echo.reset();
+            if (revMix > 0 && !wasRev) reverb.reset();
+        }
         swellOn = p.swell > 0.05;
         swStep = swellOn ? 1.0 / (0.16 * p.swell * fs) : 1;
         gOut = std::pow(10.0, p.trimDb / 20);
         gAmp = kOut / kLM;
     }
-    double kOut = 0.001508 * 0.9226 * 3.96;   // level-matched to v2.0 (and so to the valve design) at the centre setting
+    double kOut = 0.001508 * 0.9226 * 3.96 * 1.02684;   // level-matched to v2.0 (and so to the valve design) at the centre setting; x1.0268 (+0.23 dB) for the v2.2 cab
 };
 
 } // namespace rnd

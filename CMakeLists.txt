@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Rindu VERSION 2.1.1 LANGUAGES C CXX)
+project(Rindu VERSION 2.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
@@ -15,7 +15,7 @@ juce_add_plugin(Rindu
     PLUGIN_CODE Rndu
     FORMATS VST3 AU Standalone
     PRODUCT_NAME "Rindu"
-    DESCRIPTION "One amp for chime, glass and warmth: JFET and class AB, with chorus, echoes and hall"
+    DESCRIPTION "One amp for chime, glass and warmth: JFET and class AB, with a JFET drive in front, BBD chorus, aging delay and ambient reverb"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE

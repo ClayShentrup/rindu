@@ -1,0 +1,26 @@
+// the knobs by name, for rindu_cli and rindu_bench: key=value pairs (the plug-in's parameter IDs, and the older names)
+#pragma once
+#include "../source/dsp/Rindu.h"
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <string>
+
+inline rnd::Params parseParams(int argc, char** argv, int from) {
+    rnd::Params p;
+    std::map<std::string, double*> m = {{"volume", &p.volume}, {"treble", &p.treble}, {"body", &p.body}, {"bass", &p.bass}, {"glass", &p.glass},
+        {"clip", &p.clip}, {"cut", &p.cut}, {"master", &p.master}, {"sag", &p.sag},
+        {"drive", &p.drive}, {"fuzz", &p.fuzz}, {"level", &p.level},
+        {"chorus", &p.chorus}, {"rate", &p.rate}, {"chfb", &p.chorusFb},
+        {"echo", &p.delayMix}, {"time", &p.delayMs}, {"repeats", &p.feedback}, {"age", &p.age},
+        {"reverb", &p.hallMix}, {"hall", &p.hallMix}, {"decay", &p.decay}, {"shimmer", &p.shimmer}, {"swell", &p.swell},
+        {"delaymix", &p.delayMix}, {"delayms", &p.delayMs}, {"feedback", &p.feedback}, {"hallmix", &p.hallMix},   // 2.1 names
+        {"involts", &p.inputVolts}, {"trim", &p.trimDb}};
+    for (int i = from; i < argc; ++i) {
+        std::string a = argv[i]; const auto eq = a.find('='); if (eq == std::string::npos) continue;
+        const std::string k = a.substr(0, eq); const double v = std::atof(a.c_str() + eq + 1);
+        if (k == "cab") p.cabOn = v > 0.5;
+        else if (m.count(k)) *m[k] = v; else std::fprintf(stderr, "unknown param %s\n", k.c_str());
+    }
+    return p;
+}

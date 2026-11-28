@@ -1,6 +1,6 @@
 // rindu_cli in.wav out.wav [key=value ...]   (mono or stereo in -> stereo float32 out)
 // rindu_cli --probe [key=value ...]          (stepped sines: level and THD per input level)
-#include "../source/dsp/Rindu.h"
+#include "cli_params.h"
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -47,20 +47,7 @@ static void writeWav(const char* path, const std::vector<float>& L, const std::v
     std::fclose(f);
 }
 
-static rnd::Params parse(int argc, char** argv, int from) {
-    rnd::Params p;
-    std::map<std::string, double*> m = {{"volume", &p.volume}, {"treble", &p.treble}, {"body", &p.body}, {"bass", &p.bass}, {"glass", &p.glass}, {"clip", &p.clip},
-        {"cut", &p.cut}, {"master", &p.master}, {"chorus", &p.chorus}, {"rate", &p.rate}, {"delaymix", &p.delayMix},
-        {"delayms", &p.delayMs}, {"feedback", &p.feedback}, {"hallmix", &p.hallMix}, {"decay", &p.decay}, {"swell", &p.swell}, {"sag", &p.sag},
-        {"involts", &p.inputVolts}, {"trim", &p.trimDb}};
-    for (int i = from; i < argc; ++i) {
-        std::string a = argv[i]; const auto eq = a.find('='); if (eq == std::string::npos) continue;
-        const std::string k = a.substr(0, eq); const double v = std::atof(a.c_str() + eq + 1);
-        if (k == "cab") p.cabOn = v > 0.5;
-        else if (m.count(k)) *m[k] = v; else std::fprintf(stderr, "unknown param %s\n", k.c_str());
-    }
-    return p;
-}
+static rnd::Params parse(int argc, char** argv, int from) { return parseParams(argc, argv, from); }
 
 int main(int argc, char** argv) {
     if (argc >= 2 && !std::strcmp(argv[1], "--probe")) {

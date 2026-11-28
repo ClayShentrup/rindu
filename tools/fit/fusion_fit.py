@@ -1,6 +1,8 @@
 """One amp, three loves. (1) Fit the speaker/mic filters so that the amp at its centre setting matches the average of the
 three families of captures (AC30, JC-120, Orange clean; each family weighted equally). (2) For every capture, search the
-knobs for the setting that comes closest (long-term 1/6-octave spectrum, shape only, plus playing dynamics)."""
+knobs for the setting that comes closest (long-term 1/6-octave spectrum, shape only, plus playing dynamics). (3) `lean`
+(v2.2): refit the current filters (kCab) a fraction LAMBDA of the way from where the amp is toward the Orange family's average,
+held near the current values (a penalty on each parameter's move), so the change is smooth and small."""
 import numpy as np, soundfile as sf, subprocess, os, sys, json, itertools
 from multiprocessing import Pool
 from scipy.signal import welch, freqz
@@ -77,3 +79,35 @@ if sys.argv[1] == "match":
             out[t] = dict(settings=d, spec_rms=float(rms), dyn=float(dd), ref_dyn=float(RD[t]))
             print(f"{t:16s} spectrum within {rms:.2f} dB rms, dynamics {dd:.1f} vs {RD[t]:.1f} dB  <- " + ", ".join(f"{k} {v}" for k, v in d.items()), flush=True)
     json.dump(out, open(f"{R}/tools/fit/fusion_match.json", "w"), indent=1)
+
+if sys.argv[1] == "lean":
+    LAMBDA = float(sys.argv[2]) if len(sys.argv) > 2 else 0.25
+    KCAB = [184.0982, 1.6024, 899.9862, 7.6785, 0.3000, 1126.8211, -8.9982, 4.0000, 5558.4514, 12.9129, 2.1364, 1660.7148, -11.9755, 2.7108, 1715.0519, 1.6549, 3779.9146, 2.5000]   # v2.1
+    FS = 384000
+    def prewarp(f): w = 2 * np.pi * f; return w / np.tan(w / (2 * FS))
+    def so(n0, n1, n2, d0, d1, d2, K):
+        n = d0 + d1 * K + d2 * K * K
+        return [(n0 + n1 * K + n2 * K * K) / n, (2 * n0 - 2 * n2 * K * K) / n, (n0 - n1 * K + n2 * K * K) / n], [1, (2 * d0 - 2 * d2 * K * K) / n, (d0 - d1 * K + d2 * K * K) / n]
+    def hp2(f, Q): w = 2 * np.pi * f; return so(0, 0, 1, w * w, w / Q, 1, prewarp(f))
+    def lp2(f, Q): w = 2 * np.pi * f; return so(w * w, 0, 0, w * w, w / Q, 1, prewarp(f))
+    def peak(f0, g, q):
+        A = 10 ** (g / 40); w = 2 * np.pi * f0 / FS; al = np.sin(w) / (2 * q); a0 = 1 + al / A
+        return [(1 + al * A) / a0, -2 * np.cos(w) / a0, (1 - al * A) / a0], [1, -2 * np.cos(w) / a0, (1 - al / A) / a0]
+    def resp(t):
+        hf, hq, f1, g1, q1, f2, g2, q2, f3, g3, q3, f4, g4, q4, l1, lq1, l2, lq2 = t; tot = np.zeros(len(fc))
+        for b, a in [hp2(hf, hq), peak(f1, g1, q1), peak(f2, g2, q2), peak(f3, g3, q3), peak(f4, g4, q4), lp2(l1, lq1), lp2(l2, lq2)]:
+            _, h = freqz(b, a, worN=fc, fs=FS); tot += 20 * np.log10(np.abs(h) + 1e-12)
+        return tot
+    P = shape(spec(*render(kv(CENTRE) + ["cab=0"], "pre")))   # the amp before the cab (run with the v2.1 kCab's engine or later: the pre-cab amp is the same)
+    old = P + resp(KCAB); orange = np.mean([RS[t] for t in FAM["or"]], axis=0)
+    T = shape(old) + LAMBDA * (orange - shape(old))
+    w = np.ones(len(fc)); w[fc > 9000] = 0.4; w[fc < 90] = 0.6
+    lo = [40, 0.4, 100, -20, 0.3, 500, -20, 0.3, 1800, -20, 0.4, 800, -20, 0.5, 1500, 0.4, 2500, 0.4]
+    hi = [250, 2.0, 900, 20, 4, 2500, 20, 4, 7000, 20, 5, 2500, 20, 6, 9000, 2.5, 14000, 2.5]
+    x0 = np.array(KCAB); scale = np.array([20, 0.2, 50, 1, 0.1, 50, 1, 0.3, 200, 1, 0.2, 50, 1, 0.2, 100, 0.1, 200, 0.1])
+    def res(x): return np.concatenate([w * (P + resp(x[:-1]) + x[-1] - T) * W, 0.15 * (x[:-1] - x0) / scale])
+    lo_ = [max(l, v - 6 * s_) for l, v, s_ in zip(lo, x0, scale)] + [-200]; hi_ = [min(h, v + 6 * s_) for h, v, s_ in zip(hi, x0, scale)] + [200]
+    r = least_squares(res, np.clip(list(x0) + [float(np.mean((T - P - resp(x0))[W]))], lo_, hi_), bounds=(lo_, hi_))
+    new = P + resp(r.x[:-1]); rms = lambda d: np.sqrt(np.mean((d[W] - d[W].mean()) ** 2))
+    print(f"lean {LAMBDA}: distance to the Orange captures {rms(old - orange):.2f} -> {rms(new - orange):.2f} dB rms")
+    print("kCab = {" + ", ".join(f"{v:.4f}" for v in r.x[:-1]) + "}")
