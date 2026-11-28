@@ -1,0 +1,57 @@
+"""Rindu 2.2's pedal in front: the plug-in's circuit (rnd::Pedal) against ngspice running the netlist (hardware/spice/
+drive.cir.tmpl), node by node.
+  verify_drive.py [drive=5 fuzz=0 level=5]          tone bursts at 196 Hz, -40 to -4 dBFS (guitar volts: 1.6 V at 0 dBFS)
+  verify_drive.py pluck [drive=... ]                a plucked string (196 Hz)
+Prints each node's residual (after removing DC) relative to that node's signal, then, at the pedal's output, the fundamental and
+THD of each burst in both simulations."""
+import numpy as np, subprocess, os, sys, tempfile
+H = os.path.dirname(os.path.abspath(__file__)); SP = os.path.join(H, "..", "spice")
+sys.path.insert(0, H); from verify_rindu import pluck as amp_pluck
+FS = 384000.0; F0 = 196.0
+def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
+def clamp(x, a, b): return max(a, min(b, x))
+
+def bursts(levels=(-40, -22, -10, -4)):
+    seg = [np.zeros(int(0.15 * FS))]; spans = []
+    for db in levels:
+        n = int(0.15 * FS); tt = np.arange(n) / FS; env = np.minimum(1, np.minimum(tt, tt[::-1]) / 0.005)
+        start = sum(len(s) for s in seg); spans.append((start, start + n, db))
+        seg.append(1.6 * 10 ** (db / 20) * np.sin(2 * np.pi * F0 * tt) * env); seg.append(np.zeros(int(0.05 * FS)))
+    return np.concatenate(seg), spans
+
+def run(mode="bursts", drive=5, fuzz=0, level=5):
+    d = tempfile.mkdtemp()
+    u, spans = amp_pluck(F0, 0.5, 0.75) if mode == "pluck" else bursts()
+    np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(u)) / FS, u], fmt="%.9e"); u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
+    t = taperA(clamp(drive / 10, 0, 1)); rt, rb = 100e3 * (1 - t) + 1e-3, 8.2e3 + 100e3 * t
+    net = open(os.path.join(SP, "drive.cir.tmpl")).read()
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u) / FS:.6f}", RT=rt, RB=rb, BLEND=clamp(fuzz / 10, 0, 1), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
+        net = net.replace(f"__{k}__", str(v))
+    open(os.path.join(d, "d.cir"), "w").write(net.replace(".include j201.lib", f".include {os.path.join(SP, 'j201.lib')}"))
+    subprocess.run(["ngspice", "-b", "d.cir"], capture_output=True, timeout=6000, cwd=d)
+    sv = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1::2]
+    subprocess.run([os.path.join(H, "drive_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64"), str(drive), str(fuzz), str(level)], check=True)
+    pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 7)
+    n = min(len(sv), len(pl)); sv, pl = sv[:n], pl[:n]
+    pre = slice(int(0.05 * FS), int(0.14 * FS)); act = np.arange(n) >= int(0.15 * FS)
+    names = ["first stage (follower)", "overdrive out", "fuzz out", "pedal out", "gate A", "gate B (overdrive)", "gate F (fuzz)"]
+    print(f"{mode}: drive {drive} fuzz {fuzz} level {level}")
+    for i, k in enumerate(names):
+        if (k.startswith("overdrive") or "(overdrive)" in k) and fuzz >= 9.95: continue
+        if "fuzz" in k and fuzz <= 0.05: continue
+        a = sv[:, i] - sv[pre, i].mean(); b = pl[:, i] - pl[pre, i].mean()
+        r = 20 * np.log10(np.sqrt(np.mean((a[act] - b[act]) ** 2)) / (np.sqrt(np.mean(a[act] ** 2)) + 1e-30) + 1e-30)
+        print(f"   {k:24s} residual {r:6.1f} dB   (signal rms {np.sqrt(np.mean(a[act] ** 2)):.3g} V)")
+    if mode == "bursts":
+        for s0, s1, db in spans:
+            seg = slice(s1 - int(0.0561 * FS), s1 - int(0.005 * FS)); tt = np.arange(seg.stop - seg.start) / FS
+            def harm(y):
+                h = [2 * abs(np.dot(y[seg] - y[seg].mean(), np.exp(-2j * np.pi * F0 * k * tt))) / len(tt) for k in range(1, 11)]
+                return 20 * np.log10(h[0] + 1e-30), 100 * np.sqrt(np.sum(np.square(h[1:]))) / h[0]
+            fs_, ts_ = harm(sv[:, 3]); fp_, tp_ = harm(pl[:, 3])
+            print(f"   {db:4d} dBFS at the pedal's output: fundamental {fs_:6.2f} / {fp_:6.2f} dB (ngspice / plug-in, {fp_ - fs_:+.2f}), THD {ts_:5.1f}% / {tp_:5.1f}%")
+
+if __name__ == "__main__":
+    a = sys.argv[1:]; mode = "bursts"
+    if a and "=" not in a[0]: mode = a.pop(0)
+    run(mode, **{k: float(v) for k, v in (x.split("=") for x in a)})

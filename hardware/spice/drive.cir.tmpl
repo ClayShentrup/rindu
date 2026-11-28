@@ -1,0 +1,68 @@
+* Rindu 2.2: the pedal in front (Drive, Fuzz, Level), as built: J201 vendor model, a 9 V rail (78L09 in hardware), every pot
+* 100k or less. The blend and level stages are ideal buffers (E sources), as the amp's netlist treats its op-amp buffers.
+* Settings substituted by verify_drive.py: RT, RB (the Drive pot's two halves: 100k 10% log over 8.2k), BLEND (Fuzz pot
+* fraction), LEVEL (Level pot's divide); the input is a file read by the XSPICE filesource (guitar volts).
+.include j201.lib
+VDD vdd 0 DC 9
+VB45 b45 0 DC 4.5
+AIN %vd([in 0]) insrc
+.model insrc filesource (file="__PWL__" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)
+* input follower: 100n -> gate (1M to 4.5 V) -> J201, source 10k
+CIN in g0 100n
+RG0 g0 b45 1Meg
+J0 vdd g0 s0 J201
+RS0 s0 0 10k
+* Drive: 1u -> 100k log pot over 8.2k to ground; the wiper -> 10k stopper -> 1n -> gate A (1M to ground)
+CDR s0 dtop 1u
+RDT dtop dw __RT__
+RDB dw 0 __RB__
+RSA dw xa 10k
+CA xa ga 1n
+RGA ga 0 1Meg
+* first stage: J201, 15k drain, 470R source, its drain into two J201 followers (10k), one for each stage that follows
+JA da ga sa J201
+RDA vdd da 15k
+RSSA sa 0 470
+JFA vdd da fa J201
+RFA fa 0 10k
+JFA2 vdd da fa2 J201
+RFA2 fa2 0 10k
+* overdrive: 10k -> 3.3n -> gate B (1M) -> the same stage again -> 10k + 4.7n
+RSB fa xb 10k
+CB xb gb 3.3n
+RGB gb 0 1Meg
+JB db gb sb J201
+RDB2 vdd db 15k
+RSSB sb 0 470
+JFB vdd db fb J201
+RFB fb 0 10k
+RLO fb lo 10k
+CLO lo 0 4.7n
+* fuzz: 10k -> 1n -> gate F (1M) -> J201, 15k drain, source grounded -> follower -> 10k + 6.8n
+RSF fa2 xf 10k
+CF xf gf 1n
+RGF gf 0 1Meg
+JF df gf 0 J201
+RDF vdd df 15k
+JFF vdd df ff J201
+RFF ff 0 10k
+RLF ff lf 10k
+CLF lf 0 6.8n
+* each tone filter into a J201 follower, 1u into the blend pot (each side's DC removed), the Fuzz pot's blend, the Level pot
+JOO vdd lo oo J201
+ROO oo 0 10k
+JOF vdd lf of J201
+ROF of 0 10k
+CDO oo lod 1u
+RDO lod 0 100k
+CDF of lfd 1u
+RDF2 lfd 0 100k
+EOUT out 0 VALUE={__LEVEL__*((1-__BLEND__)*V(lod)+__BLEND__*V(lfd))}
+.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12
+.tran 2.6041667u __TEND__ 0 2.6041667u
+.control
+run
+linearize
+wrdata __OUT__ v(fa) v(lo) v(lf) v(out) v(ga) v(gb) v(gf)
+.endc
+.end

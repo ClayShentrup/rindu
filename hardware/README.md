@@ -19,13 +19,66 @@ The signal runs from left to right. The valve stage that each JFET stage replace
 11. **Glass.** Global feedback from the speaker, through 9.1k plus a 100k reverse-audio pot, into 470R ‖ 100n, buffered into the phase inverter's second gate. This is v2.0's 91k + 1M into 4.7k ‖ 10n scaled by ten (the same divider and the same pole; the goldens matched it to −152 dB). The pickoff has the 16.5 dB that the LM3886's input lost, and makes up for the gentler Cut stage, so the loop gain is v2.0's.
 12. **Sag.** The power pair runs on its own 24 V rail: an LM317 from the +35 V rail, with R1 249R (output to adjust) and R2 4.53k ‖ 1u (adjust to ground). R1 carries a fixed current, so the adjust node is simply R2 ‖ 1u (4.5 ms). The current-drive sense resistor feeds a precision full-wave rectifier (a TL072, ×30: 3 V per amp), then 10k / 220n (2.2 ms), then the Sag pot (100k lin, as a divider), then a V-to-I converter (a TL072 and a BC550 with a 470R emitter resistor, its input clamped at 1.2 V by an LM385-1.2) that sinks current from the adjust node. The rail droops by 4.53k times that current, at most 11.6 V, so it never falls below 12.4 V, and recovers in about 4.5 ms. The rail feeds the pair's drains and its bias: rail ÷ 6 (100k / 20k into a TL072 follower) is the 4 V the gate leaks return to, and the reference of the two TL072 stages that drive the gates, so the gates follow the bias at once. As the rail sinks, the pair's current and gain sink with it: the attack of each note passes, the note settles lower, and it swells back as it decays. At 0 the converter is off and the rail is a stiff 24 V.
 
-**The effects.** In hardware, the chorus (an MN3004 bucket brigade with a triangle LFO, dry on the left speaker and wet on the right) and the swell (an envelope follower opening a JFET attenuator) are analog. The two echoes and the hall run on a DSP chip.
+**The cab.** The plug-in's speaker and mic filters (an open-back 2x12 with Alnico Blues, close-miked) are fitted to captures of the same DI and are outside the published circuit, like the line out's analog cab sim. In 2.2 they lean a quarter of the way further toward the Orange-clean captures: at the same loudness, lows -0.2 dB, low mids -0.4 dB, presence +0.8 to +1.3 dB, air (6-20 kHz) +1.5 to +2.3 dB (`tools/fit/fusion_fit.py lean`).
+
+## The pedal in front (2.2)
+
+Drive, Fuzz and Level. It sits between the input jack and the amp's input pad, all J201s on a 9 V rail (a 78L09 from the 24 V rail), every pot 100k or less. A relay takes it out of the path when Drive is at 0. Netlist: [`spice/drive.cir.tmpl`](spice/drive.cir.tmpl).
+
+1. **Input follower.** 100n into a J201 follower (gate 1M to a 4.5 V divider, 10k source), so the guitar sees 1M.
+2. **Drive.** 1u into a 100k log pot over 8.2k to ground, the wiper taken off between them: from -22 dB (Drive near 0, a light push) to 0 dB. The lower half of the knob moves 6 dB, the upper half 16.
+3. **First stage.** The wiper through a 10k gate stopper and 1n into a J201 gate (1M to ground): a 160 Hz coupling, so the low strings don't swamp the stages. The J201 has a 15k drain and an unbypassed 470R source (about ×11), and its drain feeds two J201 followers (10k each), one for each of the stages that follow, so neither loads the other.
+4. **Overdrive.** 10k and 3.3n into the same stage again (×11, gate 1M), its follower, then 10k and 4.7n (3.1 kHz) into a J201 output follower. Two gentle square-law stages: mostly even harmonics.
+5. **Fuzz.** 10k and 1n (a tight 160 Hz) into a J201 with its source grounded and a 15k drain, so it rests starved at 2 V: it swings far up and hardly down, squaring the wave unevenly, and on a hard chord its gate conducts, charges the 1n and shifts its bias, so it sags and sputters while soft notes stay round. Its follower, 10k and 6.8n (2.2 kHz), and a J201 output follower.
+6. **Fuzz (the blend).** Each output through 1u into the ends of a 100k lin pot; its wiper into a J201 follower.
+7. **Level.** A 100k log pot, to the amp's input pad.
+
+The plug-in simulates this at the amp's 384 kHz inner rate. A J201 stage whose source resistor is unbypassed, DC-coupled into its follower, has no memory, so each one is tabulated once from the exact solve (JfetKit's GainFollower, the follower's gate current included): cubic Hermite cells of 1/512 V, within 0.4 mV of the solve. The coupling capacitors and the gates' conduction through them run every sample; a conducting gate whose source resistance is fixed is solved from a table of the exact clamp (within 2 nV). The followers' output resistance (about 800 Ω) is taken as linear.
+
+**Checked against ngspice.** [`verify/verify_drive.py`](verify/verify_drive.py) runs the netlist and the plug-in's pedal on the same 196 Hz tone bursts (-40, -22, -10 and -4 dBFS, 1.6 V at 0 dBFS) and compares seven nodes: the first stage, the overdrive and fuzz outputs, the pedal's output and the three gates.
+
+| Setting | Residual, seven nodes | Output: level, THD (4 levels) |
+|---|---|---|
+| drive 3 | -32 to -38 dB | within 0.26 dB, 0.6 points (THD up to 29%) |
+| drive 5 | -33 to -39 dB | within 0.25 dB, 0.5 points (up to 35%) |
+| drive 10 | -32 to -39 dB | within 0.26 dB, 0.6 points (up to 51%) |
+| drive 6, fuzz 5 | -32 to -38 dB | within 0.37 dB, 0.2 points (up to 33%) |
+| drive 5, fuzz 10 | -31 to -36 dB | within 0.48 dB, 0.8 points (up to 32%) |
+| drive 10, fuzz 10, level 10 | -29 to -39 dB | within 0.32 dB, 1.1 points (up to 40%) |
+| drive 6, fuzz 5, a plucked string | -13 to -21 dB | |
+
+The plug-in is about 0.25 dB louder at small signals: the J201s' junction capacitances (Miller, about 45 pF at each gate), which the plug-in leaves out, and the model's 1 Ω drain and source resistances. The plucked string is the loosest because its excitation reaches far above the audio band at 384 kHz, where those capacitances act; in the plug-in the input is band-limited to 19 kHz first.
+
+## The chorus (2.2)
+
+Analog, after the amp's line-level output, before the echo. Two identical bucket-brigade lines, A and B, each:
+
+pre-emphasis (zero 1.6 kHz, pole 5.3 kHz: +10.4 dB of treble) → compressor (2:1) → 4-pole anti-alias filter (Butterworth, 9 kHz) → a 1024-stage BBD → the same 4-pole reconstruction filter → expander (1:2) → de-emphasis.
+
+- **BBD:** Coolaudio V3207 (1024 stages, the MN3207's current equivalent; 10-200 kHz clock). Delay = 1024 / (2 × clock).
+- **Clock:** a CD4046 VCO (linear volts to frequency) and a CD4013 flip-flop for the two clock phases (buffered, with VGG and bias trimmed, as the datasheet wants the crossover near ground). One triangle LFO (a TL072 integrator and comparator; the Rate pot, 100k) drives line A's VCO directly and line B's through an inverter, so A's delay grows while B's shrinks (the Boss DC-2 and Roland SDD-320 arrangement). Because the clock is linear in the LFO, the delay follows 1/f: the sweep lingers at its long end, as every bucket brigade does.
+- **Chorus pot** (dual-gang 100k): gang 1 sets the LFO's depth and the VCO's centre together (centre 185 kHz with a ±6% sweep, 2.7 ms, at the low end; 105 kHz with ±36%, 3.6 to 7.6 ms, at the top; the clock stays within 67-200 kHz); gang 2 the wet level.
+- **Compander:** an SSI2162 VCA as a 2:1 compressor and 1:2 expander per line (the NE570's law; the NE570 is out of production), with 10 ms rectifiers. The compressor's gain is held to +20 dB.
+- **Feedback** (100k): each line's output, after its expander and de-emphasis, summed back into its own input (up to 0.72), as in the Electro-Harmonix Polychorus.
+- **Mix:** left = dry + A − 0.3 to 0.55 × HP(B), right = dry + B − HP(A) likewise (the high-pass at 400 Hz), the Dimension D's cross-mix: wide, and still solid in mono.
+
+The plug-in runs the chorus at the host's rate: with the clock at 67 kHz or more, the BBD's sampling products lie above 50 kHz and its reconstruction filter removes them, so each line is simulated as a delay at the 1/f law, with the filters, compander and soft headroom of the real chain. BBD clock noise and hiss are left out.
+
+## The echo and the reverb (2.2)
+
+Digital in hardware too: they run on the head's DSP (a Daisy Seed), and the plug-in's code is their program.
+
+- **Echo:** two lines, left at the Time and right at 1.5 × Time (up to 1 s and 1.5 s), each feeding the other through its loop filters: a 6 dB/octave low-pass (6 kHz at Age 0, 2.4 kHz at 10, after the Yamaha D1500's feedback filter), a high-pass (90 to 140 Hz), the tape heads' bass bump (+2.5 dB at 110 Hz at Age 10) and tape saturation that grows with Age; the loop's peak gain stays under 1. Modulation: a 0.7 Hz sine (±0.35 ms) at Age 0, crossfading into wow (0.45 and 0.71 Hz) and flutter (6.3 Hz) toward 10. A new Time glides over 0.12 s.
+- **Reverb:** a 120 Hz high-pass and 28 ms pre-delay per side, four allpass diffusers per side, then an 8-line feedback delay network (61 to 138 ms lines, a normalised Hadamard mix), the left input into the even lines and the right into the odd, each line's read point moved by its own phase of two slow LFOs (0.11 and 0.23 Hz, ±0.6 ms); one-pole absorbent filters (Jot) set the decay from 1.6 to 25 s, with the highs' decay held under 5 s. Shimmer: lines 0 and 1 crossfade (up to 35%) toward an octave-up reading of themselves, two heads sweeping a 50 ms window with complementary Hann gains.
+
+**The swell** is analog: an envelope follower opening a JFET attenuator.
 
 ## Parts
 
 | Part | Count | Where |
 |---|---|---|
-| J201 N-channel JFET | 7 | V1, Top Boost stage, follower, phase-inverter pair (2), power pair (2) |
+| J201 N-channel JFET | 7 | the amp: V1, Top Boost stage, follower, phase-inverter pair (2), power pair (2) |
+| J201 N-channel JFET | 11 | the pedal: input follower, three gain stages, their four followers, two output followers, the blend follower |
 | J201 used as a gate-junction diode | 8 | the power-stage limiter, four each way |
 | TL072 dual op-amp | 7 | the volume, Clip and stack buffers, the two phase-inverter stages, the two Cut buffers, the Sag rectifier, the Sag converter and the bias follower |
 | Red LED | 3 | Clip (two one way, one the other) |
@@ -34,9 +87,20 @@ The signal runs from left to right. The valve stage that each JFET stage replace
 | BC550 | 1 | the Sag converter |
 | LM385-1.2 | 1 | the Sag converter's limit |
 | Pots | 9 | Volume 47k log, Treble 100k log, Bass 100k log, Body 10k audio, Clip 100k reverse-log, Master 100k custom law, Cut 100k, Glass 100k reverse-audio, Sag 100k lin |
+| 78L09 | 1 | the pedal's 9 V rail |
+| Relay (DPDT signal relay) | 1 | the pedal in or out (out at Drive 0) |
+| Pots, the pedal | 3 | Drive 100k log, Fuzz 100k lin, Level 100k log |
+| Coolaudio V3207 BBD | 2 | the chorus's two lines |
+| CD4046 + CD4013 | 2 each | each line's clock: VCO and two phases |
+| SSI2162 dual VCA | 2 | each line's compressor and expander |
+| TL072 | 6 | the chorus: LFO, the four-pole filters, the rectifiers, the mix |
+| Pots, the chorus | 3 | Chorus 100k dual-gang lin, Rate 100k log, Feedback 100k lin |
+| Daisy Seed (STM32H750 + codec) | 1 | the echo and the reverb |
+| Pots, read by the Daisy | 7 | Echo, Time, Repeats, Age, Reverb, Decay, Shimmer (10k lin; the program applies each law) |
+| Swell | | an envelope follower (TL072) and a J201 attenuator; Swell 100k |
 | Supplies | | 24 V and 4 V bias for the JFETs; the power pair's own 24 V (the LM317); ±35 V for the LM3886s |
 
-The other resistors and capacitors are the values given in the schematic above. Every pot is 100k or less, so a production amp could recall presets with digital pots. The Sag pot only sets a control voltage; it carries no supply current.
+The other resistors and capacitors are the values given in the schematic above. Every pot is 100k or less (the amp's, the pedal's, the chorus's, and the ones the Daisy reads), so a production amp could recall presets with digital pots. The Sag pot only sets a control voltage; it carries no supply current.
 
 ## How the stages were chosen
 
@@ -67,6 +131,11 @@ python3 verify_rindu.py volume=8 master=9
 python3 verify_rindu.py volume=7 treble=5 cut=4 master=9 sag=10
 python3 verify_rindu.py pluck volume=7 treble=5 cut=4 master=9 sag=10
 python3 verify_rindu.py volume=10 treble=10 bass=10 body=10 master=10 clip=10 glass=10 sag=10
+clang++ -std=c++20 -O3 drive_nodes.cpp -o drive_nodes
+python3 verify_drive.py drive=5
+python3 verify_drive.py drive=6 fuzz=5
+python3 verify_drive.py drive=10 fuzz=10 level=10
+python3 verify_drive.py pluck drive=6 fuzz=5
 ```
 
 Each run feeds 440 Hz tone bursts (-40, -22, -10 and -4 dBFS), or with `pluck` a plucked string at 196 Hz, through ngspice running [`spice/rindu.cir.tmpl`](spice/rindu.cir.tmpl), and through the plug-in's circuit at its internal 384 kHz rate. It prints the residual at eight nodes: the V1 drain, the follower, the Clip node, the stack output, both phase-inverter drains, the power pair across its limiter, and the speaker. Then, for each burst, the speaker's fundamental and THD in both, and, with Sag on, the rail: its lowest point, how long it takes to droop and to recover. The netlist runs to the speaker: the LM3886 is a behavioural block with the plug-in's own definition (input coupling, bandwidth, current drive through 70 Ω, rails), into the speaker's electrical model, with the Glass network and the Sag circuit.
