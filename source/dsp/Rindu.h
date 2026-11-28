@@ -60,7 +60,6 @@ inline void print(double samples) {
 #define RND_PROF_PRINT(n) ((void)0)
 #endif
 
-
 namespace rnd {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -226,6 +225,41 @@ struct JPair {
         };
         double x[3] = {vt, i1, i2}; const double sc[3] = {1.0, 1e-4, 1e-4};
         if (jk::newton<3>(F, x, sc, 12, 1e-11, false) < 1e-11 && x[1] >= 0 && x[2] >= 0) { vt = x[0]; i1 = x[1]; i2 = x[2]; return; }
+        robust(g1, g2);
+    }
+    // the same equations by Newton with their exact Jacobian, eliminated in closed form (each drain current enters only its own
+    // side's equation and the tail's): one model evaluation a step instead of four, the same step limit and stopping rule
+    double rRt = 1 / 47e3, kd = 47e3 + 47, pvt = 0, pi1 = 0, pi2 = 0;   // set by constants(); the previous solution
+    void constants() { rRt = 1 / Rt; kd = Rd + Rs; }
+    void solveFast(double g1, double g2) {
+        // start from the last two samples' solutions, extrapolated (only the step count changes)
+        double x0 = 2 * vt - pvt, x1 = 2 * i1 - pi1, x2 = 2 * i2 - pi2; pvt = vt; pi1 = i1; pi2 = i2;
+        for (int it = 0; it <= 12; ++it) {
+            const double a = x0 + Rs * x1, b = x0 + Rs * x2, vd1 = Vp - Rd * x1 - a, vd2 = Vp - Rd * x2 - b; double gm1, gd1, gm2, gd2;
+            const double u0 = jk::J201::idd(g1 - a, vd1, gm1, gd1) - x1, u1 = jk::J201::idd(g2 - b, vd2, gm2, gd2) - x2;
+            const double u2 = x1 + x2 - x0 * rRt;
+            if (std::max(std::abs(u0), std::max(std::abs(u1), std::abs(u2))) * 1e4 < 1e-11) {
+                if (x1 >= 0 && x2 >= 0) { vt = x0; i1 = x1; i2 = x2; return; }
+                break;
+            }
+            if (it == 12) break;
+            const double J00 = -(gm1 + gd1), J01 = -gm1 * Rs - gd1 * kd - 1, J10 = -(gm2 + gd2), J12 = -gm2 * Rs - gd2 * kd - 1;
+            const double r01 = 1 / J01, r12 = 1 / J12;   // both <= -1 (never zero)
+            const double d0 = (-u2 + u0 * r01 + u1 * r12) / (-rRt - J00 * r01 - J10 * r12);
+            const double d1 = (-u0 - J00 * d0) * r01, d2 = (-u1 - J10 * d0) * r12;
+            const double lim = std::max(1.0, std::max(std::abs(d0) * 0.5, std::max(std::abs(d1), std::abs(d2)) * 0.5e4));
+            x0 += d0 / lim; x1 += d1 / lim; x2 += d2 / lim;
+            if (lim == 1 && x1 >= 0 && x2 >= 0) {   // a full step small enough that the bound (jk::kSmallStep2) meets the stopping rule
+                const double g1s = -(d0 + Rs * d1), g1d = -(kd * d1 + d0), g2s = -(d0 + Rs * d2), g2d = -(kd * d2 + d0);
+                const double na = x0 + Rs * x1, nb = x0 + Rs * x2;
+                if (g1s * g1s + g1d * g1d < jk::kSmallStep2 && g2s * g2s + g2d * g2d < jk::kSmallStep2
+                    && jk::jfetInBound(g1 - a, vd1) && jk::jfetInBound(g2 - b, vd2)
+                    && jk::jfetInBound(g1 - na, Vp - Rd * x1 - na) && jk::jfetInBound(g2 - nb, Vp - Rd * x2 - nb)) { vt = x0; i1 = x1; i2 = x2; return; }
+            }
+        }
+        robust(g1, g2);
+    }
+    void robust(double g1, double g2) {
         // for a tail voltage each side's current is a monotone 1-D solve, and the tail balance falls as the tail rises
         auto side = [&](double g, double t, double& ii) {
             ii = jk::solve1([&](double i) { const double s = t + Rs * i; return jk::J201::id(g - s, Vp - Rd * i - s) - i; }, 0.0, Vp / Rd, ii, 1e-14, 1e-11);
@@ -234,20 +268,31 @@ struct JPair {
         vt = jk::solve1([&](double t) { return side(g1, t, i1) + side(g2, t, i2) - t / Rt; }, 0.0, Vp, vt, 1e-10, 1e-6);
         side(g1, vt, i1); side(g2, vt, i2);
     }
-    void settle(double vb) { vt = vb + 0.4; i1 = i2 = 0.5 * vt / Rt; for (int k = 0; k < 6; ++k) solve(vb, vb); q1 = d1(); q2 = d2(); }
+    void settle(double vb) { constants(); vt = vb + 0.4; i1 = i2 = 0.5 * vt / Rt; for (int k = 0; k < 6; ++k) solve(vb, vb); q1 = d1(); q2 = d2(); pvt = vt; pi1 = i1; pi2 = i2; }
 };
 
 // a gate fed through a coupling capacitor from a low-impedance source (an op-amp output through Rs), leaked by Rg to a bias
 // voltage; the gate junction conducts once it is forward-biased against its own source (the J201 vendor diode)
 struct CoupledGate {
     double Rs = 4.7e3, C = 0.39e-6, Rg = 100e3, Vb = 4, h = 0, vc = 0, ic = 0;
-    void build(double fs) { h = 1 / (2 * C * fs); }
+    void build(double fs) { h = 1 / (2 * C * fs); constants(); }
     void reset() { vc = ic = 0; }
     inline double tick(double vin, double vsrc) {
         const double veq = vin - vc - h * ic, req = Rs + h;
         const double vth = (veq * Rg + Vb * req) / (req + Rg), rth = req * Rg / (req + Rg);
         const double vg = jk::gateClamp(vth, rth, vsrc);
         const double i = (veq - vg) / req;
+        vc += h * (i + ic); ic = i;
+        return vg;
+    }
+    // the same, its constant divider worked out once (constants()) and the clamp's opening test precomputed
+    double req = 1, rreq = 1, rth = 1, aG = 1, aB = 0, vopen = 1;
+    void constants() { req = Rs + h; rreq = 1 / req; rth = req * Rg / (req + Rg); aG = Rg / (req + Rg); aB = req / (req + Rg); vopen = jk::J201::openBelow(rth); }
+    inline double tickFast(double vin, double vsrc) {
+        const double veq = vin - vc - h * ic;
+        const double vth = veq * aG + Vb * aB;
+        const double vg = jk::gateClampFast(vth, rth, vsrc, vopen);
+        const double i = (veq - vg) * rreq;
         vc += h * (i + ic); ic = i;
         return vg;
     }
@@ -282,12 +327,15 @@ public:
         for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSI); }
         chorus.prepare(fs); delay.prepare(fs); hall.prepare(fs);
         mixHP.hp1(3, FSI);
+        padOpen = jk::J201::openBelow(kPadR);
+        limiter.set(2 * pp.Rd + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT);
         reset(); update(p, true);
     }
     void reset() {
         aaup.reset(); aadn.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias);
         vcClip = iClip = 0; hClip = 1 / (2 * 1e-6 * FSI);
+        clipLeds.set(hClip + 22e3 + rClip, ledIsU, ledNvtU, ledIsD, ledNvtD); clipLeds.reset(); limiter.reset();
         for (auto* g : {&ga, &gb}) g->reset();
         stack.reset(); spk.reset(); vol.reset(); fbN.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
@@ -364,6 +412,8 @@ private:
     Biquad cutA, cutB, mixHP, otHP, otLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
     double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, rClip = 1e9; bool fbOn = false, clipOn = false;
     double ledIsU = 0, ledIsD = 0, hClip = 0, vcClip = 0, iClip = 0;
+    // the fast path's precomputed pieces: the gate clamps' opening tests, the LED string and the limiter at their resistances
+    double padOpen = 1, volOpen = 1, volRZi = 0; jk::DiodeString clipLeds, limiter;
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
     bool sagOn = false, sagRun = false; double gSag = 0, vSag = 24, iSense = 0, aSense = 0;
     double* probe = nullptr;   // verification: the engine writes its internal nodes here
@@ -392,25 +442,51 @@ private:
         vSag += dt / kSagC * ((24.0 - vSag) / kSagR2 - isink);
         if (!sagOn && 24.0 - vSag < 1e-7) { sagRun = false; vSag = 24; iSense = 0; ga.Vb = gb.Vb = kPpBias; pp.Vp = 24; }
     }
+#if RND_REFERENCE
     static inline double rail(double x, double lim) { return x / std::pow(1 + std::pow(std::abs(x) / lim, 8), 1.0 / 8); }
+#else
+    // the same law; while (x/lim)^8 is below half an ulp of 1 the divisor is exactly 1
+    static inline double rail(double x, double lim) {
+        const double r = x / lim, r2 = r * r, r4 = r2 * r2, u = r4 * r4;
+        return u < 1.1e-16 ? x : x / std::pow(1 + u, 1.0 / 8);
+    }
+#endif
 
     inline double amp(double vin) {
         // input pad into V1 (its gate conducts only if pushed past its source)
+#if RND_REFERENCE
         const double g1 = jk::gateClamp(vin * kPad, kPadR, v1.vs);
         const double d1 = v1.tick(g1, 0, 0) - v1.vd0;                    // drain into the buffer's high-impedance input
+#else
+        const double g1 = jk::gateClampFast(vin * kPad, kPadR, v1.vs, padOpen);
+        const double d1 = v1.tickFast(g1) - v1.vd0;
+#endif
         RND_LAP(V1);
         // Volume, then the Top Boost stage and its follower; the wiper drives the gate (conducting when overdriven)
         const double vb = d1 * kVolBuf, wOpen = vol.injV(vb);
+#if RND_REFERENCE
         const double gw = jk::gateClamp(wOpen, vol.Zi, tb.a.vs);          // its gate current loads the network (blocking)
         vol.process(vb, -(wOpen - gw) / vol.Zi);
+#else
+        const double gw = jk::gateClampFast(wOpen, vol.Zi, tb.a.vs, volOpen);
+        vol.process(vb, -(wOpen - gw) * volRZi);
+#endif
         RND_LAP(VOL);
+#if RND_REFERENCE
         const double f = tb.tick(gw, 0, 0) - tb.vf0;
+#else
+        const double f = tb.tickFast(gw) - tb.vf0;
+#endif
         RND_LAP(TB);
         // Clip: the LED string pulls the node toward its knee
         double x = f - vcClip;
         if (clipOn) {   // TL072 buffer -> 1u -> 22k -> X -> pot + LED string; the capacitor charges as the LEDs rectify
             const double voc = f - vcClip - hClip * iClip, rt = hClip + 22e3 + rClip;
+#if RND_REFERENCE
             const double i = jk::diodeString(voc, rt, ledIsU, ledNvtU, ledIsD, ledNvtD);
+#else
+            (void)rt; const double i = clipLeds(voc);
+#endif
             vcClip += hClip * (iClip + i); iClip = i;
             x = f - vcClip - i * 22e3;
         }
@@ -421,25 +497,45 @@ private:
         if (probe) probe[3] = st;
         const double vg = mixHP.process(st * masA * kMix);
         RND_LAP(STACK);
+#if RND_REFERENCE
         pi.solve(kPiBias + vg, kPiBias - kFbA * vfb);
+#else
+        pi.solveFast(kPiBias + vg, kPiBias - kFbA * vfb);
+#endif
         if (probe) { probe[4] = pi.d1(); probe[5] = pi.d2(); }
         RND_LAP(PI);
         const double oa = cutA.process((pi.d1() - pi.q1) * kGainPP), ob = cutB.process((pi.d2() - pi.q2) * kGainPP);
         RND_LAP(CUT);
         // the J201 pair in place of the EL84s, its gates coupled and conducting like the valves' grids
         double gA, gB;
+#if RND_REFERENCE
         if (!sagRun) { gA = ga.tick(oa, pp.s1()); gB = gb.tick(ob, pp.s2()); }
+#else
+        if (!sagRun) { gA = ga.tickFast(oa, pp.s1()); gB = gb.tickFast(ob, pp.s2()); }
+#endif
         else {   // on the sag rail: the bias (VS / 6) moves the leaks and the buffers' reference together
             const double vb = vSag * kSagDiv, off = vb - kPpBias;
             ga.Vb = gb.Vb = vb; pp.Vp = vSag;
+#if RND_REFERENCE
             gA = ga.tick(oa + off, pp.s1()); gB = gb.tick(ob + off, pp.s2());
+#else
+            gA = ga.tickFast(oa + off, pp.s1()); gB = gb.tickFast(ob + off, pp.s2());
+#endif
         }
         RND_LAP(GATES);
+#if RND_REFERENCE
         pp.solve(gA, gB);
+#else
+        pp.solveFast(gA, gB);
+#endif
         RND_LAP(PP);
         // the limiter across the drains (the pair's drains are current sources into their 4.7k loads: Thevenin 2 Rd)
         const double vo = (pp.d1() - pp.d2()) - (pp.q1 - pp.q2), rth = 2 * pp.Rd;
+#if RND_REFERENCE
         const double vl = vo - jk::diodeString(vo, rth + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT) * rth;
+#else
+        const double vl = vo - limiter(vo) * rth;
+#endif
         const double vprim = kPP * vl;
         if (probe) probe[6] = vl;
         RND_LAP(LIM);
@@ -481,10 +577,12 @@ private:
             vol.C(1, 2, 1e-9);
             vol.R(2, -1, 47e3 * va + 1);
             vol.out = 2; vol.inj = 2; vol.build(FSI);
+            volOpen = jk::J201::openBelow(vol.Zi); volRZi = 1 / vol.Zi;
             // Clip: 22k + the 100k reverse-log pot + the follower's ~450 ohm, in series with the LED string
             clipOn = p.clip >= 0.05;
             rClip = 220 + 100e3 * taperA(1 - clampd(p.clip / 10, 0, 1));
             ledIsU = 1e-3 / std::exp(2.75 / ledNvtU); ledIsD = 1e-3 / std::exp(2.15 / ledNvtD);
+            clipLeds.set(hClip + 22e3 + rClip, ledIsU, ledNvtU, ledIsD, ledNvtD);
             // Top Boost stack, scaled: buffer -> 100R -> 500p -> treble 100k log; treble end B -> bass 100k log -> gnd;
             // end B -> 220n -> M -> 220n -> bass wiper; bass wiper -> Body (330R + 10k audio) -> gnd; M -> 10k -> in; load 40k
             const double tt = clampd(taperA(clampd(p.treble / 10, 0.002, 0.998)), 0.001, 0.999), bb = clampd(taperA(clampd(p.bass / 10, 0.002, 0.998)), 0.001, 0.999);

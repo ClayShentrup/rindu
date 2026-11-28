@@ -213,6 +213,33 @@ int main(int argc, char** argv) {
             }
         }
         check(k < 1e-9, "J201 pairs: drain and tail currents balance", "%.2g A (limit %.0g)", k, 1e-9);
+        // the fast paths (exact Jacobians, predictors, the proven small-step stop, precomputed tests) against the originals
+        double kf = 0, kd = 0;
+        for (int which = 0; which < 2; ++which) {
+            JPair q, r; for (JPair* z : {&q, &r}) { if (which == 0) { z->Rd = 47e3; z->Rs = 47; z->Rt = 47e3; } else { z->Rd = 4.7e3; z->Rs = 1000; z->Rt = 6.8e3; } z->settle(4); }
+            for (double x = -6; x <= 6; x += 0.001) {
+                q.solveFast(4 + x / 2, 4 - x / 2); r.solve(4 + x / 2, 4 - x / 2);
+                const double a = q.s1(), b = q.s2();
+                kf = std::max({kf, std::abs(jk::J201::id(4 + x / 2 - a, q.d1() - a) - q.i1), std::abs(jk::J201::id(4 - x / 2 - b, q.d2() - b) - q.i2), std::abs(q.i1 + q.i2 - q.vt / q.Rt)});
+                kd = std::max({kd, std::abs(q.i1 - r.i1), std::abs(q.i2 - r.i2)});
+            }
+        }
+        check(kf < 1e-9 && kd < 1e-12, "J201 pairs, fast solve: the same currents", "%.2g A apart (limit %.0g)", kd, 1e-12);
+        double gc = 0;
+        for (double v = 0.001; v < 30; v *= 1.003) for (double vs : {0.0, 0.3, 4.2}) for (double rt : {5e3, 4.7e4, 1e5})
+            gc = std::max(gc, std::abs(jk::gateClampFast(vs + v, rt, vs, jk::J201::openBelow(rt)) - jk::gateClamp(vs + v, rt, vs)));
+        check(gc < 1e-9, "J201 gate conduction, fast clamp: the same gate voltage", "%.2g V apart (limit %.0g)", gc, 1e-9);
+        double ds = 0; jk::DiodeString st; st.set(1.2e5, isU, 0.13, isD, 0.12);
+        for (double v = -40; v <= 40; v += 0.0071) ds = std::max(ds, std::abs(st(v) - jk::diodeString(v, 1.2e5, isU, 0.13, isD, 0.12)) * 1.2e5);
+        // (the limit is the original's own rounding: its exp(x / nvt) multiplies a 1e-14 V error in x by up to 230)
+        check(ds < 1e-10, "diode strings, warm-started Newton: the same current", "%.2g V across the resistor (limit %.0g)", ds, 1e-10);
+        double fc = 0, fd = 0; for (double v = -31.9; v < 0; v += 0.00037) { double d1, d2; fc = std::max(fc, std::abs(jk::J201::fac(v, d1) / jk::J201::facExact(v, d2) - 1)); fd = std::max(fd, std::abs(d1 - d2)); }
+        check(fc < 3e-9, "J201 junction factor table: within 3e-9 of the power law", "%.2g (limit %.0g)", fc, 3e-9);
+        {   // the Top Boost stage and its follower: fast path against the original on a hot input
+            jk::GainFollower a, b; for (auto* z : {&a, &b}) { z->a.Vdd = 24; z->a.Rd = 82e3; z->a.Rs1 = 0; z->a.Rs2 = 3300; z->a.Cs = 10e-6; z->Rf = 100e3; z->prepare(384000); }
+            double gfd = 0; for (int i = 0; i < 100000; ++i) { const double vg = 1.5 * std::sin(2 * kPi * 1000 * i / 384000.0); gfd = std::max(gfd, std::abs(a.tickFast(vg) - b.tick(vg, 0, 0))); }
+            check(gfd < 1e-9, "Top Boost stage and follower, fast solve: the same output", "%.2g V apart (limit %.0g)", gfd, 1e-9);
+        }
         // state-space networks against the original nodal solve: the scaled Top Boost stack, random input
         jk::Network<6> n; RefNetwork<6> r;
         auto mk = [](auto& s) { s.rs = 100; s.C(0, 1, 500e-12); s.R(1, 5, 5e4); s.R(5, 2, 5e4); s.R(2, 4, 5e4); s.R(4, -1, 5e4); s.C(2, 3, 220e-9); s.C(3, 4, 220e-9); s.R(4, -1, 1e3); s.R(3, 0, 1e4); s.R(5, -1, 4e4); s.out = 5; s.build(384000); };

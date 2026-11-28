@@ -141,6 +141,14 @@ struct J201 {
         const double cl = 1 + Lambda * vds;
         return vds >= vov ? Beta * vov * vov * cl : Beta * vds * (2 * vov - vds) * cl;
     }
+    // the same drain current with its exact partial derivatives (gm = d id / d vgs, gds = d id / d vds), for Newton
+    static inline double idd(double vgs, double vds, double& gm, double& gds) {
+        const double vov = vgs - Vto;
+        if (vov <= 0 || vds <= 0) { gm = gds = 0; return 0; }
+        const double cl = 1 + Lambda * vds;
+        if (vds >= vov) { const double q = Beta * vov * vov; gm = 2 * Beta * vov * cl; gds = q * Lambda; return q * cl; }
+        const double q = Beta * vds * (2 * vov - vds); gm = 2 * Beta * vds * cl; gds = 2 * Beta * (vov - vds) * cl + q * Lambda; return q * cl;
+    }
     static constexpr double Cgd0 = 4.06e-12, Cgs0 = 3.002e-12, Fc = 0.5;
     // junction depletion capacitance at reverse bias v (SPICE form, linear above Fc*Pb)
     static double cj(double c0, double v) {
@@ -154,7 +162,47 @@ struct J201 {
         const double fac = std::pow((1 - std::min(v, 0.99 * Pb) / Pb) * (1 - std::min(v, 0.99 * Pb) / Pb) + 0.005, M / 2);
         return diff + Isr * (std::exp(std::min(v / (Nr * VT), 80.0)) - 1) * fac;
     }
+    // the same gate current with its exact derivative; one exponential (N = 1 and Nr = 2: the diffusion term's exponential is
+    // the square of the recombination term's) and one power
+    // the recombination term's junction factor fac(v) = ((1 - v/Pb)^2 + 0.005)^(M/2) and its slope, exact
+    static inline double facExact(double v, double& dfac) {
+        const bool lin = v >= 0.99 * Pb; const double t = 1 - (lin ? 0.99 * Pb : v) / Pb, q = t * t + 0.005;
+        const double fac = std::pow(q, M / 2); dfac = lin ? 0 : -fac * M * t / (Pb * q); return fac;
+    }
+    // ... and from a table under reverse bias (-32 V < v < 0, where a gate rests): cubic Hermite cells of 1/64 V on the exact
+    // values and slopes, within 2e-9 of fac (so within 2e-20 A of the gate current), at no cost of a power
+    struct FacTable {
+        static constexpr int NC = 32 * 64; static constexpr double lo = -32.0, h = 1.0 / 64, rh = 64;
+        double y[NC + 1], m[NC + 1];
+        FacTable() { for (int i = 0; i <= NC; ++i) { double d; y[i] = facExact(lo + i * h, d); m[i] = d * h; } }
+    };
+    static const FacTable facT;
+    static inline double fac(double v, double& dfac) {
+        if (!(v < 0 && v > -32)) return facExact(v, dfac);
+        const FacTable& T = facT;
+        const double p = (v - FacTable::lo) * FacTable::rh; int i = (int)p; if (i >= FacTable::NC) i = FacTable::NC - 1;
+        const double t = p - i, t2 = t * t, t3 = t2 * t, y0 = T.y[i], y1 = T.y[i + 1], m0 = T.m[i], m1 = T.m[i + 1];
+        dfac = ((6 * t2 - 6 * t) * (y0 - y1) + (3 * t2 - 4 * t + 1) * m0 + (3 * t2 - 2 * t) * m1) * FacTable::rh;
+        return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * m1;
+    }
+    static inline double igd(double v, double& dv) {
+        static_assert(N == 1 && Nr == 2, "igd squares the recombination exponential");
+        const double u = v / (Nr * VT), e2 = std::exp(std::min(u, 40.0)), e1 = u < 40 ? e2 * e2 : std::exp(80.0);
+        double dfac; const double fac = J201::fac(v, dfac);
+        dv = (u < 40 ? Is * e1 / VT + Isr * e2 / (Nr * VT) * fac : 0) + Isr * (e2 - 1) * dfac;
+        return Is * (e1 - 1) + Isr * (e2 - 1) * fac;
+    }
+    // the gate-source voltage below which the gate, fed from a source resistance rth, carries less than 1 nV's worth of
+    // current (ig(v) rth < 1e-9): the test gateClamp() opens with, found once (to adjacent doubles) so it needs no exponential.
+    // ig is negative below 0 V and rises with v above it.
+    static double openBelow(double rth) {
+        double lo = 0, hi = 1.0;
+        for (int it = 0; it < 200; ++it) { const double m = 0.5 * (lo + hi); if (m <= lo || m >= hi) break; if (ig(m) * rth < 1e-9) lo = m; else hi = m; }
+        return hi;   // the smallest double at which the test fails
+    }
 };
+
+inline const J201::FacTable J201::facT{};
 
 // drain voltage of a common-source stage (drain resistor Rd to Vdd) for a given gate-source voltage and source voltage
 inline double drainVoltage(double vgs, double vs, double vdd, double rd) {
@@ -201,6 +249,53 @@ template <int n, class F> double newton(F&& f, double* x, const double* scale, i
     return nrm;
 }
 
+// J dx = -r by Gaussian elimination with partial pivoting (false if singular)
+template <int n> inline bool gaussStep(const double* Jm, const double* r, double* dx) {
+    double a[n * (n + 1)];
+    for (int i = 0; i < n; ++i) { for (int j = 0; j < n; ++j) a[i * (n + 1) + j] = Jm[i * n + j]; a[i * (n + 1) + n] = -r[i]; }
+    for (int k = 0; k < n; ++k) {
+        int p = k; for (int i = k + 1; i < n; ++i) if (std::abs(a[i * (n + 1) + k]) > std::abs(a[p * (n + 1) + k])) p = i;
+        if (p != k) for (int j = 0; j <= n; ++j) std::swap(a[k * (n + 1) + j], a[p * (n + 1) + j]);
+        if (a[k * (n + 1) + k] == 0) return false;
+        for (int i = k + 1; i < n; ++i) { const double q = a[i * (n + 1) + k] / a[k * (n + 1) + k]; for (int j = k; j <= n; ++j) a[i * (n + 1) + j] -= q * a[k * (n + 1) + j]; }
+    }
+    for (int i = n - 1; i >= 0; --i) { double t = a[i * (n + 1) + n]; for (int j = i + 1; j < n; ++j) t -= a[i * (n + 1) + j] * dx[j]; dx[i] = t / a[i * (n + 1) + i]; }
+    return true;
+}
+
+// Accepting a Newton step without evaluating the residual after it. After a full (unlimited) step the residual of an equation
+// id(v) - (linear terms) = 0 is exactly the Taylor remainder of id along the step dv (the linear parts cancel), and id's
+// gradient is Lipschitz with constant L <= 6 Beta wherever 0 < vds <= 40 and vgs <= 39 (the Shichman-Hodges model is C1 there:
+// the saturation, triode and cut-off pieces join with equal gradients; the largest second-derivative norm is 4.7 Beta, in
+// triode). So |residual| <= 3 Beta |dv|^2, which is under 4e-16 A, inside the 1e-15 A that newton()'s tol = 1e-11 (on residuals
+// scaled by 1e4) asks for, whenever |dv|^2 < 1e-13 V^2. For a gate junction between -50 and 0 V, ig'' < 3e-9 A/V^2 (diffusion
+// 1.7e-10, recombination 2.4e-9 with its fac term < 6, the fac derivatives 4e-11), so its remainder there is under 1e-21 A.
+constexpr double kSmallStep2 = 1e-13;
+inline bool jfetInBound(double vgs, double vds) { return vds > 0 && vds <= 40 && vgs <= 39; }
+
+// the same Newton with the exact Jacobian: fj(x, r, J) fills the residual and its Jacobian in one pass (one model evaluation a
+// step instead of n + 1); the same step limit and the same stopping rule (residual norm under tol)
+template <int n, class FJ> double newtonJ(FJ&& fj, double* x, const double* scale, int maxIt = 40, double tol = 1e-11) {
+    double r[n], Jm[n * n], nrm = 0;
+    for (int it = 0; it < maxIt; ++it) {
+        fj(x, r, Jm); nrm = 0; for (int i = 0; i < n; ++i) nrm = std::max(nrm, std::abs(r[i]));
+        if (nrm < tol) return nrm;
+        double a[n * (n + 1)];
+        for (int i = 0; i < n; ++i) { for (int j = 0; j < n; ++j) a[i * (n + 1) + j] = Jm[i * n + j]; a[i * (n + 1) + n] = -r[i]; }
+        for (int k = 0; k < n; ++k) {
+            int p = k; for (int i = k + 1; i < n; ++i) if (std::abs(a[i * (n + 1) + k]) > std::abs(a[p * (n + 1) + k])) p = i;
+            if (p != k) for (int j = 0; j <= n; ++j) std::swap(a[k * (n + 1) + j], a[p * (n + 1) + j]);
+            if (a[k * (n + 1) + k] == 0) return nrm;
+            for (int i = k + 1; i < n; ++i) { const double q = a[i * (n + 1) + k] / a[k * (n + 1) + k]; for (int j = k; j <= n; ++j) a[i * (n + 1) + j] -= q * a[k * (n + 1) + j]; }
+        }
+        double dx[n]; for (int i = n - 1; i >= 0; --i) { double t = a[i * (n + 1) + n]; for (int j = i + 1; j < n; ++j) t -= a[i * (n + 1) + j] * dx[j]; dx[i] = t / a[i * (n + 1) + i]; }
+        double lim = 1; for (int i = 0; i < n; ++i) { const double m = std::abs(dx[i]) / (2 * scale[i]); if (m > lim) lim = m; }
+        for (int i = 0; i < n; ++i) x[i] += dx[i] / lim;
+    }
+    fj(x, r, Jm); nrm = 0; for (int i = 0; i < n; ++i) nrm = std::max(nrm, std::abs(r[i]));
+    return nrm;
+}
+
 // bracketed Newton for a strictly monotone residual f on [lo, hi] (f(lo), f(hi) of opposite signs); x is the start
 template <class F> inline double solve1(F&& f, double lo, double hi, double x, double tol, double h) {
     double flo = f(lo); const bool inc = flo < 0;   // increasing if f(lo) < 0
@@ -231,6 +326,45 @@ inline double lambertW(double lnz) {
     for (int it = 0; it < 5; ++it) w = std::max(w * (1 + lnz - std::log(w)) / (1 + w), 1e-300);
     return w;
 }
+// the same W, its iteration stopped once a step changes w by less than a few parts in 1e16 (the fixed five steps above
+// only repeat it from there)
+inline double lambertWc(double lnz) {
+    double w;
+    if (lnz < -2) { const double z = std::exp(lnz); w = z * (1 - z); }
+    else if (lnz < 1.5) w = 0.567 * std::exp(0.6 * lnz);
+    else w = lnz - std::log(lnz);
+    for (int it = 0; it < 5; ++it) {
+        const double nw = std::max(w * (1 + lnz - std::log(w)) / (1 + w), 1e-300);
+        const bool done = std::abs(nw - w) <= 4e-16 * nw; w = nw; if (done) break;
+    }
+    return w;
+}
+// diodeString() for a fixed series resistance. The string's voltage x solves x + rt is (exp(x / nvt) - 1) = |voc|, convex and
+// rising: Newton from the last call's x (signals move little between oversampled samples) converges from either side, and
+// a step under 1e-8 V leaves an error under 1e-15 V (the next error is at most step^2 / (2 nvt), nvt >= 0.1 V here). If it has not converged in
+// six steps (a jump from far away), the exact W solution takes over. Each step costs one exponential.
+struct DiodeString {
+    double rt = 1, isU = 0, nvtU = 1, isD = 0, nvtD = 1, kU = 0, kD = 0, lU = 0, lD = 0, xU = 0, xD = 0;
+    void set(double r, double iu, double nu, double id_, double nd) {
+        rt = r; isU = iu; nvtU = nu; isD = id_; nvtD = nd; kU = rt * isU; kD = rt * isD; lU = std::log(kU / nvtU); lD = std::log(kD / nvtD);
+    }
+    void reset() { xU = xD = 0; }
+    inline double operator()(double voc) {
+        const bool up = voc >= 0; const double is = up ? isU : isD, nvt = up ? nvtU : nvtD, av = std::abs(voc), k = up ? kU : kD;
+        double& xl = up ? xU : xD; const double rn = 1 / nvt, kn = k * rn;
+        double x = std::min(xl, av); bool ok = false;
+        for (int it = 0; it < 6; ++it) {
+            const double e = std::exp(x * rn), dx = -(x + k * (e - 1) - av) / (1 + kn * e);
+            x = std::min(x + dx, av);
+            if (std::abs(dx) < 1e-8) { ok = true; break; }
+        }
+        if (!ok) x = std::min(av + k - nvt * lambertWc((up ? lU : lD) + (av + k) / nvt), av);
+        x = std::max(x, 0.0); xl = x;
+        // the current from the loop equation itself: its absolute error is that of x (under 1e-15 V across rt)
+        const double i = (av - x) / rt;
+        return up ? i : -i;
+    }
+};
 inline double diodeString(double voc, double rt, double isUp, double nvtUp, double isDn, double nvtDn) {
     const bool up = voc >= 0; const double is = up ? isUp : isDn, nvt = up ? nvtUp : nvtDn, av = std::abs(voc), k = rt * is;
     const double x = std::min(av + k - nvt * lambertW(std::log(k / nvt) + (av + k) / nvt), av);
@@ -247,6 +381,26 @@ inline double gateClamp(double vth, double rth, double vs) {
     return solve1([&](double g) { return (vth - g) / rth - J201::ig(g - vs); }, std::min(vth, vs) - 1, vth, std::min(vth, vs + 0.5), 1e-10, 1e-7);
 }
 
+// the same clamp with its opening test precomputed (vopen = J201::openBelow(rth)) and the exact slope in the solve
+inline double gateClampFast(double vth, double rth, double vs, double vopen) {
+    if (vth - vs < vopen) return vth;
+    const double gr = 1 / rth;
+    double lo = std::min(vth, vs) - 1, hi = vth, g = std::clamp(std::min(vth, vs + 0.5), lo, hi);
+    for (int it = 0; it < 80; ++it) {   // (vth - g)/rth - Ig(g - vs) falls as g rises
+        double di; const double fx = (vth - g) * gr - J201::igd(g - vs, di);
+        if (std::abs(fx) < 1e-16) return g;
+        if (fx > 0) lo = g; else hi = g;
+        if (hi - lo < 1e-10) return 0.5 * (lo + hi);
+        const double d = -gr - di;
+        double nx = g - fx / d;
+        if (!(nx > lo && nx < hi)) nx = 0.5 * (lo + hi);
+        if (std::abs(nx - g) < 1e-10) return nx;
+        g = nx;
+    }
+    ++unconverged(); ++unconvergedBy()[2];
+    return g;
+}
+
 // ---------------------------------------------------------------- circuit blocks, solved exactly every sample
 // Common-source J201 stage. Drain: Rd to Vdd, loaded by a linear network (its port current i = G vd - J). Source: Rs1 in series
 // with (Rs2 || Cs) to ground (Cs = 0: Rs1 + Rs2 unbypassed). Both node voltages are linear in the drain current, so the
@@ -255,7 +409,7 @@ struct CSStage {
     double Vdd = 18, Rd = 47e3, Rs1 = 0, Rs2 = 2200, Cs = 22e-6;
     double gc = 0, jc = 0, vc = 0;      // bypass capacitor companion (trapezoidal), its voltage
     double id = 0, vd = 0, vs = 0, vd0 = 0;
-    void prepare(double fs) { gc = Cs > 0 ? 2 * Cs * fs : 0; settle(); }
+    void prepare(double fs) { gc = Cs > 0 ? 2 * Cs * fs : 0; settle(); constants(); }
     // small-signal input capacitance at the operating point (Miller): Cgs bootstrapped by an unbypassed source resistor,
     // Cgd multiplied by (1 + gain to the drain); rload: the AC load on the drain besides Rd (0 = none)
     double inputCapacitance(double rload = 0) const {
@@ -284,6 +438,35 @@ struct CSStage {
             I = n;
         }
         id = I; vs = reff * I + voff; vd = vdk - I / gd;
+        return advance(I, gr);
+    }
+    // the same stage with the exact slope (one model evaluation a step instead of two) and its constants worked out once
+    // (prepare() and settle() set them: grc = 1/Rs2 + gc)
+    double grc = 1, rgc = 1, reffc = 0, gdc = 1, rgd = 1, pid = 0;
+    void constants() { grc = 1 / Rs2 + gc; rgc = 1 / grc; reffc = Rs1 + rgc; gdc = 1 / Rd; rgd = Rd; pid = id; }
+    inline double tickFast(double vg) {   // no drain load (G = J = 0)
+        const double voff = jc * rgc, vdk = Vdd;   // vd = Vdd - Rd I
+        // started from the last two samples' currents, extrapolated; the stopping rule (a step under 1e-13 A) is tick()'s
+        double lo = 0, hi = Vdd / Rd + 1e-6, I = std::clamp(2 * id - pid, lo, hi); pid = id;
+        for (int it = 0; it < 60; ++it) {
+            const double s = reffc * I + voff, d = vdk - rgd * I; double gm, gds;
+            const double fv = J201::idd(vg - s, d - s, gm, gds) - I; if (fv > 0) lo = I; else hi = I;
+            const double df = -gm * reffc - gds * (rgd + reffc) - 1;
+            double n = I - fv / df; const bool full = n > lo && n < hi; if (!full) n = 0.5 * (lo + hi);
+            if (std::abs(n - I) < 1e-13) { I = n; break; }
+            // a full step this small: the next one is under 3 Beta |dv|^2 / |f'| (|f'| >= 1; see kSmallStep2), here under 1e-16 A,
+            // a thousandth of the 1e-13 A step that ends the loop, so stop at n
+            const double dI = n - I, ns = reffc * n + voff;
+            if (full && 3 * J201::Beta * (reffc * reffc + (rgd + reffc) * (rgd + reffc)) * dI * dI < 1e-16
+                && jfetInBound(vg - s, d - s) && jfetInBound(vg - ns, vdk - rgd * n - ns)) { I = n; break; }
+            I = n;
+        }
+        id = I; vs = reffc * I + voff; vd = vdk - rgd * I;
+        vc = (I + jc) * rgc;
+        const double ic = gc * vc - jc; jc = gc * vc + ic;
+        return vd;
+    }
+    inline double advance(double I, double gr) {
         // bypass node: vc = (I + jc)/(gr + gc); then advance the companion
         vc = (I + jc) / (gr + gc);
         const double ic = gc * vc - jc; jc = gc * vc + ic;
@@ -321,6 +504,7 @@ struct GainFollower {
         // DC: follower gate current is tiny at rest but solve the pair anyway
         double x[3] = {a.id, a.vd, 0}; { double lo = 0, hi = a.Vdd; for (int it = 0; it < 80; ++it) { const double m = 0.5 * (lo + hi); if (J201::id(a.vd - m, a.Vdd - m) > m / Rf) lo = m; else hi = m; } x[2] = 0.5 * (lo + hi); }
         vf = vf0 = x[2];
+        pId = a.id; pVd = a.vd; pVf = vf;
     }
     inline double tick(double vg, double G, double J) {
         const double gr = 1 / a.Rs2, reff = a.Rs1 + 1 / (gr + a.gc), voff = a.jc / (gr + a.gc);
@@ -345,6 +529,52 @@ struct GainFollower {
         a.vc = (a.id + a.jc) / (gr + a.gc); const double ic = a.gc * a.vc - a.jc; a.jc = a.gc * a.vc + ic;
         return vf;
     }
+    // the same equations solved by Newton with their exact Jacobian (one model evaluation a step instead of four), started
+    // from the last two samples' solutions extrapolated, with no load on the follower (G = J = 0). Its stopping rule is
+    // newton()'s (residuals under 1e-11, scaled by 1e4), met either by evaluating it or, after a full step small enough, by the
+    // bound above (kSmallStep2). The robust path is tick()'s.
+    inline double tickFast(double vg) {
+        const double reff = a.reffc, voff = a.jc * a.rgc, rRd = 1 / a.Rd, rRf = 1 / Rf;
+        double x[3] = {2 * a.id - pId, 2 * a.vd - pVd, 2 * vf - pVf};
+        pId = a.id; pVd = a.vd; pVf = vf;
+        bool ok = false;
+        for (int it = 0; it <= 12; ++it) {
+            const double vs = reff * x[0] + voff, vgs1 = vg - vs, vds1 = x[1] - vs, vgs2 = x[1] - x[2], vds2 = a.Vdd - x[2];
+            double gm1, gd1, gm2, gd2, dg, f[3], Jm[9];
+            const double ig = J201::igd(vgs2, dg);
+            const double i1 = J201::idd(vgs1, vds1, gm1, gd1), i2 = J201::idd(vgs2, vds2, gm2, gd2);
+            f[0] = (i1 - x[0]) * 1e4;
+            f[1] = ((a.Vdd - x[1]) * rRd - x[0] - ig) * 1e4;
+            f[2] = (i2 + ig - x[2] * rRf) * 1e4;
+            if (std::max(std::abs(f[0]), std::max(std::abs(f[1]), std::abs(f[2]))) < 1e-11) { ok = x[0] >= 0; break; }
+            if (it == 12) break;
+            Jm[0] = (-(gm1 + gd1) * reff - 1) * 1e4; Jm[1] = gd1 * 1e4; Jm[2] = 0;
+            Jm[3] = -1e4; Jm[4] = (-rRd - dg) * 1e4; Jm[5] = dg * 1e4;
+            Jm[6] = 0; Jm[7] = (gm2 + dg) * 1e4; Jm[8] = (-gm2 - gd2 - dg - rRf) * 1e4;
+            // J is tridiagonal with a strictly negative diagonal that stays so through elimination (the off-diagonal products
+            // only add negative terms): no pivoting needed
+            double d[3];
+            { const double w1 = Jm[3] / Jm[0], a1 = Jm[4] - w1 * Jm[1], r1 = -f[1] + w1 * f[0];
+              const double w2 = Jm[7] / a1, a2 = Jm[8] - w2 * Jm[5], r2 = -f[2] - w2 * r1;
+              d[2] = r2 / a2; d[1] = (r1 - Jm[5] * d[2]) / a1; d[0] = (-f[0] - Jm[1] * d[1]) / Jm[0]; }
+            const double lim = std::max(1.0, std::max(std::abs(d[0]) * 0.5e4, std::max(std::abs(d[1]), std::abs(d[2])) * 0.5));
+            for (int k = 0; k < 3; ++k) x[k] += d[k] / lim;
+            if (lim == 1) {   // a full step: accept it without another evaluation if the bound guarantees the stopping rule
+                const double dv0s = -reff * d[0], dv0d = d[1] - reff * d[0], dv2g = d[1] - d[2], dv2d = -d[2];
+                const double nvs = reff * x[0] + voff, ng = x[1] - x[2];
+                if (dv0s * dv0s + dv0d * dv0d < kSmallStep2 && dv2g * dv2g + dv2d * dv2d < kSmallStep2 && x[0] >= 0
+                    && jfetInBound(vgs1, vds1) && jfetInBound(vg - nvs, x[1] - nvs) && jfetInBound(vgs2, vds2) && jfetInBound(ng, a.Vdd - x[2])
+                    && vgs2 <= 0 && vgs2 >= -50 && ng <= 0 && ng >= -50) { ok = true; break; }
+            }
+        }
+        if (ok) {
+            a.id = std::max(x[0], 0.0); a.vd = x[1]; vf = x[2]; a.vs = reff * a.id + voff;
+            a.vc = (a.id + a.jc) * a.rgc; const double ic = a.gc * a.vc - a.jc; a.jc = a.gc * a.vc + ic;
+            return vf;
+        }
+        return tick(vg, 0, 0);
+    }
+    double pId = 0, pVd = 0, pVf = 0;   // the previous sample's solution, for tickFast's predictor
 };
 
 // A J201 common-source stage with any source network (driven by the source current, Network with rs = 0, inj = 0) and any
