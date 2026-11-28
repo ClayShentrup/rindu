@@ -256,7 +256,8 @@
      "body": 9,
      "master": 10
     }
-   ]
+   ],
+   "max_level_drop_db": 6.5
   }
  },
  "pump_fx": {

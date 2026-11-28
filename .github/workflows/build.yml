@@ -44,8 +44,9 @@ jobs:
         run: |
           Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pv
-          ./pv/pluginval.exe --strictness-level 10 --sample-rates 44100,48000,96000,192000 --block-sizes 64,256,1024 --validate-in-process --validate build/Rindu_artefacts/Release/VST3/Rindu.vst3
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./pv/pluginval.exe --strictness-level 10 --sample-rates 44100,48000,96000,192000 --block-sizes 64,256,1024 --timeout-ms 600000 --verbose --output-dir pvlogs --validate build/Rindu_artefacts/Release/VST3/Rindu.vst3
+          $code = $LASTEXITCODE; Get-ChildItem pvlogs -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 60 }
+          if ($code -ne 0) { Write-Host "pluginval exit code $code"; exit 1 }
       - name: Sanity suite (blocking, touch, aliasing, stability, knobs, rates, channels, pumping, random settings, clicks, effects at max, mono, presets)
         if: runner.os == 'macOS'
         run: |

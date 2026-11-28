@@ -626,13 +626,15 @@ def t_tone(amp, R, pool, quick, di):
     move by tone_min_db somewhere (FAIL: a near-inert tone knob; alive only asks 1 dB, and level alone misses a knob that tilts
     the spectrum without changing the loudness, or one whose only effect is a cliff at the end); a quarter of the travel that
     moves it by under tone_dead_db everywhere is a dead stretch (WARN)."""
-    tk = amp.s.get("tone_knobs") or [k for k in amp.s["knobs"] if k not in amp.s["gain_knobs"] and k not in amp.s.get("range_knobs", {})]
+    # (a supply knob is not a tone knob: "sag" is left out of the default, as are gain and range knobs)
+    tk = amp.s.get("tone_knobs") or [k for k in amp.s["knobs"] if k not in amp.s["gain_knobs"] and k not in amp.s.get("range_knobs", {}) and k != "sag"]
     if not tk: return
     print("tone: every tone knob moves the spectrum's shape across its travel")
     ctxs = [{}] + amp.s.get("tone_contexts", []); clip = di[:int(9 * SR)]; steps = [0, 2.5, 5, 7.5, 10]
     cs = third_octaves(clip)[0]; band = (cs >= 60) & (cs <= 10000)
     def shape(j):
-        k, ci, v = j; b = third_octaves(amp.render(clip, dict(ctxs[ci], **{k: v})))[1][band]; return j, b - b.mean()
+        k, ci, v = j; ac = amp.s.get("alive_context", {}).get(k, {})   # a knob that only acts with another set (alive_context)
+        b = third_octaves(amp.render(clip, dict(ctxs[ci], **ac, **{k: v})))[1][band]; return j, b - b.mean()
     res = dict(pool.map(shape, [(k, ci, v) for k in tk for ci in range(len(ctxs)) for v in steps]))
     for k in tk:
         for ci, c in enumerate(ctxs):

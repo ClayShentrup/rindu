@@ -23,10 +23,10 @@ The signal runs from left to right. The valve stage that each JFET stage replace
 11. **Glass.** Global feedback from the speaker, through 9.1k plus a 100k reverse-audio pot, into 470R ‖ 100n, buffered into the phase inverter's second gate. This is v2.0's 91k + 1M into 4.7k ‖ 10n scaled by ten (the same divider and the same pole; the goldens matched it to −152 dB). The pickoff has the 16.5 dB that the LM3886's input lost, and makes up for the gentler Cut stage, so the loop gain is v2.0's.
 12. **Sag** (2.2): the supply's source impedance. A valve amp's supply is a reservoir behind a rectifier and a transformer with real resistance: a hard attack draws it down within milliseconds, it stays down while the playing loads it, and it comes back as the notes decay. Rindu's supplies are stiff, so Sag puts that impedance back on the power pair's rail, driven by the power amp's load current and nothing else.
     - **The rail**: the power pair's own 24 V, an LM317 from the +35 V rail, R1 249R (output to adjust) and R2 4.53k ‖ 1u (adjust to ground). R1 carries a fixed 5 mA, so the adjust node is R2 ‖ 1u (4.5 ms).
-    - **The sense**: the current drive's 0.1 Ω sense resistor, a precision full-wave rectifier (TL072, ×40: 4 V per amp of the power amp's output current).
+    - **The sense**: the current drive's 0.1 Ω sense resistor, a precision full-wave rectifier (TL072, ×50: 5 V per amp of the power amp's output current).
     - **Droop and recovery**: an ideal diode (TL072) into 1 µF through 2.2k (the droop, 2.2 ms), bled by 100k (the recovery, 0.1 s).
     - **The Sag pot**: 100k lin, as a divider.
-    - **The sink**: a V-to-I converter (TL072 and BC550, 820R emitter resistor; its input clamped at 1.2 V by an LM385-1.2) pulls current from the adjust node, so the rail droops by 4.53k × that current: the load current through an emulated source resistance of about 22 Ω at Sag 10 (at the current's peaks), at most 6.6 V, so it never falls below 17.4 V.
+    - **The sink**: a V-to-I converter (TL072 and BC550, 1k emitter resistor; its input clamped at 1.2 V by an LM385-1.2) pulls current from the adjust node, so the rail droops by 4.53k × that current: the load current through an emulated source resistance of about 23 Ω at Sag 10 (at the current's peaks), at most 5.4 V, so it never falls below 18.6 V.
     - **The bias**: the rail feeds the pair's drains and its bias, 100k from the rail and 95k from −15 V into a TL072 follower: 4.0 V at 24 V, falling 0.49 V per volt of droop. That bias is where the gate leaks return and the reference of the two TL072 stages that drive the gates, so the gates follow it at once. As the rail sinks, the pair's tail current sinks faster than the rail, so its swing shrinks: hard picking breaks up earlier and squeezes, while soft picking barely draws on the supply and stays as it was.
     - **At 0** the converter is off and the rail is a stiff 24 V, as in 2.1. There is no term for overdrive and no slower stage: in 2.1 the rail recovered in 4.5 ms and its bias was rail ÷ 6, so it mostly turned the level down.
 
@@ -167,13 +167,13 @@ Each run feeds 440 Hz tone bursts (-40, -22, -10 and -4 dBFS), or with `pluck` a
 | volume 4, bass 10 | -41 to -47 dB | within 0.10 dB, 0.2 points | |
 | volume 8, master 9 | -22 to -47 dB | within 0.10 dB, 0.4 points | |
 | volume 7, treble 5, cut 4, master 9 | -33 to -47 dB | within 0.09 dB, 0.3 points | |
-| the same, sag 5 | -34 to -47 dB | within 0.09 dB, 0.2 points | 19.39 / 19.39 V |
-| the same, sag 10 | -34 to -47 dB | within 0.08 dB, 0.1 points | 17.42 / 17.42 V |
-| the same, sag 10, plucked | -15 to -39 dB | | 18.52 / 18.52 V |
-| volume 5, master 8, sag 10 | -39 to -48 dB | within 0.09 dB, 0.3 points | 17.69 / 17.68 V |
+| the same, sag 5 | -34 to -47 dB | within 0.09 dB, 0.2 points | 19.32 / 19.31 V |
+| the same, sag 10 | -35 to -47 dB | within 0.08 dB, 0.1 points | 18.56 / 18.56 V |
+| the same, sag 10, plucked | -15 to -39 dB | | 18.56 / 18.56 V |
+| volume 5, master 8, sag 10 | -39 to -48 dB | within 0.09 dB, 0.2 points | 18.56 / 18.56 V |
 | everything on 10, clip 10 | -18 to -47 dB | within 0.01 dB, 0.3 points | |
-| everything on 10, glass 10, sag 10 | -18 to -47 dB | within 0.04 dB, 0.3 points | 17.38 / 17.38 V |
+| everything on 10, glass 10, sag 10 | -18 to -47 dB | within 0.03 dB, 0.4 points | 18.56 / 18.56 V |
 
-With Sag on, the rail's droop reaches 63% within 1 to 12 ms of each burst in both (later for the softer ones), and on the plucked string the rail sits at 19.16 / 19.22, 18.68 / 18.69 and 18.57 / 18.58 V 0.1, 0.3 and 0.5 s after the pluck. Everything on 10 is the loosest, and so is the hard pluck: with every stage clipping, small timing differences between the two solvers add up as residual, while the speaker's level, THD and the rail still agree.
+With Sag on, the rail's droop reaches 63% within 1 to 12 ms of each burst in both (later for the softer ones), and on the plucked string the rail sits at 19.10 / 19.15, 18.61 / 18.62 and 18.56 / 18.56 V 0.1, 0.3 and 0.5 s after the pluck. Everything on 10 is the loosest, and so is the hard pluck: with every stage clipping, small timing differences between the two solvers add up as residual, while the speaker's level, THD and the rail still agree.
 
 The netlist uses ideal voltage sources for the op-amp buffers and gain stages, except the Clip drive stage: a one-pole op-amp (open-loop gain 10^5, 10 MHz gain-bandwidth) whose internal node is clamped at the ±13.5 V rails by near-ideal diodes, with a unity buffer out, because a hard clamp after an ideal high-gain stage stops ngspice at a too-small timestep where the output slams into a rail. The LED models carry 1 Ω and 10 pF for the same reason. It is solved with `.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12`, and reads its input through the XSPICE `filesource` model. ngspice lowercases file paths, so the script runs it from a temporary folder with relative names.

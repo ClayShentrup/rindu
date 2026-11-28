@@ -777,10 +777,10 @@ private:
     // SAG (v2.2): the supply's source impedance, put back. The power pair runs on its own 24 V rail, an LM317 (from the +35 V
     // rail) set by R1 249R (out to adjust) and R2 4.53k (adjust to ground) with 1u across R2: R1 carries a fixed 5 mA, so
     // the adjust node is just R2 || 1u (4.5 ms). The current drive's 0.1R sense resistor -> a precision full-wave rectifier
-    // x40 (4 V per amp of the power amp's output current) -> an ideal diode (TL072) into 1u through 2.2k (the droop: 2.2 ms),
-    // bled by 100k (the recovery: 0.1 s) -> the Sag pot (100k lin, a divider) -> a V-to-I converter (TL072 + BC550, 820R
+    // x50 (5 V per amp of the power amp's output current) -> an ideal diode (TL072) into 1u through 2.2k (the droop: 2.2 ms),
+    // bled by 100k (the recovery: 0.1 s) -> the Sag pot (100k lin, a divider) -> a V-to-I converter (TL072 + BC550, 1k
     // emitter; its input clamped at 1.2 V by an LM385-1.2) that sinks current from the adjust node. So the rail droops by
-    // 4.53k x the sink current, at most 6.6 V: the load current times an emulated source resistance (22 ohm at Sag 10, at the
+    // 4.53k x the sink current, at most 5.4 V: the load current times an emulated source resistance (23 ohm at Sag 10, at the
     // peak of the current), as a valve amp's supply sags under its output stage. It droops within milliseconds of
     // a hard attack, stays down while the playing loads it and recovers as the notes decay. Nothing else moves it: no
     // term for overdrive, no slower stage.
@@ -789,7 +789,7 @@ private:
     // (so the gates follow the bias at once). As the rail sinks, the pair's tail current sinks faster than the rail, so its
     // swing shrinks: hard picking breaks up earlier and squeezes, soft picking barely draws on the supply and stays as it
     // was. Sag 0 switches the converter off; once the rail is back at 24 V the circuit is out (the bias exactly 4 V).
-    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagVmax = 1.2, kSagRect = 4.0, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 820;
+    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagVmax = 1.2, kSagRect = 5.0, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 1000;
     static constexpr double kBiasS = 95e3 / (100e3 + 95e3), kBiasN = 100e3 / (100e3 + 95e3) * 15;   // rail x 95k / 195k - 15 V x 100k / 195k   // rail x 95k / 195k - 15 V x 100k / 195k
     // the Sag pot's wiper (100k lin, a divider), as a fraction of the top
     static double sagLaw(double x) { return clampd(x, 0, 1); }

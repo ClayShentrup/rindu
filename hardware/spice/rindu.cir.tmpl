@@ -101,14 +101,14 @@ VM15 m15 0 DC -15
 RBA vsg b4n 100k
 RBB m15 b4n 95k
 BB4S b4s 0 V=V(b4n)
-* sense (v2.2): the power amp's output current, precision-rectified x40 (4 V per amp); an ideal diode into 1u through 2.2k
-* (the droop), bled by 100k (the recovery); the Sag pot's wiper (GSAG of it) into a V-to-I converter (820R emitter, input
+* sense (v2.2): the power amp's output current, precision-rectified x50 (5 V per amp); an ideal diode into 1u through 2.2k
+* (the droop), bled by 100k (the recovery); the Sag pot's wiper (GSAG of it) into a V-to-I converter (1k emitter, input
 * clamped at 1.2 V)
-BREC rec 0 V=4*__KAMPA__*abs(I(VSNS))*V(railf)
+BREC rec 0 V=5*__KAMPA__*abs(I(VSNS))*V(railf)
 BCHG 0 env I=max(V(rec)-V(env),0)/2.2k
 CENV env 0 1u
 RENV env 0 100k
-BSINK adj 0 I=min(__GSAG__*V(env),1.2)/820
+BSINK adj 0 I=min(__GSAG__*V(env),1.2)/1000
 * power pair (4.7k drains, 1k per side, 6.8k tail) with the limiter across its drains: 4 junctions each way through 4.7k
 J6 qd1 ga qs1 J201
 J7 qd2 gb qs2 J201

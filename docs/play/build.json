@@ -3,6 +3,6 @@
   "emscripten": "7.0.1",
   "flags": "-std=c++20 -O3 -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
   "sources": "source/dsp/Rindu.h source/dsp/JfetKit.h web/rindu_web.cpp tools/build_web.sh",
-  "sources_sha256": "cfcdbad1bc8f15dc86600501077ba3e815bd92deb00d6aaac155e55bcfa6e942",
-  "wasm_sha256": "7b00efa99d2c64ae4dd2c81e440a52231a7d6af634c514e902bcdc0c2198cfd5"
+  "sources_sha256": "2655c69c90331aae57a6b0581265ce84a8705f4005105721a827db64123dfa5c",
+  "wasm_sha256": "743abfc844521b22f514fdb534b8da2f0ea4b4b3275730065e8ca76232fb7023"
 }
