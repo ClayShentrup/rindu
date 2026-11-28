@@ -23,7 +23,7 @@ public:
     void resized() override;
     void mouseEnter(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
-    static constexpr int W = 980, H = 560;
+    static constexpr int W = 980, H = 640;
     void setStill(bool s) { still = s; }   // for screenshots: no animation
     void setGlow(double g) { glow = g; }
 private:

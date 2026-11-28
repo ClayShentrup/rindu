@@ -21,7 +21,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 12.0; }
+    double getTailLengthSeconds() const override { return 30.0; }   // the longest reverb (25 s) and the echoes
 
     int getNumPrograms() override;
     int getCurrentProgram() override { return program; }
