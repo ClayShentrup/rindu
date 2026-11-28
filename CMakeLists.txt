@@ -43,6 +43,15 @@ target_compile_definitions(rindu_screenshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_
 target_link_libraries(rindu_screenshot PRIVATE juce::juce_audio_utils juce::juce_gui_basics PUBLIC juce::juce_recommended_config_flags)
 
 add_executable(rindu_cli tools/rindu_cli.cpp)
+# the reference engine (tests/reference/, tools/reference_check.py): the same source with -DRND_REFERENCE=1 (8x oversampling
+# and every original numerical path), and the CPU benchmark (tools/rindu_bench.cpp; rindu_bench_profile prints the stages)
+add_executable(rindu_cli_ref tools/rindu_cli.cpp)
+target_compile_definitions(rindu_cli_ref PRIVATE RND_REFERENCE=1)
+add_executable(rindu_bench tools/rindu_bench.cpp)
+add_executable(rindu_bench_ref tools/rindu_bench.cpp)
+target_compile_definitions(rindu_bench_ref PRIVATE RND_REFERENCE=1)
+add_executable(rindu_bench_profile tools/rindu_bench.cpp)
+target_compile_definitions(rindu_bench_profile PRIVATE RND_PROFILE=1)
 
 # the wordmark: Poiret One (SIL Open Font License, resources/OFL-PoiretOne.txt)
 juce_add_binary_data(RinduFonts SOURCES resources/PoiretOne-Regular.ttf)

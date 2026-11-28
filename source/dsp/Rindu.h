@@ -11,6 +11,56 @@
 #include <algorithm>
 #include "JfetKit.h"
 
+// RND_REFERENCE=1 builds the reference engine: 8x oversampling and every original numerical path, the engine the committed
+// reference set (tests/reference/) was rendered from. tools/reference_check.py holds the normal build to it.
+#ifndef RND_REFERENCE
+#define RND_REFERENCE 0
+#endif
+
+// ---------------------------------------------------------------- profiling (tools/rindu_bench built with -DRND_PROFILE=1)
+// A lap timer on the ARM virtual counter (elsewhere the steady clock): each RND_LAP(stage) books the time since the previous lap to that stage. Compiles to
+// nothing in normal builds.
+#if RND_PROFILE
+#include <chrono>
+#include <cstdio>
+#include <cstdint>
+namespace rnd::prof {
+enum Stage { UP, V1, VOL, TB, CLIP, STACK, PI, CUT, GATES, PP, LIM, SPK, SAG, FB, CAB, DOWN, FX, NSTAGE };
+inline const char* names[NSTAGE] = {"upsampling filter", "input pad + V1", "volume network + TB gate", "Top Boost + follower",
+    "clip (LEDs)", "tone stack + master", "phase inverter (JPair)", "cut shelves", "coupled gates (power pair)", "power pair (JPair)",
+    "limiter (junction string)", "LM3886 + speaker network", "sag", "glass network", "cab filters", "downsampling filter",
+    "swell, chorus, delay, hall"};
+inline uint64_t ticks[NSTAGE] = {}, calls[NSTAGE] = {}, last = 0;
+#if defined(__aarch64__)
+inline uint64_t now() { uint64_t v; asm volatile("isb\n mrs %0, cntvct_el0" : "=r"(v)); return v; }
+inline uint64_t freq() { uint64_t v; asm volatile("mrs %0, cntfrq_el0" : "=r"(v)); return v; }
+#else
+inline uint64_t now() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+inline uint64_t freq() { return 1000000000ull; }
+#endif
+inline void lap(Stage s) { const uint64_t t = now(); ticks[s] += t - last; ++calls[s]; last = now(); }
+inline void reset() { for (int i = 0; i < NSTAGE; ++i) ticks[i] = calls[i] = 0; last = now(); }
+inline void print(double samples) {
+    // the cost of one lap with nothing in it, subtracted per call
+    const uint64_t t0 = ticks[UP], c0 = calls[UP]; last = now(); for (int i = 0; i < 100000; ++i) lap(UP);
+    const double lapCost = double(ticks[UP] - t0) / 100000; ticks[UP] = t0; calls[UP] = c0;
+    const double f = (double)freq(); double total = 0, c[NSTAGE];
+    for (int i = 0; i < NSTAGE; ++i) { c[i] = std::max(0.0, (double)ticks[i] - lapCost * (double)calls[i]) / f; total += c[i]; }
+    std::printf("stage breakdown (timer cost %.1f ns per lap subtracted; shares of the profiled total)\n", lapCost / f * 1e9);
+    for (int i = 0; i < NSTAGE; ++i)
+        if (calls[i]) std::printf("  %-30s %6.1f%%  %7.1f ns per base sample\n", names[i], 100 * c[i] / total, c[i] / samples * 1e9);
+}
+}
+#define RND_LAP(S) rnd::prof::lap(rnd::prof::S)
+#define RND_PROF_RESET() rnd::prof::reset()
+#define RND_PROF_PRINT(n) rnd::prof::print(n)
+#else
+#define RND_LAP(S) ((void)0)
+#define RND_PROF_RESET() ((void)0)
+#define RND_PROF_PRINT(n) ((void)0)
+#endif
+
+
 namespace rnd {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -258,7 +308,10 @@ public:
         double ydec = 0;
         for (int k = 0; k < OS; ++k) {
             const double u = aaup.process(k == 0 ? xin * OS : 0.0);
-            const double y = aadn.process(amp(u));
+            RND_LAP(UP);
+            const double ya = amp(u);
+            const double y = aadn.process(ya);
+            RND_LAP(DOWN);
             if (k == 0) ydec = y;
         }
         double a = ydec * gAmp;
@@ -277,6 +330,7 @@ public:
         if (delayMix > 0) { double dl, dr; delay.tick(L, R, p.delayMs, fbk, dl, dr); L += delayMix * dl; R += delayMix * dr; }
         if (hallMix > 0) { double hl, hr; hall.tick(0.5 * (L + R), hl, hr); L += hallMix * hl; R += hallMix * hr; }
         oL = L * gOut; oR = R * gOut;
+        RND_LAP(FX);
     }
 
 private:
@@ -344,11 +398,14 @@ private:
         // input pad into V1 (its gate conducts only if pushed past its source)
         const double g1 = jk::gateClamp(vin * kPad, kPadR, v1.vs);
         const double d1 = v1.tick(g1, 0, 0) - v1.vd0;                    // drain into the buffer's high-impedance input
+        RND_LAP(V1);
         // Volume, then the Top Boost stage and its follower; the wiper drives the gate (conducting when overdriven)
         const double vb = d1 * kVolBuf, wOpen = vol.injV(vb);
         const double gw = jk::gateClamp(wOpen, vol.Zi, tb.a.vs);          // its gate current loads the network (blocking)
         vol.process(vb, -(wOpen - gw) / vol.Zi);
+        RND_LAP(VOL);
         const double f = tb.tick(gw, 0, 0) - tb.vf0;
+        RND_LAP(TB);
         // Clip: the LED string pulls the node toward its knee
         double x = f - vcClip;
         if (clipOn) {   // TL072 buffer -> 1u -> 22k -> X -> pot + LED string; the capacitor charges as the LEDs rectify
@@ -358,13 +415,17 @@ private:
             x = f - vcClip - i * 22e3;
         }
         if (probe) { probe[0] = v1.vd; probe[1] = tb.vf; probe[2] = x; }
+        RND_LAP(CLIP);
         // tone stack (Body is its mid resistor), Master, then the phase inverter with the Glass feedback at its second gate
         const double st = stack.process(x);
         if (probe) probe[3] = st;
         const double vg = mixHP.process(st * masA * kMix);
+        RND_LAP(STACK);
         pi.solve(kPiBias + vg, kPiBias - kFbA * vfb);
         if (probe) { probe[4] = pi.d1(); probe[5] = pi.d2(); }
+        RND_LAP(PI);
         const double oa = cutA.process((pi.d1() - pi.q1) * kGainPP), ob = cutB.process((pi.d2() - pi.q2) * kGainPP);
+        RND_LAP(CUT);
         // the J201 pair in place of the EL84s, its gates coupled and conducting like the valves' grids
         double gA, gB;
         if (!sagRun) { gA = ga.tick(oa, pp.s1()); gB = gb.tick(ob, pp.s2()); }
@@ -373,20 +434,28 @@ private:
             ga.Vb = gb.Vb = vb; pp.Vp = vSag;
             gA = ga.tick(oa + off, pp.s1()); gB = gb.tick(ob + off, pp.s2());
         }
+        RND_LAP(GATES);
         pp.solve(gA, gB);
+        RND_LAP(PP);
         // the limiter across the drains (the pair's drains are current sources into their 4.7k loads: Thevenin 2 Rd)
         const double vo = (pp.d1() - pp.d2()) - (pp.q1 - pp.q2), rth = 2 * pp.Rd;
         const double vl = vo - jk::diodeString(vo, rth + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT) * rth;
         const double vprim = kPP * vl;
         if (probe) probe[6] = vl;
+        RND_LAP(LIM);
         // LM3886 in current drive: the speaker's own impedance shapes the response; the rails are never reached
         const double vamp = otLP.process(otHP.process(vprim));
         const double ipre = sagRun ? (spk.portG() * vamp - spk.portJ()) * kAmpA : 0;   // its output current (the sense)
         const double xs = spk.process(vamp) * spkNorm, vs = rail(xs, kRail);
         if (probe) { probe[7] = xs; probe[8] = vs; probe[9] = vSag; }
+        RND_LAP(SPK);
         if (sagRun) sagStep(xs != 0 ? ipre * vs / xs : ipre);
+        RND_LAP(SAG);
         vfb = fbOn ? fbN.process(vs) : 0;
-        return cab(vs);
+        RND_LAP(FB);
+        const double out = cab(vs);
+        RND_LAP(CAB);
+        return out;
     }
 
     inline double cab(double x) { if (!p.cabOn) return x; return cab6.process(cab5.process(cab4.process(cab3.process(cab2.process(cab1.process(cab0.process(x))))))); }

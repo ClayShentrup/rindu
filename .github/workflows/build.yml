@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches: [main]
+    branches: [main, optimize]
     tags: ['v*']
   workflow_dispatch:
 
@@ -38,6 +38,13 @@ jobs:
           cmake --build build --config Release --target rindu_cli
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile
           python3 tools/amp_sanity.py tests/sanity/rindu.json --quick --cli build/rindu_cli --json sanity.json
+      - name: Reference set (tone, loudness and aliasing against the 8x reference engine; touch and sweep)
+        if: runner.os == 'macOS'
+        run: |
+          cmake --build build --config Release --target rindu_cli rindu_cli_ref
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          python3 tools/reference_check.py --cli build/rindu_cli_ref --tight --no-sanity
+          python3 tools/reference_check.py --cli build/rindu_cli --quick
       - name: Sample files (format, channels, loudness, true peak, holes, length)
         if: runner.os == 'macOS'
         run: |
