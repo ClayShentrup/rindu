@@ -19,7 +19,7 @@ R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = tempfile.mk
 args = sys.argv[1:]; ONLY = None
 if "--only" in args: i = args.index("--only"); ONLY = set(args[i + 1].split(",")); del args[i:i + 2]
 CLI = os.path.join(R, "build", "rindu_cli")
-AMP_ONLY = ["cab=0", "chorus=0", "delaymix=0", "hallmix=0", "swell=0"]
+AMP_ONLY = ["cab=0", "chorus=0", "echo=0", "reverb=0", "swell=0"]   # the pedal stays in: it is part of what a setting measures
 
 def medium_thd(knobs, f=196.0, a=0.1):
     t = np.arange(2 * 48000) / 48000
