@@ -22,13 +22,12 @@ What each check catches (all were real bugs in these amps):
                levels: no channel may drop out against the same setting without effects, and the two channels may not
                differ by more than 20 dB while playing (a one-channel collapse hides in a mono sum); an effect may lag the dry by one 10 ms frame, since a delayed
                wet-only channel's note onsets land in the next frame. Effects listed in
-               fx_dynamic (a volume swell) change the level on purpose and are only covered by the stability check;
-               fx_context gives an effect's other knobs while it is tested (a chorus's feedback, a reverb's shimmer)
-  pedal        (spec "pedal") a drive pedal built in front of the amp: at 0 it is switched out (bit-identical to the amp
-               alone, whatever its other knobs say) and the amp alone stays touch-sensitive; at the spec's sensible settings
-               the pedal + amp still clean up with softer picking, keep their dynamics, keep two-note chords apart instead of
-               turning them to mush (intermodulation), stay near the amp's own loudness; and the drive knob 0..10 doesn't
-               block or collapse (the sweep check, hiss reported as WARN as in the hot contexts). Limits in PEDAL.
+               fx_dynamic (a volume swell) change the level on purpose and are only covered by the stability check
+  pump         a held note and a held chord whose input envelope only decays, at every setting of the spec's pump_grid,
+               speaker signal with the cab off (a cab turns the distortion spectrum's drift into level changes that are
+               not gain): the 100 ms loudness may never rise more than 1 dB above its lowest point so far, after the
+               first 150 ms and while the input still sounds. A supply or compressor that pulls the level down and lets
+               it swell back fails it
   range        each "character" knob in the spec's range_knobs makes a large, measurable difference across its travel in the
                context where it works (a Clip that went inert at high gain, a Sag that only turned the level down, both
                passed every other check). Optional: an amp whose spec has no range_knobs skips it.
@@ -50,22 +49,33 @@ Spec fields (all optional unless marked):
                             rise. From the knob at 0 to 10, distortion must rise by "min_distortion_db" (default 2) and
                             compression by "min_compression_db" (default 4), and neither may fall by more than 1 dB from
                             one of the "steps" (default 0, 2.5, 5, 7.5, 10) to the next (a knob that runs backwards midway).
-     measure "attack"       (a sag or supply knob) at each context, the knob at 0 and at 10, on a power chord picked hard
-                            and held 2.5 s: its attack over its body (the level of the first 30 ms over the level 100-400 ms
-                            after the pick) must grow by "min_attack_db" (default 3); the level 1.5-2 s after the pick may
-                            sit at most "max_settle_db" (default 1.5) below the knob at 0; and the note must bloom back,
-                            rising from its lowest point 50-600 ms after the pick (re the knob at 0) to that settled level
-                            by "min_bloom_db" (default 2). On the guitar DI, the attack over the body of every note (each
-                            onset in the DI: its first 30 ms over 100-400 ms after it, averaged) must grow by
-                            "min_di_attack_db" (default 3): the same squeeze in playing with gaps and fast notes, where the
-                            supply has less time to recover. (A percentile spread of all the frames is no measure of this:
-                            it only moves once most of the playing sits low, which is a level drop, not a feel.)
-  fx_context                {effect knob: {other knobs}} set while the channels check tests that effect (Rindu)
-  stability_knobs           more knobs for the stability check's random settings (Rindu)
-  pedal                     {drive, others, sensible, contexts, sweep_blends} for the pedal check (Rindu)
-  range_pending             (Rindu) range_knobs entries known to fail and awaiting a redesign: run and reported as WARN
-                            "[pending redesign]" on every run, so the failure stays visible without blocking other work
+     measure "supply"       (a sag or supply-impedance knob) at each context, the knob at 0, 5 and 10: realistic sag, more
+                            breakup when you dig in and some brown-out, never a swell. Soft-picking distortion (a 196 Hz
+                            sine at "soft_level", default 0.03, cab off) must rise by "min_soft_distortion_db" (default 3)
+                            from 0 to 10 and by "min_half_distortion_db" (default 2) already at 5; the loudness of steady
+                            playing (the guitar DI's loud frames, median) may fall by at most "max_level_drop_db" (default
+                            3) and must fall by at least "min_level_drop_db" (default 0.5); and a held chord's tail (cab off,
+                            0.5-2.5 s) may not decay faster than at 0 (by more than 0.05 dB/s).
+  pump_grid                 {knob: [values]} for the pump check, every combination (default: the hot corners)
+Added 2026-11-28 (Rindu 2.2; each against a fault that once shipped or nearly did):
+  pedal        (spec "pedal") a drive pedal built in front of the amp: switched out at 0 (bit-identical), the amp a pedal
+               platform, and at the spec's sensible settings touch, dynamics, chords (intermodulation) and level hold
+  pump_fx      pump with the effects in as well as out, each channel on its own: a chord of steady sines in exact ratios
+               (no beating of its own), flat and decaying; with effects in, what the grid adds over its first value (Sag 0)
+  fuzz         300 seeded random settings of every knob (effects and pedal too), extremes over-weighted: NaN/Inf, DC,
+               runaway or self-oscillation (a tail that grows or does not die; sustain_by_design documents the exceptions),
+               silence, one channel collapsing, aliasing (effects off), blocking (output dropouts the input does not have)
+  cpu          a silent tail costs no more than playing (denormals)
+  clicks       random knob moves while a chord rings (renderer key@seconds=value moves; spec automation)
+  fxmax        effects at their extremes stay bounded and decay to silence when the input stops
+  mono         stereo effects summed to mono: no more than 3 dB lost, no third octave emptied by a comb
+  rates_all    44.1, 48, 88.2, 96, 176.4 and 192 kHz agree, effects in and out, random settings included
+  presets      every factory preset (renderer --presets; spec presets_cli) rendered and put through the main checks
+  range        contexts may carry their own "_limits"
+Their spec fields: fx_context, stability_knobs, pedal, pump_fx, knob_ranges, fuzz_settings, mute_knobs, sustain_by_design,
+automation, presets_cli, fx_max, stereo_fx (each described where it is read, below).
 """
+
 import json, os, subprocess, sys, tempfile, time, argparse
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
@@ -87,18 +97,6 @@ LIMITS = {
     "alive_db": 1.0,            # a knob 0 vs 10 must move some third-octave band by this much
     "rate_level_db": 0.75,
     "rate_band_db": 2.0,        # max third-octave difference 60 Hz - 8 kHz between rates
-}
-# the pedal in front (t_pedal). Two-note chords, each note a steady integer-Hz sine, so in a 1 s window every harmonic of either
-# note lands on a multiple of its frequency and every intermodulation product (m f1 +/- n f2) on some other bin: their share
-# of the output, 20 Hz - 8 kHz, is how much the chord turns to mush. Calibration (Rindu 2.2): the amp alone -46 dB, a
-# moderate overdrive about -20 dB, a fuzz on 10 with the amp's own gain on 10 about -10 dB.
-PEDAL = {
-    "dyn_amp_db": 10.0,         # the amp alone (drive 0): output hard (0.2) minus soft (0.03) picking, 16.5 dB apart in
-    "dyn_pedal_db": 6.0,        # the same with the pedal at a sensible setting: not squashed to a wall
-    "touch_db": 3.0,            # distortion falls by this much from hard to soft picking, pedal + amp
-    "imd_db": -14.0,            # intermodulation share of two-note chords (low 100 + 126 Hz, middle 200 + 251 Hz), at 0.12 each
-    "level_lo_db": -6.0,        # loudness against the amp alone at the pedal's default level
-    "level_hi_db": 9.0,
 }
 
 # ---------------------------------------------------------------- test signals
@@ -316,6 +314,142 @@ def t_rates(amp, R, pool, quick, di):
         ok = all(out[s][0] for s in out) and dl < LIMITS["rate_level_db"] and dbd < LIMITS["rate_band_db"]
         R.check("rates", n, ok, f"level spread {dl:.2f} dB, worst band {dbd:.1f} dB")
 
+def t_channels(amp, R, pool, quick, di):
+    print("channels: each output channel on its own, with the effects in and out (a collapse in one channel hides in a mono sum)")
+    fx = [f for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", [])]   # fx_dynamic (e.g. a swell) shape the level by design
+    ex = env_db(di); act = ex > ex.max() - 30
+    cases = [(n, k) for n, k in hot_corners(amp)]
+    levels = [3, 6, 10] if not quick else [5, 10]
+    fxc = amp.s.get("fx_context", {})
+    jobs = [(n, dict(k), None, 0) for n, k in cases] + [(n, dict(k, **fxc.get(f, {}), **{f: v}), f, v) for n, k in cases for f in fx for v in levels]
+    res = list(pool.map(lambda j: (j, amp.render(di, j[1], keep_channels=True)), jobs))
+    ref = {j[0]: y for j, y in res if j[2] is None}
+    for (n, kn, f, v), y in res:
+        bad = []
+        for c in range(y.shape[1]):
+            e = env_db(y[:, c]); er = env_db(ref[n][:, c]); m = min(len(e), len(er), len(act)); e, er = e[:m], er[:m]
+            loud = act[:m] & (er > er.max() - 30)
+            erl = np.minimum(er, np.concatenate([er[:1], er[:-1]]))   # an effect may lag the dry by up to one 10 ms frame
+            drop = (e - erl)[loud] < -12
+            if drop.mean() > LIMITS["dropout_frac"]: bad.append(f"channel {c + 1} drops out on {drop.mean() * 100:.1f}% of the playing")
+        if y.shape[1] == 2:
+            el, er2 = env_db(y[:, 0]), env_db(y[:, 1]); m = min(len(el), len(act)); loud = act[:m]
+            el, er2 = el[:m], er2[:m]; sh = lambda v: np.concatenate([v[:1], v[:-1]])
+            gap = np.minimum.reduce([np.abs(el - er2), np.abs(sh(el) - er2), np.abs(el - sh(er2))])[loud]   # same one-frame lag
+            if np.mean(gap > 20) > LIMITS["dropout_frac"]: bad.append(f"channels differ by over 20 dB on {np.mean(gap > 20) * 100:.1f}% of the playing")
+        name = n + ("" if f is None else f", {f} {v}")
+        R.check("channels", name, not bad, "; ".join(bad) if bad else "both channels follow the playing")
+
+def fund_db(y, f, sr=SR):
+    """the fundamental's level over 0.6-1.6 s (an exact-bin sum: 1 s holds a whole number of cycles of an integer f)"""
+    y = y[int(0.6 * sr):int(1.6 * sr)]; t = np.arange(len(y)) / sr
+    return 20 * np.log10(2 * np.hypot((y * np.cos(2 * np.pi * f * t)).mean(), (y * np.sin(2 * np.pi * f * t)).mean()) + 1e-15)
+
+def held_chord():
+    """an E5 power chord picked hard and held 2.5 s, then 0.5 s of silence: E2, its just fifth and its octave (string periods
+    of 582, 388 and 291 samples, so the strings cannot beat and the input only decays)"""
+    rng = np.random.default_rng(5)
+    return np.concatenate([sum(pluck(SR / n, 2.5, .45, rng) for n in (582, 388, 291)), np.zeros(SR // 2)])
+
+def loud_level_median(y):
+    e = env_db(y); return float(np.median(e[e > e.max() - 20]))
+
+def tail_slope(y):
+    """dB per second of a held chord's 10 ms levels from 0.5 to 2.5 s"""
+    e = env_db(y); t = np.arange(len(e)) * FL / SR; m = (t >= 0.5) & (t < 2.5); return float(np.polyfit(t[m], e[m], 1)[0])
+
+def held_note():
+    """the same chord's top string alone (E3), held"""
+    rng = np.random.default_rng(6); return np.concatenate([pluck(SR / 291, 2.5, .5, rng), np.zeros(SR // 2)])
+
+HELD_S = 2.5   # how long held_chord and held_note sound before their 0.5 s of silence
+
+def rise_db(y, skip=0.15, until=HELD_S):
+    """how far the 100 ms loudness climbs above its lowest point so far, after the first `skip` s (within 40 dB of its peak),
+    over the windows that end by `until` s: while the held input still sounds. (The input then stops dead, and an amp's
+    coupling capacitors settling in the silence that follows, 30-40 dB under the note, is not a swell: added for the UH-20,
+    whose high-gain settings at Sag 0 measured 1.1-1.2 dB there, and nothing while the notes were held.)"""
+    w = SR // 10; h = SR // 100; n = (len(y) - w) // h
+    m = np.array([10 * np.log10(np.mean(y[i * h:i * h + w] ** 2) + 1e-20) for i in range(n)])
+    lo, r = 1e9, 0.0
+    for i, v in enumerate(m):
+        if i * h / SR < skip or (until is not None and (i * h + w) / SR > until) or v < m.max() - 40: continue
+        lo = min(lo, v); r = max(r, v - lo)
+    return r
+
+def t_pump(amp, R, pool, quick, di):
+    print("pump: held notes never swell back (speaker signal, cab off)")
+    grid = amp.s.get("pump_grid")
+    if grid:
+        import itertools
+        ks = list(grid); cases = [(", ".join(f"{k} {v}" for k, v in zip(ks, vs)), dict(zip(ks, vs))) for vs in itertools.product(*(grid[k] for k in ks))]
+    else: cases = hot_corners(amp)
+    sigs = {"chord": held_chord(), "note": held_note()}
+    for nm, x in sigs.items():
+        r_in = rise_db(x); R.check("pump", f"input {nm}", r_in < 0.5, f"the test signal itself rises {r_in:.2f} dB (must be under 0.5)")
+    res = list(pool.map(lambda j: (j, rise_db(amp.render(sigs[j[1]], j[0][1], cab=False))), [(c, s) for c in cases for s in sigs]))
+    for c in cases:
+        r = {s: v for (cc, s), v in res if cc[0] == c[0]}; worst = max(r.values())
+        R.check("pump", c[0], worst <= 1.0, f"rises at most {worst:.2f} dB after 150 ms (chord {r['chord']:.2f}, note {r['note']:.2f}; limit 1.0)")
+
+def t_range(amp, R, pool, quick, di):
+    rk = amp.s.get("range_knobs", {})
+    if not rk: return
+    print("range: each character knob makes a large difference across its travel where it works")
+    ctxname = lambda c: ", ".join(f"{k} {v}" for k, v in c.items()) or "base"
+    for knob, sp in rk.items():
+        meas = sp.get("measure", "saturation"); ctxs = sp.get("contexts", [{}])
+        if meas == "saturation":
+            steps = sp.get("steps", [0, 2.5, 5, 7.5, 10]); f = 196; lvl = sp.get("level", 0.1); soft = sp.get("soft", 0.01)
+            jobs = [(i, v, a) for i in range(len(ctxs)) for v in steps for a in sorted({lvl, soft, 10 * soft})]
+            res = dict(pool.map(lambda j: ((j[0], j[1], j[2]), amp.render(sine(f, j[2]), dict(ctxs[j[0]], **{knob: j[1]}), cab=False)), jobs))
+            for i, c in enumerate(ctxs):
+                dist = [harmonic_shares(res[(i, v, lvl)], f)[0] for v in steps]
+                comp = [20 - (fund_db(res[(i, v, 10 * soft)], f) - fund_db(res[(i, v, soft)], f)) for v in steps]
+                dd, dc = dist[-1] - dist[0], comp[-1] - comp[0]
+                back = [f"{nm} falls {a - b:.1f} dB from {knob} {steps[k]} to {steps[k + 1]}" for nm, xs in (("distortion", dist), ("compression", comp))
+                        for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0]
+                ok = dd >= sp.get("min_distortion_db", 2.0) and dc >= sp.get("min_compression_db", 4.0) and not back
+                R.check("range", f"{knob} ({ctxname(c)})", ok, f"distortion {dist[0]:.1f} -> {dist[-1]:.1f} dB re fundamental ({dd:+.1f}, min "
+                        f"{sp.get('min_distortion_db', 2.0):+.0f}), compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min "
+                        f"{sp.get('min_compression_db', 4.0):+.0f})" + ("; " + "; ".join(back) if back else ""))
+        elif meas == "supply":
+            ch = held_chord(); sl = sp.get("soft_level", 0.03); steps = sp.get("steps", [0, 5, 10])
+            jobs = [(i, v, w) for i in range(len(ctxs)) for v in steps for w in ("di", "chord", "soft")]
+            def rend(j):
+                i, v, w = j; k = dict(ctxs[i], **{knob: v})
+                return j, (amp.render(di, k) if w == "di" else amp.render(ch, k, cab=False) if w == "chord" else amp.render(sine(196, sl), k, cab=False))
+            res = dict(pool.map(rend, jobs))
+            for i, c in enumerate(ctxs):
+                d0, d5, d10 = (harmonic_shares(res[(i, v, "soft")], 196)[0] for v in steps)
+                lv = [loud_level_median(res[(i, v, "di")]) for v in steps]
+                tl = [tail_slope(res[(i, v, "chord")]) for v in steps]
+                drop = lv[0] - lv[-1]; ok = (d10 - d0 >= sp.get("min_soft_distortion_db", 3.0) and d5 - d0 >= sp.get("min_half_distortion_db", 2.0)
+                       and sp.get("min_level_drop_db", 0.5) <= drop <= sp.get("max_level_drop_db", 3.0) and tl[-1] >= tl[0] - 0.05)
+                R.check("range", f"{knob} ({ctxname(c)})", ok, f"soft-picking distortion {d0:.1f} / {d5:.1f} / {d10:.1f} dB re fundamental at "
+                        f"{knob} {steps[0]} / {steps[1]} / {steps[2]} (min +{sp.get('min_soft_distortion_db', 3.0):.0f} at 10, +{sp.get('min_half_distortion_db', 2.0):.0f} at 5); "
+                        f"steady level {-drop:+.1f} dB (between -{sp.get('max_level_drop_db', 3.0)} and -{sp.get('min_level_drop_db', 0.5)}); "
+                        f"held-chord tail {tl[0]:.2f} -> {tl[-1]:.2f} dB/s (may not decay faster)")
+        else: R.check("range", knob, False, f"unknown measure {meas!r}")
+
+TESTS = {"stability": t_stability, "sweep": t_sweep, "touch": t_touch, "aliasing": t_alias, "continuity": t_continuity,
+         "alive": t_alive, "rates": t_rates, "channels": t_channels, "pump": t_pump, "range": t_range}
+NEEDS_DI = {"sweep", "continuity", "alive", "rates", "channels", "pump", "range"}
+
+# ================================================================ Rindu's additions (vendored from rindu/tools since 2.2)
+# the pedal in front (t_pedal). Two-note chords, each note a steady integer-Hz sine, so in a 1 s window every harmonic of either
+# note lands on a multiple of its frequency and every intermodulation product (m f1 +/- n f2) on some other bin: their share
+# of the output, 20 Hz - 8 kHz, is how much the chord turns to mush. Calibration (Rindu 2.2): the amp alone -46 dB, a
+# moderate overdrive about -20 dB, a fuzz on 10 with the amp's own gain on 10 about -10 dB.
+PEDAL = {
+    "dyn_amp_db": 10.0,         # the amp alone (drive 0): output hard (0.2) minus soft (0.03) picking, 16.5 dB apart in
+    "dyn_pedal_db": 6.0,        # the same with the pedal at a sensible setting: not squashed to a wall
+    "touch_db": 3.0,            # distortion falls by this much from hard to soft picking, pedal + amp
+    "imd_db": -14.0,            # intermodulation share of two-note chords (low 100 + 126 Hz, middle 200 + 251 Hz), at 0.12 each
+    "level_lo_db": -6.0,        # loudness against the amp alone at the pedal's default level
+    "level_hi_db": 9.0,
+}
+
 def imd_share(y, f1, f2, sr=SR):
     """share (dB) of a steady two-tone output, 20 Hz - 8 kHz, that is neither note nor a harmonic of either"""
     seg = y[sr:2 * sr]; seg = seg - seg.mean(); Y = np.abs(np.fft.rfft(seg)) ** 2; k = np.arange(len(Y))
@@ -388,94 +522,381 @@ def t_pedal(amp, R, pool, quick, di):
         if warns: R.check("pedal", name + " noise", False, "between-note hiss close to the playing: " + ", ".join(warns), warn_only=True)
         R.check("pedal", name, not msgs, "; ".join(msgs) if msgs else "no blocking, no level collapse")
 
-def t_channels(amp, R, pool, quick, di):
-    print("channels: each output channel on its own, with the effects in and out (a collapse in one channel hides in a mono sum)")
-    fx = [f for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", [])]   # fx_dynamic (e.g. a swell) shape the level by design
-    ex = env_db(di); act = ex > ex.max() - 30
-    cases = [(n, k) for n, k in hot_corners(amp)]
-    levels = [3, 6, 10] if not quick else [5, 10]
-    fxc = amp.s.get("fx_context", {})
-    jobs = [(n, dict(k), None, 0) for n, k in cases] + [(n, dict(k, **fxc.get(f, {}), **{f: v}), f, v) for n, k in cases for f in fx for v in levels]
-    res = list(pool.map(lambda j: (j, amp.render(di, j[1], keep_channels=True)), jobs))
-    ref = {j[0]: y for j, y in res if j[2] is None}
-    for (n, kn, f, v), y in res:
-        bad = []
+
+# ---------------------------------------------------------------- pumping (added 2026-11-28)
+def held_tones(a, decay=None, dur=2.5, f0=82.5):
+    """a power chord of steady sines in exact ratios (f0, 3/2 f0, 2 f0: the output is periodic, so a distorting amp adds no
+    beating of its own), each a peak of a, picked: twice as loud at the onset, settling within about 30 ms, then flat (decay
+    None) or dying away with time constant decay (s); then 0.3 s of silence"""
+    t = np.arange(int(dur * SR)) / SR
+    env = a * (1 + np.exp(-t / 0.03)) * (np.exp(-t / decay) if decay else 1) * np.minimum(1, t / 0.002)
+    x = env * sum(np.sin(2 * np.pi * f * t) for f in (f0, 1.5 * f0, 2 * f0))
+    return np.concatenate([x, np.zeros(int(0.3 * SR))])
+
+def momentary_db(y, win=0.1, hop=0.01):
+    n, h = int(win * SR), int(hop * SR)
+    c = np.concatenate([[0], np.cumsum(y.astype(float) ** 2)])
+    i = np.arange(0, len(y) - n, h); return 10 * np.log10((c[i + n] - c[i]) / n + 1e-20)
+
+def pump_rise(y, t0=0.15, until=2.5):
+    """the largest rise of the 100 ms momentary level (hop 10 ms) above its lowest point so far, from t0 on: a held note's
+    output must not swell back"""
+    L = momentary_db(y); t = np.arange(len(L)) * 0.01; m = (t >= t0) & (t + 0.1 <= until)
+    L = L[m]; k = int(np.argmax(L - np.minimum.accumulate(L))); return float((L - np.minimum.accumulate(L))[k]), float(t[m][k])
+
+def t_pump_fx(amp, R, pool, quick):
+    """no pumping: on a held chord (flat or decaying input, with a pick attack) the output's momentary level (100 ms windows)
+    must not rise by more than pump_db after the first 150 ms, at any setting of the spec's pumping grid (default: Sag and
+    Master 0..10 where the amp has them), cab off (the cab alone makes even a stiff amp read 1.5-2 dB as the harmonics move
+    through its peaks), each channel on its own, with the effects off and on. With effects in, the level moves by design (a
+    chorus sweeps its comb through the chord's harmonics, a repeat or a reverb's build-up arrives), so there the check is
+    on what the grid adds, on the flat chord: the rise at each setting minus the rise at the same setting with the grid's
+    first knob at its first value (Sag 0) may not exceed pump_db; the effect's own rise is reported."""
+    sp = amp.s.get("pump_fx", {}); ks = amp.s["knobs"]
+    grid = sp.get("grid") or {k: [0, 2.5, 5, 7.5, 10] for k in ("sag", "master") if k in ks}
+    if not grid or not (sp or amp.s.get("fx_knobs")): return
+    print("pump_fx: a held chord's output does not swell back (cab off, each channel, effects off and on)")
+    if quick: grid = {k: [v[0], v[len(v) // 2], v[-1]] for k, v in grid.items()}
+    ctxs = sp.get("contexts") or [{}] + [{g: 10} for g in amp.s["gain_knobs"] if g not in grid]
+    fxc = amp.s.get("fx_context", {}); fxk = [f for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", [])]
+    fxs = [{}] + (sp.get("fx") or ([dict({k: v for f in fxk for k, v in fxc.get(f, {}).items()}, **{f: 5 for f in fxk})] if fxk else []))   # default: every effect at 5
+    import itertools
+    names = list(grid); pts = [dict(zip(names, v)) for v in itertools.product(*[grid[k] for k in names])]
+    sigs = {(lvl, dec): held_tones(a, dec) for lvl, a in (("hard", 0.15), ("medium", 0.05)) for dec in (None, 1.2)}
+    key = lambda p: tuple(sorted(p.items()))
+    jobs = [(ci, fi, key(p), sk) for ci in range(len(ctxs)) for fi in range(len(fxs)) for p in pts for sk in sigs if not (fi and sk[1])]
+    def run(j):
+        ci, fi, p, sk = j; y = amp.render(sigs[sk], dict(ctxs[ci], **fxs[fi], **dict(p)), cab=False, keep_channels=True)
+        return j, [pump_rise(y[:, c]) for c in range(y.shape[1])]
+    rises = dict(pool.map(run, jobs))
+    k0 = names[0]; v0 = grid[k0][0]
+    for ci, c in enumerate(ctxs):
+        for fi, fx in enumerate(fxs):
+            worst = (-1e9, "", 0.0); own = 0.0
+            for p in pts:
+                for sk in sigs:
+                    if fx and sk[1] is not None: continue   # with effects in, the flat chord only (a dying chord's echoes and
+                    # reverb rise over it by design, and by how much depends on the dry's decay, which Sag rightly changes)
+                    r = rises[(ci, fi, key(p), sk)]; r0 = rises[(ci, fi, key(dict(p, **{k0: v0})), sk)]
+                    for chn, (rise, at) in enumerate(r):
+                        v = rise if not fx else rise - r0[chn][0]
+                        if fx: own = max(own, r0[chn][0])
+                        if v > worst[0]: worst = (v, f"{', '.join(f'{a} {b}' for a, b in p.items())}, {sk[0]} {'flat' if sk[1] is None else 'decaying'}, channel {chn + 1}", at)
+            nm = (", ".join(f"{k} {v}" for k, v in c.items()) or "base") + ("" if not fx else " + " + ", ".join(f"{k} {v}" for k, v in fx.items()))
+            what = "largest rise" if not fx else f"largest rise beyond {k0} {v0}'s"
+            R.check("pump_fx", nm, worst[0] <= LIMITS["pump_db"], f"{what} {worst[0]:.2f} dB (limit {LIMITS['pump_db']}) at {worst[2]:.2f} s, {worst[1]}"
+                    + (f"; the effects' own rise at {k0} {v0}: up to {own:.1f} dB" if fx else ""))
+
+def t_range_limits(amp, R, pool, quick, di):
+    """the range check, with per-context limits: a context in range_knobs may carry "_limits" ({field: value}, any of the
+    knob's own fields), e.g. a Clip held to its compression at a Volume where the amp already clips hard. Contexts are grouped
+    by their limits and each group goes through t_range as its own spec, so t_range itself is unchanged."""
+    rk = amp.s.get("range_knobs", {})
+    if not any("_limits" in c for sp in rk.values() for c in sp.get("contexts", [])): return t_range(amp, R, pool, quick, di)
+    import copy
+    for knob, sp in rk.items():
+        groups = {}
+        for c in sp.get("contexts", [{}]):
+            lim = c.get("_limits", {}); groups.setdefault(json.dumps(lim, sort_keys=True), (lim, []))[1].append({k: v for k, v in c.items() if k != "_limits"})
+        for lim, cs in groups.values():
+            a2 = copy.copy(amp); a2.s = dict(amp.s, range_knobs={knob: dict(sp, **lim, contexts=cs)}); t_range(a2, R, pool, quick, di)
+
+# ================================================================ checks against slip-throughs (added 2026-11-28, Rindu 2.2)
+# Each was written against a fault that once shipped or nearly did: UH-20 Drive 10 blocking, Rindu Torn chime fuzz with no
+# clean-up, Hanwell's reverb collapsing one channel, mislabeled and too-quiet samples, an inert Clip and Sag, a pumping Sag,
+# the cab's top octave off by 1 dB. They are additive: an amp whose spec or renderer lacks what a check needs skips it and
+# says why (a skipped check is reported as WARN "[not covered]", so the gap stays visible).
+#
+# Spec fields they read (all optional):
+#   knob_ranges        {knob: [lo, hi]} for knobs that are not 0..10 (e.g. an echo time in ms)
+#   fuzz_settings      how many random settings (default 300; --quick 60)
+#   mute_knobs         knobs whose low end silences the amp by design (default: the gain_knobs); a setting with one of them
+#                      under 1 is not required to make sound. {knob: {other: min}} limits that to when another is up.
+#   sustain_by_design  [{knob: min, ...}]: settings that may ring on after the input stops (e.g. echo repeats at their top);
+#                      documented here, they must still stay bounded and may not grow
+#   automation         true when the renderer takes key@seconds=value knob moves (the knob-move click check)
+#   presets_cli        true when `cli --presets` prints the factory presets as JSON (every preset is then rendered and checked)
+#   fx_max             [{name, knobs, tail_s, sustain}] effects at their extremes (default: every fx knob and its context at 10)
+#   stereo_fx          [{name, knobs}] stereo effects for the mono check (default: each fx_knob at 3, 6 and 10 with its context)
+LIMITS.update({
+    "pump_db": 1.0,               # t_pump_fx: a held chord may not rise more than this after 150 ms
+    "fuzz_dc_dbfs": -40.0,        # DC while playing and in the tail
+    "fuzz_tail_fall_db": 1.0,     # the tail must fall at least this much from its first second to its last (unless sustain_by_design)
+    "fuzz_tail_grow_db": 0.5,     # and may never grow by more than this
+    "fuzz_bound_db": 12.0,        # the loudest 10 ms in the tail may not exceed the loudest while playing by more than this
+    "fuzz_silent_dbfs": -75.0,    # rms while playing below this = silent (only allowed with a mute knob down)
+    "fuzz_block_db": 12.0,        # a dip of the output this far below its last 50 ms, not in the input, is blocking
+    "fuzz_block_ms": 20.0,        # ... lasting at least this long
+    "fuzz_alias_db": -40.0,       # aliasing at random settings, effects off (the hot corners are held to alias_db)
+    "cpu_tail_ratio": 2.0,        # a silent tail may cost at most this many times the playing (denormals)
+    "click_ratio": 3.0,           # largest sample step in the 20 ms after a knob move over the largest before and after it
+    "mono_loss_db": -3.0,         # mono sum (L+R)/2 against the channels' average power, stereo effects
+    "mono_comb_db": -6.0,         # worst third octave (100 Hz - 8 kHz) of the mono sum against the channels' average
+    "fxmax_peak_dbfs": 6.0,       # effects at their extremes: the output's peak stays under this
+    "preset_level_db": 9.0,       # every preset's loudness within this of the presets' median
+    "preset_peak_dbfs": -1.0,     # and its peak under this (the plug-in's output into a host)
+})
+
+def all_knobs(amp):
+    seen = []
+    for k in amp.s["knobs"] + amp.s.get("fx_knobs", []) + amp.s.get("stability_knobs", []):
+        if k not in seen: seen.append(k)
+    return seen
+
+def knob_value(amp, k, u):   # u in 0..1 -> the knob's own range
+    lo, hi = amp.s.get("knob_ranges", {}).get(k, [0, 10]); return round(lo + (hi - lo) * u, 1)
+
+def random_settings(amp, n, seed=2026):
+    """n seeded random settings of every knob (effects and pedal included), extremes over-weighted: each knob is at its
+    bottom with probability 0.3, its top 0.3, else uniform"""
+    rng = np.random.default_rng(seed); ks = all_knobs(amp); out = []
+    for _ in range(n):
+        s = {}
+        for k in ks:
+            r = rng.uniform(); s[k] = knob_value(amp, k, 0.0 if r < 0.3 else 1.0 if r < 0.6 else float(rng.uniform()))
+        out.append(s)
+    return out
+
+def matches(kn, conds):
+    return any(all(kn.get(k, 0) >= v for k, v in c.items()) for c in conds)
+
+def muted(amp, kn):
+    mk = amp.s.get("mute_knobs", amp.s["gain_knobs"]); base = dict(amp.s.get("fixed", {}), **amp.s["base"])
+    if isinstance(mk, dict):
+        return any(dict(base, **kn).get(k, 10) < 1 and all(dict(base, **kn).get(o, 0) >= m for o, m in need.items()) for k, need in mk.items())
+    return any(dict(base, **kn).get(k, 10) < 1 for k in mk)
+
+def fuzz_signal():
+    """4 s of playing from the guitar DI (single notes, a gap, power chords) then 4 s of silence"""
+    x = guitar_di(seed=3)[:int(4 * SR)].copy(); x[-int(0.01 * SR):] *= np.linspace(1, 0, int(0.01 * SR))
+    return np.concatenate([x, np.zeros(4 * SR)])
+
+def blocking_dips(y, x, loud):
+    """output frames (10 ms) that fall fuzz_block_db under the output's own last 50 ms while the input did not fall, in runs:
+    the longest run in ms"""
+    ey, ex = env_db(y), env_db(x); m = min(len(ey), len(ex)); ey, ex = ey[:m], ex[:m]
+    bad = np.zeros(m, bool)
+    for i in range(5, m):
+        if not loud[i]: continue
+        dy = ey[i] - ey[i - 5:i].max(); dx = ex[i] - ex[i - 5:i].max()
+        bad[i] = dy - min(dx, 0) < -LIMITS["fuzz_block_db"]
+    runs = np.diff(np.flatnonzero(np.diff(np.concatenate([[0], bad.astype(int), [0]]))))[::2] if bad.any() else [0]
+    return max(runs) * FL / SR * 1000
+
+def fuzz_one(amp, kn, x, fx_off):
+    """every per-setting check on one random setting; returns a list of problems"""
+    bad = []; y = amp.render(x, kn, keep_channels=True); n_play = int(4 * SR)
+    if not np.all(np.isfinite(y)): return ["NaN/Inf in the output"], -200.0
+    mutes = muted(amp, kn); sus = matches(kn, amp.s.get("sustain_by_design", []))
+    ex = env_db(x); loud = ex > ex.max() - 30
+    for c in range(y.shape[1]):
+        yc = y[:, c]; play, tail = yc[:n_play], yc[n_play:]
+        rp = db(np.mean(play ** 2)); dc = 20 * np.log10(abs(yc.mean()) + 1e-12)
+        if dc > LIMITS["fuzz_dc_dbfs"] and rp > -60: bad.append(f"ch{c + 1} DC {dc:.0f} dBFS")
+        if rp < LIMITS["fuzz_silent_dbfs"] and not mutes: bad.append(f"ch{c + 1} silent while playing ({rp:.0f} dBFS)")
+        t1, tN = db(np.mean(tail[:SR] ** 2)), db(np.mean(tail[-SR:] ** 2))
+        pk_play = 20 * np.log10(np.abs(play).max() + 1e-12); pk_tail = 20 * np.log10(np.abs(tail).max() + 1e-12)
+        if tN > -70 and tN > t1 + LIMITS["fuzz_tail_grow_db"]: bad.append(f"ch{c + 1} tail grows {t1:.0f} -> {tN:.0f} dBFS (runaway)")
+        elif tN > -70 and not sus and tN > t1 - LIMITS["fuzz_tail_fall_db"]: bad.append(f"ch{c + 1} tail does not die away ({t1:.0f} -> {tN:.0f} dBFS: self-oscillation?)")
+        if pk_tail > pk_play + LIMITS["fuzz_bound_db"] and pk_tail > -40: bad.append(f"ch{c + 1} tail peak {pk_tail:.0f} dBFS over the playing's {pk_play:.0f}")
+        if not mutes and not any(kn.get(f, 0) > 0.05 for f in amp.s.get("fx_dynamic", [])) and rp > -60:
+            ms = blocking_dips(play, x[:n_play], loud[:len(env_db(play))])
+            if ms >= LIMITS["fuzz_block_ms"]: bad.append(f"ch{c + 1} blocking: the output drops out for {ms:.0f} ms")
+    dyn = any(kn.get(f, 0) > 0.05 for f in amp.s.get("fx_dynamic", []))   # a swell empties the dry at each onset: the echoes' sides differ by design
+    if y.shape[1] == 2 and not mutes and not dyn:
+        el, er = env_db(y[:n_play, 0]), env_db(y[:n_play, 1]); m = min(len(el), len(loud)); act = loud[:m]
+        gap = np.abs(el[:m] - er[:m])[act & (np.maximum(el[:m], er[:m]) > -80)]
+        if len(gap) and np.mean(gap > 20) > LIMITS["dropout_frac"]: bad.append(f"one channel collapses (channels > 20 dB apart on {np.mean(gap > 20) * 100:.1f}% of the playing)")
+    # aliasing, effects off: a top note at hard picking (reported apart: see t_fuzz)
+    alias = harmonic_shares(amp.render(sine(1318, 0.2), dict(kn, **fx_off)), 1318)[1] if not mutes else -200.0
+    return bad, alias
+
+def t_fuzz(amp, R, pool, quick):
+    n = 60 if quick else amp.s.get("fuzz_settings", 300)
+    print(f"fuzz: {n} seeded random settings of every knob, extremes over-weighted (NaN, DC, runaway, silence, one channel, aliasing, blocking)")
+    sets = random_settings(amp, n); x = fuzz_signal()
+    fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
+    res = list(pool.map(lambda kn: (kn, fuzz_one(amp, kn, x, fx_off)), sets))
+    bad = [(i, kn, b) for i, (kn, (b, _)) in enumerate(res) if b]
+    for i, kn, b in bad[:25]:
+        R.check("fuzz", f"random setting {i}", False, "; ".join(b) + "  [" + " ".join(f"{k}={v}" for k, v in kn.items()) + "]")
+    R.check("fuzz", f"{n} random settings", not bad, f"{len(bad)} of {n} settings with a problem" + (" (first 25 listed)" if len(bad) > 25 else ""))
+    # aliasing at random extremes: WARN, not FAIL. The hot corners and presets are held to alias_db (-50 dB, FAIL); random
+    # settings reach combinations past every corner (a boost at full level into a cranked, bright amp), where an engine's
+    # fixed oversampling shows. Listed so the worst stay visible: above fuzz_alias_db is reported.
+    al = sorted(((a, i, kn) for i, (kn, (_, a)) in enumerate(res)), key=lambda t: -t[0])
+    over = [t for t in al if t[0] > LIMITS["fuzz_alias_db"]]
+    R.check("fuzz", f"{n} random settings: aliasing", not over, (f"{len(over)} above {LIMITS['fuzz_alias_db']} dB at 1318 Hz, worst " + "; ".join(
+            f"{a:.0f} dB [" + " ".join(f"{k}={v}" for k, v in kn.items() if v) + "]" for a, i, kn in over[:3])) if over else f"worst {al[0][0]:.0f} dB at 1318 Hz (warn above {LIMITS['fuzz_alias_db']})", warn_only=True)
+
+def t_cpu(amp, R, pool, quick):
+    """denormals: a decaying tail into long silence may not cost more than cpu_tail_ratio times as much as playing (render
+    time of 20 s of silence after a burst against 20 s more of playing, at the corners and a few random settings; run one at
+    a time so the timings are fair)"""
+    print("cpu: silence after the playing costs no more than playing (denormals)")
+    sets = [("all 10", {k: knob_value(amp, k, 1.0) for k in all_knobs(amp)}), ("base", {})] + [(f"random {i}", kn) for i, kn in enumerate(random_settings(amp, 4 if quick else 10, seed=11))]
+    di = guitar_di(seed=4); play = di[:int(2 * SR)]; loop = np.concatenate([play] * 11)
+    def timed(x, kn):
+        t0 = time.perf_counter(); amp.render(x, kn); return time.perf_counter() - t0
+    for name, kn in sets:
+        a = min(timed(play, kn) for _ in range(2)); b = min(timed(np.concatenate([play, np.zeros(20 * SR)]), kn) for _ in range(2)); c = min(timed(loop, kn) for _ in range(2))
+        tail, more = (b - a) / 20, (c - a) / 20
+        R.check("cpu", name, tail <= LIMITS["cpu_tail_ratio"] * max(more, 1e-3), f"a second of silence costs {tail * 1000:.0f} ms, a second of playing {more * 1000:.0f} ms (limit x{LIMITS['cpu_tail_ratio']})")
+
+def max_step(y): return float(np.max(np.abs(np.diff(y)))) if len(y) > 1 else 0.0
+
+def t_clicks(amp, R, pool, quick):
+    """a knob moved while a chord rings may not click: the largest sample-to-sample step in the 20 ms after the move over the
+    largest in the 0.5 s before it and in 50-300 ms after it, each channel (needs the renderer's key@seconds=value moves: spec
+    automation)"""
+    if not amp.s.get("automation"):
+        R.check("clicks", "knob moves", False, "[not covered] the renderer takes no knob moves (spec automation)", warn_only=True); return
+    n = 40 if quick else 200
+    print(f"clicks: {n} random knob moves while a chord rings (each from one random setting to another value)")
+    rng = np.random.default_rng(31); sets = random_settings(amp, n, seed=32); ks = all_knobs(amp)
+    t = np.arange(int(2.0 * SR)) / SR; x = 0.08 * (np.sin(2 * np.pi * 196 * t) + np.sin(2 * np.pi * 294 * t)) * np.minimum(1, t / 0.05)
+    jobs = []
+    for i, kn in enumerate(sets):
+        k = ks[rng.integers(len(ks))]; v = knob_value(amp, k, float(rng.choice([0.0, 1.0, rng.uniform()])))
+        jobs.append((i, kn, k, v))
+    def run(j):
+        i, kn, k, v = j
+        y = amp.render(x, dict(kn, **{f"{k}@1.0": v}), keep_channels=True); m = int(1.0 * SR) // 64 * 64
+        # against the larger of the playing before the move and the playing 50-300 ms after it (a knob that changes the level
+        # changes every step; a click is a step above both)
+        r = max(max_step(y[m:m + int(0.02 * SR), c]) / max(max_step(y[m - SR // 2:m, c]), max_step(y[m + int(0.05 * SR):m + int(0.3 * SR), c]), 1e-9) for c in range(y.shape[1]))
+        quiet = np.abs(y[m - SR // 2:m + int(0.3 * SR)]).max() < 1e-4   # silent around the move (a mute knob): nothing to click against
+        return j, r, quiet
+    res = list(pool.map(run, jobs)); worst = []
+    for (i, kn, k, v), r, quiet in res:
+        if not quiet and r > LIMITS["click_ratio"]: worst.append((r, f"{k} {kn.get(k)} -> {v}", kn))
+    worst.sort(key=lambda w: -w[0])
+    for r, mv, kn in worst[:15]:
+        R.check("clicks", mv, False, f"a step {r:.1f}x the largest before it (limit {LIMITS['click_ratio']})  [" + " ".join(f"{a}={b}" for a, b in kn.items()) + "]")
+    R.check("clicks", f"{n} knob moves", not worst, f"{len(worst)} of {n} moves click" if worst else f"the worst step {max(r for _, r, q in res if not q):.1f}x (limit {LIMITS['click_ratio']})")
+
+def t_fxmax(amp, R, pool, quick):
+    """effects at their extremes stay bounded and die away to silence when the input stops (unless sustain is documented)"""
+    fxs = amp.s.get("fx_max")
+    if fxs is None:
+        ctx = amp.s.get("fx_context", {})
+        fxs = [{"name": f"{f} 10", "knobs": dict({k: 10 for k in ctx.get(f, {})}, **{f: 10})} for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", [])]
+    if not fxs: return
+    print("fx max: effects at their extremes stay bounded and decay to silence")
+    burst = np.concatenate([guitar_di(seed=5)[:int(3 * SR)], np.zeros(int(0.01 * SR))])
+    def run(f):
+        T = f.get("tail_s", 12); y = amp.render(burst, f["knobs"], tail=T, keep_channels=True); return f, y
+    for f, y in pool.map(run, fxs):
+        T = f.get("tail_s", 12); bad = []; n0 = len(burst)
+        if not np.all(np.isfinite(y)): R.check("fxmax", f["name"], False, "NaN/Inf"); continue
+        pk = 20 * np.log10(np.abs(y).max() + 1e-12)
+        if pk > LIMITS["fxmax_peak_dbfs"]: bad.append(f"peak {pk:.1f} dBFS")
+        msgs = []
         for c in range(y.shape[1]):
-            e = env_db(y[:, c]); er = env_db(ref[n][:, c]); m = min(len(e), len(er), len(act)); e, er = e[:m], er[:m]
-            loud = act[:m] & (er > er.max() - 30)
-            erl = np.minimum(er, np.concatenate([er[:1], er[:-1]]))   # an effect may lag the dry by up to one 10 ms frame
-            drop = (e - erl)[loud] < -12
-            if drop.mean() > LIMITS["dropout_frac"]: bad.append(f"channel {c + 1} drops out on {drop.mean() * 100:.1f}% of the playing")
-        if y.shape[1] == 2:
-            el, er2 = env_db(y[:, 0]), env_db(y[:, 1]); m = min(len(el), len(act)); loud = act[:m]
-            el, er2 = el[:m], er2[:m]; sh = lambda v: np.concatenate([v[:1], v[:-1]])
-            gap = np.minimum.reduce([np.abs(el - er2), np.abs(sh(el) - er2), np.abs(el - sh(er2))])[loud]   # same one-frame lag
-            if np.mean(gap > 20) > LIMITS["dropout_frac"]: bad.append(f"channels differ by over 20 dB on {np.mean(gap > 20) * 100:.1f}% of the playing")
-        name = n + ("" if f is None else f", {f} {v}")
-        R.check("channels", name, not bad, "; ".join(bad) if bad else "both channels follow the playing")
+            tl = y[n0:, c]; secs = [db(np.mean(tl[i * SR:(i + 1) * SR] ** 2)) for i in range(int(T))]
+            grow = max([b - a for a, b in zip(secs, secs[1:]) if b > -70] or [0.0])   # (growth far below hearing is rounding)
+            if grow > 1.0: bad.append(f"ch{c + 1} tail grows {grow:.1f} dB in a second")
+            last = secs[-1]
+            if not f.get("sustain") and last > -70: bad.append(f"ch{c + 1} still {last:.0f} dBFS {T} s after the input stops")
+            if f.get("sustain") and len(secs) > 4 and secs[-1] > secs[1] - 3 and last > -70: bad.append(f"ch{c + 1} sustains without decaying ({secs[1]:.0f} -> {last:.0f} dBFS)")
+            msgs.append(f"ch{c + 1} {secs[0]:.0f} -> {last:.0f} dBFS")
+        R.check("fxmax", f["name"], not bad, "; ".join(bad) if bad else f"peak {pk:.1f} dBFS; tail over {T} s: " + ", ".join(msgs) + (" (sustain documented)" if f.get("sustain") else ""))
 
-def fund_db(y, f, sr=SR):
-    """the fundamental's level over 0.6-1.6 s (an exact-bin sum: 1 s holds a whole number of cycles of an integer f)"""
-    y = y[int(0.6 * sr):int(1.6 * sr)]; t = np.arange(len(y)) / sr
-    return 20 * np.log10(2 * np.hypot((y * np.cos(2 * np.pi * f * t)).mean(), (y * np.sin(2 * np.pi * f * t)).mean()) + 1e-15)
+def t_mono(amp, R, pool, quick, di):
+    """stereo effects summed to mono: the sum (L+R)/2 may lose at most mono_loss_db against the channels' average power, and
+    no third octave (100 Hz - 8 kHz) may dip more than mono_comb_db (a comb that empties the mono sum)"""
+    fxs = amp.s.get("stereo_fx")
+    if fxs is None:
+        ctx = amp.s.get("fx_context", {})
+        fxs = [{"name": f"{f} {v}", "knobs": dict(ctx.get(f, {}), **{f: v})} for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", []) for v in (3, 6, 10)]
+    if not fxs: return
+    print("mono: stereo effects survive a mono sum")
+    clip = di[:int(9 * SR)]
+    for f, y in pool.map(lambda f: (f, amp.render(clip, f["knobs"], keep_channels=True)), fxs):
+        if y.shape[1] < 2: R.check("mono", f["name"], True, "mono output"); continue
+        m = 0.5 * (y[:, 0] + y[:, 1]); st = 0.5 * (y[:, 0] ** 2 + y[:, 1] ** 2)
+        loss = db(np.mean(m ** 2)) - db(np.mean(st))
+        Y = lambda v: np.abs(np.fft.rfft(v * np.hanning(len(v)))) ** 2
+        fr = np.fft.rfftfreq(len(m), 1 / SR); PM = Y(m); PS = 0.5 * (Y(y[:, 0]) + Y(y[:, 1]))
+        cs = 1000 * 2 ** (np.arange(-10, 10) / 3); worst = 0.0; wf = 0
+        for c in cs:
+            if c < 100 or c > 8000: continue
+            b = (fr >= c / 2 ** (1 / 6)) & (fr < c * 2 ** (1 / 6)); d = db(PM[b].sum()) - db(PS[b].sum())
+            if d < worst: worst, wf = d, c
+        ok = loss >= LIMITS["mono_loss_db"] and worst >= LIMITS["mono_comb_db"]
+        R.check("mono", f["name"], ok, f"mono sum {loss:+.1f} dB (limit {LIMITS['mono_loss_db']}), worst third octave {worst:+.1f} dB at {wf:.0f} Hz (limit {LIMITS['mono_comb_db']})")
 
-def held_chord():
-    """an E5 power chord (E2 B2 E3) picked hard and held 2.5 s, then 0.5 s of silence"""
-    rng = np.random.default_rng(5); st = lambda k: 82.41 * 2 ** (k / 12)
-    return np.concatenate([sum(pluck(st(d), 2.5, .45, rng) for d in (0, 7, 12)), np.zeros(SR // 2)])
+def t_rates_all(amp, R, pool, quick, di):
+    """every common host rate, 44.1 to 192 kHz: finite, the same level (rate_level_db) and spectrum (rate_band_db, 60 Hz -
+    8 kHz) as 48 kHz, at the hot corners, the effects in, and a few random settings (effects included); the tail still dies"""
+    from scipy.signal import resample_poly
+    print("rates (all): 44.1, 48, 88.2, 96, 176.4 and 192 kHz agree, effects in and out")
+    rates = [(44100, (147, 160)), (48000, (1, 1)), (88200, (147, 80)), (96000, (2, 1)), (176400, (147, 40)), (192000, (4, 1))]
+    clip = di[:int(6 * SR)]
+    fxk = {f: 5 for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", [])}
+    cases = hot_corners(amp)[:3] + ([("effects 5", dict({k: v for f in fxk for k, v in amp.s.get("fx_context", {}).get(f, {}).items()}, **fxk))] if fxk else [])
+    cases += [(f"random {i}", kn) for i, kn in enumerate(random_settings(amp, 2 if quick else 6, seed=41))]
+    def run(j):
+        (n, kn), (sr, (u, d)) = j; x = resample_poly(clip, u, d) if sr != SR else clip
+        y = amp.render(x, kn, sr=sr, keep_channels=True); fin = bool(np.all(np.isfinite(y)))
+        yb = resample_poly(y, d, u, axis=0) if sr != SR else y
+        return j, (fin, yb[:len(clip)])
+    res = dict((j[0][0], j[1][0], ), None) if False else {}
+    for j, v in pool.map(run, [(c, r) for c in cases for r in rates]): res[(j[0][0], j[1][0])] = v
+    cs = third_octaves(clip)[0]; band = (cs >= 60) & (cs <= 8000)
+    for n, kn in cases:
+        ref = res[(n, 48000)][1]; bad = []; worst_l = worst_b = 0.0
+        if muted(amp, kn) or db(np.mean(ref ** 2)) < -70: R.check("rates_all", n, all(res[(n, sr)][0] for sr, _ in rates), "muted setting: finite at every rate"); continue
+        for sr, _ in rates:
+            fin, y = res[(n, sr)]
+            if not fin: bad.append(f"{sr / 1000:g} kHz NaN/Inf"); continue
+            for c in range(y.shape[1]):
+                dl = loud_level(y[:, c]) - loud_level(ref[:, c]); bd = np.max(np.abs(third_octaves(y[:, c])[1][band] - third_octaves(ref[:, c])[1][band]))
+                worst_l = max(worst_l, abs(dl)); worst_b = max(worst_b, bd)
+                if abs(dl) > LIMITS["rate_level_db"] or bd > LIMITS["rate_band_db"]: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB, worst band {bd:.1f} dB")
+        R.check("rates_all", n, not bad, "; ".join(bad[:4]) if bad else f"level within {worst_l:.2f} dB, bands within {worst_b:.1f} dB of 48 kHz")
 
-def note_onsets(x):
-    """frames (10 ms) where the input rises by 9 dB within 30 ms, within 35 dB of its loudest: the picked notes"""
-    e = env_db(x); return [i for i in range(4, len(e) - 40) if e[i] > e[i - 3] + 9 and e[i] > e.max() - 35 and e[i - 1] <= e[i - 4] + 9]
+def t_presets(amp, R, pool, quick, di):
+    """every factory preset: finite, no DC, not silent, both channels alive, its tail dies away, its loudness near the other
+    presets' and its peak under preset_peak_dbfs, no blocking, aliasing (effects off), the touch check's clean-up, and no
+    pumping on a held chord (cab off, effects off)"""
+    if not amp.s.get("presets_cli"):
+        R.check("presets", "factory presets", False, "[not covered] the renderer cannot list its presets (spec presets_cli)", warn_only=True); return
+    ps = json.loads(subprocess.run([amp.cli, "--presets"], capture_output=True, text=True, check=True).stdout)
+    print(f"presets: all {len(ps)} factory presets rendered and checked")
+    fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}; x = np.concatenate([di[:int(12 * SR)], np.zeros(8 * SR)])
+    def run(p):
+        kn = p["knobs"]; y = amp.render(x, kn, keep_channels=True)
+        soft = [harmonic_shares(amp.render(sine(f, a), dict(kn, **fx_off)), f)[0] for f in (110, 196) for a in (0.03, 0.2)]
+        alias = max(harmonic_shares(amp.render(sine(f, 0.2), dict(kn, **fx_off)), f)[1] for f in (880, 1318))
+        pump = rise_db(amp.render(held_chord(), dict(kn, **fx_off), cab=False)) if "rise_db" in globals() else 0.0
+        return p, y, soft, alias, pump
+    out = list(pool.map(run, ps)); lv = {p["name"]: loud_level(0.5 * (y[:, 0] + y[:, -1])) for p, y, *_ in out}; med = float(np.median(list(lv.values())))
+    n_play = int(12 * SR); ex = env_db(x[:n_play]); loud = ex > ex.max() - 30
+    for p, y, soft, alias, pump in out:
+        bad = []; kn = p["knobs"]
+        if not np.all(np.isfinite(y)): R.check("presets", p["name"], False, "NaN/Inf"); continue
+        pk = 20 * np.log10(np.abs(y).max() + 1e-12)
+        if pk > LIMITS["preset_peak_dbfs"]: bad.append(f"peak {pk:.1f} dBFS")
+        if abs(lv[p["name"]] - med) > LIMITS["preset_level_db"]: bad.append(f"loudness {lv[p['name']] - med:+.1f} dB from the presets' median")
+        for c in range(y.shape[1]):
+            yc = y[:, c]; dc = 20 * np.log10(abs(yc.mean()) + 1e-12); tl = db(np.mean(yc[-SR:] ** 2))
+            if dc > LIMITS["fuzz_dc_dbfs"]: bad.append(f"ch{c + 1} DC {dc:.0f} dBFS")
+            if db(np.mean(yc[:n_play] ** 2)) < LIMITS["fuzz_silent_dbfs"]: bad.append(f"ch{c + 1} silent")
+            if tl > -70 and not matches(kn, amp.s.get("sustain_by_design", [])): bad.append(f"ch{c + 1} still {tl:.0f} dBFS 8 s after the playing")
+            if not any(kn.get(f, 0) > 0.05 for f in amp.s.get("fx_dynamic", [])):
+                ms = blocking_dips(yc[:n_play], x[:n_play], loud)
+                if ms >= LIMITS["fuzz_block_ms"]: bad.append(f"ch{c + 1} blocking {ms:.0f} ms")
+        clean = min(soft[1] - soft[0], soft[3] - soft[2]); sd = max(soft[0], soft[2])
+        if clean < LIMITS["touch_db"]: bad.append(f"cleans up only {clean:.1f} dB from hard to soft picking")
+        if sd > amp.s.get("soft_thd_max_db", -6.0): bad.append(f"soft-picking distortion {sd:.1f} dB")
+        if alias > LIMITS["alias_db"]: bad.append(f"aliasing {alias:.1f} dB")
+        if pump > LIMITS.get("pump_db", 1.0): bad.append(f"pumps {pump:.2f} dB on a held chord")
+        R.check("presets", p["name"], not bad, "; ".join(bad) if bad else f"loudness {lv[p['name']] - med:+.1f} dB from the median, peak {pk:.1f} dBFS, "
+                f"soft-picking distortion {sd:.1f} dB, cleans up {clean:.1f} dB, aliasing {alias:.0f} dB, held chord rises {pump:.2f} dB")
 
-def attack_over_body(y, onsets):
-    """the output's first 30 ms after each onset over its level 100-400 ms after it, averaged over the notes"""
-    e = env_db(y); return float(np.mean([e[i:i + 3].mean() - e[i + 10:i + 40].mean() for i in onsets if i + 40 <= len(e)]))
-
-def t_range(amp, R, pool, quick, di):
-    rk = amp.s.get("range_knobs", {}); pend = amp.s.get("range_pending", {})
-    if not rk and not pend: return
-    print("range: each character knob makes a large difference across its travel where it works")
-    ctxname = lambda c: ", ".join(f"{k} {v}" for k, v in c.items()) or "base"
-    for knob, sp in list(rk.items()) + [(k, dict(v, pending=True)) for k, v in pend.items()]:
-        # (Rindu) range_pending: knobs known to fail, awaiting a redesign; reported as WARN so every run shows them
-        pending = sp.get("pending", False)
-        def check(test, name, ok, detail): R.check(test, name + (" [pending redesign]" if pending else ""), ok, detail, warn_only=pending)
-        meas = sp.get("measure", "saturation"); ctxs = sp.get("contexts", [{}])
-        if meas == "saturation":
-            steps = sp.get("steps", [0, 2.5, 5, 7.5, 10]); f = 196; lvl = sp.get("level", 0.1); soft = sp.get("soft", 0.01)
-            jobs = [(i, v, a) for i in range(len(ctxs)) for v in steps for a in sorted({lvl, soft, 10 * soft})]
-            res = dict(pool.map(lambda j: ((j[0], j[1], j[2]), amp.render(sine(f, j[2]), dict(ctxs[j[0]], **{knob: j[1]}), cab=False)), jobs))
-            for i, c in enumerate(ctxs):
-                dist = [harmonic_shares(res[(i, v, lvl)], f)[0] for v in steps]
-                comp = [20 - (fund_db(res[(i, v, 10 * soft)], f) - fund_db(res[(i, v, soft)], f)) for v in steps]
-                dd, dc = dist[-1] - dist[0], comp[-1] - comp[0]
-                back = [f"{nm} falls {a - b:.1f} dB from {knob} {steps[k]} to {steps[k + 1]}" for nm, xs in (("distortion", dist), ("compression", comp))
-                        for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0]
-                ok = dd >= sp.get("min_distortion_db", 2.0) and dc >= sp.get("min_compression_db", 4.0) and not back
-                check("range", f"{knob} ({ctxname(c)})", ok, f"distortion {dist[0]:.1f} -> {dist[-1]:.1f} dB re fundamental ({dd:+.1f}, min "
-                        f"{sp.get('min_distortion_db', 2.0):+.0f}), compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min "
-                        f"{sp.get('min_compression_db', 4.0):+.0f})" + ("; " + "; ".join(back) if back else ""))
-        elif meas == "attack":
-            ch = held_chord(); lo, hi = sp.get("steps", [0, 10])[0], sp.get("steps", [0, 10])[-1]
-            jobs = [(i, v, s) for i in range(len(ctxs)) for v in (lo, hi) for s in ("di", "chord")]
-            res = dict(pool.map(lambda j: ((j[0], j[1], j[2]), amp.render(di if j[2] == "di" else ch, dict(ctxs[j[0]], **{knob: j[1]}))), jobs))
-            for i, c in enumerate(ctxs):
-                ons = note_onsets(di); a0, a1 = attack_over_body(res[(i, lo, "di")], ons), attack_over_body(res[(i, hi, "di")], ons)
-                e0, e1 = env_db(res[(i, lo, "chord")]), env_db(res[(i, hi, "chord")]); d = e1 - e0; t = np.arange(len(d)) * FL / SR
-                aob = lambda e: e[t < 0.03].mean() - e[(t >= 0.1) & (t < 0.4)].mean()
-                ca = aob(e1) - aob(e0); settle = d[(t >= 1.5) & (t < 2.0)].mean(); dip = d[(t >= 0.05) & (t < 0.6)].min(); bloom = settle - dip
-                ok = (ca >= sp.get("min_attack_db", 3.0) and settle >= -sp.get("max_settle_db", 1.5) and bloom >= sp.get("min_bloom_db", 2.0)
-                      and a1 - a0 >= sp.get("min_di_attack_db", 3.0))
-                check("range", f"{knob} ({ctxname(c)})", ok, f"held chord: attack over body {aob(e0):.1f} -> {aob(e1):.1f} dB ({ca:+.1f}, min "
-                        f"{sp.get('min_attack_db', 3.0):+.0f}), {dip:+.1f} dB at its lowest, settles at {settle:+.1f} dB (max -{sp.get('max_settle_db', 1.5)}), "
-                        f"blooms back {bloom:.1f} dB (min {sp.get('min_bloom_db', 2.0)}); guitar DI, {len(ons)} notes: attack over body {a0:.1f} -> "
-                        f"{a1:.1f} dB ({a1 - a0:+.1f}, min {sp.get('min_di_attack_db', 3.0):+.1f})")
-        else: check("range", knob, False, f"unknown measure {meas!r}")
-
-TESTS = {"stability": t_stability, "sweep": t_sweep, "touch": t_touch, "aliasing": t_alias, "continuity": t_continuity,
-         "alive": t_alive, "rates": t_rates, "channels": t_channels, "pedal": t_pedal, "range": t_range}
-NEEDS_DI = {"sweep", "continuity", "alive", "rates", "channels", "pedal", "range"}
+TESTS.update({"pedal": t_pedal, "pump_fx": t_pump_fx, "range": t_range_limits, "fuzz": t_fuzz, "cpu": t_cpu, "clicks": t_clicks, "fxmax": t_fxmax, "mono": t_mono, "rates_all": t_rates_all, "presets": t_presets})
+NEEDS_DI |= {"pedal", "mono", "rates_all", "presets"}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true")

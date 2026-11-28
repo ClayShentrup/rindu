@@ -32,7 +32,21 @@ jobs:
         run: |
           cmake --build build --config Release --target rindu_tests rindu_tests_reference
           ctest --test-dir build -C Release --output-on-failure
-      - name: Sanity suite (blocking, touch, aliasing, stability, knobs, sample rates, channels with effects)
+      - name: pluginval (strictness 10, every host rate 44.1-192 kHz, block sizes 32-1024; state save and restore)
+        if: runner.os == 'macOS'
+        run: |
+          curl -sL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --sample-rates 44100,48000,88200,96000,176400,192000 --block-sizes 32,64,128,256,512,1024 --validate-in-process --validate build/Rindu_artefacts/Release/VST3/Rindu.vst3
+      - name: pluginval (Windows, strictness 10)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pv
+          ./pv/pluginval.exe --strictness-level 10 --sample-rates 44100,48000,96000,192000 --block-sizes 64,256,1024 --validate-in-process --validate build/Rindu_artefacts/Release/VST3/Rindu.vst3
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Sanity suite (blocking, touch, aliasing, stability, knobs, rates, channels, pumping, random settings, clicks, effects at max, mono, presets)
         if: runner.os == 'macOS'
         run: |
           cmake --build build --config Release --target rindu_cli

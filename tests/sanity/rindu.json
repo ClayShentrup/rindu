@@ -187,12 +187,16 @@
      "fuzz": 10
     }
    ]
-  }
- },
- "range_pending": {
+  },
   "clip": {
    "measure": "saturation",
    "contexts": [
+    {
+     "volume": 2,
+     "_limits": {
+      "min_compression_db": 2.0
+     }
+    },
     {
      "volume": 4
     },
@@ -201,11 +205,29 @@
     },
     {
      "volume": 8
+    },
+    {
+     "volume": 10,
+     "_limits": {
+      "min_distortion_db": 0.0,
+      "min_compression_db": 8.0
+     }
+    },
+    {
+     "volume": 7,
+     "treble": 5,
+     "cut": 4,
+     "master": 9,
+     "glass": 0,
+     "_limits": {
+      "min_distortion_db": 1.0,
+      "min_compression_db": 8.0
+     }
     }
    ]
   },
   "sag": {
-   "measure": "attack",
+   "measure": "supply",
    "contexts": [
     {
      "volume": 7,
@@ -213,8 +235,199 @@
      "cut": 4,
      "master": 9,
      "glass": 0
+    },
+    {
+     "volume": 7,
+     "body": 9,
+     "master": 10
     }
    ]
   }
- }
+ },
+ "pump_fx": {
+  "grid": {
+   "sag": [
+    0,
+    2.5,
+    5,
+    7.5,
+    10
+   ],
+   "master": [
+    3,
+    5,
+    7,
+    9,
+    10
+   ]
+  },
+  "contexts": [
+   {
+    "volume": 3
+   },
+   {
+    "volume": 7,
+    "treble": 5,
+    "cut": 4,
+    "glass": 0
+   },
+   {
+    "volume": 10,
+    "body": 9
+   },
+   {
+    "volume": 5,
+    "clip": 10
+   },
+   {
+    "volume": 5,
+    "drive": 6,
+    "fuzz": 5
+   }
+  ],
+  "fx": [
+   {
+    "chorus": 6,
+    "rate": 5,
+    "chfb": 5
+   },
+   {
+    "chorus": 3,
+    "echo": 5,
+    "time": 380,
+    "repeats": 7,
+    "age": 5,
+    "reverb": 6,
+    "decay": 8,
+    "shimmer": 5
+   }
+  ]
+ },
+ "pump_grid": {
+  "sag": [
+   0,
+   5,
+   10
+  ],
+  "master": [
+   3,
+   6,
+   8,
+   10
+  ]
+ },
+ "knob_ranges": {
+  "time": [
+   20,
+   1000
+  ]
+ },
+ "mute_knobs": {
+  "volume": {},
+  "master": {},
+  "level": {
+   "drive": 0.05
+  }
+ },
+ "sustain_by_design": [
+  {
+   "echo": 0.5,
+   "repeats": 9
+  }
+ ],
+ "automation": true,
+ "presets_cli": true,
+ "fx_max": [
+  {
+   "name": "chorus 10, feedback 10, rate 10",
+   "knobs": {
+    "chorus": 10,
+    "chfb": 10,
+    "rate": 10
+   },
+   "tail_s": 6
+  },
+  {
+   "name": "chorus 10, feedback 10, rate 0",
+   "knobs": {
+    "chorus": 10,
+    "chfb": 10,
+    "rate": 0
+   },
+   "tail_s": 6
+  },
+  {
+   "name": "echo 10, repeats 10, 1 s, age 0 (sustains by design)",
+   "knobs": {
+    "echo": 10,
+    "repeats": 10,
+    "time": 1000,
+    "age": 0
+   },
+   "tail_s": 30,
+   "sustain": true
+  },
+  {
+   "name": "echo 10, repeats 10, 20 ms, age 10 (sustains by design)",
+   "knobs": {
+    "echo": 10,
+    "repeats": 10,
+    "time": 20,
+    "age": 10
+   },
+   "tail_s": 30,
+   "sustain": true
+  },
+  {
+   "name": "echo 10, repeats 8, 1 s",
+   "knobs": {
+    "echo": 10,
+    "repeats": 8,
+    "time": 1000,
+    "age": 5
+   },
+   "tail_s": 30
+  },
+  {
+   "name": "reverb 10, decay 10 (25 s), shimmer 10",
+   "knobs": {
+    "reverb": 10,
+    "decay": 10,
+    "shimmer": 10
+   },
+   "tail_s": 40
+  },
+  {
+   "name": "reverb 10, decay 10, shimmer 0",
+   "knobs": {
+    "reverb": 10,
+    "decay": 10,
+    "shimmer": 0
+   },
+   "tail_s": 40
+  },
+  {
+   "name": "everything at 10 but repeats 8",
+   "knobs": {
+    "chorus": 10,
+    "chfb": 10,
+    "rate": 10,
+    "echo": 10,
+    "repeats": 8,
+    "time": 1000,
+    "age": 10,
+    "reverb": 10,
+    "decay": 10,
+    "shimmer": 10,
+    "volume": 10,
+    "master": 10,
+    "clip": 10,
+    "sag": 10,
+    "drive": 10,
+    "fuzz": 10,
+    "level": 10
+   },
+   "tail_s": 40
+  }
+ ]
 }

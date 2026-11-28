@@ -1,6 +1,10 @@
 // rindu_cli in.wav out.wav [key=value ...]   (mono or stereo in -> stereo float32 out)
 // rindu_cli --probe [key=value ...]          (stepped sines: level and THD per input level)
+// rindu_cli --presets                        (the factory presets as JSON: [{"name", "knobs"}], for the sanity suite)
+// A knob can also move during the render: key@seconds=value (e.g. clip@1.5=8) sets it at that time, as a host would at a
+// block boundary (the sanity suite's knob-move click check).
 #include "cli_params.h"
+#include "../source/Presets.h"
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -65,14 +69,38 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
+    if (argc >= 2 && !std::strcmp(argv[1], "--presets")) {
+        std::printf("[");
+        for (size_t i = 0; i < rnd::presets().size(); ++i) {
+            const auto& q = rnd::presets()[i]; std::printf("%s\n {\"name\": \"%s\", \"knobs\": {", i ? "," : "", q.name);
+            for (size_t k = 0; k < q.v.size(); ++k)   // the renderer's names (the plug-in's "hall" is the renderer's "reverb")
+                std::printf("%s\"%s\": %g", k ? ", " : "", std::strcmp(q.v[k].first, "hall") ? q.v[k].first : "reverb", (double)q.v[k].second);
+            std::printf("}}");
+        }
+        std::printf("\n]\n"); return 0;
+    }
     if (argc < 3) { std::fprintf(stderr, "usage: rindu_cli in.wav out.wav [key=value...]\n"); return 1; }
     std::vector<float> x; int sr = 48000;
     if (!readWav(argv[1], x, sr)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
-    const rnd::Params p = parse(argc, argv, 3);
+    // key@seconds=value: knob moves during the render, applied at 64-sample block boundaries as a host would
+    std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed;
+    for (int i = 3; i < argc; ++i) {
+        std::string a = argv[i]; const auto at = a.find('@'), eq = a.find('=');
+        if (at != std::string::npos && eq != std::string::npos && at < eq)
+            moves.push_back({(size_t)(std::atof(a.substr(at + 1, eq - at - 1).c_str()) * sr) / 64 * 64, a.substr(0, at) + a.substr(eq)});
+        else fixed.push_back(argv[i]);
+    }
+    std::vector<char*> av = {argv[0], argv[1], argv[2]}; av.insert(av.end(), fixed.begin(), fixed.end());
+    rnd::Params p = parse((int)av.size(), av.data(), 3);
     rnd::Engine e; e.setParams(p); e.prepare(sr);
     const size_t tail = (size_t)(sr * 6);
     std::vector<float> L(x.size() + tail), R(x.size() + tail);
-    for (size_t i = 0; i < L.size(); ++i) { double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r; }
+    for (size_t i = 0; i < L.size(); ++i) {
+        bool moved = false;
+        for (auto& m : moves) if (m.first == i) { applyKnob(p, m.second); moved = true; }
+        if (moved) e.setParams(p);
+        double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r;
+    }
     writeWav(argv[2], L, R, sr);
     return 0;
 }

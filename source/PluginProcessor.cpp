@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Presets.h"
 
 RinduProcessor::RinduProcessor()
     : AudioProcessor(BusesProperties()
@@ -93,30 +94,8 @@ void RinduProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
 }
 
-// ------------------------------------------------------------------ presets
-namespace {
-struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
-// volume treble bass body cut master glass clip sag | drive fuzz level | chorus rate feedback | echo time repeats age |
-// reverb decay shimmer | swell
-#define PRESET(n, vo, tr, ba, bo, cu, ma, gl, cl, sa, dr, fz, lv, ch, ra, cf, ec, ti, re, ag, rv, de, sh, sw) \
-    Preset{n, {{"volume", vo}, {"treble", tr}, {"bass", ba}, {"body", bo}, {"cut", cu}, {"master", ma}, {"glass", gl}, {"clip", cl}, {"sag", sa}, \
-               {"drive", dr}, {"fuzz", fz}, {"level", lv}, {"chorus", ch}, {"rate", ra}, {"chfb", cf}, {"echo", ec}, {"time", ti}, \
-               {"repeats", re}, {"age", ag}, {"hall", rv}, {"decay", de}, {"shimmer", sh}, {"swell", sw}}}
-const std::vector<Preset>& presets() {
-    // every preset names every knob (a missing one would keep whatever the last preset left)
-    static const std::vector<Preset> p = {
-        PRESET("Kintsugi Station",     3, 6, 4, 3, 3, 7, 2, 0, 0,   0, 0, 5,   3, 3, 0,   3, 380, 4, 3,   4, 5, 0,   0),
-        PRESET("Dimension Wash",       3, 6, 4, 3, 3, 7, 3, 0, 0,   0, 0, 5,   4, 2, 0,   2, 420, 3, 2,   6, 7, 0,   0),
-        PRESET("Blue Cascade",         3, 6, 4, 3, 3, 7, 2, 0, 0,   0, 0, 5,   5, 3, 2,   6, 440, 6, 2,   6, 8, 2,   0),
-        PRESET("Underwater Glass",     4, 6, 4, 6, 2, 6, 7, 0, 0,   0, 0, 5,   8, 2.5, 6, 3, 300, 4, 4,   4, 6, 0,   0),
-        PRESET("Tape and Embers",      4, 5, 5, 7, 4, 8, 2, 0, 2,   3, 0, 5,   2, 2, 0,   4, 360, 5, 9,   3, 5, 0,   0),
-        PRESET("Honey and Fuzz",       3, 6, 4, 5, 4, 7, 2, 0, 0,   6, 5, 5,   3, 3, 0,   4, 480, 5, 6,   5, 6, 0,   0),
-        PRESET("Swell and Cathedral",  4, 5, 4, 6, 3, 6, 6, 3, 0,   0, 0, 5,   3, 2, 0,   5, 520, 6, 3,   8, 9, 4,   6),
-        PRESET("Bare Chime",           2, 6, 4, 2, 2, 7, 0, 0, 0,   0, 0, 5,   0, 3, 0,   0, 380, 4, 3,   0, 5, 0,   0),
-    };
-    return p;
-}
-}
+// ------------------------------------------------------------------ presets (source/Presets.h)
+using rnd::presets;
 int RinduProcessor::getNumPrograms() { return (int)presets().size(); }
 const juce::String RinduProcessor::getProgramName(int i) { return juce::isPositiveAndBelow(i, (int)presets().size()) ? presets()[(size_t)i].name : ""; }
 void RinduProcessor::setCurrentProgram(int i) {
