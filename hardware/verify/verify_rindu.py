@@ -9,6 +9,7 @@ FS = 384000.0
 KLM = 0.15   # the LM3886's gain relative to v2.0 (Rindu.h kLM)
 def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
 def clamp(x, a, b): return max(a, min(b, x))
+def taperMaster(x): return taperA(x) if x >= 0.7 else 0.46 * 10 ** (2.5 * (x - 0.7)) * min(1.0, x / 0.1)   # Rindu.h
 
 def bursts(levels=(-40, -22, -10, -4), f0=440.0):
     seg = [np.zeros(int(0.15 * FS))]; spans = []
@@ -33,7 +34,7 @@ def run(mode="bursts", volume=3, treble=6, bass=4, body=3, cut=3, master=7, clip
     u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
     va = clamp(taperA(volume / 10), 0.001, 0.999); tt_ = clamp(taperA(clamp(treble / 10, 0.002, 0.998)), 0.001, 0.999); bb = clamp(taperA(clamp(bass / 10, 0.002, 0.998)), 0.001, 0.999)
     rbody = 330 + 10e3 * taperA(clamp(body / 10, 0, 1)); rclip = (220 + 100e3 * taperA(1 - clamp(clip / 10, 0, 1))) if clip >= 0.05 else 1e12
-    mas = clamp(taperA(master / 10), 0.001, 1); rcut = 100e3 * (1 - clamp(cut / 10, 0, 1)) + 1000
+    mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 100e3 * (1 - clamp(cut / 10, 0, 1)) + 1000
     gl = clamp(glass / 10, 0, 1); rglass = 9.1e3 + 100e3 * taperA(1 - gl) if gl > 0.01 else 1e12
     gsag = clamp(sag / 10, 0, 1) if sag >= 0.05 else 0
     nU, nD = 0.13 / 0.025852, 0.12 / 0.025852; isU, isD = 1e-3 / np.exp(2.75 / 0.13), 1e-3 / np.exp(2.15 / 0.12)

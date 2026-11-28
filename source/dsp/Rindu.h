@@ -16,6 +16,9 @@ namespace rnd {
 constexpr double kPi = 3.14159265358979323846;
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
 inline double taperA(double x) { return x <= 0.5 ? 0.2 * x : 0.1 + 1.8 * (x - 0.5); }   // 10% log pot
+// Master's law (v2.1): the 10% log law from 7 up; below 7, 5 dB per number down to a fade at 0. The 10% law's kink at 5 made
+// one step of the knob almost 9 dB once the power stage no longer saturated everything; a custom-taper (or digital) pot
+inline double taperMaster(double x) { return x >= 0.7 ? taperA(x) : 0.46 * std::pow(10.0, 2.5 * (x - 0.7)) * std::min(1.0, x / 0.1); }
 
 struct Biquad {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
@@ -208,7 +211,7 @@ struct CoupledGate {
 //   -> J201 Top Boost stage (82k / 3.3k || 10u) DC-coupled into a J201 follower (100k)  [gain triode + cathode follower]
 //   -> TL072 buffer -> 1u -> 22k -> CLIP: red LEDs (2 one way, 1 the other) + Clip 100k rev-log to ground, switched out at 0
 //      (a J201 follower alone can't sink the LED current: it only pulls down through its 100k)
-//   -> buffer -> treble/bass stack (Body = its mid resistor: 330R + 10k audio) -> Master 100k log -> 0.28 divider
+//   -> buffer -> treble/bass stack (Body = its mid resistor: 330R + 10k audio) -> Master 100k (custom law) -> 0.28 divider
 //   -> J201 long-tailed pair (47k drains, 47R per side, 47k tail, gates at 4 V)   [the AC30 phase inverter, 0.68%]
 //   -> TL072 x0.6 each side -> 22k -> CUT (100k pot + 16.9n between the sides)
 //   -> 4.7k -> 0.39u -> J201 pair (4.7k drains, 1k per side, 6.8k tail, gates at 4 V; 100k leaks), with a limiter across
@@ -433,7 +436,7 @@ private:
             const double rc = 100e3 * (1 - clampd(p.cut / 10, 0, 1)) + 1000, ro = 22e3, C2 = 16.9e-9;
             cutA.firstOrder(1, rc / 2 * C2, 1, (rc / 2 + ro) * C2, Biquad::prewarp(1000, FSI));
             cutB.firstOrder(1, rc / 2 * C2, 1, (rc / 2 + ro) * C2, Biquad::prewarp(1000, FSI));
-            masA = clampd(taperA(p.master / 10), 0.001, 1);
+            masA = clampd(taperMaster(p.master / 10), 0.001, 1);
             // LM3886 stage: input coupling (35 Hz) and the amp's 16 kHz bandwidth limit, into 2 x Alnico Blue (open back)
             otHP.hp1(35, FSI); otLP.lp2(16000, 0.6, FSI);
             spk.clear(); spk.rs = 70;

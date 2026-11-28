@@ -11,7 +11,7 @@ The signal runs from left to right. The valve stage that each JFET stage replace
 3. **Top Boost stage.** A J201 with an 82k drain and 3.3k source bypassed by 10u, DC-coupled into a J201 source follower (100k). [The Top Boost gain triode and cathode follower.]
 4. **Clip.** A TL072 buffer, then 1u and 22k to a node with red LEDs to ground (two one way, one the other) in series with a 100k reverse-log pot. At 0 the string is switched out. The buffer is needed because a J201 follower can only pull down through its 100k, so it cannot sink the LED current.
 5. **Tone stack.** A buffer, then the Top Boost treble/bass stack scaled ÷10: 100R source, 500p, a 100k log treble pot, a 100k log bass pot, two 220n caps, a 10k slope resistor, and a 40k load. **Body** is the stack's middle resistor (330R plus a 10k audio pot).
-6. **Master.** A 100k log pot, then a 0.28 divider (0.395 in v2.0), then 0.53u into the first gate of the phase inverter, with 100k to the 4 V bias.
+6. **Master.** A 100k pot with a custom law (the usual 10% log law from 7 up; below 7, an even 5 dB per number, fading to off at 0; in a production run the digital pot follows it), then a 0.28 divider (0.395 in v2.0), then 0.53u into the first gate of the phase inverter, with 100k to the 4 V bias.
 7. **Phase inverter.** A J201 long-tailed pair: 47k drains, 47R per side, 47k tail, gates at 4 V. [The AC30's long-tailed pair.]
 8. **Cut.** A TL072 stage on each side that attenuates by 0.6 (it gained 2.14 in v2.0, which drove the power pair ten times past its knee, so even soft picking was torn), then 22k per side into a 100k pot plus 16.9n across the two sides (rc runs from 1k to 101k).
 9. **Power pair.** On each side, the TL072 output (referenced to the pair's bias), 4.7k, then 0.39u into a gate, with a 100k leak to the pair's bias (4 V at rest; see Sag). The pair itself is a J201 pair with 4.7k drains, 1k per side and a 6.8k tail. Across its drains is a limiter: four J201 gate junctions in series each way, through 4.7k. The degenerated pair gives a straight middle, and the limiter gives the soft knee. [Four EL84s in push-pull.]
@@ -33,7 +33,7 @@ The signal runs from left to right. The valve stage that each JFET stage replace
 | LM317 | 1 | the power pair's rail (Sag) |
 | BC550 | 1 | the Sag converter |
 | LM385-1.2 | 1 | the Sag converter's limit |
-| Pots | 9 | Volume 47k log, Treble 100k log, Bass 100k log, Body 10k audio, Clip 100k reverse-log, Master 100k log, Cut 100k, Glass 100k reverse-audio, Sag 100k lin |
+| Pots | 9 | Volume 47k log, Treble 100k log, Bass 100k log, Body 10k audio, Clip 100k reverse-log, Master 100k custom law, Cut 100k, Glass 100k reverse-audio, Sag 100k lin |
 | Supplies | | 24 V and 4 V bias for the JFETs; the power pair's own 24 V (the LM317); ±35 V for the LM3886s |
 
 The other resistors and capacitors are the values given in the schematic above. Every pot is 100k or less, so a production amp could recall presets with digital pots. The Sag pot only sets a control voltage; it carries no supply current.
