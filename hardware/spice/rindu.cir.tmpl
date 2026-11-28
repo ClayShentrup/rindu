@@ -41,12 +41,12 @@ RF f 0 100k
 EBUF3 fb 0 f 0 1
 __CLIPIN__
 EBUF2 sb 0 x 0 1
-* stack (scaled): 100R in; 500p; treble 100k log; bass 100k log; 220n x2; Body; 10k slope; 40k load
+* stack (scaled): 100R in; 500p; treble 100k log; bass 100k log (33k in series with its top, 2.2); 220n x2; Body; 10k slope; 40k load
 RSRC sb s0 100
 C1 s0 s1t 500p
 RT1 s1t s5 {100k*(1-__TT__)}
 RT2 s5 s2t {100k*__TT__}
-RB1x s2t s4 {100k*(1-__BB__)}
+RB1x s2t s4 {100k*(1-__BB__)+33k}
 RB2x s4 0 {100k*__BB__+1}
 C2 s2t s3 220n
 C3 s3 s4 220n
@@ -101,13 +101,13 @@ VM15 m15 0 DC -15
 RBA vsg b4n 100k
 RBB m15 b4n 95k
 BB4S b4s 0 V=V(b4n)
-* sense (v2.2): the power amp's output current, precision-rectified x20 (2 V per amp); an ideal diode into 1u through 2.2k
-* (the droop), bled by 47k (the recovery); the Sag pot's wiper (GSAG of it) into a V-to-I converter (820R emitter, input
+* sense (v2.2): the power amp's output current, precision-rectified x40 (4 V per amp); an ideal diode into 1u through 2.2k
+* (the droop), bled by 100k (the recovery); the Sag pot's wiper (GSAG of it) into a V-to-I converter (820R emitter, input
 * clamped at 1.2 V)
-BREC rec 0 V=2*__KAMPA__*abs(I(VSNS))*V(railf)
+BREC rec 0 V=4*__KAMPA__*abs(I(VSNS))*V(railf)
 BCHG 0 env I=max(V(rec)-V(env),0)/2.2k
 CENV env 0 1u
-RENV env 0 47k
+RENV env 0 100k
 BSINK adj 0 I=min(__GSAG__*V(env),1.2)/820
 * power pair (4.7k drains, 1k per side, 6.8k tail) with the limiter across its drains: 4 junctions each way through 4.7k
 J6 qd1 ga qs1 J201

@@ -61,6 +61,21 @@
     "clip": 0,
     "sag": 0
    }
+  },
+  {
+   "name": "Clip lead (volume 5, clip 10)",
+   "knobs": {
+    "volume": 5,
+    "clip": 10
+   }
+  },
+  {
+   "name": "Sag 10, pushed (volume 7, master 9)",
+   "knobs": {
+    "volume": 7,
+    "master": 9,
+    "sag": 10
+   }
   }
  ],
  "level_free": [
@@ -428,6 +443,15 @@
     "level": 10
    },
    "tail_s": 40
+  }
+ ],
+ "tone_contexts": [
+  {
+   "body": 8
+  },
+  {
+   "treble": 3,
+   "volume": 6
   }
  ]
 }

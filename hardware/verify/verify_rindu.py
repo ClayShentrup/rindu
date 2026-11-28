@@ -46,11 +46,7 @@ def run(mode="bursts", volume=3, treble=6, bass=4, body=3, cut=3, master=7, clip
     else: clipin = "EBX x 0 fb 0 1"   # the pot's switch: the stage bypassed
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 100e3 * (1 - clamp(cut / 10, 0, 1)) + 1000
     gl = clamp(glass / 10, 0, 1); rglass = 9.1e3 + 100e3 * taperA(1 - gl) if gl > 0.01 else 1e12
-    def sag_law(x):   # the Sag pot's wiper, 100k lin with 33k from the wiper to its top (Rindu.h sagLaw)
-        if x <= 0: return 0.0
-        if x >= 1: return 1.0
-        gu = 1 / (100e3 * (1 - x)) + 1 / 33e3; return gu / (gu + 1 / (100e3 * x))
-    gsag = sag_law(clamp(sag / 10, 0, 1)) if sag >= 0.05 else 0
+    gsag = clamp(sag / 10, 0, 1) if sag >= 0.05 else 0   # the Sag pot, 100k lin as a divider
     nU, nD = 0.13 / 0.025852, 0.12 / 0.025852; isU, isD = 1e-3 / np.exp(2.75 / 0.13), 1e-3 / np.exp(2.15 / 0.12)
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()

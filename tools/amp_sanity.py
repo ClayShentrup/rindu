@@ -72,6 +72,7 @@ Added 2026-11-28 (Rindu 2.2; each against a fault that once shipped or nearly di
   rates_all    44.1, 48, 88.2, 96, 176.4 and 192 kHz agree, effects in and out, random settings included
   presets      every factory preset (renderer --presets; spec presets_cli) rendered and put through the main checks
   range        contexts may carry their own "_limits"
+  tone         tone knobs judged by the spectrum's shape across their travel (near-inert FAIL, dead stretch WARN)
 Their spec fields: fx_context, stability_knobs, pedal, pump_fx, knob_ranges, fuzz_settings, mute_knobs, sustain_by_design,
 automation, presets_cli, fx_max, stereo_fx (each described where it is read, below).
 """
@@ -618,6 +619,32 @@ def t_range_limits(amp, R, pool, quick, di):
 #   presets_cli        true when `cli --presets` prints the factory presets as JSON (every preset is then rendered and checked)
 #   fx_max             [{name, knobs, tail_s, sustain}] effects at their extremes (default: every fx knob and its context at 10)
 #   stereo_fx          [{name, knobs}] stereo effects for the mono check (default: each fx_knob at 3, 6 and 10 with its context)
+def t_tone(amp, R, pool, quick, di):
+    """(added 2026-11-28) tone knobs judged by the spectrum's shape, not its level: each knob in tone_knobs (default: every knob
+    that is not a gain or range knob) at 0, 2.5, 5, 7.5 and 10, on the guitar DI with the cab on, at base and each of
+    tone_contexts. Each render's third-octave levels (60 Hz - 10 kHz) less their mean is its shape. From 0 to 10 the shape must
+    move by tone_min_db somewhere (FAIL: a near-inert tone knob; alive only asks 1 dB, and level alone misses a knob that tilts
+    the spectrum without changing the loudness, or one whose only effect is a cliff at the end); a quarter of the travel that
+    moves it by under tone_dead_db everywhere is a dead stretch (WARN)."""
+    tk = amp.s.get("tone_knobs") or [k for k in amp.s["knobs"] if k not in amp.s["gain_knobs"] and k not in amp.s.get("range_knobs", {})]
+    if not tk: return
+    print("tone: every tone knob moves the spectrum's shape across its travel")
+    ctxs = [{}] + amp.s.get("tone_contexts", []); clip = di[:int(9 * SR)]; steps = [0, 2.5, 5, 7.5, 10]
+    cs = third_octaves(clip)[0]; band = (cs >= 60) & (cs <= 10000)
+    def shape(j):
+        k, ci, v = j; b = third_octaves(amp.render(clip, dict(ctxs[ci], **{k: v})))[1][band]; return j, b - b.mean()
+    res = dict(pool.map(shape, [(k, ci, v) for k in tk for ci in range(len(ctxs)) for v in steps]))
+    for k in tk:
+        for ci, c in enumerate(ctxs):
+            sh = [res[(k, ci, v)] for v in steps]; tot = float(np.max(np.abs(sh[-1] - sh[0])))
+            q = [float(np.max(np.abs(b - a))) for a, b in zip(sh, sh[1:])]
+            nm = f"{k} ({', '.join(f'{a} {b}' for a, b in c.items()) or 'base'})"
+            R.check("tone", nm, tot >= LIMITS["tone_min_db"], f"shape moves {tot:.1f} dB from 0 to 10 (min {LIMITS['tone_min_db']}); by quarter: "
+                    + ", ".join(f"{x:.1f}" for x in q))
+            dead = [f"{steps[i]}-{steps[i + 1]}" for i, x in enumerate(q) if x < LIMITS["tone_dead_db"]]
+            if dead and tot >= LIMITS["tone_min_db"]:
+                R.check("tone", nm + " dead stretch", False, f"{', '.join(dead)} moves the shape under {LIMITS['tone_dead_db']} dB", warn_only=True)
+
 LIMITS.update({
     "pump_db": 1.0,               # t_pump_fx: a held chord may not rise more than this after 150 ms
     "fuzz_dc_dbfs": -40.0,        # DC while playing and in the tail
@@ -635,6 +662,8 @@ LIMITS.update({
     "fxmax_peak_dbfs": 6.0,       # effects at their extremes: the output's peak stays under this
     "preset_level_db": 9.0,       # every preset's loudness within this of the presets' median
     "preset_peak_dbfs": -1.0,     # and its peak under this (the plug-in's output into a host)
+    "tone_min_db": 3.0,           # a tone knob 0 -> 10 moves the spectrum's shape this much somewhere (t_tone)
+    "tone_dead_db": 0.5,          # a quarter of its travel moving it less everywhere is a dead stretch (WARN)
 })
 
 def all_knobs(amp):
@@ -896,7 +925,8 @@ def t_presets(amp, R, pool, quick, di):
                 f"soft-picking distortion {sd:.1f} dB, cleans up {clean:.1f} dB, aliasing {alias:.0f} dB, held chord rises {pump:.2f} dB")
 
 TESTS.update({"pedal": t_pedal, "pump_fx": t_pump_fx, "range": t_range_limits, "fuzz": t_fuzz, "cpu": t_cpu, "clicks": t_clicks, "fxmax": t_fxmax, "mono": t_mono, "rates_all": t_rates_all, "presets": t_presets})
-NEEDS_DI |= {"pedal", "mono", "rates_all", "presets"}
+TESTS["tone"] = t_tone
+NEEDS_DI |= {"pedal", "mono", "rates_all", "presets", "tone"}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true")

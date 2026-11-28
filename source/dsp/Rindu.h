@@ -235,12 +235,15 @@ struct Chorus {
 struct Echo {
     DelayLine l, r; Biquad lpl, lpr, hpl, hpr, bpl, bpr, opl, opr; Rotor dig, wow1, wow2, flut; double fs = 48000;
     double tgt = 12000, t = 12000, aT = 0.0001, k = 0.3, drive = 0.3, rdrive = 1 / 0.3, dDig = 0, dWow1 = 0, dWow2 = 0, dFlut = 0;
+    double sDig = 0, sWow1 = 0, sWow2 = 0, sFlut = 0, aM = 0.001;   // the modulation depths, gliding (an Age move would jump the heads)
     void prepare(double s) {
         fs = s; l.init((int)(1.6 * fs) + 64); r.init((int)(2.4 * fs) + 64);
         dig.set(0.7, fs); wow1.set(0.45, fs); wow2.set(0.71, fs); flut.set(6.3, fs); aT = 1 - std::exp(-1 / (0.12 * fs));
+        aM = 1 - std::exp(-1 / (0.12 * fs));
     }
+    void snap() { sDig = dDig; sWow1 = dWow1; sWow2 = dWow2; sFlut = dFlut; }
     void reset() { l.reset(); r.reset(); for (auto* b : {&lpl, &lpr, &hpl, &hpr, &bpl, &bpr, &opl, &opr}) b->reset();
-        dig.reset(0); wow1.reset(0.25); wow2.reset(0.6); flut.reset(0.1); t = tgt; }
+        dig.reset(0); wow1.reset(0.25); wow2.reset(0.6); flut.reset(0.1); t = tgt; snap(); }
     void set(double ms, double repeats, double age) {
         const double a = clampd(age / 10, 0, 1);
         tgt = clampd(ms, 20, 1000) * 1e-3 * fs;
@@ -255,7 +258,8 @@ struct Echo {
     inline void tick(double inL, double inR, double& oL, double& oR) {
         dig.step(); wow1.step(); wow2.step(); flut.step();
         t += aT * (tgt - t);   // a new time glides (the tape speeds up or slows down)
-        const double mod = dDig * dig.s + dWow1 * wow1.s + dWow2 * wow2.s + dFlut * flut.s;
+        sDig += aM * (dDig - sDig); sWow1 += aM * (dWow1 - sWow1); sWow2 += aM * (dWow2 - sWow2); sFlut += aM * (dFlut - sFlut);
+        const double mod = sDig * dig.s + sWow1 * wow1.s + sWow2 * wow2.s + sFlut * flut.s;
         const double yl = l.tap(t + mod + 2), yr = r.tap(1.5 * t - mod + 2);
         const double fl = bpl.process(hpl.process(lpl.process(yr))), fr = bpr.process(hpr.process(lpr.process(yl)));   // ping-pong
         l.push(inL + k * rdrive * softSat(drive * fl));
@@ -274,6 +278,8 @@ struct Reverb {
     static constexpr int NL = 8;
     DelayLine line[NL], preL, preR, ap[8]; double len[NL] = {}, g[NL] = {}, bd[NL] = {}, zd[NL] = {}, apd[8] = {};
     Biquad hpL, hpR; Rotor m1, m2, win; double fs = 48000, depth = 0, shim = 0, wph = 0, wlen = 2400, norm = 0.5;
+    double sShim = 0, sNorm = 0.5, aG = 0.001;   // shimmer and the output scale, gliding (a Decay or Shimmer move jumped the tail)
+    void snap() { sShim = shim; sNorm = norm; }
     static constexpr double kBase[NL] = {61.3, 68.9, 79.7, 89.9, 101.3, 111.7, 123.1, 137.9};
     void prepare(double s) {
         fs = s; wlen = 0.05 * fs;
@@ -281,12 +287,12 @@ struct Reverb {
         preL.init((int)(0.03 * fs) + 4); preR.init((int)(0.03 * fs) + 4);
         const double a[8] = {4.7, 6.1, 9.7, 13.9, 5.3, 7.3, 10.9, 15.1};
         for (int i = 0; i < 8; ++i) { apd[i] = std::round(a[i] * 1e-3 * fs); ap[i].init((int)apd[i] + 4); }
-        hpL.hp1(120, fs); hpR.hp1(120, fs); m1.set(0.11, fs); m2.set(0.23, fs); win.set(fs / wlen, fs);
+        hpL.hp1(120, fs); hpR.hp1(120, fs); m1.set(0.11, fs); m2.set(0.23, fs); win.set(fs / wlen, fs); aG = 1 - std::exp(-1 / (0.1 * fs));
         depth = 0.6e-3 * fs;
     }
     void reset() {
         for (auto& x : line) x.reset(); preL.reset(); preR.reset(); for (auto& x : ap) x.reset(); hpL.reset(); hpR.reset();
-        for (double& z : zd) z = 0; m1.reset(0); m2.reset(0.37); win.reset(0); wph = 0;
+        for (double& z : zd) z = 0; m1.reset(0); m2.reset(0.37); win.reset(0); wph = 0; snap();
     }
     void set(double decayKnob, double shimmerKnob) {
         const double T60 = 1.6 * std::pow(25 / 1.6, clampd(decayKnob / 10, 0, 1));   // 1.6 .. 25 s
@@ -312,13 +318,14 @@ struct Reverb {
         const double md[NL] = {m1.s, -m1.s, m1.c, -m1.c, m2.s, -m2.s, m2.c, -m2.c};
         double y[NL];
         for (int i = 0; i < NL; ++i) y[i] = line[i].tapLin(len[i] + depth * (1 + md[i]));
-        if (shim > 0) {   // octave-up heads on lines 0 and 1: delay sweeps from the window's length to 0 (read at twice the speed)
+        sShim += aG * (shim - sShim); sNorm += aG * (norm - sNorm); if (shim == 0 && sShim < 1e-7) sShim = 0;
+        if (sShim > 0) {   // octave-up heads on lines 0 and 1: delay sweeps from the window's length to 0 (read at twice the speed)
             win.step(); wph += 1 / wlen; if (wph >= 1) { wph -= 1; win.reset(0); }
             double p2 = wph + 0.5; if (p2 >= 1) p2 -= 1;
             const double w1 = 0.5 - 0.5 * win.c;   // sin^2(pi phase): zero where head 1 jumps; head 2 has the rest
             for (int i = 0; i < 2; ++i) {
                 const double up = w1 * line[i].tapLin(len[i] + wlen * (1 - wph)) + (1 - w1) * line[i].tapLin(len[i] + wlen * (1 - p2));
-                y[i] = (1 - shim) * y[i] + shim * up;
+                y[i] = (1 - sShim) * y[i] + sShim * up;
             }
         }
         for (int i = 0; i < NL; ++i) { zd[i] = g[i] * (1 - bd[i]) * y[i] + bd[i] * zd[i]; y[i] = zd[i]; }
@@ -327,7 +334,7 @@ struct Reverb {
             for (int i = 0; i < NL; i += 2 * s)
                 for (int j = i; j < i + s; ++j) { const double a = h[j], b = h[j + s]; h[j] = a + b; h[j + s] = a - b; }
         for (int i = 0; i < NL; ++i) line[i].push(h[i] * 0.35355339 + (i & 1 ? vr : vl));
-        oL = norm * (y[0] + y[2] + y[4] + y[6]); oR = norm * (y[1] + y[3] + y[5] + y[7]);
+        oL = sNorm * (y[0] + y[2] + y[4] + y[6]); oR = sNorm * (y[1] + y[3] + y[5] + y[7]);
     }
 };
 
@@ -614,7 +621,9 @@ public:
     void prepare(double sampleRate) {
         OS = kFixedOS > 0 ? kFixedOS : std::max(1, (int)std::ceil(kInnerMin / sampleRate - 1e-9));
         fs = sampleRate; FSI = fs * OS;
-        aaup.set(19000, FSI); aadn.set(19000, FSI);
+        aaup.set(std::min(19000.0, 0.45 * fs), FSI); aadn.set(std::min(19000.0, 0.45 * fs), FSI);   // (under the host's Nyquist at 22.05 or 32 kHz)
+        aSm = 1 - std::exp(-1 / (0.005 * fs));
+        swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
         tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3;
         pi.Vp = 24; pi.Rd = 47e3; pi.Rs = 47; pi.Rt = 47e3;
@@ -649,6 +658,7 @@ public:
 
     inline void tick(double x, double& oL, double& oR) {
         const double xin = x * p.inputVolts;
+        masS += aSm * (masA - masS);
         double ydec = 0;
         for (int k = 0; k < OS; ++k) {
             double u = aaup.process(k == 0 ? xin * OS : 0.0);
@@ -671,22 +681,29 @@ public:
         // attenuator over 2 ms (not at once, which clicked on the last note's tail) and then the fade-in opens it again.
         {
             const double ax = std::abs(x);
-            swEnvF += (ax > swEnvF ? 0.3 : 0.002) * (ax - swEnvF);
-            swEnvS += 0.0005 * (ax - swEnvS);
+            swEnvF += (ax > swEnvF ? swA : swR) * (ax - swEnvF);   // 58 us attack, 10 ms release (per-sample 0.3 and 0.002 at 48 kHz, held in time at every rate)
+            swEnvS += swS * (ax - swEnvS);                          // 42 ms
             if (swellOn) {
                 if (swArmed && swEnvF > 0.004 && swEnvF > 2.2 * swEnvS + 0.002) { swClosing = true; swArmed = false; }
                 if (!swArmed && swEnvF < 1.3 * swEnvS) swArmed = true;
                 if (swClosing) { swGain -= swClose; if (swGain <= 0) { swGain = 0; swClosing = false; } }
                 else swGain = std::min(1.0, swGain + swStep);
                 a *= swGain * swGain * (3 - 2 * swGain);
-            } else { swGain = 1; swClosing = false; swArmed = true; }
+            } else {   // switched out: the attenuator opens over 20 ms, not at once
+                swClosing = false; swArmed = true;
+                if (swGain < 1) { swGain = std::min(1.0, swGain + swOff); a *= swGain * swGain * (3 - 2 * swGain); }
+            }
         }
         // the air, in stereo from here: chorus -> echo -> reverb, each adding to the dry
         double L = a, R = a;
         if (chorusOn) chorus.tick(a, a, L, R);
-        if (echoMix > 0) { double dl, dr; echo.tick(L, R, dl, dr); L += echoMix * dl; R += echoMix * dr; }
-        if (revMix > 0) { double hl, hr; reverb.tick(L, R, hl, hr); L += revMix * hl; R += revMix * hr; }
-        oL = L * gOut; oR = R * gOut;
+        // the mixes and the output level glide (5 ms): a mix turned to 0 fades the effect's tail out, then it stops running
+        sEcho += aSm * (echoMix - sEcho); sRev += aSm * (revMix - sRev); sOut += aSm * (gOut - sOut);
+        if (echoMix == 0 && sEcho < 1e-4) sEcho = 0;
+        if (revMix == 0 && sRev < 1e-4) sRev = 0;
+        if (sEcho > 0) { double dl, dr; echo.tick(L, R, dl, dr); L += sEcho * dl; R += sEcho * dr; }
+        if (sRev > 0) { double hl, hr; reverb.tick(L, R, hl, hr); L += sRev * hl; R += sRev * hr; }
+        oL = L * sOut; oR = R * sOut;
         RND_LAP(FX);
     }
 
@@ -729,7 +746,7 @@ private:
     jk::CSStage v1; jk::GainFollower tb; JPair pi, pp; CoupledGate ga, gb;
     jk::Network<3> vol; jk::Network<6> stack; jk::Network<3> spk; jk::Network<2> fbN;
     Biquad cutA, cutB, mixHP, otHP, otLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
-    double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5; bool fbOn = false, clipOn = false;
+    double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, masS = 0.5; bool fbOn = false, clipOn = false;   // masS: Master, gliding (5 ms)
     // the Clip stage: its input coupling (1u into 39k + 4.7k), the drive stage's dt / 2 Cf, its coefficients at the pot's
     // setting, the feedback capacitor's voltage and the last inverting-input voltage
     OnePole clipIn; double clipCA = 0, clipA = 0, clipB = 0, clipLin = 1, clipSat = 1, clipVc = 0, clipFb = 0;
@@ -751,7 +768,8 @@ private:
     static constexpr double kClipRs = 4.7e3, kClipMake = 1 + 36.5e3 / 10e3, kSwing = 13.5;
     // effects
     Chorus chorus; Echo echo; Reverb reverb; Pedal pedal;
-    bool chorusOn = false, swellOn = false, pedalOn = false; double echoMix = 0, revMix = 0;
+    bool chorusOn = false, swellOn = false, pedalOn = false; double echoMix = 0, revMix = 0, sEcho = 0, sRev = 0, sOut = 1, aSm = 0.004;
+    double swA = 0.3, swR = 0.002, swS = 0.0005, swOff = 0.001;
     double swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0, swClose = 0.01; bool swArmed = true, swClosing = false;
 
     // amps of LM3886 output current per unit of the speaker network's port current (model volts -> speaker volts / ohms)
@@ -759,12 +777,11 @@ private:
     // SAG (v2.2): the supply's source impedance, put back. The power pair runs on its own 24 V rail, an LM317 (from the +35 V
     // rail) set by R1 249R (out to adjust) and R2 4.53k (adjust to ground) with 1u across R2: R1 carries a fixed 5 mA, so
     // the adjust node is just R2 || 1u (4.5 ms). The current drive's 0.1R sense resistor -> a precision full-wave rectifier
-    // x20 (2 V per amp of the power amp's output current) -> an ideal diode (TL072) into 1u through 2.2k (the droop: 2.2 ms),
-    // bled by 47k (the recovery: 47 ms) -> the Sag pot (100k lin, a divider, with 33k from its wiper to its top: 0.72 of the
-    // way at 5) -> a V-to-I converter (TL072 + BC550, 820R emitter; its input clamped at 1.2 V by an LM385-1.2) that sinks
-    // current from the adjust node. So the rail droops by 4.53k x the sink current, at most 6.6 V: the load current times an
-    // emulated source resistance (11 ohm at Sag 10, at the peak of the current), as a valve amp's supply sags under its
-    // output stage. It droops within milliseconds of
+    // x40 (4 V per amp of the power amp's output current) -> an ideal diode (TL072) into 1u through 2.2k (the droop: 2.2 ms),
+    // bled by 100k (the recovery: 0.1 s) -> the Sag pot (100k lin, a divider) -> a V-to-I converter (TL072 + BC550, 820R
+    // emitter; its input clamped at 1.2 V by an LM385-1.2) that sinks current from the adjust node. So the rail droops by
+    // 4.53k x the sink current, at most 6.6 V: the load current times an emulated source resistance (22 ohm at Sag 10, at the
+    // peak of the current), as a valve amp's supply sags under its output stage. It droops within milliseconds of
     // a hard attack, stays down while the playing loads it and recovers as the notes decay. Nothing else moves it: no
     // term for overdrive, no slower stage.
     // The rail feeds the pair's drains and its bias: 100k from the rail and 95k from -15 V into a TL072 follower, 4.0 V at
@@ -772,11 +789,10 @@ private:
     // (so the gates follow the bias at once). As the rail sinks, the pair's tail current sinks faster than the rail, so its
     // swing shrinks: hard picking breaks up earlier and squeezes, soft picking barely draws on the supply and stays as it
     // was. Sag 0 switches the converter off; once the rail is back at 24 V the circuit is out (the bias exactly 4 V).
-    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagVmax = 1.2, kSagRect = 2.0, kSagRA = 2.2e3, kSagRR = 47e3, kSagCE = 1e-6, kSagRE = 820;
-    static constexpr double kBiasS = 95e3 / (100e3 + 95e3), kBiasN = 100e3 / (100e3 + 95e3) * 15;   // rail x 95k / 195k - 15 V x 100k / 195k
-    // the Sag pot's wiper (100k lin, its wiper also fed from the top through 33k), as a fraction of the top
-    static constexpr double kSagLawR = 33e3;
-    static double sagLaw(double x) { if (x <= 0) return 0; if (x >= 1) return 1; const double gu = 1 / (100e3 * (1 - x)) + 1 / kSagLawR; return gu / (gu + 1 / (100e3 * x)); }
+    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagVmax = 1.2, kSagRect = 4.0, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 820;
+    static constexpr double kBiasS = 95e3 / (100e3 + 95e3), kBiasN = 100e3 / (100e3 + 95e3) * 15;   // rail x 95k / 195k - 15 V x 100k / 195k   // rail x 95k / 195k - 15 V x 100k / 195k
+    // the Sag pot's wiper (100k lin, a divider), as a fraction of the top
+    static double sagLaw(double x) { return clampd(x, 0, 1); }
     inline void sagStep(double iOut) {
         const double dt = 1 / FSI, v = kSagRect * std::abs(iOut);
         iSense += dt / kSagCE * ((v > iSense ? (v - iSense) / kSagRA : 0.0) - iSense / kSagRR);   // iSense: the hold capacitor's voltage
@@ -828,7 +844,7 @@ private:
         // tone stack (Body is its mid resistor), Master, then the phase inverter with the Glass feedback at its second gate
         const double st = stack.process(x);
         if (probe) probe[3] = st;
-        const double vg = mixHP.process(st * masA * kMix);
+        const double vg = mixHP.process(st * masS * kMix);
         RND_LAP(STACK);
 #if RND_REFERENCE
         pi.solve(kPiBias + vg, kPiBias - kFbA * vfb);
@@ -960,14 +976,16 @@ private:
             { const double rf = kClipRf0 + kClipPot * taperA(clampd(p.clip / 10, 0, 1));
               clipA = clipCA / rf; clipB = clipCA / kClipRg; clipLin = 1 / (1 + clipA); clipSat = 1 / (1 + clipA + clipB); }
             // Top Boost stack, scaled: buffer -> 100R -> 500p -> treble 100k log; treble end B -> bass 100k log -> gnd;
-            // end B -> 220n -> M -> 220n -> bass wiper; bass wiper -> Body (330R + 10k audio) -> gnd; M -> 10k -> in; load 40k
+            // end B -> 220n -> M -> 220n -> bass wiper; bass wiper -> Body (330R + 10k audio) -> gnd; M -> 10k -> in; load 40k.
+            // End B reaches the bass pot's top through 33k (2.2): without it, at full Bass end B was shorted through the bass pot
+            // to the wiper and Body to ground, and the lows fell by 17 dB between Bass 9 and 10
             const double tt = clampd(taperA(clampd(p.treble / 10, 0.002, 0.998)), 0.001, 0.999), bb = clampd(taperA(clampd(p.bass / 10, 0.002, 0.998)), 0.001, 0.999);
             const double rBody = 330 + 10e3 * taperA(clampd(p.body / 10, 0, 1));
             stack.clear(); stack.rs = 100;
             stack.C(0, 1, 500e-12);
             stack.R(1, 5, 100e3 * (1 - tt));
             stack.R(5, 2, 100e3 * tt);
-            stack.R(2, 4, 100e3 * (1 - bb));
+            stack.R(2, 4, 100e3 * (1 - bb) + 33e3);   // (2.2: 33k in series with the bass pot's top, so at full Bass the treble pot's bottom is not shorted to Body)
             stack.R(4, -1, 100e3 * bb + 1);
             stack.C(2, 3, 220e-9);
             stack.C(3, 4, 220e-9);
@@ -998,7 +1016,7 @@ private:
         // it has recovered)
         sagOn = p.sag >= 0.05; gSag = sagOn ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0; if (sagOn) sagRun = true;
         // an effect switched in starts from rest (no stale tail from the last time it was on)
-        const bool wasPedal = pedalOn, wasChorus = chorusOn, wasEcho = echoMix > 0, wasRev = revMix > 0;
+        const bool wasPedal = pedalOn, wasChorus = chorusOn, wasEcho = echoMix > 0 || sEcho > 0, wasRev = revMix > 0 || sRev > 0;
         pedalOn = p.drive >= 0.05; pedal.set(p.drive, p.fuzz, p.level);   // Drive 0: the relay takes the pedal out
         chorusOn = p.chorus >= 0.05; chorus.set(p.chorus, p.rate, p.chorusFb);
         echoMix = p.delayMix >= 0.05 ? p.delayMix / 10 * 0.8 : 0; echo.set(p.delayMs, p.feedback, p.age);
@@ -1009,6 +1027,7 @@ private:
             if (chorusOn && !wasChorus) chorus.reset();
             if (echoMix > 0 && !wasEcho) echo.reset();
             if (revMix > 0 && !wasRev) reverb.reset();
+        } else { echo.snap(); reverb.snap(); sEcho = echoMix; sRev = revMix; sOut = std::pow(10.0, p.trimDb / 20); masS = clampd(taperMaster(p.master / 10), 0.001, 1);
         }
         swellOn = p.swell > 0.05;
         swStep = swellOn ? 1.0 / (0.16 * p.swell * fs) : 1; swClose = 1.0 / (0.002 * fs);
