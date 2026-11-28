@@ -91,6 +91,34 @@ struct Biquad {
         const double A = std::pow(10.0, gdb / 40), w = 2 * kPi * f0 / fs, al = std::sin(w) / (2 * q), a0 = 1 + al / A;
         set((1 + al * A) / a0, -2 * std::cos(w) / a0, (1 - al * A) / a0, -2 * std::cos(w) / a0, (1 - al / A) / a0);
     }
+    // Matched second-order sections (M. Vicanek, "Matched Second Order Digital Filters", 2016): poles by impulse invariance,
+    // zeros chosen so the magnitude matches the analog prototype at DC, at f0 and at Nyquist. Close to the analog response
+    // almost to Nyquist (no bilinear cramping), for a filter run at the base sample rate. The same prototypes as hp2/lp2/peak.
+    struct Matched { double a1, a2, A0, A1, A2, p0, p1, p2; };
+    static Matched matched(double f0, double Q, double fs) {
+        const double w0 = 2 * kPi * f0 / fs, z = 1 / (2 * Q); Matched m;
+        m.a1 = z <= 1 ? -2 * std::exp(-z * w0) * std::cos(std::sqrt(1 - z * z) * w0) : -2 * std::exp(-z * w0) * std::cosh(std::sqrt(z * z - 1) * w0);
+        m.a2 = std::exp(-2 * z * w0);
+        m.A0 = (1 + m.a1 + m.a2) * (1 + m.a1 + m.a2); m.A1 = (1 - m.a1 + m.a2) * (1 - m.a1 + m.a2); m.A2 = -4 * m.a2;
+        m.p1 = std::sin(w0 / 2) * std::sin(w0 / 2); m.p0 = 1 - m.p1; m.p2 = 4 * m.p0 * m.p1;
+        return m;
+    }
+    void mlp2(double f0, double Q, double fs) {
+        const Matched m = matched(f0, Q, fs);
+        const double R1 = (m.A0 * m.p0 + m.A1 * m.p1 + m.A2 * m.p2) * Q * Q, B0 = m.A0, B1 = (R1 - B0 * m.p0) / m.p1;
+        const double c0 = 0.5 * (std::sqrt(B0) + std::sqrt(B1)); set(c0, std::sqrt(B0) - c0, 0, m.a1, m.a2);
+    }
+    void mhp2(double f0, double Q, double fs) {
+        const Matched m = matched(f0, Q, fs);
+        const double c0 = std::sqrt(m.A0 * m.p0 + m.A1 * m.p1 + m.A2 * m.p2) * Q / (4 * m.p1); set(c0, -2 * c0, c0, m.a1, m.a2);
+    }
+    void mpeak(double f0, double gdb, double q, double fs) {   // gain gdb at f0, q as in peak()
+        const double A = std::pow(10.0, gdb / 40), G = A * A; const Matched m = matched(f0, A * q, fs);
+        const double R1 = (m.A0 * m.p0 + m.A1 * m.p1 + m.A2 * m.p2) * G * G, R2 = (-m.A0 + m.A1 + 4 * (m.p0 - m.p1) * m.A2) * G * G;
+        const double B0 = m.A0, B2 = (R1 - R2 * m.p1 - B0) / (4 * m.p1 * m.p1), B1 = R2 + B0 + 4 * (m.p1 - m.p0) * B2;
+        const double W = 0.5 * (std::sqrt(B0) + std::sqrt(B1)), c0 = 0.5 * (W + std::sqrt(W * W + B2));
+        set(c0, 0.5 * (std::sqrt(B0) - std::sqrt(B1)), -B2 / (4 * c0), m.a1, m.a2);
+    }
 };
 
 struct Butter8 {   // 8th-order Butterworth low-pass for the oversampling filters
@@ -362,7 +390,12 @@ public:
             RND_LAP(DOWN);
             if (k == 0) ydec = y;
         }
+#if RND_REFERENCE
         double a = ydec * gAmp;
+#else
+        double a = cabBase(ydec) * gAmp;
+        RND_LAP(CAB);
+#endif
         // swell: an onset restarts a slow fade-in (an envelope follower opening a JFET attenuator)
         if (swellOn) {
             const double ax = std::abs(x);
@@ -549,9 +582,15 @@ private:
         RND_LAP(SAG);
         vfb = fbOn ? fbN.process(vs) : 0;
         RND_LAP(FB);
+#if RND_REFERENCE
         const double out = cab(vs);
         RND_LAP(CAB);
         return out;
+#else
+        const double out = cabInner(vs);
+        RND_LAP(CAB);
+        return out;
+#endif
     }
 
     inline double cab(double x) { if (!p.cabOn) return x; return cab6.process(cab5.process(cab4.process(cab3.process(cab2.process(cab1.process(cab0.process(x))))))); }
@@ -559,10 +598,23 @@ private:
     // setting to the average of captures of an AC30, a JC-120 and an Orange clean playing the same DI (each family weighted
     // equally): 1.3 dB rms. HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
     static constexpr double kCab[18] = {184.0982, 1.6024, 899.9862, 7.6785, 0.3000, 1126.8211, -8.9982, 4.0000, 5558.4514, 12.9129, 2.1364, 1660.7148, -11.9755, 2.7108, 1715.0519, 1.6549, 3779.9146, 2.5000};
+#if RND_REFERENCE
     void setCab(const double* c) {
         cab0.hp2(c[0], c[1], FSI); cab1.peak(c[2], c[3], c[4], FSI); cab2.peak(c[5], c[6], c[7], FSI);
         cab3.peak(c[8], c[9], c[10], FSI); cab4.peak(c[11], c[12], c[13], FSI); cab5.lp2(c[14], c[15], FSI); cab6.lp2(c[16], c[17], FSI);
     }
+#else
+    // the cab is linear and after the last nonlinearity (Glass feeds back from the speaker, before it), so its high-pass and
+    // four peaks run after the output converter at the base rate, as matched sections of the same prototypes. Its two
+    // low-passes stay at the inner rate, before the converter: they also take the amp's ultrasonic content down before the
+    // decimation filter (which alone leaves it about 50 dB down at 40 kHz, folding onto 8 kHz)
+    void setCab(const double* c) {
+        cab0.mhp2(c[0], c[1], fs); cab1.mpeak(c[2], c[3], c[4], fs); cab2.mpeak(c[5], c[6], c[7], fs);
+        cab3.mpeak(c[8], c[9], c[10], fs); cab4.mpeak(c[11], c[12], c[13], fs); cab5.lp2(c[14], c[15], FSI); cab6.lp2(c[16], c[17], FSI);
+    }
+    inline double cabBase(double x) { if (!p.cabOn) return x; return cab4.process(cab3.process(cab2.process(cab1.process(cab0.process(x))))); }
+    inline double cabInner(double x) { if (!p.cabOn) return x; return cab6.process(cab5.process(x)); }
+#endif
 
     void update(const Params& np, bool force) {
         const bool tone = force || np.treble != p.treble || np.bass != p.bass || np.body != p.body || np.volume != p.volume || np.cut != p.cut

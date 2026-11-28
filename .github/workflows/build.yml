@@ -30,7 +30,7 @@ jobs:
         run: cmake --build build --config Release --parallel 4 --target Rindu_All Rindu_CLAP
       - name: Tests
         run: |
-          cmake --build build --config Release --target rindu_tests
+          cmake --build build --config Release --target rindu_tests rindu_tests_reference
           ctest --test-dir build -C Release --output-on-failure
       - name: Sanity suite (blocking, touch, aliasing, stability, knobs, sample rates, channels with effects)
         if: runner.os == 'macOS'

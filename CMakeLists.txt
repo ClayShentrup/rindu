@@ -62,3 +62,7 @@ target_link_libraries(rindu_screenshot PRIVATE RinduFonts)
 enable_testing()
 add_executable(rindu_tests tests/rindu_tests.cpp)
 add_test(NAME rindu_tests COMMAND rindu_tests)
+# the same tests on the reference engine, against its own goldens (tests/golden/reference): it stays buildable as it was
+add_executable(rindu_tests_reference tests/rindu_tests.cpp)
+target_compile_definitions(rindu_tests_reference PRIVATE RND_REFERENCE=1)
+add_test(NAME rindu_tests_reference COMMAND rindu_tests_reference)

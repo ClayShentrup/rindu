@@ -10,6 +10,8 @@ tools/fit/*.json
 samples/out/
 docs/screenshot_*.png
 !tests/golden/*.f32
+!tests/golden/reference/*.f32
 hardware/spice/jfet_check
 hardware/spice/valve_curves
 hardware/verify/plugin_nodes
+work/

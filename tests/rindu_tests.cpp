@@ -1,6 +1,7 @@
 // rindu_tests — short synthetic signals, each aimed at one property of the engine, plus golden input/output pairs.
 //   rindu_tests              run everything (exit code 1 on any failure)
 //   rindu_tests --update     rewrite tests/golden/*.f32 from the current engine (only when the sound is meant to change)
+//   rindu_tests_reference    the same tests on the reference engine (-DRND_REFERENCE=1), against tests/golden/reference
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <cmath>
 #include <complex>
@@ -122,7 +123,8 @@ template <int N> struct RefNetwork {
 // ---------------------------------------------------------------- golden input/output pairs
 struct Golden { const char* name; Params p; double seconds; };
 static std::string goldenDir() {
-    std::string f = __FILE__; const size_t s = f.find_last_of("/\\"); return (s == std::string::npos ? std::string(".") : f.substr(0, s)) + "/golden/";
+    // the reference engine (-DRND_REFERENCE=1) keeps its own goldens: it stays the engine it was
+    std::string f = __FILE__; const size_t s = f.find_last_of("/\\"); return (s == std::string::npos ? std::string(".") : f.substr(0, s)) + (RND_REFERENCE ? "/golden/reference/" : "/golden/");
 }
 
 int main(int argc, char** argv) {
