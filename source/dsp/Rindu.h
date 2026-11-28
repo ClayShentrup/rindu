@@ -346,6 +346,7 @@ struct CoupledGate {
 class Engine {
 public:
     void prepare(double sampleRate) {
+        OS = kFixedOS > 0 ? kFixedOS : std::max(1, (int)std::ceil(kInnerMin / sampleRate - 1e-9));
         fs = sampleRate; FSI = fs * OS;
         aaup.set(19000, FSI); aadn.set(19000, FSI);
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
@@ -415,10 +416,20 @@ public:
     }
 
 private:
-#ifndef RND_OS
-#define RND_OS 8
+    // Oversampling. The reference engine runs 8x at every host rate. The normal build picks the smallest factor that keeps the
+    // inner rate at 352.8 kHz (8 x 44.1 kHz) or above: 8x at 44.1 and 48 kHz, 4x at 88.2 and 96, 2x at 176.4 and 192, so a
+    // high host rate no longer multiplies the work. Fewer than 8x at 48 kHz fails the reference set's aliasing rule (no more
+    // than 3 dB above the reference): 7x by up to 5 dB on tones between the two the checker gates on, 6x by 7.5 dB, 4x by 20.
+    // -DRND_OS=n fixes the factor at n instead.
+#if defined(RND_OS)
+    static constexpr int kFixedOS = RND_OS;
+#elif RND_REFERENCE
+    static constexpr int kFixedOS = 8;
+#else
+    static constexpr int kFixedOS = 0;
 #endif
-    static constexpr int OS = RND_OS;
+    static constexpr double kInnerMin = 352800;
+    int OS = 8;
     // level translation between stages, from the SPICE transfer-curve matches (hardware/spice/*.json)
     static constexpr double kPad = 0.175 * 1e6 / 1.068e6;   // the input pad: J201 gate volts per guitar volt (0.168 matched, +0.37 dB for V1's small-signal gain)
     static constexpr double kPadR = 82e3;                   // its Thevenin resistance
