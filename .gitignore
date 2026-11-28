@@ -15,3 +15,4 @@ hardware/spice/jfet_check
 hardware/spice/valve_curves
 hardware/verify/plugin_nodes
 work/
+hardware/verify/drive_nodes

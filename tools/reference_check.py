@@ -38,10 +38,14 @@ BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .
 
 # the amp's knobs at the plug-in's defaults (source/PluginProcessor.cpp) with every effect off; every render names every knob
 DEFAULTS = {"volume": 3, "treble": 6, "bass": 4, "body": 3, "cut": 3, "master": 7, "glass": 2, "clip": 0, "sag": 0,
-            "chorus": 0, "rate": 3, "delaymix": 0, "delayms": 250, "feedback": 4, "hallmix": 0, "decay": 6, "swell": 0,
-            "trim": 0, "involts": 1.6}
+            "drive": 0, "fuzz": 0, "level": 5,
+            "chorus": 0, "rate": 3, "chfb": 0, "echo": 0, "time": 380, "repeats": 4, "age": 3, "reverb": 0, "decay": 5, "shimmer": 0,
+            "swell": 0, "trim": 0, "involts": 1.6}
 TORN = {"volume": 7, "treble": 5, "bass": 4, "body": 3, "cut": 4, "master": 9, "glass": 0, "sag": 4}
 EMBER = {"volume": 7, "treble": 5, "bass": 5, "body": 9, "cut": 4, "master": 10, "glass": 3}
+def preset(vo, tr, ba, bo, cu, ma, gl, cl, sa, dr, fz, lv, ch, ra, cf, ec, ti, re, ag, rv, de, sh, sw):   # PluginProcessor.cpp's order
+    return dict(volume=vo, treble=tr, bass=ba, body=bo, cut=cu, master=ma, glass=gl, clip=cl, sag=sa, drive=dr, fuzz=fz, level=lv,
+                chorus=ch, rate=ra, chfb=cf, echo=ec, time=ti, repeats=re, age=ag, reverb=rv, decay=de, shimmer=sh, swell=sw)
 SETTINGS = {
     "default": {},
     "bare chime": {"volume": 2, "treble": 6, "bass": 4, "body": 2, "cut": 2, "glass": 0},
@@ -53,22 +57,26 @@ SETTINGS = {
     "sag 5": dict(TORN, master=8, sag=5),
     "sag 10": dict(EMBER, sag=10),
     "all on 10": {k: 10 for k in ("volume", "treble", "bass", "body", "cut", "master", "glass", "clip", "sag")},
+    # the pedal in front (its tables and gate solves run inside the oversampled amp)
+    "drive 3": {"drive": 3}, "drive 6": {"drive": 6}, "drive 10": {"drive": 10},
+    "drive 6, fuzz 5": {"drive": 6, "fuzz": 5}, "drive 10, fuzz 10, level 10": {"drive": 10, "fuzz": 10, "level": 10},
     # the effects, typical and at their maxima (their modulation starts at phase 0 in every render, so renders repeat exactly)
     "chorus 3": {"chorus": 3, "rate": 3},
-    "chorus 10, rate 10": {"chorus": 10, "rate": 10},
-    "echoes 3": {"delaymix": 3, "delayms": 250, "feedback": 4},
-    "echoes 10, 900 ms, repeats 10": {"delaymix": 10, "delayms": 900, "feedback": 10},
-    "hall 3": {"hallmix": 3, "decay": 6},
-    "hall 10, decay 10": {"hallmix": 10, "decay": 10},
+    "chorus 10, rate 10, feedback 10": {"chorus": 10, "rate": 10, "chfb": 10},
+    "echo 3": {"echo": 3, "time": 380, "repeats": 4},
+    "echo 10, 1000 ms, repeats 10, digital": {"echo": 10, "time": 1000, "repeats": 10, "age": 0},
+    "echo 6, tape": {"echo": 6, "time": 300, "repeats": 6, "age": 10},
+    "reverb 4": {"reverb": 4, "decay": 5},
+    "reverb 10, decay 10, shimmer 10": {"reverb": 10, "decay": 10, "shimmer": 10},
     "swell 3": {"swell": 3},
     "swell 10": {"swell": 10},
-    # the presets with effects (source/PluginProcessor.cpp)
-    "preset Kintsugi Station": {"chorus": 3, "rate": 3, "delaymix": 3, "delayms": 250, "feedback": 4, "hallmix": 3, "decay": 6},
-    "preset Glass and Water": {"volume": 4, "treble": 6, "bass": 4, "body": 7, "cut": 2, "master": 5, "glass": 9, "chorus": 5, "rate": 3,
-                               "delaymix": 2, "delayms": 330, "feedback": 3, "hallmix": 3, "decay": 5},
-    "preset Torn Chime": dict(TORN, chorus=2, rate=3, delaymix=3, delayms=250, feedback=4, hallmix=3, decay=5),
-    "preset Swell and Cathedral": {"volume": 4, "treble": 5, "bass": 4, "body": 6, "cut": 3, "master": 6, "glass": 7, "clip": 3, "chorus": 3,
-                                   "rate": 2, "delaymix": 5, "delayms": 480, "feedback": 6, "hallmix": 7, "decay": 10, "swell": 6},
+    # the presets (source/PluginProcessor.cpp)
+    "preset Kintsugi Station": preset(3, 6, 4, 3, 3, 7, 2, 0, 0, 0, 0, 5, 3, 3, 0, 3, 380, 4, 3, 4, 5, 0, 0),
+    "preset Dimension Wash": preset(3, 6, 4, 3, 3, 7, 3, 0, 0, 0, 0, 5, 4, 2, 0, 2, 420, 3, 2, 6, 7, 0, 0),
+    "preset Underwater Glass": preset(4, 6, 4, 6, 2, 6, 7, 0, 0, 0, 0, 5, 8, 2.5, 6, 3, 300, 4, 4, 4, 6, 0, 0),
+    "preset Tape and Embers": preset(4, 5, 5, 7, 4, 8, 2, 0, 2, 3, 0, 5, 2, 2, 0, 4, 360, 5, 9, 3, 5, 0, 0),
+    "preset Honey and Fuzz": preset(3, 6, 4, 5, 4, 7, 2, 0, 0, 6, 5, 5, 3, 3, 0, 4, 480, 5, 6, 5, 6, 0, 0),
+    "preset Swell and Cathedral": preset(4, 5, 4, 6, 3, 6, 6, 3, 0, 0, 0, 5, 3, 2, 0, 5, 520, 6, 3, 8, 9, 4, 6),
 }
 DIS = ["the-puzzle-remains-lead", "shape-of-the-almost-rhythm", "shape-of-the-almost-chorus-lead", "red-rocks-riff"]
 SPEC = os.path.join(ROOT, "tests", "sanity", "rindu.json")
@@ -124,7 +132,9 @@ def alias_exact(y, f):
 
 def alias_cases(spec):
     base = dict(spec["fixed"]); base.update(spec["base"])
-    return {n: dict(base, **k) for n, k in amp_sanity.hot_corners(amp_sanity.Amp(spec))}
+    c = {n: dict(base, **k) for n, k in amp_sanity.hot_corners(amp_sanity.Amp(spec))}
+    for n, k in (("pedal: drive 10", {"drive": 10}), ("pedal: drive 10, fuzz 10", {"drive": 10, "fuzz": 10})): c[n] = dict(base, **k)   # v2.2
+    return c
 
 
 def measure(render, pool, ref_render=None):

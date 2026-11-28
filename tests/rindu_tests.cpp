@@ -89,6 +89,8 @@ static Params P(std::initializer_list<std::pair<const char*, double>> kv) {
         else if (s == "cut") p.cut = v; else if (s == "master") p.master = v; else if (s == "glass") p.glass = v; else if (s == "clip") p.clip = v;
         else if (s == "chorus") p.chorus = v; else if (s == "rate") p.rate = v; else if (s == "delaymix") p.delayMix = v; else if (s == "delayms") p.delayMs = v;
         else if (s == "feedback") p.feedback = v; else if (s == "hallmix") p.hallMix = v; else if (s == "decay") p.decay = v; else if (s == "swell") p.swell = v; else if (s == "sag") p.sag = v;
+        else if (s == "drive") p.drive = v; else if (s == "fuzz") p.fuzz = v; else if (s == "level") p.level = v; else if (s == "chfb") p.chorusFb = v;
+        else if (s == "age") p.age = v; else if (s == "shimmer") p.shimmer = v;
         else if (s == "cab") p.cabOn = v > 0.5;
     }
     return p;
@@ -139,6 +141,10 @@ int main(int argc, char** argv) {
         {"clip_lead", P({{"volume", 4}, {"body", 5}, {"clip", 7}}), 0.3},
         {"chorus", P({{"chorus", 6}, {"rate", 3}}), 0.4},
         {"echoes_hall", P({{"volume", 3}, {"delaymix", 6}, {"delayms", 120}, {"feedback", 6}, {"hallmix", 5}}), 0.5},
+        {"chorus_feedback", P({{"chorus", 9}, {"rate", 6}, {"chfb", 8}}), 0.4},
+        {"tape_shimmer", P({{"delaymix", 6}, {"delayms", 90}, {"feedback", 7}, {"age", 9}, {"hallmix", 6}, {"decay", 8}, {"shimmer", 8}}), 0.5},
+        {"pedal_od", P({{"drive", 5}}), 0.3},
+        {"pedal_blend", P({{"drive", 7}, {"fuzz", 5}, {"level", 6}}), 0.3},
         {"swell", P({{"swell", 3}}), 0.5},
         {"sag", P({{"volume", 7}, {"treble", 5}, {"cut", 4}, {"master", 9}, {"glass", 0}, {"sag", 7}}), 0.5},
     };
@@ -309,6 +315,87 @@ int main(int argc, char** argv) {
             check(finite && peak < 20, (nm + ": 8x-hot input stays finite and bounded").c_str(), "peak %.2f (limit %.0f)", finite ? peak : 1e9, 20);
             const double tail = rms(o.L, (size_t)(3.5 * FS), o.L.size());
             check(tail < 1e-5, (nm + ": silent 2.5 s after the playing stops").c_str(), "rms %.2g (limit %.0g)", tail, 1e-5);
+        }
+    }
+
+    std::printf("the pedal in front\n");
+    {
+        // Drive 0 takes it out of the path, whatever Fuzz and Level say
+        const auto x = plucks(0.5); Params a = P({{"volume", 4}}), b = P({{"volume", 4}, {"drive", 0}, {"fuzz", 7}, {"level", 9}});
+        const Out oa = render(a, x), ob = render(b, x); double d = 0; for (size_t i = 0; i < oa.L.size(); ++i) d = std::max(d, std::abs(oa.L[i] - ob.L[i]));
+        check(d == 0, "drive 0: the pedal is switched out (bit-identical)", "%.2g (limit %.0f)", d, 0);
+        // its stage tables against the exact solve (JfetKit's GainFollower, a follower's own equation), across their range
+        double e = 0;
+        for (int which = 0; which < 2; ++which) {
+            jk::GainFollower gf; gf.a.Vdd = 9; gf.a.Rd = 15e3; gf.a.Rs1 = 0; gf.a.Rs2 = which ? 1e-6 : 470; gf.a.Cs = 0; gf.Rf = 10e3; gf.prepare(384000);
+            const StageTable& t = which ? Pedal::fz() : Pedal::od(); double vs;
+            for (double v = 0; v > -13.9; v -= 0.01) gf.tick(v, 0, 0);
+            for (double v = -13.9; v < 2.9; v += 0.000731) { for (int k = 0; k < 3; ++k) gf.tick(v, 0, 0); e = std::max(e, std::abs(t(v, vs) - gf.vf)); }
+        }
+        // (largest within the cell where a stage enters triode, where the solution's curvature jumps: -80 dB of its swing)
+        check(e < 5e-4, "pedal stage tables: within 0.5 mV of the exact solve", "%.2g V (limit %.0g)", e, 5e-4);
+        // the conducting gates' tables against the exact clamp
+        Pedal q; q.prepare(384000); double ge = 0;
+        for (CoupledGate* g : {&q.odB, &q.fzB}) for (double u = g->vopen; u < 15.9; u += 0.000377) ge = std::max(ge, std::abs(g->clampTable(u) - jk::gateClampFast(u, g->rth, 0, g->vopen)));
+        check(ge < 1e-8, "pedal gate-conduction tables: within 10 nV of the exact clamp", "%.2g V (limit %.0g)", ge, 1e-8);
+        // knob moves mid-note: no click
+        for (int which = 0; which < 3; ++which) {
+            Engine en; en.prepare(FS); Params pp = P({{"drive", 5}, {"fuzz", 3}}); en.setParams(pp); double prev = 0, normal = 0, atMove = 0;
+            for (int i = 0; i < 96000; ++i) {
+                if (i == 48123) { if (which == 0) pp.drive = 5.3; else if (which == 1) pp.fuzz = 3.3; else pp.level = 5.3; en.setParams(pp); }
+                double l, r; en.tick(0.3 * std::sin(2 * kPi * 110 * i / FS), l, r); const double st = std::abs(l - prev); prev = l;
+                if (i > 24000 && i < 48000) normal = std::max(normal, st); if (i >= 48123 && i < 48200) atMove = std::max(atMove, st);
+            }
+            const char* kn[3] = {"a drive nudge", "a fuzz nudge", "a level nudge"};
+            check(atMove / normal < 2.5, (std::string(kn[which]) + " mid-note does not click").c_str(), "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
+        }
+    }
+    std::printf("the air: chorus, echo, reverb\n");
+    {
+        // the chorus's BBD clock stays inside the V3207's 10-200 kHz at every setting (delay = 1024 / (2 f_clock))
+        double fmin = 1e9, fmax = 0;
+        for (double c = 0.5; c <= 10; c += 0.5) for (double f = 0; f <= 10; f += 5) {
+            Chorus ch; ch.prepare(FS); ch.set(c, 5, f);
+            for (double tri : {-1.0, 1.0}) { const double fa = 1024 / (2 * ch.d0 / FS / (1 + ch.m * tri)); fmin = std::min(fmin, fa); fmax = std::max(fmax, fa); }
+        }
+        check(fmin >= 10e3 && fmax <= 200e3, "chorus: the BBD clock stays within 10-200 kHz", "%.0f Hz at most (limit %.0f)", fmax, 200e3);
+        // the reverb's decay time matches the knob (T60 from the Schroeder integral, -5 to -25 dB, of a burst's tail)
+        for (double dk : {0.0, 5.0, 10.0}) {
+            Reverb rv; rv.prepare(FS); rv.set(dk, 0); const int n = (int)(30 * FS); std::vector<double> y(n);
+            for (int i = 0; i < n; ++i) { const double x = i < 480 ? std::sin(2 * kPi * 440 * i / FS) * 0.3 : 0.0; double l, r; rv.tick(x, x, l, r); y[i] = l; }
+            std::vector<double> E(n + 1, 0.0); for (int i = n - 1; i >= 0; --i) E[i] = E[i + 1] + y[i] * y[i];
+            int i5 = 0, i25 = 0; for (int i = 0; i < n; ++i) { const double L = 10 * std::log10(E[i] / E[0] + 1e-300); if (!i5 && L < -5) i5 = i; if (!i25 && L < -25) { i25 = i; break; } }
+            const double t60 = 3.0 * (i25 - i5) / FS, want = 1.6 * std::pow(25 / 1.6, dk / 10);
+            char nm[96]; std::snprintf(nm, sizeof nm, "reverb decay %.0f: T60 within 25%% of %.1f s", dk, want);
+            check(std::abs(t60 / want - 1) < 0.25, nm, "%.2f s (limit %.2f off)", t60, 0.25 * want);
+        }
+        // every effect on 10 (feedback, repeats, shimmer too) dies away after the playing stops, and stays bounded
+        struct Mx { const char* name; Params p; };
+        for (auto& [name, p] : std::vector<Mx>{{"chorus 10, feedback 10, rate 10", P({{"chorus", 10}, {"chfb", 10}, {"rate", 10}})},
+                                                 {"echo 10, repeats 10, digital", P({{"delaymix", 10}, {"feedback", 10}, {"age", 0}, {"delayms", 1000}})},
+                                                 {"echo 10, repeats 10, tape", P({{"delaymix", 10}, {"feedback", 10}, {"age", 10}, {"delayms", 300}})},
+                                                 {"reverb 10, decay 10, shimmer 10", P({{"hallmix", 10}, {"decay", 10}, {"shimmer", 10}})}}) {
+            std::vector<float> x = plucks(1.0, 1.0); x.resize((size_t)(40 * FS), 0.f); const Out o = render(p, x); double pk = 0; bool fin = true;
+            for (double v : o.L) { fin = fin && std::isfinite(v); pk = std::max(pk, std::abs(v)); }
+            const double a2 = rms(o.L, (size_t)(1 * FS), (size_t)(3 * FS)), a40 = rms(o.L, (size_t)(38 * FS), o.L.size());
+            check(fin && pk < 2 && a40 < 0.05 * a2, (std::string(name) + ": bounded, and dying away").c_str(), "%.1f dB from 2 s to 40 s (limit -26)", 20 * std::log10(a40 / a2 + 1e-300), -26);
+        }
+        // switched in again, an effect starts from rest (no stale tail from the last time it was on)
+        Engine en; en.prepare(FS); Params pp = P({{"hallmix", 6}, {"delaymix", 6}, {"chorus", 5}}); en.setParams(pp); const auto x = plucks(0.5);
+        for (float v : x) { double l, r; en.tick(v, l, r); }
+        pp.hallMix = pp.delayMix = pp.chorus = 0; en.setParams(pp); for (int i = 0; i < 4800; ++i) { double l, r; en.tick(0, l, r); }
+        pp.hallMix = pp.delayMix = 6; en.setParams(pp); double st = 0; for (int i = 0; i < 48000; ++i) { double l, r; en.tick(0, l, r); st = std::max(st, std::abs(l)); }
+        check(st < 1e-6, "echo and reverb switched back in start from rest (only the amp's own decay)", "%.2g (limit %.0g)", st, 1e-6);
+        // knob moves mid-note: no click (the chorus's sweep and level glide)
+        for (int which = 0; which < 5; ++which) {
+            Engine e2; e2.prepare(FS); Params q = P({{"chorus", 5}, {"chfb", 3}, {"delaymix", 4}, {"hallmix", 4}}); e2.setParams(q); double prev = 0, normal = 0, atMove = 0;
+            for (int i = 0; i < 96000; ++i) {
+                if (i == 48123) { if (which == 0) q.chorus = 5.5; else if (which == 1) q.chorusFb = 3.5; else if (which == 2) q.age = 3.5; else if (which == 3) q.decay = 5.5; else q.shimmer = 0.5; e2.setParams(q); }
+                double l, r; e2.tick(0.3 * std::sin(2 * kPi * 110 * i / FS), l, r); const double s2 = std::abs(l - prev); prev = l;
+                if (i > 24000 && i < 48000) normal = std::max(normal, s2); if (i >= 48123 && i < 48200) atMove = std::max(atMove, s2);
+            }
+            const char* kn[5] = {"a chorus nudge", "a chorus feedback nudge", "an age nudge", "a decay nudge", "shimmer switched in"};
+            check(atMove / normal < 2.5, (std::string(kn[which]) + " mid-note does not click").c_str(), "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
         }
     }
 

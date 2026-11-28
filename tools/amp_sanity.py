@@ -22,7 +22,13 @@ What each check catches (all were real bugs in these amps):
                levels: no channel may drop out against the same setting without effects, and the two channels may not
                differ by more than 20 dB while playing (a one-channel collapse hides in a mono sum); an effect may lag the dry by one 10 ms frame, since a delayed
                wet-only channel's note onsets land in the next frame. Effects listed in
-               fx_dynamic (a volume swell) change the level on purpose and are only covered by the stability check
+               fx_dynamic (a volume swell) change the level on purpose and are only covered by the stability check;
+               fx_context gives an effect's other knobs while it is tested (a chorus's feedback, a reverb's shimmer)
+  pedal        (spec "pedal") a drive pedal built in front of the amp: at 0 it is switched out (bit-identical to the amp
+               alone, whatever its other knobs say) and the amp alone stays touch-sensitive; at the spec's sensible settings
+               the pedal + amp still clean up with softer picking, keep their dynamics, keep two-note chords apart instead of
+               turning them to mush (intermodulation), stay near the amp's own loudness; and the drive knob 0..10 doesn't
+               block or collapse (the sweep check, hiss reported as WARN as in the hot contexts). Limits in PEDAL.
 """
 import json, os, subprocess, sys, tempfile, time, argparse
 import numpy as np
@@ -45,6 +51,18 @@ LIMITS = {
     "alive_db": 1.0,            # a knob 0 vs 10 must move some third-octave band by this much
     "rate_level_db": 0.75,
     "rate_band_db": 2.0,        # max third-octave difference 60 Hz - 8 kHz between rates
+}
+# the pedal in front (t_pedal). Two-note chords, each note a steady integer-Hz sine, so in a 1 s window every harmonic of either
+# note lands on a multiple of its frequency and every intermodulation product (m f1 +/- n f2) on some other bin: their share
+# of the output, 20 Hz - 8 kHz, is how much the chord turns to mush. Calibration (Rindu 2.2): the amp alone -46 dB, a
+# moderate overdrive about -20 dB, a fuzz on 10 with the amp's own gain on 10 about -10 dB.
+PEDAL = {
+    "dyn_amp_db": 10.0,         # the amp alone (drive 0): output hard (0.2) minus soft (0.03) picking, 16.5 dB apart in
+    "dyn_pedal_db": 6.0,        # the same with the pedal at a sensible setting: not squashed to a wall
+    "touch_db": 3.0,            # distortion falls by this much from hard to soft picking, pedal + amp
+    "imd_db": -14.0,            # intermodulation share of two-note chords (low 100 + 126 Hz, middle 200 + 251 Hz), at 0.12 each
+    "level_lo_db": -6.0,        # loudness against the amp alone at the pedal's default level
+    "level_hi_db": 9.0,
 }
 
 # ---------------------------------------------------------------- test signals
@@ -148,7 +166,7 @@ class Report:
 # ---------------------------------------------------------------- the checks
 def t_stability(amp, R, pool, quick):
     print("stability: silence, tails, DC, NaN at corners and random settings")
-    ks = amp.s["knobs"] + amp.s.get("fx_knobs", []); rng = np.random.default_rng(7)
+    ks = amp.s["knobs"] + amp.s.get("fx_knobs", []) + amp.s.get("stability_knobs", []); rng = np.random.default_rng(7)
     cases = [("all 0", {k: 0 for k in ks}), ("all 10", {k: 10 for k in ks}), ("all 5", {k: 5 for k in ks}),
              ("base", {})] + [(f"random {i}", {k: round(float(rng.uniform(0, 10)), 1) for k in ks}) for i in range(4 if quick else 12)]
     burst = np.concatenate([pluck(110, 1.0, .5, np.random.default_rng(3)), np.zeros(int(0.2 * SR))])
@@ -161,7 +179,7 @@ def t_stability(amp, R, pool, quick):
         finite = np.all(np.isfinite(z)) and np.all(np.isfinite(y))
         sil = db(np.mean(z[SR:] ** 2)) if finite else 0; tail = db(np.mean(y[-SR // 2:] ** 2)) if finite else 0
         dc = 20 * np.log10(abs(y[int(0.2 * SR):].mean()) + 1e-12) if finite else 0
-        fx_on = any(kn.get(f, amp.s.get("base", {}).get(f, 0)) >= 0.05 for f in amp.s.get("fx_knobs", []))   # echoes and reverbs ring on by design
+        fx_on = any(kn.get(f, amp.s.get("base", {}).get(f, 0)) >= 0.05 for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", []))   # echoes and reverbs ring on by design
         ok = finite and sil < LIMITS["silence_dbfs"] and (fx_on or tail < LIMITS["tail_dbfs"]) and dc < LIMITS["dc_dbfs"]
         R.check("stability", name, ok, f"finite {finite}, silence {sil:.0f} dBFS, tail {tail:.0f} dBFS, DC {dc:.0f} dBFS"
                 + ("" if ok or name.startswith("all") or name == "base" else f"  [{kn}]"))
@@ -262,13 +280,86 @@ def t_rates(amp, R, pool, quick, di):
         ok = all(out[s][0] for s in out) and dl < LIMITS["rate_level_db"] and dbd < LIMITS["rate_band_db"]
         R.check("rates", n, ok, f"level spread {dl:.2f} dB, worst band {dbd:.1f} dB")
 
+def imd_share(y, f1, f2, sr=SR):
+    """share (dB) of a steady two-tone output, 20 Hz - 8 kHz, that is neither note nor a harmonic of either"""
+    seg = y[sr:2 * sr]; seg = seg - seg.mean(); Y = np.abs(np.fft.rfft(seg)) ** 2; k = np.arange(len(Y))
+    use = (k >= 20) & (k <= 8000); harm = (k % f1 == 0) | (k % f2 == 0)
+    return db(Y[use & ~harm].sum() / Y[use].sum())
+
+def two_tone(f1, f2, a, dur=2.0):
+    t = np.arange(int(dur * SR)) / SR
+    return a * (np.sin(2 * np.pi * f1 * t) + np.sin(2 * np.pi * f2 * t)) * np.minimum(1, t / 0.02)
+
+def t_pedal(amp, R, pool, quick, di):
+    ped = amp.s.get("pedal")
+    if not ped: return
+    print("pedal: switched out at 0, the amp a pedal platform; at sensible settings touch, dynamics, chords and level hold")
+    dk, others = ped["drive"], ped.get("others", {})
+    ctxs = [("base", {})] + [(c["name"], c["knobs"]) for c in ped.get("contexts", [])]   # the amp's clean settings: a platform
+    sens = ped["sensible"]
+    # 1. drive 0 is out, whatever the pedal's other knobs say
+    for n, k in ctxs:
+        a0, a1 = pool.map(lambda kn: amp.render(di[:int(6 * SR)], kn, keep_channels=True), (k, dict(k, **{dk: 0}, **others)))
+        d = float(np.max(np.abs(a0 - a1)))
+        R.check("pedal", f"{n}: drive 0 switches the pedal out", d == 0, f"largest difference {d:.2g} with {others}")
+    def dyn_touch(kn):
+        res = {}
+        for f in (110, 196):
+            for a in (0.03, 0.2):
+                y = amp.render(sine(f, a), kn); s = y[int(0.6 * SR):int(1.6 * SR)]
+                res[(f, a)] = (harmonic_shares(y, f)[0], 10 * np.log10(np.mean(s ** 2) + 1e-30))
+        dyn = min(res[(f, 0.2)][1] - res[(f, 0.03)][1] for f in (110, 196))
+        clean = min(res[(f, 0.2)][0] - res[(f, 0.03)][0] for f in (110, 196))
+        return dyn, clean
+    def chords(kn):
+        return max(imd_share(amp.render(two_tone(f1, f2, 0.12), kn), f1, f2) for f1, f2 in ((100, 126), (200, 251)))
+    # 2. the amp alone keeps its dynamics (touch is the touch check's)
+    for (n, k), (dyn, clean) in zip(ctxs, pool.map(lambda c: dyn_touch(dict(c[1], **{dk: 0})), ctxs)):
+        R.check("pedal", f"{n}, drive 0: dynamics", dyn >= PEDAL["dyn_amp_db"], f"hard minus soft picking {dyn:.1f} dB out for 16.5 dB in (min {PEDAL['dyn_amp_db']})")
+    # 3. sensible settings
+    cases = [(cn, ck, sk) for cn, ck in ctxs for sk in sens]
+    lv = lambda kn: loud_level(amp.render(di, kn))
+    res = list(pool.map(lambda c: (dyn_touch(dict(c[1], **c[2])), chords(dict(c[1], **c[2])), lv(dict(c[1], **c[2])), lv(dict(c[1], **{dk: 0}))), cases))
+    for (cn, ck, sk), ((dyn, clean), imd, l1, l0) in zip(cases, res):
+        bad = []
+        if clean < PEDAL["touch_db"]: bad.append(f"cleans up only {clean:.1f} dB")
+        if dyn < PEDAL["dyn_pedal_db"]: bad.append(f"dynamics {dyn:.1f} dB")
+        if imd > PEDAL["imd_db"]: bad.append(f"chords {imd:.1f} dB intermodulation")
+        if not PEDAL["level_lo_db"] <= l1 - l0 <= PEDAL["level_hi_db"]: bad.append(f"loudness {l1 - l0:+.1f} dB")
+        R.check("pedal", f"{cn}, {', '.join(f'{a} {b}' for a, b in sk.items())}", not bad, "; ".join(bad) if bad else
+                f"cleans up {clean:.1f} dB, dynamics {dyn:.1f} dB, chords {imd:.1f} dB intermodulation, loudness {l1 - l0:+.1f} dB")
+    # 4. the drive knob 0..10 at each blend: blocking, level collapse, crest (the sweep check; hiss as WARN)
+    ex = env_db(di); quiet = ex < np.percentile(ex, 8)
+    steps = [0, 2, 4, 6, 8, 10] if quick else list(range(11))
+    for bl in ped.get("sweep_blends", [{}]):
+        ys = list(pool.map(lambda v: amp.render(di, dict(bl, **{dk: v})), steps))
+        prev = None; best = -1e9; msgs = []; warns = []
+        for v, y in zip(steps, ys):
+            e = env_db(y); loud = e > e.max() - 15; lvl = np.mean(e[loud]); crest = 20 * np.log10(np.abs(y).max() / np.sqrt(np.mean(y ** 2)))
+            bad = []
+            if prev is not None:
+                d = (e - prev)[loud] < -6
+                runs = np.diff(np.flatnonzero(np.diff(np.concatenate([[0], d.astype(int), [0]]))))[::2] if d.any() else [0]
+                if d.mean() > LIMITS["dropout_frac"] or max(runs) * FL / SR * 1000 >= LIMITS["dropout_event_ms"]: bad.append(f"dropouts {d.mean() * 100:.1f}%")
+                if v >= 4 and pv >= 4 and crest > pcrest + LIMITS["crest_rise_db"]: bad.append(f"crest rose {crest - pcrest:.1f} dB")
+            if v >= 2 and lvl < best - LIMITS["level_dip_db"]: bad.append(f"level fell {best - lvl:.1f} dB")
+            noise = np.mean(e[quiet]) - lvl
+            if noise > LIMITS["noise_db"]: warns.append(f"{dk}={v}: {noise:.0f} dB")
+            if bad: msgs.append(f"{dk}={v}: " + ", ".join(bad))
+            if v >= 2: best = max(best, lvl)
+            prev = e; pcrest = crest; pv = v
+        name = f"{dk} 0..10" + (f" ({', '.join(f'{a} {b}' for a, b in bl.items())})" if bl else "")
+        if warns: R.check("pedal", name + " noise", False, "between-note hiss close to the playing: " + ", ".join(warns), warn_only=True)
+        R.check("pedal", name, not msgs, "; ".join(msgs) if msgs else "no blocking, no level collapse")
+
 def t_channels(amp, R, pool, quick, di):
     print("channels: each output channel on its own, with the effects in and out (a collapse in one channel hides in a mono sum)")
     fx = [f for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", [])]   # fx_dynamic (e.g. a swell) shape the level by design
     ex = env_db(di); act = ex > ex.max() - 30
     cases = [(n, k) for n, k in hot_corners(amp)]
     levels = [3, 6, 10] if not quick else [5, 10]
-    jobs = [(n, dict(k), None, 0) for n, k in cases] + [(n, dict(k, **{f: v}), f, v) for n, k in cases for f in fx for v in levels]
+    fxc = amp.s.get("fx_context", {})
+    jobs = [(n, dict(k), None, 0) for n, k in cases] + [(n, dict(k, **fxc.get(f, {}), **{f: v}), f, v) for n, k in cases for f in fx for v in levels]
     res = list(pool.map(lambda j: (j, amp.render(di, j[1], keep_channels=True)), jobs))
     ref = {j[0]: y for j, y in res if j[2] is None}
     for (n, kn, f, v), y in res:
@@ -288,8 +379,8 @@ def t_channels(amp, R, pool, quick, di):
         R.check("channels", name, not bad, "; ".join(bad) if bad else "both channels follow the playing")
 
 TESTS = {"stability": t_stability, "sweep": t_sweep, "touch": t_touch, "aliasing": t_alias, "continuity": t_continuity,
-         "alive": t_alive, "rates": t_rates, "channels": t_channels}
-NEEDS_DI = {"sweep", "continuity", "alive", "rates", "channels"}
+         "alive": t_alive, "rates": t_rates, "channels": t_channels, "pedal": t_pedal}
+NEEDS_DI = {"sweep", "continuity", "alive", "rates", "channels", "pedal"}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true")
