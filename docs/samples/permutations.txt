@@ -1,12 +1,17 @@
-01 Bare chime - volume 2, treble 6, bass 4, body 2, cut 2, glass 0 - no effects|volume=2 treble=6 bass=4 body=2 cut=2 master=7 glass=0 clip=0
-02 Chime and water - volume 3, treble 6, bass 4, body 3, glass 2 - chorus 3, echoes 3 at 250 ms, hall 3|volume=3 treble=6 bass=4 body=3 cut=3 master=7 glass=2 clip=0 chorus=3 rate=3 delaymix=3 delayms=250 feedback=4 hallmix=3 decay=6
-03 Torn chime - volume 7, treble 5, body 3, cut 4, master 9 - no effects|volume=7 treble=5 bass=4 body=3 cut=4 master=9 glass=0 clip=0
-04 Glass - volume 4, treble 6, body 7, master 5, glass 9 - no effects|volume=4 treble=6 bass=4 body=7 cut=2 master=5 glass=9 clip=0
-05 Glass and water - volume 4, treble 6, body 7, glass 9 - chorus 5, echoes 2 at 330 ms, hall 3|volume=4 treble=6 bass=4 body=7 cut=2 master=5 glass=9 clip=0 chorus=5 rate=3 delaymix=2 delayms=330 feedback=3 hallmix=3 decay=5
-06 Ember - volume 4, treble 5, bass 5, body 9, cut 4, master 9 - no effects|volume=4 treble=5 bass=5 body=9 cut=4 master=9 glass=3 clip=0
-07 Ember, pushed - volume 7, body 9, master 10 - echoes 2 at 380 ms, hall 2|volume=7 treble=5 bass=5 body=9 cut=4 master=10 glass=3 clip=0 delaymix=2 delayms=380 feedback=3 hallmix=2 decay=4
-08 Clip 5 - volume 4, treble 6, body 5 - no effects|volume=4 treble=6 bass=4 body=5 cut=3 master=7 glass=2 clip=5
-09 Long sustain, wide water - volume 4, body 5, clip 7 - chorus 5, echoes 6 at 380 ms, repeats 7, hall 7, decay 9|volume=4 treble=6 bass=4 body=5 cut=3 master=7 glass=2 clip=7 chorus=5 rate=2 delaymix=6 delayms=380 feedback=7 hallmix=7 decay=9
-10 Swell and cathedral - volume 4, body 6, glass 7, clip 3 - swell 6, chorus 3, echoes 5 at 480 ms, hall 7, decay 10|volume=4 treble=5 bass=4 body=6 cut=3 master=6 glass=7 clip=3 swell=6 chorus=3 rate=2 delaymix=5 delayms=480 feedback=6 hallmix=7 decay=10
-11 Torn chime, sagging - volume 7, treble 5, body 3, cut 4, master 9, sag 8 - no effects|volume=7 treble=5 bass=4 body=3 cut=4 master=9 glass=0 clip=0 sag=8
-12 Ember, pushed and sagging - volume 7, body 9, master 10, sag 10 - no effects|volume=7 treble=5 bass=5 body=9 cut=4 master=10 glass=3 clip=0 sag=10
+01 Clean, bare chime - volume 2, treble 6, bass 4, body 2, cut 2, glass 0 - no effects|volume=2 treble=6 bass=4 body=2 cut=2 master=7 glass=0 clip=0
+02 Clean, chime and water - volume 3, treble 6, bass 4, body 3, glass 2 - chorus 3, echoes 3 at 250 ms, hall 3|volume=3 treble=6 bass=4 body=3 cut=3 master=7 glass=2 clip=0 chorus=3 rate=3 delaymix=3 delayms=250 feedback=4 hallmix=3 decay=6
+03 Clean, bright glass - volume 4, treble 8, bass 3, body 7, cut 0, master 5, glass 9 - no effects|volume=4 treble=8 bass=3 body=7 cut=0 master=5 glass=9 clip=0
+04 Clean, glass and water - volume 4, treble 6, body 7, master 5, glass 9 - chorus 5, echoes 2 at 330 ms, hall 3|volume=4 treble=6 bass=4 body=7 cut=2 master=5 glass=9 clip=0 chorus=5 rate=3 delaymix=2 delayms=330 feedback=3 hallmix=3 decay=5
+05 Clean, ember - volume 4, treble 5, bass 5, body 9, cut 4, master 9 - no effects|volume=4 treble=5 bass=5 body=9 cut=4 master=9 glass=3 clip=0
+06 Clean, clip 5 - volume 4, treble 6, body 5 - no effects|volume=4 treble=6 bass=4 body=5 cut=3 master=7 glass=2 clip=5
+07 Clean, long sustain, wide water - volume 4, body 5, clip 7 - chorus 5, echoes 6 at 380 ms, repeats 7, hall 7, decay 9|volume=4 treble=6 bass=4 body=5 cut=3 master=7 glass=2 clip=7 chorus=5 rate=2 delaymix=6 delayms=380 feedback=7 hallmix=7 decay=9
+08 Edge of breakup, chime pushed - volume 6, treble 6, body 4, master 8, glass 1 - no effects|volume=6 treble=6 bass=4 body=4 cut=3 master=8 glass=1 clip=0
+09 Edge of breakup, dark ember - volume 5, treble 3, bass 6, body 9, cut 7, master 9 - no effects|volume=5 treble=3 bass=6 body=9 cut=7 master=9 glass=3 clip=0
+10 Crunch, torn chime, sag 0 - volume 7, treble 5, body 3, cut 4, master 8 - no effects|volume=7 treble=5 bass=4 body=3 cut=4 master=8 glass=0 clip=0 sag=0|group=torn
+11 Crunch, torn chime, sag 3 - volume 7, treble 5, body 3, cut 4, master 8 - no effects|volume=7 treble=5 bass=4 body=3 cut=4 master=8 glass=0 clip=0 sag=3|group=torn
+12 Crunch, torn chime, sag 6 - volume 7, treble 5, body 3, cut 4, master 8 - no effects|volume=7 treble=5 bass=4 body=3 cut=4 master=8 glass=0 clip=0 sag=6|group=torn
+13 Crunch, torn chime, sag 10 - volume 7, treble 5, body 3, cut 4, master 8 - no effects|volume=7 treble=5 bass=4 body=3 cut=4 master=8 glass=0 clip=0 sag=10|group=torn
+14 Heavy crunch, ember pushed, sag 0 - volume 7, body 9, master 10 - no effects|volume=7 treble=5 bass=5 body=9 cut=4 master=10 glass=3 clip=0 sag=0|group=ember
+15 Heavy crunch, ember pushed, sag 5 - volume 7, body 9, master 10 - no effects|volume=7 treble=5 bass=5 body=9 cut=4 master=10 glass=3 clip=0 sag=5|group=ember
+16 Heavy crunch, ember pushed, sag 10 - volume 7, body 9, master 10 - no effects|volume=7 treble=5 bass=5 body=9 cut=4 master=10 glass=3 clip=0 sag=10|group=ember
+17 Clean, swell and cathedral - volume 4, body 6, glass 7, clip 3 - swell 6, chorus 3, echoes 5 at 480 ms, hall 7, decay 10|volume=4 treble=5 bass=4 body=6 cut=3 master=6 glass=7 clip=3 swell=6 chorus=3 rate=2 delaymix=5 delayms=480 feedback=6 hallmix=7 decay=10
