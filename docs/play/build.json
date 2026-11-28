@@ -1,0 +1,8 @@
+{
+  "about": "Written by tools/build_web.sh. CI checks sources_sha256 against the source and wasm_sha256 against the file.",
+  "emscripten": "7.0.1",
+  "flags": "-std=c++20 -O3 -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
+  "sources": "source/dsp/Rindu.h source/dsp/JfetKit.h web/rindu_web.cpp tools/build_web.sh",
+  "sources_sha256": "abadf791f2c1be39874c340bbbcd6546e8801ba7bd8a446a45d893bcc66dbe5a",
+  "wasm_sha256": "2dff9997172671642ac3e274d1291d327a7e373346d926df0b22538b1ccdab66"
+}

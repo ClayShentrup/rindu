@@ -1,0 +1,104 @@
+/* Rindu's face for the shared browser player (player/player.css): the plug-in's panel (source/PluginEditor.cpp) in the
+   page's colours. Deep blue lacquer with fine grain, gold seams across it that glow with the output level, the wordmark
+   in Poiret One with a gold gradient, glazed blue knobs with gold rims, pointers and value arcs, the section marks in
+   letter-spaced gold with a rule, and the help in Georgia italic on a dark band. Applies to a player root with class
+   "rindu", once docs/play/amp.js decorate() has added the seams.
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+.amp-player.rindu{--night:#0a1328;--deep:#12224a;--lac:#1a3266;--ivory:#eee6d3;--mist:#8d9bbd;--gold:#d9b25f;--goldhi:#f6dc97;--goldlo:#8a6a2c;
+  --rule:rgba(217,178,95,.28);--sans:-apple-system,"Helvetica Neue",Arial,sans-serif;--serif:Georgia,"Times New Roman",serif;
+  color-scheme:dark;color:var(--ivory);font:15px/1.6 var(--sans)}
+.amp-player.rindu:not(.decorated) .panel{visibility:hidden}
+
+/* the panel: lacquer, the seams under everything */
+.amp-player.rindu .panel{border:1px solid rgba(217,178,95,.35);border-radius:10px;padding:22px 30px 0;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.55)}
+.amp-player.rindu .panel::before{display:none}
+.amp-player.rindu .panel::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(0,0,0,.45) 100%)}
+.amp-player.rindu .seams{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.amp-player.rindu .seams path{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.amp-player.rindu .seams .shadow{stroke:rgba(0,0,0,.55);stroke-width:3.2;transform:translate(.6px,1.2px)}
+.amp-player.rindu .seams .line{stroke:url(#rindu-gold);stroke-width:1.9}
+.amp-player.rindu .seams .halo{stroke:rgba(217,178,95,.16);stroke-width:9}
+.amp-player.rindu .seams .core{stroke:rgba(246,220,151,.9);stroke-width:1.4}
+.amp-player.rindu .seams .glow{opacity:.18}
+.amp-player.rindu .phead,.amp-player.rindu .rows,.amp-player.rindu .pfoot{position:relative;z-index:1}
+
+/* the wordmark and its line */
+.amp-player.rindu .phead{border:0;padding-bottom:4px}
+.amp-player.rindu .jewel{display:none}
+.amp-player.rindu .mark{gap:4px}
+.amp-player.rindu .word{font:400 76px/1 "Poiret One",var(--serif);letter-spacing:.02em;background:linear-gradient(100deg,var(--goldhi),var(--gold) 55%,var(--goldlo));-webkit-background-clip:text;background-clip:text;color:transparent;padding:0 4px 4px 0}
+.amp-player.rindu .tag{font:400 11.5px/1.2 var(--sans);letter-spacing:.24em;color:var(--mist);padding-left:6px}
+.amp-player.rindu .phead .sw:empty{display:none}
+
+/* the section marks: letter-spaced gold with a rule, as on the plug-in */
+.amp-player.rindu .rows{gap:10px;margin-top:14px}
+.amp-player.rindu .row{grid-template-columns:minmax(0,1fr)!important}
+.amp-player.rindu .group{align-items:stretch}
+.amp-player.rindu .group h3{display:flex;align-items:center;gap:14px;margin:0 0 8px;font:700 11px/1 var(--sans);letter-spacing:.32em;color:rgba(217,178,95,.9)}
+.amp-player.rindu .group h3::after{content:"";flex:1;height:1px;background:rgba(217,178,95,.28)}
+.amp-player.rindu .knobs{justify-content:space-between;gap:4px}
+
+/* the knobs: glazed blue with a gold rim, a gold pointer and a gold arc over a faint track */
+.amp-player.rindu .knob{width:var(--kd)}
+.amp-player.rindu .k-track{stroke:rgba(141,155,189,.22);stroke-width:2}
+.amp-player.rindu .k-glow{stroke:var(--gold);stroke-opacity:.18;stroke-width:7}
+.amp-player.rindu .k-arc{stroke:var(--goldhi);stroke-opacity:.95;stroke-width:2.2}
+.amp-player.rindu .k-shadow{fill-opacity:.45}
+.amp-player.rindu .k-knurl{display:none}
+.amp-player.rindu .k-rim{stroke:var(--gold);stroke-opacity:.85;stroke-width:1.4}
+.amp-player.rindu .k-shine{fill-opacity:.07}
+.amp-player.rindu .k-ptr{stroke:var(--goldhi);stroke-width:2.6}
+.amp-player.rindu .knob.active .k-glow,.amp-player.rindu .knob-face:focus-visible .k-glow{stroke-opacity:.34}
+.amp-player.rindu .knob-label{margin-top:0;font:400 11px/1.2 var(--sans);letter-spacing:.2em;color:rgba(238,230,211,.9);text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 6px rgba(10,19,40,.9)}
+.amp-player.rindu .knob-value{margin-top:2px;font:italic 400 13px/1.3 var(--serif);color:rgba(217,178,95,.9);text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 6px rgba(10,19,40,.9)}
+
+/* the help band, and the dedication on its right */
+.amp-player.rindu .pfoot{margin:16px -30px 0;padding:12px 30px 14px;min-height:76px;background:rgba(10,19,40,.72);border-top:1px solid rgba(217,178,95,.35)}
+.amp-player.rindu .help{font:italic 400 15px/1.45 var(--serif);color:rgba(238,230,211,.92)}
+.amp-player.rindu .pfoot .cap{font:italic 400 13px/1.3 var(--serif);letter-spacing:0;text-transform:none;color:rgba(217,178,95,.75)}
+
+/* the deck under the panel, in the page's type */
+.amp-player.rindu .card{background:rgba(10,19,40,.55);border:1px solid rgba(217,178,95,.25);border-radius:10px}
+.amp-player.rindu .card h2{font:600 12px/1 var(--sans);letter-spacing:.35em;color:var(--gold)}
+.amp-player.rindu .card h2::after{background:rgba(217,178,95,.3)}
+.amp-player.rindu .btn{font:600 13px/1 var(--sans);letter-spacing:.08em;text-transform:none;border:1px solid var(--gold);border-radius:999px;color:var(--goldhi)}
+.amp-player.rindu .btn:hover{background:rgba(217,178,95,.08)}
+.amp-player.rindu .btn.main{background:linear-gradient(180deg,#e7c77a,#b98f3e);border:0;color:#1a1408}
+.amp-player.rindu .btn.main:hover{background:linear-gradient(180deg,#efd28a,#c49a48)}
+.amp-player.rindu .btn[aria-pressed=true]{border-color:var(--goldhi);background:rgba(246,220,151,.16);color:var(--goldhi)}
+.amp-player.rindu .btn.busy{color:#1a1408}
+.amp-player.rindu .btn.busy::before{border-color:rgba(26,20,8,.3);border-top-color:#1a1408}
+.amp-player.rindu .btn:focus-visible,.amp-player.rindu select:focus-visible,.amp-player.rindu input:focus-visible,.amp-player.rindu .knob-face:focus-visible{outline:1px solid var(--goldhi);outline-offset:3px}
+.amp-player.rindu .line > label,.amp-player.rindu .lbl{font:600 11px/1.2 var(--sans);letter-spacing:.2em;color:var(--mist)}
+.amp-player.rindu select{background:var(--night);color:var(--ivory);border:1px solid rgba(217,178,95,.4);border-radius:6px}
+.amp-player.rindu input[type=range]{accent-color:var(--gold)}
+.amp-player.rindu .desc{font:italic 15px/1.5 var(--serif);color:#d9d2c2}
+.amp-player.rindu .note{color:#b9b5ac}
+.amp-player.rindu .note b{color:var(--ivory)}
+.amp-player.rindu .time,.amp-player.rindu .readout,.amp-player.rindu .status,.amp-player.rindu .stats{color:var(--mist)}
+.amp-player.rindu .warn{border-color:rgba(255,138,106,.55);border-radius:6px}
+.amp-player.rindu .meter{background:#050a18;border-color:rgba(217,178,95,.25)}
+.amp-player.rindu .meter i{background:linear-gradient(90deg,rgba(217,178,95,.45),var(--gold) 75%,var(--goldhi))}
+.amp-player.rindu .meter.hot i{background:linear-gradient(90deg,rgba(217,178,95,.45),var(--goldhi) 70%,#ff5a36)}
+.amp-player.rindu .meter b{background:var(--goldhi)}
+.amp-player.rindu .loadbar,.amp-player.rindu .bufbar{background:rgba(217,178,95,.12)}
+.amp-player.rindu .loadbar i{background:var(--gold)}
+.amp-player.rindu .bufbar i{background:rgba(246,220,151,.55)}
+
+@media (max-width:1060px){
+  .amp-player.rindu .row{display:grid}
+  .amp-player.rindu .knobs{justify-content:center;gap:6px 10px}
+}
+@media (max-width:700px){
+  .amp-player.rindu .word{font-size:56px}
+  /* a tall, narrow panel stretches the seams into long runs through the labels: quieter there */
+  .amp-player.rindu .seams .dim{opacity:.55}
+}
+@media (max-width:560px){
+  .amp-player.rindu .panel{padding:16px 12px 0}
+  .amp-player.rindu .pfoot{margin:14px -12px 0;padding:10px 14px 12px}
+  .amp-player.rindu .knobs{gap:4px 2px}
+  .amp-player.rindu .knob{width:calc(var(--kd)*.86 + 2px)}
+  .amp-player.rindu .knob-label{letter-spacing:.12em;font-size:10.5px}
+  .amp-player.rindu .help{font-size:14px}
+}
