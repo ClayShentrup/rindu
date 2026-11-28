@@ -72,5 +72,14 @@
    "volume": 7,
    "master": 9
   }
- }
+ },
+ "fx_knobs": [
+  "chorus",
+  "delaymix",
+  "hallmix",
+  "swell"
+ ],
+ "fx_dynamic": [
+  "swell"
+ ]
 }
