@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Play Rindu</title>
+<link rel="canonical" href="https://clayshentrup.github.io/rindu/#play">
+<script>
+// the player lives on the main page; links shared from here (#volume=7&master=9...) open the same sound there
+location.replace('../' + location.search + '#play' + (location.hash.length > 1 ? '&' + location.hash.slice(1) : ''));
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=../#play"></noscript>
+</head><body style="background:#0a1328;color:#eee6d3;font:17px/1.6 Georgia,'Times New Roman',serif;padding:24px">
+<p>The player is on the <a style="color:#f6dc97" href="../#play">main page</a>.</p>
+</body></html>

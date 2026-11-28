@@ -1,0 +1,129 @@
+{
+  "about": "Settings tools/web_parity.mjs renders through the WebAssembly engine and the native CLI; knobs not named are at the plug-in's defaults (docs/play/amp.js). Keys are the plug-in's parameter ids.",
+  "settings": [
+    {
+      "name": "default (Kintsugi Station)",
+      "knobs": {}
+    },
+    {
+      "name": "bare chime, the air off",
+      "knobs": {
+        "volume": 2,
+        "body": 2,
+        "cut": 2,
+        "glass": 0,
+        "chorus": 0,
+        "echo": 0,
+        "hall": 0
+      }
+    },
+    {
+      "name": "volume 10",
+      "knobs": {
+        "volume": 10
+      }
+    },
+    {
+      "name": "torn chime, sag 10",
+      "knobs": {
+        "volume": 7,
+        "treble": 5,
+        "cut": 4,
+        "master": 9,
+        "glass": 0,
+        "chorus": 2,
+        "decay": 5,
+        "sag": 10
+      }
+    },
+    {
+      "name": "ember pushed (body 9, master 10, bass 8)",
+      "knobs": {
+        "volume": 7,
+        "body": 9,
+        "master": 10,
+        "bass": 8,
+        "chorus": 0,
+        "echo": 0,
+        "hall": 0
+      }
+    },
+    {
+      "name": "glass 10, clip 10, cut 0, treble 10",
+      "knobs": {
+        "glass": 10,
+        "clip": 10,
+        "cut": 0,
+        "treble": 10
+      }
+    },
+    {
+      "name": "the air at full (chorus, echoes 900 ms, hall)",
+      "knobs": {
+        "chorus": 10,
+        "rate": 10,
+        "echo": 10,
+        "time": 900,
+        "repeats": 10,
+        "hall": 10,
+        "decay": 10
+      }
+    },
+    {
+      "name": "short echoes, slow chorus, swell 10",
+      "knobs": {
+        "chorus": 6,
+        "rate": 0,
+        "echo": 6,
+        "time": 60,
+        "repeats": 7,
+        "swell": 10
+      }
+    },
+    {
+      "name": "everything at 10 (output +12)",
+      "knobs": {
+        "volume": 10,
+        "treble": 10,
+        "bass": 10,
+        "body": 10,
+        "cut": 10,
+        "master": 10,
+        "glass": 10,
+        "clip": 10,
+        "chorus": 10,
+        "rate": 10,
+        "echo": 10,
+        "time": 900,
+        "repeats": 10,
+        "hall": 10,
+        "decay": 10,
+        "swell": 10,
+        "output": 12,
+        "sag": 10
+      }
+    },
+    {
+      "name": "everything low (volume 0.5, master 1, output -24, low input calibration)",
+      "knobs": {
+        "volume": 0.5,
+        "treble": 0,
+        "bass": 0,
+        "body": 0,
+        "cut": 0,
+        "master": 1,
+        "glass": 0,
+        "clip": 0,
+        "chorus": 0,
+        "rate": 0,
+        "echo": 0,
+        "time": 60,
+        "repeats": 0,
+        "hall": 0,
+        "decay": 0,
+        "output": -24,
+        "involts": 0.6
+      }
+    }
+  ]
+}

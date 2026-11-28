@@ -20,6 +20,10 @@ brew install --cask rindu
 
 The installer asks for your Mac password, because it puts the plug-ins in the system's plug-in folders.
 
+## Play it in your browser
+
+**[clayshentrup.github.io/rindu/#play](https://clayshentrup.github.io/rindu/#play)**, on the main page: the amp itself, not a recording of it. The engine ([`source/dsp`](source/dsp)) is compiled to WebAssembly unchanged and runs in an AudioWorklet, so every knob on the panel, the air included (names, ranges, defaults and presets as in the plug-in), changes the sound live. The input is a dry guitar recording from the picker or your own guitar through an audio interface (headphones, please); Bypass plays the dry guitar. The knob settings live in the address, so a sound can be shared as a link. On a device too slow to run the amp in real time, recordings play from a buffer rendered ahead on another thread, with the same sound.
+
 ## Samples
 
 **[Listen in your browser](https://clayshentrup.github.io/rindu/#samples)**, with one player per sample, or open any file below.
@@ -148,6 +152,8 @@ When the sound is meant to change, `rindu_tests --update` rewrites the goldens i
 **Sample files.** [`tools/check_samples.py`](tools/check_samples.py) checks every published sample on each CI build: Opus at 48 kHz in two channels (neither silent or flipped), within 1 LU of -18 LUFS (or of the offset `docs/samples/levels.json` declares for a series), true peak at or below -1 dBTP, no quiet holes, and lengths that match. Run it on the live page too: `python3 tools/check_samples.py https://clayshentrup.github.io/rindu/`.
 
 **Sanity suite.** [`tools/amp_sanity.py`](tools/amp_sanity.py) runs the offline renderer through checks for the faults that make an amp sound broken rather than different: blocking (dropouts as a gain knob rises), level collapse, compression running backwards, hiss brought up into the playing, an amp that no longer cleans up when you pick softly, aliasing on the top notes, self-oscillation, DC and ringing tails at extreme settings, level jumps between knob steps, dead knobs, 44.1 / 48 / 96 kHz disagreeing, and either output channel dropping out with the chorus, echoes or hall in. Every signal is synthetic, so CI runs it on each build: `python3 tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli` (add `--quick` for the short version). Limits are at the top of the file; WARN lines are reported but don't fail the build. Rindu's spec ([`tests/sanity/rindu.json`](tests/sanity/rindu.json)) holds soft-picking distortion under -10 dB at every single knob's maximum and at the Torn Chime preset, because it is a chime amp that breaks up at the edges.
+
+**Browser engine.** [`web/rindu_web.cpp`](web/rindu_web.cpp) is the plug-in's engine behind a small C API; `tools/build_web.sh` compiles it with Emscripten into `docs/play/rindu.wasm` and records the hashes of its sources in `docs/play/build.json`, which CI checks. [`tools/web_parity.mjs`](tools/web_parity.mjs) renders a recording through the WebAssembly engine and the native renderer at every setting in [`web/parity.json`](web/parity.json), including the 6 s tail, and fails if any sample, left or right, differs by more than -100 dB re peak (against a native build without fused multiply-add, which WebAssembly lacks, -135 dB; it measures about -140, the last bit of the float output). [`tools/worklet_test.mjs`](tools/worklet_test.mjs) runs the player's audio thread with the real engine on a simulated clock: knob changes reach the engine within 100 ms however busy the device, and buffered playback is sample-for-sample the same as real time, knob moves included.
 
 ## Credits
 

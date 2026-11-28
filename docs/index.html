@@ -4,6 +4,8 @@
 <meta name="description" content="Rindu: one guitar amp carrying chime, glass and warmth, designed as a JFET and class AB circuit, with chorus, echoes and hall.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poiret+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="play/player/player.css"><link rel="stylesheet" href="play/rindu.css">
+<link rel="modulepreload" href="play/amp.js"><link rel="modulepreload" href="play/player/player.js">
 <style>
 :root{--night:#0a1328;--deep:#12224a;--lac:#1a3266;--ivory:#eee6d3;--mist:#8d9bbd;--gold:#d9b25f;--goldhi:#f6dc97}
 *{box-sizing:border-box}
@@ -41,15 +43,19 @@ th{color:var(--mist);font-weight:600}
 dl.knobs{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}
 dl.knobs dt{font-style:italic;color:var(--goldhi)}
 dl.knobs dd{margin:0;color:#d9d2c2;font-size:15px}
+html,body{overflow-x:hidden}
+/* the player is wider than the text column: it takes the window's width, up to a little more than the plug-in panel's */
+#player{width:min(1000px,calc(100vw - 32px));margin-left:calc(50% - min(500px,50vw - 16px))}
+#play .lead{font-size:15px}
 @media (max-width:560px){dl.knobs{grid-template-columns:1fr}dl.knobs dd{margin-bottom:8px}}
 </style></head><body><main>
 <h1>rindu</h1>
 <div class="tag">THREE LOVES, ONE AMP</div>
-<img src="screenshot.png" alt="The Rindu plugin: a deep blue panel crossed by gold seams, with ten amp knobs and eight effects knobs">
 <p><i>Rindu</i> means longing in Indonesian. It is one guitar amp that carries three sounds: the chime of a British Top Boost amp, the glass of a Japanese solid-state stereo chorus amp, and the warmth of a British valve clean. You move between them with the knobs, not with channels. Around the amp is the air: a bucket-brigade chorus split across two speakers, two echoes that answer each other, a long hall, and a swell.</p>
 <p>It was designed as a real circuit first: J201 JFET stages, each matched in SPICE to the valve stage it replaces, a power supply that sags under load, and an LM3886 class AB power amp. The plug-in simulates that netlist, sample by sample.</p>
 <div class="btns">
-<a class="btn main" href="https://github.com/ClayShentrup/rindu/releases/latest">Download for Mac or Windows</a>
+<a class="btn main" href="#play">Play it in your browser</a>
+<a class="btn" href="https://github.com/ClayShentrup/rindu/releases/latest">Download for Mac or Windows</a>
 <a class="btn" href="#samples">Listen</a>
 <a class="btn" href="https://github.com/ClayShentrup/rindu">Source</a>
 </div>
@@ -59,6 +65,12 @@ dl.knobs dd{margin:0;color:#d9d2c2;font-size:15px}
 brew trust clayshentrup/tap
 brew install --cask rindu</pre>
 <p style="font-size:14px;color:var(--mist)">The installer asks for your Mac password, because it puts the plug-ins in the system's plug-in folders.</p>
+
+<section id="play"><h2>PLAY IT</h2>
+<p class="lead">This is the amp itself, not a recording of it: the plug-in's circuit simulation, compiled to WebAssembly and running in your browser, so every knob, the air included, does exactly what it does in the plug-in (the test suite holds the two to each other sample for sample). Pick a dry guitar recording and press Play, or choose your own guitar through an audio interface (headphones, please). Drag a knob up or right to turn it up, double-click it to reset; it works from the keyboard too. The presets are the plug-in's, and Bypass plays the dry guitar. The settings stay in the address, so a sound can be shared as a link.</p>
+<div id="player" class="rindu"></div>
+<noscript><p>The player needs JavaScript and a browser with Web Audio and WebAssembly. The samples below play anywhere.</p><img src="screenshot.png" alt="The Rindu plugin: a deep blue panel crossed by gold seams, with ten amp knobs and eight effects knobs"></noscript>
+</section>
 
 <section id="samples"><h2>SAMPLES</h2>
 <p>Every sample uses one guitar part: the lead from Broken Ladder's <i>the puzzle remains</i>, played on a Gretsch Duo Jet and recorded straight in with no processing. It runs through Rindu at seventeen settings, alone. Each file is named by what it measurably is first (the distortion of a 196 Hz tone at medium picking, cab off: under 5% is Clean, 5-15% Edge of breakup, 15-30% Crunch, over 30% Heavy crunch), then by its knobs. There is no compression after the amp: each file is only level-matched to -18 LUFS, with a peak limiter at -1.5 dBFS, so you hear the amp's own dynamics. The two Sag series (10-13 and 14-16) each share the gain of their Sag 0 file, so you hear the supply give: the level drops by the amount shown.</p>
@@ -138,7 +150,23 @@ brew install --cask rindu</pre>
 <p style="font-size:13px;color:var(--mist)">Vox, AC30, Roland, Jazz Chorus, JC-120, Orange, Marshall, JCM800 and Silver Jubilee are trademarks of their owners, named here only to describe the circuits studied. Rindu is not affiliated with them.</p>
 <footer>for kintsugi station</footer>
 </main>
+<script type="module">
+// the player (docs/play/player, shared with the other amps; this amp's knobs and look in docs/play/amp.js and
+// docs/play/rindu.css). The engine and the recordings download only when the player scrolls into view (after the page has
+// loaded) or on the first Play.
+import { amp, decorate } from './play/amp.js';
+import { mountPlayer } from './play/player/player.js';
+const el = document.getElementById('player');
+mountPlayer(el, amp, { base: 'play/', lazy: true, anchor: 'play' }).then(p => {
+  try { decorate(el, p); } finally { el.classList.add('decorated'); }
+  if (/^#play&/.test(location.hash)) document.getElementById('play').scrollIntoView();   // a shared sound: #play&volume=7&...
+  const watch = () => { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { p.warm(); io.disconnect(); } }, { threshold: 0.2 }); io.observe(el); };
+  if (document.readyState === 'complete') watch(); else addEventListener('load', watch, { once: true });
+}).catch(e => { el.classList.add('decorated'); const m = document.createElement('p'); m.textContent = 'The player could not start: ' + (e && e.message || e); el.append(m); });
+</script>
 <script>
+// one sound at a time: a sample pauses the others and the player
+document.addEventListener('play', e => { if (window.ampPlayer && window.ampPlayer.state.playing) window.ampPlayer.pause(); }, true);
 document.addEventListener('play', e => { document.querySelectorAll('audio').forEach(a => { if (a !== e.target) a.pause(); }); }, true);
 document.addEventListener('ended', e => { const all = [...document.querySelectorAll('audio')]; const i = all.indexOf(e.target); if (i >= 0 && i + 1 < all.length && document.getElementById('cont') && document.getElementById('cont').checked) all[i + 1].play(); }, true);
 </script>
