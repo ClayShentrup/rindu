@@ -6,6 +6,9 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
 
 add_subdirectory(JUCE)
 add_subdirectory(clap-juce-extensions EXCLUDE_FROM_ALL)
+# Rootstock, the shared amp framework (header-only; its own tests build only when it is the top-level project). The engine
+# includes it by path, so the tools and the WebAssembly build need no include flag; linking states the dependency.
+add_subdirectory(extern/rootstock)
 
 juce_add_plugin(Rindu
     COMPANY_NAME "Rindu"
@@ -29,7 +32,7 @@ juce_add_plugin(Rindu
 target_sources(Rindu PRIVATE source/PluginProcessor.cpp source/PluginEditor.cpp)
 target_compile_definitions(Rindu PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(Rindu
-    PRIVATE juce::juce_audio_utils
+    PRIVATE juce::juce_audio_utils rootstock::dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
 clap_juce_extensions_plugin(TARGET Rindu
@@ -47,6 +50,10 @@ add_executable(rindu_cli tools/rindu_cli.cpp)
 # and every original numerical path), and the CPU benchmark (tools/rindu_bench.cpp; rindu_bench_profile prints the stages)
 add_executable(rindu_cli_ref tools/rindu_cli.cpp)
 target_compile_definitions(rindu_cli_ref PRIVATE RND_REFERENCE=1)
+# the converged engine (2.2): the same source at 32x oversampling, the ground truth the reference set (tests/reference/) is
+# rendered from and the sanity suite's convergence and standard checks compare against (spec cli_32x)
+add_executable(rindu_cli_ref32 tools/rindu_cli.cpp)
+target_compile_definitions(rindu_cli_ref32 PRIVATE RND_OS=32)
 add_executable(rindu_bench tools/rindu_bench.cpp)
 add_executable(rindu_bench_ref tools/rindu_bench.cpp)
 target_compile_definitions(rindu_bench_ref PRIVATE RND_REFERENCE=1)

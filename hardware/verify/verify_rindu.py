@@ -83,7 +83,7 @@ def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb, KMIX=KMIX, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
                      RGLASS=rglass, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** 0.6 if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
-    open(os.path.join(d, "r.cir"), "w").write(net.replace(".include j201.lib", f".include {os.path.join(SP, 'j201.lib')}"))
+    open(os.path.join(d, "r.cir"), "w").write(net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}"))
     subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=6000, cwd=d)
     sp = np.loadtxt(os.path.join(d, "sp.txt")); sv = sp[:, 1::2]
     exe = os.path.join(H, "plugin_nodes"); subprocess.run([exe, os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(x) for x in (volume, treble, bass, body, cut, master, clip, glass, sag)], check=True)

@@ -4,3 +4,6 @@
 [submodule "clap-juce-extensions"]
 	path = clap-juce-extensions
 	url = https://github.com/free-audio/clap-juce-extensions.git
+[submodule "extern/rootstock"]
+	path = extern/rootstock
+	url = https://github.com/ClayShentrup/rootstock

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""spice_null: each amp's own netlist (its repo's hardware/ generator) run by ngspice on a guitar DI, for amp_sanity's deep tier
+(t_spice_null). One function per amp builds the netlist the repo's verify scripts build, with the input replaced by the DI as a
+piecewise-linear source in guitar volts (band-limited, at 8x the host rate) (the plug-in's 1.6 V at 0 dBFS) and the transient at a fine fixed step, and returns the
+speaker voltage resampled to the host rate. Read-only use of the repo: nothing there is written.
+
+    render(kind, repo, knobs, x, fs, dt_us=1.3)   kind "hanwell" | "uh20" | "rindu"; x the DI at fs in dBFS units (full scale 1)
+
+The netlists are the builders'. What each adapter takes from its repo:
+  hanwell  hardware/netlist.py cir(k, source, analysis, probes): the source "PWL(...)", probe v(spk)
+  uh20     hardware/spice/rhythm.py netlist(amp, kn, out): its VIN line replaced by the PWL source, its .tran by ours; the
+           fourth probe (v(out)) is the speaker
+  rindu    hardware/spice/rindu.cir.tmpl with the substitutions hardware/verify/verify_rindu.py run() makes (its laws imported
+           from that module, which reads them from Rindu.h), the DI through the template's own filesource; v(spx) the speaker (the only probe written)
+"""
+import os, re, sys, subprocess, tempfile, importlib.util
+import numpy as np
+
+INVOLTS = 1.6
+
+def _load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path); m = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, os.path.dirname(path)); spec.loader.exec_module(m); return m
+
+def _pwl_inline(t, v):
+    return "PWL(\n" + "\n".join(f"+ {a:.9e} {b:.9e}" for a, b in zip(t, v)) + "\n+ )"
+
+UP = 8   # the input is given to ngspice at UP x the host rate, band-limited (see _upsample)
+
+def _upsample(x, fs):
+    """the DI at UP x the host rate by ideal (FFT) interpolation, so the piecewise-linear source ngspice integrates is the
+    band-limited signal the engine's own upsampler makes (a PWL through the 48 kHz samples would droop 3.3 dB at 16 kHz and
+    put images of every partial above 24 kHz into the circuit); 5 ms fades at the ends keep the FFT's wrap-around quiet"""
+    from scipy.signal import resample
+    f = int(0.005 * fs); w = np.ones(len(x)); w[:f] = np.linspace(0, 1, f); w[-f:] = np.linspace(1, 0, f)
+    return resample(x * w, len(x) * UP)
+
+def _resample(t, y, fs, n):
+    """ngspice's output (its own time points) onto the host rate: linear interpolation onto UP x the rate (ngspice's steps
+    are at most dt_us apart, so the interpolation's own droop is under 0.01 dB at 20 kHz), then an ideal (FFT) low-pass
+    decimation, flat to the host's Nyquist (a polyphase FIR droops 1-2 dB above 16 kHz)"""
+    from scipy.signal import resample
+    tt = np.arange(n * UP) / (UP * fs); u = np.interp(tt, t, y); return resample(u, n)
+
+def _ngspice(net, d, timeout):
+    f = os.path.join(d, "c.cir"); open(f, "w").write(net)
+    r = subprocess.run(["ngspice", "-b", f], capture_output=True, text=True, timeout=timeout, cwd=d)
+    if not any(n.endswith(".txt") and n not in ("in.pwl",) for n in os.listdir(d)):
+        raise RuntimeError("ngspice wrote no output:\n" + r.stdout[-2000:] + r.stderr[-2000:])
+    return r
+
+def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
+    repo = os.path.abspath(os.path.expanduser(repo)); x = np.asarray(x, float) * INVOLTS; n = len(x); T = n / fs
+    xu = _upsample(x, fs); t = np.arange(len(xu)) / (UP * fs); x = xu; d = tempfile.mkdtemp(prefix="spicenull_"); dt = dt_us * 1e-6
+    if kind == "hanwell":
+        nl = _load(os.path.join(repo, "hardware", "netlist.py"), "hanwell_netlist")
+        k = {("jubilee" if a == "clip" else a): b for a, b in knobs.items()}
+        out = os.path.join(d, "o.txt")
+        net = nl.cir(k, _pwl_inline(t, x), f".tran {dt:.4g} {T:.6f} 0 {dt:.4g}", ["v(spk)"]).replace("OUT", out)
+        _ngspice(net, d, timeout); o = np.loadtxt(out); ts, ys = o[:, 0], o[:, 1]
+    elif kind == "uh20":
+        rh = _load(os.path.join(repo, "hardware", "spice", "rhythm.py"), "uh20_rhythm")
+        kn = dict(volume=5, treble=3, middle=7, bass=5, presence=5, jubilee=0, master=6.5, drive=0, sag=0)
+        kn.update({("jubilee" if a == "clip" else a): b for a, b in knobs.items() if a not in ("bright", "shift", "output")})
+        out = os.path.join(d, "o.txt"); net = rh.netlist(0.1, kn, out)
+        net = re.sub(r"^(VIN|BIN) in 0 .*$", "VIN in 0 " + _pwl_inline(t, x).replace("\\", "\\\\"), net, count=1, flags=re.M)
+        net = re.sub(r"^\.tran .*$", f".tran {dt:.4g} {T:.6f} 0 {dt:.4g}", net, count=1, flags=re.M)
+        _ngspice(net, d, timeout); o = np.loadtxt(out); ts, ys = o[:, 6], o[:, 7]
+    elif kind == "rindu":
+        vr = _load(os.path.join(repo, "hardware", "verify", "verify_rindu.py"), "rindu_verify"); SP = vr.SP
+        k = dict(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0); k.update({a: b for a, b in knobs.items() if a in k})
+        np.savetxt(os.path.join(d, "in.pwl"), np.c_[t, x], fmt="%.9e")
+        c = vr.clamp; volume, treble, bass, body, cut, master, clip, glass, sag = (k[a] for a in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag"))
+        # (mirrors verify_rindu.run's substitutions; keep in step with it)
+        va = c(vr.lawVolume(c(volume / 10, 0, 1)), 0.001, 0.999)
+        tt_ = c(np.exp(np.log(0.005) * (1 - vr.law11(vr.TREBLELAW, treble / 10))), 0.001, 0.999)
+        rbass = 7.5e3 * np.exp(5.743 * (vr.law11(vr.BASSLAW, bass / 10) - 1)); rbody = np.exp(3.4587 + 4.2709 * c(body / 10, 0, 1) ** 0.4962)
+        sclamp = lambda u, kk=0.02: f"(({u})-{kk}*ln(1+exp((({u})-16.5)/{kk}))+{kk}*ln(1+exp((-({u})-16.5)/{kk})))"
+        cb = 1.0
+        if clip >= 0.05:
+            cb, g, m = vr.clip_gains(volume, clip)
+            clipin = "\n".join(["CCL fb clc 1u", "RCL1 clc cli 39k", "RCL2 cli 0 4.7k", f"BCLO clo 0 V={sclamp(f'{g:.9g}*V(cli)')}",
+                                "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM x 0 V={sclamp(f'{m:.9g}*V(clk)')}"])
+        else: clipin = "EBX x 0 fb 0 1"
+        mas = c(vr.taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * vr.law11(vr.CUTLAW, cut / 10))
+        gl = c(glass / 10, 0, 1); tau = ((1 + 3.21) ** gl - 1) / 3.21; rglass = c((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12
+        gsag = 1 - (1 - c(sag / 10, 0, 1)) ** 2 if sag >= 0.05 else 0
+        nU, nD = 0.12 / 0.025852, 0.13 / 0.025852; isU, isD = 1e-3 / np.exp(2.15 / 0.12), 1e-3 / np.exp(2.75 / 0.13)
+        spkn = (70 + 8.0) / 8.0 / 70 * vr.KLM
+        net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
+        for a, b in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{T:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
+                         MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb, KMIX=vr.KMIX, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
+                         RGLASS=rglass, KFB=0.0756 / vr.KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=c(sag / 10, 0, 1) ** 0.6 if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
+            net = net.replace(f"__{a}__", str(b))
+        net = net.replace(".include j201.lib", f".include {os.path.join(SP, 'j201.lib')}")
+        # (only the speaker is written, and the run stops a sample short of the file's end: ngspice 47 crashed (SIGSEGV) at
+        # the end of a 1 s run writing all eleven of the template's probes)
+        net = re.sub(r"^\.tran .*$", f".tran {dt:.4g} {T - 2 / fs:.6f} 0 {dt:.4g}", net, count=1, flags=re.M)
+        net = re.sub(r"^wrdata sp\.txt .*$", "wrdata sp.txt v(spx)", net, count=1, flags=re.M)
+        _ngspice(net, d, timeout); o = np.loadtxt(os.path.join(d, "sp.txt")); ts, ys = o[:, 0], o[:, 1]
+    else:
+        raise ValueError(f"unknown spice_null kind {kind!r}")
+    return _resample(ts, ys, fs, n)

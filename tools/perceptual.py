@@ -427,6 +427,151 @@ def difference_R(a, b, sr=48000):
 def pdl_of(y, yl, sr=48000):
     return pdl_db(rnonlin(yl, y, sr))
 
+# ------------------------------------------------------------------ masked audibility of aliasing (2026-11-28, QA owner)
+# The model of Valimaki, Pekonen & Nam (2012), "Perceptually informed synthesis of bandlimited classical waveforms using
+# integrated polynomial interpolation", JASA 131(1) 974-986, section V.A (also used by Lehtonen, Pekonen & Valimaki 2012, JASA
+# 132(4), and Nam et al. 2010): every harmonic of the steady tone is a tonal masker whose masking pattern is the asymmetric
+# spreading function of their eq. 22,
+#     S(L, dz) = L + (-27 + 0.37 max(L - 40, 0) h(dz)) |dz|  dB,   dz = z(maskee) - z(masker) in Bark, h = 1 above the masker,
+# shifted down 10 dB (tonal maskers); the masked threshold at a frequency is the largest of these and the threshold in quiet;
+# an aliased component is audible when it is above it. Bark: Zwicker & Terhardt (1980).
+#
+# Calibration (alias_model_selftest, run by perceptual.py --selftest): with Terhardt's threshold in quiet and a sine of amplitude
+# 1 at 96 dB SPL, both as in the paper, the model reproduces its Table VIII. A 4-point B-spline PolyBLEP sawtooth at 44.1 kHz
+# first has an audible aliased line at f0 = 7854 Hz (the paper: aliasing-free up to 7845 Hz). A 2-point PolyBLEP sawtooth is
+# audible by 4 dB and more from f0 = 2137 Hz (the paper: aliasing-free up to 2135 Hz); below that, isolated f0 from 1948 Hz up
+# have a single line 0-2.6 dB over the threshold in quiet, a low alias landing at 1.2-2 kHz where the threshold is lowest (the
+# paper's search evidently did not count those, or stepped past them). Searched f0 by f0 at 1 Hz, exact bins.
+# For the amps the gate departs from the paper in three ways, each stricter, documented in amp_sanity's alias_masked check:
+# (1) the threshold in quiet is ISO 389-7:2005's free-field reference threshold for 18-25 year olds (Terhardt's formula is
+#     25 dB higher at 16 kHz and 32 dB at 18 kHz: Clay hears 1 dB in the 16-20 kHz band, so the young-listener threshold);
+# (2) besides each line on its own, the power of all aliased lines within +/- 0.5 Bark of it (lines a critical band apart
+#     add up in the ear) is reported;
+# (3) the playback level: the tone's harmonics normalised to a full-scale sine at ALIAS_REF_SPL = 96 dB SPL. DECISION (Clay,
+#     2026-11-28, through the coordinator): the design playback level is 96 dB SPL for full scale, the audio-coding convention
+#     (and the paper's). The margin falls about 1 dB per dB of playback level (the audible aliases sit below the fundamental,
+#     where the threshold in quiet decides), so the checks also report the level up to which a result would be inaudible.
+ALIAS_REF_SPL = 96.0
+ISO389_7 = np.array([(20, 78.5), (25, 68.7), (31.5, 59.5), (40, 51.1), (50, 44.0), (63, 37.5), (80, 31.5), (100, 26.5), (125, 22.1),
+    (160, 17.9), (200, 14.4), (250, 11.4), (315, 8.6), (400, 6.2), (500, 4.4), (630, 3.0), (750, 2.4), (800, 2.2), (1000, 2.4),
+    (1250, 3.5), (1500, 2.4), (1600, 1.7), (2000, -1.3), (2500, -4.2), (3000, -5.8), (3150, -6.0), (4000, -5.4), (5000, -1.5),
+    (6000, 4.3), (6300, 6.0), (8000, 12.6), (9000, 13.9), (10000, 13.9), (11200, 13.0), (12500, 12.3), (14000, 18.4),
+    (16000, 40.2), (18000, 73.2)])
+ALIAS_BANDS = (("below f0", None, None), ("f0-5 kHz", None, 5000.0), ("5-20 kHz", 5000.0, 20000.0), ("above 20 kHz", 20000.0, None))
+
+def bark_zt(f):
+    """Zwicker & Terhardt (1980) critical-band rate, Bark"""
+    f = np.asarray(f, float); return 13 * np.arctan(0.76 * f / 1000) + 3.5 * np.arctan((f / 7500) ** 2)
+
+def tq_iso389_7(f):
+    """ISO 389-7:2005 free-field reference threshold of hearing (dB SPL), interpolated in log frequency; past 18 kHz the
+    16-18 kHz slope continues (about 190 dB/octave), below 20 Hz the 20-25 Hz one"""
+    lf = np.log2(np.maximum(np.asarray(f, float), 1.0)); X = np.log2(ISO389_7[:, 0]); Y = ISO389_7[:, 1]
+    out = np.interp(lf, X, Y)
+    out = np.where(lf > X[-1], Y[-1] + (Y[-1] - Y[-2]) / (X[-1] - X[-2]) * (lf - X[-1]), out)
+    return np.where(lf < X[0], Y[0] + (Y[1] - Y[0]) / (X[1] - X[0]) * (lf - X[0]), out)
+
+def tonal_mask_db(fm, Lm, f, downshift=10.0, combine="max"):
+    """the masked threshold (dB SPL) at frequencies f from tonal maskers at fm (Hz) and levels Lm (dB SPL): the largest of
+    their eq.-22 spreading functions less the downshift (combine "max", the paper's and the gate's), or their power sum
+    (combine "sum": masking that adds, the liberal bound reported by the calibration)"""
+    z = bark_zt(f); out = np.full(np.shape(f), -300.0) if combine == "max" else np.zeros(np.shape(f))
+    for a, L in zip(bark_zt(np.asarray(fm, float)), Lm):
+        dz = z - a; v = L - downshift + np.where(dz >= 0, -27.0 + 0.37 * max(L - 40.0, 0.0), -27.0) * np.abs(dz)
+        out = np.maximum(out, v) if combine == "max" else out + 10 ** (v / 10)
+    return out if combine == "max" else 10 * np.log10(out + 1e-300)
+
+def line_spectrum(y, sr):
+    """the last whole second of y, rectangular window: power per 1 Hz bin as amplitude^2 / 2 of each component (a steady tone
+    of integer frequency puts every harmonic and every alias exactly on a bin: nothing leaks, nothing hides)"""
+    n = int(round(sr)); seg = np.asarray(y, float)[-n:]; Y = np.fft.rfft(seg) / n; P = 2 * np.abs(Y) ** 2; P[0] /= 2
+    return P
+
+def critical_bandwidth(f):
+    """Zwicker & Terhardt (1980) critical bandwidth, Hz"""
+    return 25 + 75 * (1 + 1.4 * (np.asarray(f, float) / 1000) ** 2) ** 0.69
+
+NOISE_MASK_DB = 5.5   # a noise masker's downshift (noise masking a tone: Johnston 1988, IEEE JSAC 6(2), the 5.5 dB of eq. 9)
+
+def noise_density(Pn, f0, sr, skirt_hz=2):
+    """the noise floor's power per 1 Hz bin from Pn (the noise's per-bin power, e.g. a render with the pickup's hiss less the
+    same render without it): the median of the bins in each sixth of an octave, harmonics (and their skirts) left out, over ln 2
+    (the median of a periodogram bin is ln 2 of its mean), interpolated in log frequency"""
+    k = np.arange(len(Pn)); d = np.abs(k - np.round(k / f0) * f0); use = (d > skirt_hz) & (k >= 20)
+    edges = 20 * 2.0 ** (np.arange(0, 60) / 6); cs, vs = [], []
+    for a, b in zip(edges, edges[1:]):
+        m = use & (k >= a) & (k < b)
+        if m.sum() >= 3: cs.append(np.sqrt(a * b)); vs.append(max(np.median(np.maximum(Pn[m], 0)), 1e-300) / np.log(2))
+    if not cs: return np.zeros(len(Pn))
+    return 10 ** np.interp(np.log10(np.maximum(k, 1)), np.log10(cs), np.log10(vs))
+
+def alias_audibility(y, f0, sr, spls=None, tq="iso", downshift=10.0, skirt_hz=2, fmin=20.0, P=None, absolute=False, noise=None, combine="max"):
+    """masked audibility of the aliasing in a steady tone's output (f0 an integer, y at least 1 s of steady output).
+    Harmonics (bins at multiples of f0) are the maskers; every other bin from fmin up (except within skirt_hz of a harmonic:
+    a harmonic's own slow settling, not aliasing) is aliasing. Levels: the harmonics' total power set to each of spls (dB
+    SPL; default ALIAS_REF_SPL, 96: the output as if played at full scale, Clay's design level), or with absolute=True
+    a sine of amplitude 1 at each of spls (the calibration's convention, for a test signal at a known level). Returns {band: {"line": worst line margin dB, "cb": worst margin of the
+    aliasing within +/-0.5 Bark, "f": frequency of the worst line, "nmr": the band's alias-to-mask ratio, dB}} over the
+    ALIAS_BANDS, the worst over the levels, plus "share": the aliasing's share of the output power, dB (the raw measure)."""
+    spls = (ALIAS_REF_SPL,) if spls is None else spls   # (Clay's decision: 96 dB SPL for full scale)
+    P = line_spectrum(y, sr) if P is None else P; k = np.arange(len(P)); f = k.astype(float); f0 = int(f0)
+    hk = np.flatnonzero((k % f0 == 0) & (k > 0)); d = np.abs(k - np.round(k / f0) * f0)
+    al = (d > skirt_hz) & (f >= fmin)
+    tot = P[1:].sum(); share = 10 * np.log10(P[al].sum() / tot + 1e-300) if tot > 0 else -300.0
+    T = tq_iso389_7(f) if tq == "iso" else threshold_quiet_db(np.maximum(f, 20.0))
+    z = bark_zt(f); lo = np.searchsorted(z, z - 0.5); hi = np.searchsorted(z, z + 0.5, side="right") - 1
+    Pa = np.where(al, P, 0.0); c = np.cumsum(Pa); cb = c[hi] - np.where(lo > 0, c[np.maximum(lo - 1, 0)], 0.0)
+    out = {nm: {"line": -300.0, "cb": -300.0, "f": 0.0, "nmr": -300.0} for nm, _, _ in ALIAS_BANDS}
+    for spl in spls:
+        ph = 0.5 if absolute else P[hk].sum()   # the harmonics' total normalised to a full-scale sine's power
+        if ph <= 0: continue
+        sc = 10 ** (spl / 10) / ph; Lh = 10 * np.log10(P[hk] * sc + 1e-300); keep = Lh > -30
+        M = np.maximum(T, tonal_mask_db(hk[keep], Lh[keep], f, downshift, combine))
+        if noise is not None: M = np.maximum(M, 10 * np.log10(noise * sc * critical_bandwidth(np.maximum(f, 1.0)) + 1e-300) - NOISE_MASK_DB)
+        line = 10 * np.log10(P * sc + 1e-300) - M; cbm = 10 * np.log10(cb * sc + 1e-300) - M
+        for nm, a, b in ALIAS_BANDS:
+            lo_f = f0 if nm != "below f0" and a is None else (a or 0.0); hi_f = f0 if nm == "below f0" else (b or 1e9)
+            m = al & (f >= lo_f) & (f < hi_f)
+            if not m.any(): continue
+            i = np.flatnonzero(m)[np.argmax(line[m])]; o = out[nm]
+            if line[i] > o["line"]: o["line"], o["f"] = float(line[i]), float(f[i])
+            o["cb"] = max(o["cb"], float(cbm[m].max()))
+            o["nmr"] = max(o["nmr"], float(10 * np.log10((P[m] * sc).sum() / (10 ** (M[m] / 10)).sum() + 1e-300)))
+    out["share"] = float(share)
+    return out
+
+def _polyblep_saw(f0, sr, n, kind="blep2"):
+    """sawtooth test signals for the calibration: 2-point PolyBLEP, or the 4-point B-spline PolyBLEP (Valimaki et al. 2012,
+    Table VII's BLEP residual), from a bipolar modulo counter"""
+    dt = f0 / sr; ph = (np.arange(n) * dt) % 1.0; y = 2 * ph - 1
+    if kind == "blep2":
+        m1 = ph < dt; t = ph[m1] / dt; y[m1] -= 2 * t - t * t - 1
+        m2 = ph > 1 - dt; t = (ph[m2] - 1) / dt; y[m2] -= t * t + 2 * t + 1
+        return y
+    r = (lambda d: d ** 4 / 24, lambda d: -d ** 4 / 8 + d ** 3 / 6 + d ** 2 / 4 + d / 6 + 1 / 24,
+         lambda d: d ** 4 / 8 - d ** 3 / 3 + 2 * d / 3 - 0.5, lambda d: -d ** 4 / 24 + d ** 3 / 6 - d ** 2 / 4 + d / 6 - 1 / 24)
+    w = np.flatnonzero(np.diff(ph) < 0) + 1; tau = ph[w] / dt
+    for j, fn in zip((-2, -1, 0, 1), r):
+        idx = w + j; ok = (idx >= 0) & (idx < n); y[idx[ok]] -= 2 * fn(tau[ok])
+    return y
+
+def _first_audible(kind, lo, hi, sr=44100, above=0.0):
+    for f0 in range(lo, hi):
+        r = alias_audibility(_polyblep_saw(f0, sr, 2 * sr, kind), f0, sr, spls=(ALIAS_REF_SPL,), tq="terhardt", skirt_hz=0, fmin=20.0, absolute=True)
+        if max(r[b]["line"] for b, _, _ in ALIAS_BANDS if b != "above 20 kHz") > above: return f0
+    return None
+
+def alias_model_selftest(verbose=True):
+    """the calibration points (see the block comment above): the f0 from which a PolyBLEP sawtooth's aliasing is audible, within
+    0.5 % of Valimaki, Pekonen & Nam (2012), Table VIII. Returns the number of failures."""
+    fails = 0
+    for kind, want, above, nm in (("blep2", 2135, 3.0, "2-point PolyBLEP"), ("bspline4", 7845, 0.0, "4-point B-spline PolyBLEP")):
+        got = _first_audible(kind, int(want * 0.99), int(want * 1.01) + 2, above=above)
+        ok = got is not None and abs((got - 1) - want) <= 0.005 * want; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  alias model, {nm} sawtooth at 44.1 kHz: aliasing audible {'by over ' + str(above) + ' dB ' if above else ''}from f0 = {got} Hz "
+                          f"(Valimaki, Pekonen & Nam 2012, Table VIII: aliasing-free up to {want} Hz; within 0.5 %)")
+    return fails
+
 # ------------------------------------------------------------------ validation
 def _guitarish(sr=48000, dur=4.0, seed=1):
     """a test phrase for the self-test: plucked-string-like decaying harmonic notes and a two-note chord"""
@@ -499,6 +644,8 @@ def selftest(verbose=True):
     chk("roughness calibration", abs(r70 - 1) < 0.02 and r4 < 0.3 and r0 < 0.05, f"70 Hz AM {r70:.2f} asper, 4 Hz AM {r4:.2f}, pure tone {r0:.3f}")
     # 5
     chk("BS.1770", abs((lufs(2 * x) - lufs(x)) - 6.02) < 0.05, f"+6.02 dB reads {lufs(2 * x) - lufs(x):+.2f} LU")
+    # 6 (2026-11-28) the masked-aliasing model's calibration points
+    fails += alias_model_selftest(verbose)
     return fails
 
 if __name__ == "__main__":

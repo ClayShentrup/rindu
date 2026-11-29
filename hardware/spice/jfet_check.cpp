@@ -1,23 +1,22 @@
-// J201 (SPICE NJF level 1, the vendor model's Beta/Vto/Lambda/Is/N): drain current and a common-source stage, checked against ngspice
+// The engine's J201 (source/dsp/JfetKit.h: since 2.2 the smooth-cutoff Parker-Skellern channel, rootstock::dsp::j201::kSmooth)
+// in a common-source stage (24 V, 22k drain, 100R source bypassed: V1), its DC transfer written to jfet_cpp.txt for
+// jfet_check.py to compare with ngspice's J201X (j201_ps.lib) on the same stage. Also the raw drain current on a grid
+// (jfet_cpp_id.txt). Build: clang++ -std=c++20 -O2 jfet_check.cpp -o jfet_check. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <cmath>
 #include <cstdio>
-struct J201 {
-  static constexpr double BETA = 1.304e-3, VTO = -0.5961, LAMBDA = 2.8e-3, IS = 114.5e-15, VT = 0.025852;
-  static double id(double vgs, double vds) {
-    const double vov = vgs - VTO; if (vov <= 0) return 0;
-    if (vds < vov) return BETA * vds * (2 * vov - vds) * (1 + LAMBDA * vds);
-    return BETA * vov * vov * (1 + LAMBDA * vds);
-  }
-  static double ig(double vgs) { return IS * (std::exp(std::fmin(vgs / VT, 80.0)) - 1); }
-};
+#include "../../source/dsp/JfetKit.h"
+using jk::J201;
 // common source, source held at vs (bypassed): solve vd = vdd - Rd * id(vg - vs, vd - vs) by bisection
 double stage(double vg, double vs, double vdd, double rd) {
   double lo = vs, hi = vdd;
-  for (int i = 0; i < 80; ++i) { const double m = 0.5 * (lo + hi); if (vdd - rd * J201::id(vg - vs, m - vs) > m) lo = m; else hi = m; }
+  for (int i = 0; i < 100; ++i) { const double m = 0.5 * (lo + hi); if (vdd - rd * J201::id(vg - vs, m - vs) > m) lo = m; else hi = m; }
   return 0.5 * (lo + hi);
 }
 int main() { const double vdd = 24, rd = 22e3, rs = 100;
   // DC operating point with Rs: vs = Rs * id
-  double lo = 0, hi = 1; for (int i = 0; i < 80; ++i) { const double m = 0.5 * (lo + hi); const double vd = stage(0, m, vdd, rd); if (rs * J201::id(-m, vd - m) > m) lo = m; else hi = m; }
-  const double vs = 0.5 * (lo + hi); std::printf("op: vs %.5f vd %.5f\n", vs, stage(0, vs, vdd, rd));
-  FILE* f = std::fopen("jfet_cpp.txt", "w"); for (double vg = -3; vg <= 1.0001; vg += 0.004) std::fprintf(f, "%g %g\n", vg, stage(vg, vs, vdd, rd)); std::fclose(f); }
+  double lo = 0, hi = 1; for (int i = 0; i < 100; ++i) { const double m = 0.5 * (lo + hi); const double vd = stage(0, m, vdd, rd); if (rs * J201::id(-m, vd - m) > m) lo = m; else hi = m; }
+  const double vs = 0.5 * (lo + hi); std::printf("op: vs %.6f vd %.6f\n", vs, stage(0, vs, vdd, rd));
+  FILE* f = std::fopen("jfet_cpp.txt", "w"); for (int k = 0; k <= 1000; ++k) { const double vg = -3 + 0.004 * k; std::fprintf(f, "%.6f %.12g\n", vg, stage(vg, vs, vdd, rd)); } std::fclose(f);
+  FILE* g = std::fopen("jfet_cpp_id.txt", "w");
+  for (double vds : {0.05, 0.3, 1.0, 10.0}) for (int k = 0; k <= 90; ++k) { const double vgs = -1.3 + 0.02 * k; std::fprintf(g, "%g %.6f %.15g\n", vds, vgs, J201::id(vgs, vds)); }
+  std::fclose(g); }

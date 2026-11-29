@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """amp_sanity: standard sanity checks for a guitar amp plugin, run through its offline command-line renderer.
 
-Usage:  amp_sanity.py <spec.json> [--cli PATH] [--quick] [--only TEST,...] [--json out.json]
+Usage:  amp_sanity.py <spec.json> [--cli PATH] [--tier quick|full|deep] [--cli32 PATH] [--only TEST,...] [--skip TEST,...]
+                      [--json out.json]
+        amp_sanity.py --selftest          the known cases every perceptual criterion and detector was calibrated on
+Tiers (round 3, 2026-11-28): quick (CI: --quick is the same), full (the default: before any demo or release), deep (full, plus
+the ngspice null test and the largest grids). A 32x build of the same engine (--cli32 or spec cli_32x) is the ground truth for
+the convergence and standard checks; without one they are reported as WARN [not covered].
 
 The spec names the renderer's calling convention, its knobs, a base setting and which knobs add gain. Every test signal is
 synthetic (plucked strings with a realistic pickup noise floor, sines), so the suite runs anywhere, CI included, with no
@@ -84,6 +89,19 @@ Added 2026-11-28 (UH-20, for all three amps' Clip):
                block comment for the fields and the calibration.
 Their spec fields: fx_context, stability_knobs, pedal, pump_fx, knob_ranges, fuzz_settings, mute_knobs, sustain_by_design,
 automation, presets_cli, fx_max, stereo_fx (each described where it is read, below).
+Round 3 (2026-11-28, the suite's owner, after an audit of the suite itself; block comment "round 3" below):
+  alias_masked    aliasing judged by audibility: each aliased line against the masked threshold of the amp's own harmonics
+                  and the pickup's hiss (a published masking model, calibrated), over regions (every hot corner with its
+                  knobs at 8, 9 and 10, the presets, the random settings), notes 880-2637 Hz at 0.1-0.5, cab on AND off, 44.1
+                  AND 48 kHz; reported below the fundamental, to 5 kHz, 5-20 kHz, above 20 kHz (not counted). The raw-share
+                  checks (aliasing, aliasing_loud) remain as diagnostics only.
+  touch_region    soft picking never more than 3 dB more distorted than hard, anywhere in the hot region (all gain 10 too)
+  automation      random knob walks at 44.1-192 kHz in odd plug-in-style block sizes: clicks, NaN, bounds, divergence
+  nan_recovery    one NaN or Inf sample in: back to normal within 100 ms
+  convergence     the shipping engine against its 32x build, third octaves to 20 kHz within 0.5 dB
+  standard        SMPTE, CCIF and musical-pair IMD, THD+N, the exponential sweep's orders and off-diagonal energy
+  spice_null      (deep) the repo's netlist in ngspice on a real DI against the 32x engine, residual per third octave
+  known_exceptions are no longer accepted: each entry is a FAIL (no point exceptions).
 """
 
 import json, os, subprocess, sys, tempfile, time, argparse
@@ -201,15 +219,12 @@ def harmonic_shares(y, f, sr=SR):
     return db(H[1:].sum() / H[0]), db(Y[~harm].sum() / Y[fr >= 15].sum())
 
 class Report:
-    # (2026-11-28, Hanwell) known: the spec's known_exceptions, [{test, case, why}]. A failing check named there exactly (its test
-    # and case) is reported as WARN "known exception" with the why, so it stays visible but does not fail the run. Only for a
-    # limit the amp cannot reach at that one setting for a documented reason the coordinator accepted; a case that passes is
-    # simply PASS, and an exception that no longer matches any case is reported (the setting or its name changed).
-    def __init__(self, known=None): self.rows = []; self.fails = 0; self.known = {(k["test"], k["case"]): k["why"] for k in (known or [])}; self.seen = set()
+    # (2026-11-28, Hanwell) known_exceptions let a failing check at one named setting pass as WARN. (round 3, 2026-11-28) Removed:
+    # Clay, "if you turn down any knob by an infinitesimal amount, you're no longer in that exception territory". Behaviour is
+    # continuous, so no single setting can be excused; a spec that still lists known_exceptions gets one FAIL per entry (main),
+    # and the entries are not applied. Fix the cause, or make the criterion continuous and perceptual over a region.
+    def __init__(self, known=None): self.rows = []; self.fails = 0
     def check(self, test, name, ok, detail, warn_only=False):
-        if not ok and not warn_only and (test, name) in self.known:
-            warn_only = True; detail = f"known exception ({self.known[(test, name)]}): " + detail
-        if (test, name) in self.known: self.seen.add((test, name))
         st = "PASS" if ok else ("WARN" if warn_only else "FAIL")
         self.rows.append({"test": test, "case": name, "status": st, "detail": detail}); self.fails += st == "FAIL"
         print(f"  {st}  {name}: {detail}", flush=True)
@@ -278,7 +293,8 @@ def t_touch(amp, R, pool, quick):
         soft = max(res[(n, f, 0.03)] for f in (110, 196)); clean = min(res[(n, f, 0.2)] - res[(n, f, 0.03)] for f in (110, 196))
         maxed = n == "all gain 10"
         # (round 2, UH-20 review 11) at all gain 10 the soft-picking ceiling and the 3 dB clean-up are waived, but the amp must
-        # still clean up at least touch_maxed_db (soft picking may not distort more than hard): FAIL
+        # still clean up at least touch_maxed_db: FAIL. (round 3) touch_maxed_db is -3: soft may not distort more than hard by
+        # over 3 dB, the touch_region rule, which holds over the whole hot region (no exception at all gain 10)
         ok = (clean >= LIMITS["touch_db"] and soft <= ceil) if not maxed else clean >= LIMITS.get("touch_maxed_db", 0.0)
         R.check("touch", n, ok, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil}), cleans up by {clean:.1f} dB "
                 f"from hard to soft (min {LIMITS['touch_db'] if not maxed else LIMITS.get('touch_maxed_db', 0.0)})")
@@ -1020,10 +1036,10 @@ def t_presets(amp, R, pool, quick, di):
         clean = min(soft[1] - soft[0], soft[3] - soft[2]); sd = max(soft[0], soft[2])
         if clean < LIMITS["touch_db"]: bad.append(f"cleans up only {clean:.1f} dB from hard to soft picking")
         if sd > amp.s.get("soft_thd_max_db", -6.0): bad.append(f"soft-picking distortion {sd:.1f} dB")
-        if alias > LIMITS["alias_db"]: bad.append(f"aliasing {alias:.1f} dB")
+        # (round 3) the raw aliasing share is a diagnostic here (in the detail); alias_masked judges every preset by audibility
         if pump > LIMITS.get("pump_db", 1.0): bad.append(f"pumps {pump:.2f} dB on a held chord")
         R.check("presets", p["name"], not bad, "; ".join(bad) if bad else f"loudness {lv[p['name']] - med:+.1f} dB from the median, peak {pk:.1f} dBFS, "
-                f"soft-picking distortion {sd:.1f} dB, cleans up {clean:.1f} dB, aliasing {alias:.0f} dB, held chord rises {pump:.2f} dB")
+                f"soft-picking distortion {sd:.1f} dB, cleans up {clean:.1f} dB, raw aliasing share {alias:.0f} dB (diagnostic), held chord rises {pump:.2f} dB")
 
 TESTS.update({"pedal": t_pedal, "pump_fx": t_pump_fx, "range": t_range_limits, "fuzz": t_fuzz, "cpu": t_cpu, "clicks": t_clicks, "fxmax": t_fxmax, "mono": t_mono, "rates_all": t_rates_all, "presets": t_presets})
 TESTS["tone"] = t_tone
@@ -1217,6 +1233,16 @@ def t_switch_in(amp, R, pool, quick, di):
             if ds > sp.get("max_shape_db", 99): bad.append(f"shape {ds:.1f} dB (max {sp['max_shape_db']})")
             R.check("switch_in", f"{k} 0 -> {sp.get('at', 0.1)} ({cn})", not bad, "; ".join(bad) if bad else f"level {dl:+.1f} LU, THD {dt:+.1f} dB, shape {ds:.1f} dB")
 
+def quarter_floor(amp, k, cn):
+    """(2026-11-28, UH-20) the quarters check's floors for knob k at the context named cn: LIMITS quarter_shape_db, quarter_thd_db and
+    quarter_attack_db, unless the spec's quarter_floors sets per-amp floors measured from the amp's own reference circuit, as
+    {knob: {context name: {"shape_db": x, "thd_db": y, "attack_db": z}}} (any of the three; the others stay at the suite's). The
+    principle (Clay, through the coordinator): when a check fights the reference circuit, the per-amp limit comes from the reference
+    (e.g. a stock tone stack ahead of the same saturating stages, at a lead setting, where every stack fades) with a margin, and the
+    feel from the tapers. Say in the spec how each was measured. Only ever lower than the suite's where the reference measures lower."""
+    f = amp.s.get("quarter_floors", {}).get(k, {}).get(cn, {})
+    return (float(f.get("shape_db", LIMITS["quarter_shape_db"])), float(f.get("thd_db", LIMITS["quarter_thd_db"])), float(f.get("attack_db", LIMITS["quarter_attack_db"])))
+
 def t_quarters(amp, R, pool, quick, di):
     """(UH-20 review 4, Hanwell 4) every knob does something in every quarter of its travel at every context: each quarter must
     move the level-matched spectral shape by quarter_shape_db, or medium-picking THD by quarter_thd_db, or a held chord's attack
@@ -1244,7 +1270,9 @@ def t_quarters(amp, R, pool, quick, di):
                 s = float(np.max(np.abs(r[i + 1][0] - r[i][0]))); t = abs(r[i + 1][1] - r[i][1]); at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
                 lu = abs(r[i + 1][3] - r[i][3]) if lvk else 0.0   # a level or gain knob's own job is loudness: a level change counts
                 desc.append(f"{s:.1f}/{t:.1f}/{at:.1f}" + (f"/{lu:.1f} LU" if lvk else ""))
-                if s < LIMITS["quarter_shape_db"] and t < LIMITS["quarter_thd_db"] and at < LIMITS["quarter_attack_db"] and lu < LIMITS["quarter_level_db"]: bad.append(f"{st[i]:g}-{st[i + 1]:g}")
+                # (2026-11-28, UH-20) per-amp floors from the amp's own reference circuit (spec quarter_floors): see quarter_floor
+                fs_, ft_, fa_ = quarter_floor(amp, k, cn)
+                if s < fs_ and t < ft_ and at < fa_ and lu < LIMITS["quarter_level_db"]: bad.append(f"{st[i]:g}-{st[i + 1]:g}")
             R.check("quarters", f"{k} ({cn})", not bad, ("dead: " + ", ".join(bad) + "; " if bad else "") + "shape/THD/attack-or-decay by quarter (dB): " + ", ".join(desc))
 
 def ss_response(amp, kn, cab):
@@ -1527,21 +1555,646 @@ TESTS.update({"range": t_range_cc, "clip_character": t_clip_character})
 NEEDS_DI |= {"clip_character"}
 
 
+# ================================================================ round 3 (2026-11-28, the suite's owner): the audit
+# The audit of the suite itself found what the checks above could not see: aliasing judged by a raw dB share through the cab at
+# 48 kHz with +/-250 Hz masks (which hid 57 % of the spectrum at 880 Hz, and the decimator's aliasing with the cab off: -35 to
+# -43 dB); "known exceptions" excusing single settings (Clay: "if you turn down any knob by an infinitesimal amount, you're no
+# longer in that exception territory"); no check of the shipping engine against a converged one (Rindu Glass 10: +2.9 dB at
+# 18 kHz against 32x, Hanwell Feedback 10 +0.65 dB); knob automation only as single jumps at 48 kHz in 64-sample blocks; no
+# NaN recovery (the UH-20 once went silent until reloaded); none of the standard measurements. The checks below close those.
+# Every criterion is continuous, evaluated over a region of settings, and perceptual where a perceptual model exists.
+#
+# Tiers (main's --tier; --quick is --tier quick): quick (CI), full (before any demo or release), deep (adds ngspice and the
+# largest grids; see t_spice_null). What each tier runs is said at each check.
+#
+# Spec fields read here (all optional):
+#   loop_knobs         feedback-type knobs (a loop the oversampling factor converges on worst): their extremes, alone, combined
+#                      and at the hot corners, join the convergence check and every reference set (coverage_settings)
+#   cli_32x            the same engine built at 32x oversampling (Hanwell -DHW_OS=32, UH-20 -DUH20_OS=32, Rindu -DRND_OS=32; the
+#                      same as --cli32): the ground truth for the convergence and standard checks
+#   block_arg          true when the renderer takes block=N: render in N-sample blocks, calling setParams before every block as
+#                      the plug-in's processBlock does (knob moves at the first block at or after their time)
+#   alias_corners      (as before) extra corners for the masked-aliasing region
+#   walk_knobs         knobs the automation walks move (default: every knob and switch, effects left out)
+#   std_contexts       [{name, knobs}] for the standard measurements (default: ctx_list)
+#   std_limits         per-amp overrides of the std_* limits below, from the amp's reference (say how in the spec)
+#   spice_null         {cmd, ...} the repo's netlist runner for the deep tier (see t_spice_null)
+TIER = {"name": "full"}
+LIMITS.update({
+    "alias_audible_db": 0.0,      # alias_masked: no aliased line over its masked threshold, in any band under 20 kHz
+    "touch_region_db": 3.0,       # touch_region: soft picking may not distort more than hard by more than this, anywhere hot
+    "touch_maxed_db": -3.0,       # (was 0.0, with a "known exception") the all-gain-10 corner is part of that region
+    "converge_db": 0.5,           # convergence: the shipping engine against 32x, every third octave 50 Hz - 20 kHz
+    "nan_recover_ms": 100.0,      # nan_recovery: finite and back to the clean render this soon after a NaN/Inf sample
+    "nan_level_db": 1.0,          # ... every 10 ms frame within this of the clean render
+    "walk_click_ratio": 3.0,      # automation: a 20 ms window's largest sample step over its neighbours' (300 ms each side)
+    "walk_settle_db": -30.0,      # automation: 0.6-1.4 s after the walk ends, the residual against the final setting rendered still
+    "walk_peak_dbfs": 6.0,        # automation: the output stays bounded
+    "block_equal_dbfs": -100.0,   # automation: plug-in-style blocks of any size give the same output as the default renderer
+    "std_rise_db": 1.0,           # standard: an IMD or THD+N figure at most this above the 32x engine's ...
+    "std_floor_db": -90.0,        # ... unless both are under this
+    "std_offdiag_rise_db": 3.0,   # standard: the sweep's off-diagonal (alias) energy at most this above the 32x engine's
+})
+
+def _P():
+    return _perceptual()
+
+def tone_train(sr, notes, amps, settle=1.0, ana=1.0):
+    """steady integer-Hz tones one after another: each note at each level for settle + ana seconds (the analysis window is
+    the last ana = 1 s, a whole number of cycles), a 10 ms fade and 40 ms of silence between; returns x and the windows
+    [(f, a, start, stop)]"""
+    parts, wins, pos = [], [], 0
+    for f in notes:
+        for a in amps:
+            n = int(round((settle + ana) * sr)); t = np.arange(n + int(0.01 * sr)) / sr
+            s = a * np.sin(2 * np.pi * f * t) * np.minimum(1, t / 0.02); s[n:] *= np.linspace(1, 0, len(s) - n)
+            parts += [s, np.zeros(int(0.04 * sr))]; wins.append((f, a, pos + n - int(round(ana * sr)), pos + n)); pos += len(s) + int(0.04 * sr)
+    return np.concatenate(parts), wins
+
+def hot_region(amp, tier):
+    """[(corner name, [(point name, knobs)])]: every hot corner (hot_corners and the spec's alias_corners) and the region
+    around it: each knob the corner sets to 10 at 8, 9 and 10, every combination (quick: the corner, all at 9 and all at 8).
+    A corner with no knob at 10 (base, a preset) is its own region. Switch knobs keep the corner's value."""
+    import itertools
+    sw = amp.s.get("switch_knobs", {}); out = []; seen = set()
+    for name, kn in hot_corners(amp) + [(c["name"], c["knobs"]) for c in amp.s.get("alias_corners", [])]:
+        key = tuple(sorted(kn.items()))
+        if key in seen: continue
+        seen.add(key)
+        hot = [k for k, v in kn.items() if k not in sw and isinstance(v, (int, float)) and v >= 10 - 1e-9]
+        if not hot: pts = [(name, dict(kn))]
+        elif tier == "quick": pts = [(name, dict(kn))] + [(f"{'/'.join(hot)} {v}", dict(kn, **{k: v for k in hot})) for v in (9, 8)]
+        else: pts = [(", ".join(f"{k} {v}" for k, v in zip(hot, vs)), dict(kn, **dict(zip(hot, vs)))) for vs in itertools.product((8, 9, 10), repeat=len(hot))]
+        out.append((name, pts))
+    return out
+
+def _channels(y):
+    """the output channels that differ (a mono amp's identical L and R measured once)"""
+    if y.ndim == 1: return [y]
+    return [y[:, 0]] if y.shape[1] == 1 or np.max(np.abs(y[:, 0] - y[:, 1])) < 1e-7 else [y[:, c] for c in range(y.shape[1])]
+
+# ---------------------------------------------------------------- alias_masked
+# Aliasing judged by whether it is heard: perceptual.alias_audibility (the masking model of Valimaki, Pekonen & Nam 2012, as in
+# Lehtonen, Pekonen & Valimaki 2012; calibrated against their Table VIII by perceptual.py --selftest, see its block comment).
+# Each steady integer-Hz tone (880, 1318, 1760, 2637 Hz, the top of a guitar's range, at 0.1, 0.3 and 0.5: medium to very hard
+# picking) is rendered and its last second taken with a rectangular window: every harmonic and every alias is on a bin. The
+# harmonics are the maskers; each aliased line's level over the masked threshold (the largest of the harmonics' spreading
+# functions, 10 dB down, and the ISO 389-7 threshold in quiet for young listeners), with the output's harmonics played as a
+# full-scale sine at 96 dB SPL, is its margin. 96 dB SPL for full scale is Clay's decision (2026-11-28): the design playback
+# level, the audio-coding convention. Each row also reports, as a diagnostic, the playback level up to which it would be
+# inaudible (the margin falls about 1 dB per dB of level). Reported per band: below the fundamental (only the steep
+# lower slopes mask there: the most audible aliases), the fundamental to 5 kHz, 5-20 kHz, and above 20 kHz (counted for
+# nothing). FAIL: any line's margin over alias_audible_db (0 dB) below 20 kHz, anywhere in the region: each hot corner with its
+# knobs at 8, 9 and 10, the presets, and the fuzz check's random settings (effects off), with the cab on and off (the cab off is
+# what an IR loader or a real cabinet gets, and the decimator's aliasing hides under a cab), at 44.1 and 48 kHz.
+# Reported too: the aliasing within +/-0.5 Bark of the worst line (lines a critical band apart add up), each band's
+# alias-to-mask ratio (Esqueda, Bilbao & Valimaki's ANMR, per band), and the raw exact share (the old measure, as a diagnostic).
+# The guitar's own hiss masks too, as it always does: each setting is rendered twice, the clean tones (whose lines are judged)
+# and the same tones with the pickup's hiss (HISS_DBFS, white) added; their difference is the hiss as it leaves the amp at that
+# setting (compressed or amplified as the tone makes it), and in each line's critical band its power less NOISE_MASK_DB (5.5 dB,
+# Johnston 1988's noise-masking-tone offset) is a third masker. The margin without it (a noiseless input) is reported.
+# Tiers: quick = corners, all at 9, all at 8; 880/1760/2637 Hz at 0.1 and 0.5; 12 random settings. full = the whole grid, every
+# note and level, 100 random settings (alternating 44.1 / 48 kHz). deep = 300 random settings at both rates.
+ALIAS_NOTES = {"quick": ((880, 1760, 2637), (0.1, 0.5)), "full": ((880, 1318, 1760, 2637), (0.1, 0.3, 0.5)), "deep": ((880, 1318, 1760, 2637), (0.1, 0.3, 0.5))}
+ALIAS_RANDOM = {"quick": 12, "full": 100, "deep": 300}
+HISS_DBFS = -78.0   # the pickup's hiss, white, rms: guitar_di's floor (Clay's own DIs measure -73 to -77 dBFS in their quietest 50 ms frames, hum included)
+
+def t_alias_masked(amp, R, pool, quick):
+    PM = _P(); tier = TIER["name"]; notes, amps_ = ALIAS_NOTES[tier]
+    print(f"alias_masked: aliasing above its masked threshold (cab on and off, 44.1 and 48 kHz, {len(notes)} notes x {len(amps_)} levels, tier {tier})")
+    groups = hot_region(amp, tier)
+    fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
+    rs = [kn for kn in random_settings(amp, 6 * ALIAS_RANDOM[tier]) if not muted(amp, kn)][:ALIAS_RANDOM[tier]]   # (the same stream as fuzz's; muted settings skipped)
+    groups.append((f"{len(rs)} random settings", [(" ".join(f"{k}={v}" for k, v in kn.items()), dict(kn, **fx_off)) for kn in rs]))
+    trains = {sr: tone_train(sr, notes, amps_) for sr in (44100, 48000)}
+    hiss = {sr: np.random.default_rng(sr).normal(0, 10 ** (HISS_DBFS / 20), len(trains[sr][0])) for sr in trains}
+    jobs = []
+    for gi, (gn, pts) in enumerate(groups):
+        for pi, (pn, kn) in enumerate(pts):
+            rates = (44100, 48000) if (gi < len(groups) - 1 or tier == "deep") else ((44100, 48000)[pi % 2],)
+            for sr in rates:
+                for cab in (True, False): jobs.append((gi, pi, sr, cab))
+    def run(j):
+        gi, pi, sr, cab = j; x, wins = trains[sr]; kn = groups[gi][1][pi][1]
+        y = amp.render(x, kn, cab=cab, sr=sr, keep_channels=True); yh = amp.render(x + hiss[sr], kn, cab=cab, sr=sr, keep_channels=True)
+        res = []
+        for c, yc in enumerate(_channels(y)):
+            if not np.all(np.isfinite(yc)) or not np.all(np.isfinite(yh)): res.append(None); continue
+            yhc = yh[:, c] if yh.ndim == 2 else yh
+            for f, a, s0, s1 in wins:
+                P = PM.line_spectrum(yc[s0:s1], sr); Pn = PM.line_spectrum(yhc[s0:s1], sr) - P
+                m = PM.alias_audibility(None, f, sr, P=P, noise=PM.noise_density(Pn, f, sr)); m0 = PM.alias_audibility(None, f, sr, P=P)
+                m["quiet"] = max(m0[b]["line"] for b in ("below f0", "f0-5 kHz", "5-20 kHz")); res.append((f, a, m))
+        return j, res
+    bands = [b for b, _, _ in PM.ALIAS_BANDS]
+    agg = {gi: {"worst": {b: (-300.0, None) for b in bands}, "cb": {b: -300.0 for b in bands}, "nmr": {b: -300.0 for b in bands},
+                "share": {True: -300.0, False: -300.0}, "aud": set(), "n": set(), "nan": 0, "quiet": -300.0} for gi in range(len(groups))}
+    for (gi, pi, sr, cab), res in pool.map(run, jobs):
+        A = agg[gi]; A["n"].add(pi)
+        for r in res:
+            if r is None: A["nan"] += 1; continue
+            f, a, m = r; A["share"][cab] = max(A["share"][cab], m["share"]); A["quiet"] = max(A["quiet"], m["quiet"])
+            for b in bands:
+                v = m[b]["line"]
+                if v > A["worst"][b][0]: A["worst"][b] = (v, (groups[gi][1][pi][0], f, a, "cab on" if cab else "cab off", sr, m[b]["f"]))
+                A["cb"][b] = max(A["cb"][b], m[b]["cb"]); A["nmr"][b] = max(A["nmr"][b], m[b]["nmr"])
+                if b != "above 20 kHz" and v > LIMITS["alias_audible_db"]: A["aud"].add(pi)
+    for gi, (gn, pts) in enumerate(groups):
+        A = agg[gi]; counted = [b for b in bands if b != "above 20 kHz"]
+        worst = max(A["worst"][b][0] for b in counted)
+        def where(b):
+            v, w = A["worst"][b]
+            return "none" if w is None else f"{v:+.1f} dB at {w[5]:.0f} Hz ({w[1]} Hz at {w[2]}, {w[3]}, {w[4] / 1000:g} kHz, {w[0]})"
+        detail = "; ".join(f"{b}: {where(b)}" + (f", +/-0.5 Bark {A['cb'][b]:+.1f}, ANMR {A['nmr'][b]:+.1f} dB" if A['worst'][b][1] else "") for b in bands)
+        ok = worst <= LIMITS["alias_audible_db"] and not A["nan"]
+        lvl = f"diagnostic: inaudible up to about {PM.ALIAS_REF_SPL - worst:.0f} dB SPL playback (gate: {PM.ALIAS_REF_SPL:.0f} dB SPL for full scale, Clay's design level; the margin falls about 1 dB per dB); " if worst > -100 else ""
+        R.check("alias_masked", gn, ok, (f"audible aliasing at {len(A['aud'])} of {len(A['n'])} settings in the region; " if A["aud"] else f"inaudible at all {len(A['n'])} settings; ") + lvl
+                + ("NaN/Inf in the output; " if A["nan"] else "") + f"worst margin over the masked threshold (limit {LIMITS['alias_audible_db']:+.0f} dB, above 20 kHz not counted): " + detail
+                + f"; diagnostics: without the hiss as a masker (a noiseless input) the worst line is {A['quiet']:+.1f} dB; raw exact share cab on {A['share'][True]:.1f} dB, cab off {A['share'][False]:.1f} dB")
+
+def t_alias_raw_diag(amp, R, pool, quick):
+    """the old raw-share aliasing checks (aliasing, aliasing_loud) as diagnostics: their numbers stay in the report as WARN
+    when over the old limits, PASS otherwise; alias_masked is the gate"""
+    class _Quiet(Report):
+        def check(self, test, name, ok, detail, warn_only=False): self.rows.append({"test": test, "case": name, "status": "PASS" if ok else "FAIL", "detail": detail})
+    LOCAL = _Quiet(); t_alias(amp, LOCAL, pool, quick); t_alias_loud(amp, LOCAL, pool, quick)
+    for r in LOCAL.rows:
+        R.check(r["test"] + " (raw, diagnostic)", r["case"], r["status"] == "PASS", r["detail"] + " [diagnostic: alias_masked is the gate]", warn_only=True)
+
+# ---------------------------------------------------------------- touch_region
+def t_touch_region(amp, R, pool, quick):
+    """(2026-11-28, Clay: no point exceptions) soft picking (0.03) may not distort more than hard picking (0.2) by more than
+    touch_region_db (3 dB) anywhere in the hot region: every hot corner with its knobs at 8, 9 and 10 (quick: the corner, all at
+    9, all at 8), the all-gain-10 corner included; distortion as in the touch check (110 and 196 Hz, cab on, harmonics re
+    the fundamental). The corners' own clean-up rule (touch) is unchanged."""
+    tier = TIER["name"]; print(f"touch_region: soft picking never distorts more than hard by over {LIMITS['touch_region_db']} dB in the hot region (tier {tier})")
+    groups = [(g, p) for g, p in hot_region(amp, tier) if len(p) > 1 or any(v >= 10 for v in p[0][1].values() if isinstance(v, (int, float)))]
+    pts = {}
+    for g, p in groups:
+        for pn, kn in p: pts[tuple(sorted(kn.items()))] = kn
+    jobs = [(k, f, a) for k in pts for f in (110, 196) for a in (0.03, 0.2)]
+    res = dict(pool.map(lambda j: (j, harmonic_shares(amp.render(sine(j[1], j[2]), pts[j[0]]), j[1])[0]), jobs))
+    for g, p in groups:
+        worst = (-1e9, None)
+        for pn, kn in p:
+            k = tuple(sorted(kn.items()))
+            for f in (110, 196):
+                d = res[(k, f, 0.03)] - res[(k, f, 0.2)]
+                if d > worst[0]: worst = (d, (pn, f, res[(k, f, 0.03)], res[(k, f, 0.2)]))
+        d, w = worst
+        R.check("touch_region", g, d <= LIMITS["touch_region_db"], f"over {len(p)} settings, soft picking at most {d:+.1f} dB more distorted than hard "
+                f"(limit +{LIMITS['touch_region_db']:.0f}), at {w[0]}, {w[1]} Hz: soft {w[2]:.1f} dB, hard {w[3]:.1f} dB re fundamental")
+
+# ---------------------------------------------------------------- automation, block sizes, NaN recovery
+WALK_RATES = (44100, 48000, 96000, 192000)
+WALK_BLOCKS = (1, 7, 31, 61, 97, 127, 257, 509, 1021)
+WALK_N = {"quick": 2, "full": 8, "deep": 25}
+
+def walk_chord(sr, a=0.1, dur=4.5, tail=1.5):
+    t = np.arange(int(dur * sr)) / sr
+    x = a * (np.sin(2 * np.pi * 110 * t) + np.sin(2 * np.pi * 164.81 * t) + 0.5 * np.sin(2 * np.pi * 220 * t)) * np.minimum(1, t / 0.05)
+    return np.concatenate([x, np.zeros(int(tail * sr))])
+
+def knob_walk(amp, rng, ks, t0=0.5, t1=3.0):
+    """a random walk of 1-3 knobs: moves every 5-40 ms, mostly glides (steps of 0.05-0.6 of a unit), sometimes a jump to
+    anywhere in the knob's range; switch knobs only jump between their values. Returns the moves {key@t: v} and the final values"""
+    sw = amp.s.get("switch_knobs", {}); pick = list(rng.choice(ks, size=min(len(ks), int(rng.integers(1, 4))), replace=False))
+    base = dict(amp.s.get("fixed", {}), **amp.s["base"]); cur = {k: float(base.get(k, 0)) for k in pick}; moves = {}; t = t0
+    while t < t1:
+        k = pick[int(rng.integers(len(pick)))]
+        if k in sw: v = float(sw[k][int(rng.integers(len(sw[k])))])
+        else:
+            lo, hi = amp.s.get("knob_ranges", {}).get(k, [0, 10]); u = (hi - lo) / 10
+            v = float(rng.uniform(lo, hi)) if rng.uniform() < 0.12 else float(np.clip(cur[k] + rng.choice([-1, 1]) * rng.uniform(0.05, 0.6) * u, lo, hi))
+        cur[k] = round(v, 3); moves[f"{k}@{t:.4f}"] = cur[k]; t += float(rng.uniform(0.005, 0.04))
+    return moves, cur
+
+def window_steps(y, sr, w=0.02):
+    n = int(w * sr); k = len(y) // n; return np.abs(np.diff(y[:k * n].reshape(k, n), axis=1)).max(1)
+
+def t_automation(amp, R, pool, quick):
+    """random knob walks while a chord plays (renderer key@t=v moves: spec automation), at 44.1, 48, 96 and 192 kHz, in
+    plug-in-style blocks of odd sizes (spec block_arg): finite; bounded (walk_peak_dbfs); no clicks (a 20 ms window whose
+    largest sample step is over walk_click_ratio times the largest in the 300 ms either side of it, the playing above -60
+    dBFS); no divergence (0.6-1.4 s after the last move the output nulls against the final setting rendered without moves to
+    walk_settle_db); the tail dies (effects are left out of the walks). Plus: the same setting in blocks of 1..1021 samples
+    against the default renderer (block_equal_dbfs). Tiers: quick 2 walks per rate, full 8, deep 25."""
+    if not amp.s.get("automation"):
+        R.check("automation", "knob walks", False, "[not covered] the renderer takes no knob moves (spec automation)", warn_only=True); return
+    tier = TIER["name"]; blk = amp.s.get("block_arg", False); nw = WALK_N[tier]
+    print(f"automation: {nw} random knob walks at each of {', '.join(f'{r / 1000:g}' for r in WALK_RATES)} kHz" + (", odd block sizes" if blk else " (64-sample blocks: spec block_arg not set)"))
+    if not blk: R.check("automation", "block sizes", False, "[not covered] the renderer takes no block=N (spec block_arg): host block sizes other than 64 are untested", warn_only=True)
+    fx = set(amp.s.get("fx_knobs", [])) | set(amp.s.get("stability_knobs", []))
+    ks = amp.s.get("walk_knobs") or [k for k in all_knobs(amp) if k not in fx] + [k for k in amp.s.get("switch_knobs", {}) if k not in fx]
+    rng = np.random.default_rng(77); fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
+    jobs = []
+    for sr in WALK_RATES:
+        for i in range(nw):
+            mv, fin = knob_walk(amp, rng, ks); a = float(rng.choice([0.05, 0.1, 0.25]))
+            jobs.append((sr, i, mv, fin, a, int(rng.choice(WALK_BLOCKS)) if blk else None))
+    def run(j):
+        sr, i, mv, fin, a, b = j; x = walk_chord(sr, a); extra = dict(fx_off, **({"block": b} if b else {}))
+        y = amp.render(x, dict(extra, **mv), sr=sr, keep_channels=True); ys = amp.render(x, dict(extra, **fin), sr=sr, keep_channels=True)
+        return j, y, ys
+    bad_all = []
+    for (sr, i, mv, fin, a, b), y, ys in pool.map(run, jobs):
+        bad = []; nm = f"{sr / 1000:g} kHz walk {i + 1}" + (f", blocks of {b}" if b else "")
+        if not np.all(np.isfinite(y)): bad.append("NaN/Inf")
+        else:
+            pk = 20 * np.log10(np.abs(y).max() + 1e-12)
+            if pk > LIMITS["walk_peak_dbfs"]: bad.append(f"peak {pk:.1f} dBFS")
+            for c in range(y.shape[1]):
+                st = window_steps(y[:, c], sr); n = len(st); w0, w1 = int(0.5 / 0.02), int(3.05 / 0.02); worst = 0.0
+                for k in range(w0, min(w1, n - 16)):
+                    if st[k] < 1e-3: continue
+                    nb = max(st[k - 15:k - 1].max(), st[k + 2:k + 16].max(), 1e-9); worst = max(worst, st[k] / nb)
+                if worst > LIMITS["walk_click_ratio"]: bad.append(f"ch{c + 1} click: a step {worst:.1f}x its neighbours'")
+                s0, s1 = int(3.6 * sr), int(4.4 * sr); e = ys[s0:s1, c]; d = y[s0:s1, c] - e
+                res = 10 * np.log10(np.sum(d ** 2) / (np.sum(e ** 2) + 1e-30) + 1e-30) if np.sum(e ** 2) > 1e-12 else -300.0
+                if res > LIMITS["walk_settle_db"]: bad.append(f"ch{c + 1} has not settled to the final setting 0.6-1.4 s after the walk (residual {res:.0f} dB)")
+                tl = db(np.mean(y[-int(0.5 * sr):, c] ** 2))
+                if tl > -70: bad.append(f"ch{c + 1} tail {tl:.0f} dBFS 1 s after the playing")
+        if bad: bad_all.append((nm, bad, mv))
+    for nm, bad, mv in bad_all[:12]:
+        R.check("automation", nm, False, "; ".join(bad) + f"  [{len(mv)} moves of {', '.join(sorted({k.split('@')[0] for k in mv}))}]")
+    R.check("automation", f"{len(jobs)} knob walks", not bad_all, f"{len(bad_all)} of {len(jobs)} walks with a problem" if bad_all else
+            f"all finite, bounded, click-free and settled to the final setting (limits: {LIMITS['walk_click_ratio']}x, {LIMITS['walk_settle_db']:.0f} dB)")
+    if blk:
+        cases = [(sr, kn) for sr in (44100, 48000, 96000) for kn in random_settings(amp, 1, seed=sr)]
+        def eq(c):
+            sr, kn = c; kn = dict(kn, **fx_off); x = walk_chord(sr, 0.1, dur=1.5, tail=0.2); y0 = amp.render(x, kn, sr=sr, keep_channels=True)
+            return c, max(20 * np.log10(np.abs(amp.render(x, dict(kn, block=b), sr=sr, keep_channels=True) - y0).max() + 1e-15) for b in (1, 61, 509))
+        for (sr, kn), d in pool.map(eq, cases):
+            R.check("automation", f"blocks of 1 / 61 / 509 vs the default renderer, {sr / 1000:g} kHz", d <= LIMITS["block_equal_dbfs"],
+                    f"largest difference {d:.0f} dBFS (limit {LIMITS['block_equal_dbfs']:.0f})  [" + " ".join(f"{k}={v}" for k, v in kn.items()) + "]")
+
+def t_nan_recovery(amp, R, pool, quick):
+    """(the UH-20 once went silent until reloaded) one NaN, or one +Inf, in the input at 1.0 s while a chord plays: from
+    nan_recover_ms (100 ms) after it the output is finite and every 10 ms frame is within nan_level_db (1 dB) of the clean
+    render, each channel, at base, the hottest corner and two random settings, 44.1 and 48 kHz"""
+    print(f"nan_recovery: one NaN or Inf sample in, back to normal within {LIMITS['nan_recover_ms']:.0f} ms")
+    fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
+    sets = [("base", {}), ("all gain 10", {g: 10 for g in amp.s["gain_knobs"]})] + [(f"random {i}", dict(kn, **fx_off)) for i, kn in enumerate(rs for rs in random_settings(amp, 2, seed=91))]
+    jobs = [(n, kn, sr, bad) for n, kn in sets for sr in (44100, 48000) for bad in ("NaN", "Inf")]
+    def run(j):
+        n, kn, sr, bad = j; x = walk_chord(sr, 0.1, dur=3.0, tail=0.3); xb = x.copy(); i0 = int(1.0 * sr); xb[i0] = np.nan if bad == "NaN" else np.inf
+        return j, amp.render(x, kn, sr=sr, keep_channels=True), amp.render(xb, kn, sr=sr, keep_channels=True)
+    for (n, kn, sr, bad), y0, y1 in pool.map(run, jobs):
+        i0 = int(1.0 * sr); fl = int(0.01 * sr); msgs = []; rec_ms = 0.0
+        for c in range(y1.shape[1]):
+            a, b = y0[:, c], y1[:, c]; nf = int(3.0 * sr) // fl
+            fa = 10 * np.log10(np.mean(a[:nf * fl].reshape(nf, fl) ** 2, 1) + 1e-30)
+            with np.errstate(invalid="ignore", over="ignore"):
+                fb = 10 * np.log10(np.mean(np.nan_to_num(b[:nf * fl], nan=1e6, posinf=1e6, neginf=1e6).reshape(nf, fl) ** 2, 1) + 1e-30)
+            okf = np.abs(fb - fa) <= LIMITS["nan_level_db"]; k0 = i0 // fl
+            badk = np.flatnonzero(~okf[k0:]); last = (badk.max() + 1) * 10.0 if len(badk) else 0.0
+            rec_ms = max(rec_ms, last)
+            if last > LIMITS["nan_recover_ms"]: msgs.append(f"ch{c + 1} not back to the clean render until {last:.0f} ms after" if last < (nf - k0) * 10 else f"ch{c + 1} never recovers (silent, NaN or off by over {LIMITS['nan_level_db']} dB to the end)")
+        R.check("nan_recovery", f"{bad} at {n}, {sr / 1000:g} kHz", not msgs, "; ".join(msgs) if msgs else f"back within {rec_ms:.0f} ms (limit {LIMITS['nan_recover_ms']:.0f})")
+
+# ---------------------------------------------------------------- convergence: the shipping engine against 32x
+CONV_RATES = {"quick": (48000,), "full": (44100, 48000, 96000), "deep": (44100, 48000, 96000, 192000)}
+
+def amp32(amp):
+    """the 32x build as an Amp, or None"""
+    p = amp.cli32 if getattr(amp, "cli32", None) else amp.s.get("cli_32x")
+    if not p: return None
+    a = Amp(amp.s, p); return a if os.path.exists(a.cli) else None
+
+def coverage_settings(amp):
+    """the settings a reference set and the convergence check must cover, from the knob list, not hand-picked: every knob of
+    the spec's knobs (and switch_knobs) at each end of its range, with the rest at base; every combination of the ends of the
+    loop_knobs (feedback-type knobs whose loop a fixed oversampling factor converges on worst: spec loop_knobs, e.g. Hanwell
+    feedback and presence, Rindu glass, UH-20 presence), each also at the hot corners; and the hot corners and alias corners.
+    Returns [(name, knobs)], names stable (a committed reference set is keyed by them)."""
+    import itertools
+    out = [("base", {})]
+    sw = amp.s.get("switch_knobs", {})
+    for k in amp.s["knobs"] + [k for k in sw if k not in amp.s["knobs"]]:
+        lo, hi = (sw[k][0], sw[k][-1]) if k in sw else tuple(amp.s.get("knob_ranges", {}).get(k, [0, 10]))
+        out += [(f"{k} {lo:g}", {k: lo}), (f"{k} {hi:g}", {k: hi})]
+    lk = amp.s.get("loop_knobs", [])
+    corners = hot_corners(amp) + [(c["name"], c["knobs"]) for c in amp.s.get("alias_corners", [])]
+    if lk:
+        for vs in itertools.product(*[(0, 10)] * len(lk)):
+            lab = ", ".join(f"{k} {v}" for k, v in zip(lk, vs)); kn = dict(zip(lk, vs))
+            if len(lk) > 1: out.append((lab, kn))
+            out += [(f"{cn} + {lab}", dict(ck, **kn)) for cn, ck in corners if cn != "base"]
+    out += [(f"corner {cn}", dict(ck)) for cn, ck in corners if cn != "base"]
+    seen, res = set(), []
+    for n, k in out:
+        key = tuple(sorted(k.items()))
+        if key not in seen: seen.add(key); res.append((n, k))
+    return res
+
+def conv_settings(amp, tier):
+    """quick: base, every knob at 10 and the loop knobs' extremes; full: coverage_settings (every knob at both ends, the loop
+    knobs' extremes alone and at the hot corners, the corners), the contexts and the presets"""
+    if tier == "quick":
+        s = [("base", {})] + [(f"{k} 10", {k: 10}) for k in amp.s["knobs"]]
+        import itertools
+        lk = amp.s.get("loop_knobs", [])
+        if len(lk) > 1: s += [(", ".join(f"{k} {v}" for k, v in zip(lk, vs)), dict(zip(lk, vs))) for vs in itertools.product(*[(0, 10)] * len(lk))]
+        return s
+    s = coverage_settings(amp); names = {n for n, _ in s}
+    return s + [(n, k) for n, k in ctx_list(amp) if n not in names] + [(p["name"], p["knobs"]) for p in amp.s.get("presets", []) if p["name"] not in names]
+
+def bands_to_20k(y, sr):
+    """third-octave band levels, dB, 50 Hz - 20 kHz (absolute: a band's power over the signal's length)"""
+    Y = np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2; fr = np.fft.rfftfreq(len(y), 1 / sr); cs = 1000 * 2.0 ** (np.arange(-13, 14) / 3)
+    return cs, np.array([10 * np.log10(Y[(fr >= c / 2 ** (1 / 6)) & (fr < c * 2 ** (1 / 6))].sum() / len(y) ** 2 + 1e-30) for c in cs])
+
+def t_convergence(amp, R, pool, quick, di):
+    """the shipping engine against the same engine at 32x oversampling (spec cli_32x or --cli32), the ground truth: small-signal
+    (white noise at -60 dBFS rms) and moderate-drive (the guitar DI) responses, cab on and off, every third octave 50 Hz - 20 kHz
+    within converge_db (0.5 dB) at base, every knob at 10 (full: and at 0, the contexts and presets), at 48 kHz (full: 44.1, 48 and
+    96; deep: and 192). Catches what a factor of 8 has not converged on: a one-sample feedback delay, a pre-warp missing, a filter
+    cramped near the oversampled Nyquist (Rindu Glass 10: +2.9 dB at 18 kHz; Hanwell Feedback 10 +0.65 dB)."""
+    a32 = amp32(amp); tier = TIER["name"]
+    if not a32:
+        R.check("convergence", "32x engine", False, "[not covered] no 32x build (spec cli_32x or --cli32): the engine's convergence is untested", warn_only=True); return
+    print(f"convergence: the shipping engine against its 32x build ({a32.cli}), third octaves to 20 kHz (tier {tier})")
+    from scipy.signal import resample_poly
+    rng = np.random.default_rng(13); noise48 = rng.normal(0, 10 ** (-60 / 20), int(1.5 * SR)); clip48 = di[:int((4 if tier == "quick" else 8) * SR)]
+    def at(x, sr):
+        if sr == SR: return x
+        from fractions import Fraction
+        fr = Fraction(sr, SR); return resample_poly(x, fr.numerator, fr.denominator)
+    sets = conv_settings(amp, tier)
+    jobs = [(n, kn, sr, sig, cab) for n, kn in sets for sr in CONV_RATES[tier] for sig in ("small", "DI") for cab in (True, False)]
+    def run(j):
+        n, kn, sr, sig, cab = j; x = at(noise48 if sig == "small" else clip48, sr)
+        y, y32 = amp.render(x, kn, cab=cab, sr=sr, keep_channels=True), a32.render(x, kn, cab=cab, sr=sr, keep_channels=True)
+        out = []
+        for c in range(y.shape[1]):
+            if not (np.all(np.isfinite(y[:, c])) and np.all(np.isfinite(y32[:, c]))): out.append(None); continue
+            cs, b = bands_to_20k(y[:, c], sr); _, b32 = bands_to_20k(y32[:, c], sr)
+            live = (b32 > b32.max() - 100) & (b32 > -150)    # bands with something in them (float32 output: -150 dB is rounding)
+            d = np.where(live, b - b32, 0.0); out.append((cs, d))
+        return j, out
+    per = {}
+    for (n, kn, sr, sig, cab), out in pool.map(run, jobs):
+        for o in out:
+            w = per.setdefault(n, [0.0, None])
+            if o is None: w[0] = 1e9; w[1] = (sr, sig, cab, 0, float("nan")); continue
+            cs, d = o; i = int(np.argmax(np.abs(d)))
+            if abs(d[i]) > w[0]: w[0] = abs(d[i]); w[1] = (sr, sig, cab, cs[i], d[i])
+    for n, _ in sets:
+        v, w = per[n]
+        R.check("convergence", n, v <= LIMITS["converge_db"], "NaN/Inf in one of the engines" if v >= 1e9 else
+                f"worst band {w[4]:+.2f} dB at {w[3]:.0f} Hz ({'small-signal' if w[1] == 'small' else 'guitar DI'}, {'cab on' if w[2] else 'cab off'}, {w[0] / 1000:g} kHz; limit +/-{LIMITS['converge_db']})")
+
+# ---------------------------------------------------------------- standard measurements
+def _lines(y, sr):
+    return _P().line_spectrum(y, sr)
+
+def smpte_imd(y, sr, f1=60, f2=7000, n=4):
+    """SMPTE / DIN IMD (AES17 / IEC 60268-3 modulation method): the sidebands f2 +/- k f1 (k = 1..n), rms, over f2, dB"""
+    P = _lines(y, sr); s = sum(P[f2 + k * f1] + P[f2 - k * f1] for k in range(1, n + 1)); return float(10 * np.log10(s / P[f2] + 1e-300))
+
+def ccif_imd(y, sr, f1=19000, f2=20000):
+    """CCIF twin-tone IMD (AES17 / IEC 60268-3 difference-frequency method): the second-order difference tone f2 - f1 and the
+    third-order 2 f1 - f2 (and 2 f2 - f1 when under the host's Nyquist), each over the sum of the two tones, dB"""
+    P = _lines(y, sr); ref = P[f1] + P[f2]; d2 = P[f2 - f1]; d3 = P[2 * f1 - f2] + (P[2 * f2 - f1] if 2 * f2 - f1 < sr / 2 else 0)
+    return float(10 * np.log10(d2 / ref + 1e-300)), float(10 * np.log10(d3 / ref + 1e-300))
+
+def pair_imd(y, sr, f1=1000, f2=1200):
+    """a musical pair (1000 + 1200 Hz, a minor third): everything 20 Hz - 20 kHz that is neither a harmonic of f1 nor of f2
+    (the products m f1 +/- n f2, and any aliasing), over the total, dB"""
+    P = _lines(y, sr); k = np.arange(len(P)); use = (k >= 20) & (k <= 20000); harm = (k % f1 == 0) | (k % f2 == 0)
+    return float(10 * np.log10(P[use & ~harm].sum() / P[use].sum() + 1e-300))
+
+def thd_n(y, sr, f=997):
+    """THD+N (AES17): everything 20 Hz - 20 kHz but the fundamental, over the total, dB; and THD (the harmonics alone)"""
+    P = _lines(y, sr); k = np.arange(len(P)); use = (k >= 20) & (k <= 20000); tot = P[use].sum()
+    h = sum(P[m * f] for m in range(2, 20000 // f + 1))
+    return float(10 * np.log10((tot - P[f]) / tot + 1e-300)), float(10 * np.log10(h / P[f] + 1e-300))
+
+def ess_signal(sr, f1=20.0, f2=20000.0, T=3.0, a=0.1):
+    L = T / np.log(f2 / f1); t = np.arange(int(T * sr)) / sr
+    x = a * np.sin(2 * np.pi * f1 * L * (np.exp(t / L) - 1)); fade = int(0.01 * sr); x[-fade:] *= np.linspace(1, 0, fade); x[:fade] *= np.linspace(0, 1, fade)
+    return x, L
+
+def ess_analysis(y, x, L, sr, f1=20.0, orders=(1, 2, 3, 4, 5)):
+    """Farina's exponential sine sweep: deconvolution by the time-reversed, amplitude-compensated sweep gives each harmonic
+    order's impulse response, L ln(k) ahead of the linear one; their spectra are the per-order responses (H_k at output
+    frequency g: the k-th harmonic of an input at g/k, re the input). Returns {k: (freqs, |H_k| dB)} and the off-diagonal
+    share: in the output's spectrogram, the energy away from every harmonic track k f(t) (aliasing and anything else that is
+    not a harmonic of the sweep), over the total, dB (20 Hz - 20 kHz)."""
+    from scipy.signal import fftconvolve, stft
+    n = len(x); t = np.arange(n) / sr; inv = x[::-1] * np.exp(-t / L)
+    ref = fftconvolve(x, inv); Nf = 1 << int(np.ceil(np.log2(len(ref)))); fr = np.fft.rfftfreq(Nf, 1 / sr)
+    g = np.abs(np.fft.rfft(ref, Nf)); norm = np.median(g[(fr > 200) & (fr < 5000)])
+    ir = fftconvolve(y[:n + int(sr * 0.5)] if len(y) >= n else y, inv) / norm; c0 = n - 1; out = {}
+    for k in orders:
+        dk = int(round(L * np.log(k) * sr)); span = int(0.8 * L * np.log((k + 1) / k) * sr) if k > 1 else int(0.05 * sr)
+        from scipy.signal.windows import tukey
+        s0 = c0 - dk - span // 4; seg = ir[max(0, s0):s0 + span]; seg = seg * tukey(span, 0.3)[:len(seg)]
+        H = np.abs(np.fft.rfft(seg, 1 << 14)); out[k] = (np.fft.rfftfreq(1 << 14, 1 / sr), 20 * np.log10(H + 1e-15))
+    f, tt, Z = stft(y[:n], sr, nperseg=2048, noverlap=1536); E = np.abs(Z) ** 2
+    finst = f1 * np.exp(np.clip(tt, 0, n / sr) / L)[None, :]; kk = np.maximum(np.round(f[:, None] / finst), 1)
+    harm = np.abs(f[:, None] - kk * finst) <= 0.06 * kk * finst + 3 * sr / 2048
+    band = (f >= 20) & (f <= 20000); off = E[band][~harm[band]].sum() / max(E[band].sum(), 1e-300)
+    return out, float(10 * np.log10(off + 1e-300))
+
+def standard_set(amp, kn, cab=False, sr=SR):
+    """every standard measurement at one setting: SMPTE (60 + 7000 Hz, 4:1, peak 0.1), CCIF (19 + 20 kHz, 0.05 each), the musical
+    pair (1000 + 1200 Hz, 0.05 each), THD+N and THD at 997 Hz (0.03 and 0.1), the sweep's H2/H3 re H1 (at 100 Hz, 1 kHz and
+    3 kHz in) and off-diagonal share"""
+    t = np.arange(2 * sr) / sr; ramp = np.minimum(1, t / 0.02); r = {}
+    y = amp.render(ramp * (0.08 * np.sin(2 * np.pi * 60 * t) + 0.02 * np.sin(2 * np.pi * 7000 * t)), kn, cab=cab, sr=sr)
+    r["SMPTE"] = smpte_imd(y, sr)
+    y = amp.render(ramp * 0.05 * (np.sin(2 * np.pi * 19000 * t) + np.sin(2 * np.pi * 20000 * t)), kn, cab=cab, sr=sr)
+    r["CCIF d2"], r["CCIF d3"] = ccif_imd(y, sr)
+    y = amp.render(ramp * 0.05 * (np.sin(2 * np.pi * 1000 * t) + np.sin(2 * np.pi * 1200 * t)), kn, cab=cab, sr=sr)
+    r["pair IMD"] = pair_imd(y, sr)
+    for a in (0.03, 0.1):
+        y = amp.render(ramp * a * np.sin(2 * np.pi * 997 * t), kn, cab=cab, sr=sr); r[f"THD+N {a}"], r[f"THD {a}"] = thd_n(y, sr)
+    x, L = ess_signal(sr); y = amp.render(np.concatenate([x, np.zeros(sr // 2)]), kn, cab=cab, sr=sr)
+    H, r["sweep off-diagonal"] = ess_analysis(y, x, L, sr)
+    f, h1 = H[1]
+    for fi in (100, 1000, 3000):
+        i1 = int(np.argmin(np.abs(f - fi)))
+        for k in (2, 3):
+            ik = int(np.argmin(np.abs(f - k * fi)))
+            if k * fi < sr / 2: r[f"H{k} at {fi}"] = float(H[k][1][ik] - h1[i1])
+    return r
+
+def t_standard(amp, R, pool, quick):
+    """the standard measurements (AES17 / IEC 60268-3 IMD, THD+N, Farina sweep: see standard_set) at each std_contexts setting
+    (default the contexts), cab off (the speaker signal), at 48 kHz and (CCIF, whose 21 kHz product is the closest to Nyquist)
+    44.1 kHz. Limits from the reference: with a 32x build, an IMD, THD+N or THD figure may be at most std_rise_db over the 32x
+    engine's (both under std_floor_db pass), the sweep's off-diagonal share at most std_offdiag_rise_db over it; the spec's
+    std_limits overrides any of these per amp. Without one, the figures are reported (WARN [not covered] for the limits)."""
+    print("standard: SMPTE, CCIF and musical-pair IMD, THD+N, and the exponential sweep's harmonic orders and off-diagonal energy")
+    ctxs = [(c["name"], c["knobs"]) for c in amp.s["std_contexts"]] if amp.s.get("std_contexts") else ctx_list(amp)
+    if quick: ctxs = ctxs[:3]
+    a32 = amp32(amp); lim = dict(LIMITS, **amp.s.get("std_limits", {}))
+    jobs = [(ci, sr, w) for ci in range(len(ctxs)) for sr in (48000,) + (() if quick else (44100,)) for w in (("ship", "ref") if a32 else ("ship",))]
+    res = dict(pool.map(lambda j: (j, standard_set(amp if j[2] == "ship" else a32, ctxs[j[0]][1], sr=j[1])), jobs))
+    if not a32: R.check("standard", "limits", False, "[not covered] no 32x build (spec cli_32x or --cli32): the figures below are reported, not judged", warn_only=True)
+    for ci, (n, kn) in enumerate(ctxs):
+        for sr in (48000,) + (() if quick else (44100,)):
+            s = res[(ci, sr, "ship")]; r = res.get((ci, sr, "ref")); bad = []
+            if r:
+                for k, v in s.items():
+                    if k.startswith("H"): continue
+                    if k == "sweep off-diagonal":
+                        if v > r[k] + lim["std_offdiag_rise_db"] and v > lim["std_floor_db"]: bad.append(f"{k} {v:.1f} dB vs 32x {r[k]:.1f}")
+                    elif v > r[k] + lim["std_rise_db"] and max(v, r[k]) > lim["std_floor_db"]: bad.append(f"{k} {v:.1f} dB vs 32x {r[k]:.1f}")
+            fmt = ", ".join(f"{k} {v:.1f}" + (f" ({r[k]:.1f})" if r else "") for k, v in s.items())
+            R.check("standard", f"{n}, {sr / 1000:g} kHz", not bad, ("; ".join(bad) + " | " if bad else "") + fmt + " dB" + (" (32x in brackets)" if r else ""), warn_only=not r)
+
+def selftest_round3(verbose=True):
+    """known cases for round 3's detectors (amp_sanity.py --selftest; perceptual.py --selftest holds the masking model's
+    calibration). Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    sr = 48000; x = walk_chord(sr, 0.1)
+    # 1. the walk's click detector: a steady chord passes; a one-sample spike 4x the largest step is a click; a 20 dB level
+    # change glided over 5 ms is not; the same change in one sample is (an unsmoothed gain jump clicks)
+    def worst_ratio(y):
+        st = window_steps(y, sr); w = 0.0
+        for k in range(int(0.5 / 0.02), min(int(3.05 / 0.02), len(st) - 16)):
+            if st[k] < 1e-3: continue
+            w = max(w, st[k] / max(st[k - 15:k - 1].max(), st[k + 2:k + 16].max(), 1e-9))
+        return w
+    i0 = int(2.0013 * sr); ms = np.abs(np.diff(x[:i0])).max()   # (not at a zero crossing of the chord)
+    spike = x.copy(); spike[i0] += 4 * ms
+    g = np.ones(len(x)); g[i0:] = 10.0; glide = g.copy(); glide[i0:i0 + int(0.005 * sr)] = np.linspace(1, 10, int(0.005 * sr))
+    r0, r1, r2, r3 = worst_ratio(x), worst_ratio(spike), worst_ratio(x * glide * 0.1), worst_ratio(x * g * 0.1)
+    chk("walk click detector", r0 < 1.5 and r1 > LIMITS["walk_click_ratio"] and r2 < LIMITS["walk_click_ratio"] and r3 > LIMITS["walk_click_ratio"],
+        f"steady {r0:.2f}, spike {r1:.1f}, 20 dB over 5 ms {r2:.2f}, 20 dB in one sample {r3:.1f} (limit {LIMITS['walk_click_ratio']})")
+    # 2. the settle residual: a 1 % gain error reads -40 dB (settled), 10 % -20 dB (not)
+    e = x[int(3.6 * sr):int(4.4 * sr)]; res = lambda d: 10 * np.log10(np.sum(d ** 2) / np.sum(e ** 2))
+    chk("walk settle residual", abs(res(0.01 * e) + 40) < 0.1 and res(0.1 * e) > LIMITS["walk_settle_db"], f"1 % {res(0.01 * e):.1f} dB, 10 % {res(0.1 * e):.1f} dB (limit {LIMITS['walk_settle_db']})")
+    # 3. IMD and THD+N on a memoryless y = x + a2 x^2 + a3 x^3 (closed forms)
+    a2, a3 = 0.01, 0.5; poly = lambda v: v + a2 * v ** 2 + a3 * v ** 3; t = np.arange(2 * sr) / sr
+    A1, A2 = 0.08, 0.02; y = poly(A1 * np.sin(2 * np.pi * 60 * t) + A2 * np.sin(2 * np.pi * 7000 * t))
+    # first-order sidebands: a2 A1 A2 each (from 2 a2 x1 x2); second-order: 3 a3 A1^2 A2 / 4 each; the carrier A2 (1 + 3 a3 (A1^2 / 2 + A2^2 / 4) ... )
+    car = A2 * (1 + 3 * a3 * (A1 ** 2 / 2 + A2 ** 2 / 4)); want = 10 * np.log10(2 * (a2 * A1 * A2) ** 2 + 2 * (3 * a3 * A1 ** 2 * A2 / 4) ** 2) - 20 * np.log10(car)
+    got = smpte_imd(y, sr)
+    chk("SMPTE IMD closed form", abs(got - want) < 0.2, f"{got:.2f} dB (closed form {want:.2f})")
+    A = 0.3; y = poly(A * np.sin(2 * np.pi * 997 * t)); h3 = a3 * A ** 3 / 4; h2 = a2 * A ** 2 / 2; f1 = A + 3 * a3 * A ** 3 / 4
+    _, thd = thd_n(y, sr); want = 10 * np.log10((h2 ** 2 + h3 ** 2) / f1 ** 2)
+    chk("THD closed form", abs(thd - want) < 0.05, f"{thd:.2f} dB (closed form {want:.2f})")
+    # 4. the sweep: H3 of the cubic at 1 kHz in (amplitude 0.1: a3 A^2 / 4 re the fundamental), within 0.5 dB, oversampled 8x so the
+    # cubic's products do not alias; and a trivially sampled hard clipper's off-diagonal share far above the oversampled one's
+    from scipy.signal import resample_poly
+    xs, L = ess_signal(sr); up = lambda v, fn: resample_poly(fn(resample_poly(v, 8, 1)), 1, 8)
+    ys = up(np.concatenate([xs, np.zeros(sr // 2)]), poly); H, off_poly = ess_analysis(ys, xs, L, sr)
+    f, h1 = H[1]; i1 = int(np.argmin(np.abs(f - 1000))); i3 = int(np.argmin(np.abs(f - 3000))); got = H[3][1][i3] - h1[i1]
+    want = 20 * np.log10(a3 * 0.1 ** 2 / 4 / (1 + 3 * a3 * 0.01 / 4))
+    chk("sweep H3 closed form", abs(got - want) < 0.5, f"H3 at 1 kHz in {got:.2f} dB (closed form {want:.2f})")
+    clipr = lambda v: np.clip(v * 30, -1, 1)
+    _, off_triv = ess_analysis(clipr(np.concatenate([xs, np.zeros(sr // 2)])), xs, L, sr)
+    _, off_os = ess_analysis(up(np.concatenate([xs, np.zeros(sr // 2)]), clipr), xs, L, sr)
+    chk("sweep off-diagonal ranks aliasing", off_triv > off_os + 10, f"hard clipper sampled at 48 kHz {off_triv:.1f} dB, 8x oversampled {off_os:.1f} dB, cubic {off_poly:.1f} dB")
+    return fails
+
+TESTS.update({"alias_masked": t_alias_masked, "touch_region": t_touch_region, "automation": t_automation, "nan_recovery": t_nan_recovery,
+              "convergence": t_convergence, "standard": t_standard})
+NEEDS_DI |= {"convergence"}
+# the raw aliasing checks become diagnostics (alias_masked is the gate)
+TESTS["aliasing"] = t_alias_raw_diag; TESTS.pop("aliasing_loud", None)
+DEEP_ONLY = set()   # checks only the deep tier runs (t_spice_null)
+
+
+# ---------------------------------------------------------------- spice_null (deep tier)
+SPICE_DI = "~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav"
+
+def t_spice_null(amp, R, pool, quick):
+    """(deep tier) the amp's own netlist, run by ngspice on a real guitar DI (spec spice_null: {kind: hanwell | uh20 | rindu,
+    repo (default "."), settings [{name, knobs}] (default base), di (default the puzzle lead, Clay's published DI), start_s (18),
+    seconds (1.0), dt_us (1.3: 768 kHz, twice the engines' 8x rate), max_band_db (optional: a FAIL limit)}), against the 32x
+    engine (the shipping one if there is no 32x build) with the cab off: after the least-squares gain and the best alignment
+    (to a twentieth of a sample, within +/-64), the residual in all; and per third octave (50 Hz - 20 kHz) the level
+    difference and the residual left after that band's own best gain, phase and delay (what no linear filter explains;
+    max_band_db applies to it). Reported (WARN when over max_band_db, or always when no limit is set: the netlist is the design, the engine its
+    simulation; how close they must be is the spec's to say). spice_null.py (next to this file) holds the three adapters."""
+    sp = amp.s.get("spice_null")
+    if not sp:
+        R.check("spice_null", "netlist", False, "[not covered] no spice_null in the spec (deep tier: the repo's netlist in ngspice against the engine)", warn_only=True); return
+    import soundfile as sf
+    try:
+        import spice_null as SN
+    except ImportError:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import spice_null as SN
+    a32 = amp32(amp) or amp; which = "32x" if a32 is not amp else "shipping (no 32x build)"
+    di, fs = sf.read(os.path.expanduser(sp.get("di", SPICE_DI)), dtype="float64")
+    di = di if di.ndim == 1 else di[:, 0]; s0 = int(sp.get("start_s", 18) * fs); x = di[s0:s0 + int(sp.get("seconds", 1.0) * fs)]
+    sets = [(c["name"], c["knobs"]) for c in sp.get("settings", [{"name": "base", "knobs": {}}])]
+    print(f"spice_null: {sp['kind']} netlist in ngspice (step {sp.get('dt_us', 1.3)} us) on {len(x) / fs:.1f} s of a real DI, against the {which} engine, cab off")
+    def run(c):
+        n, kn = c; full = {**amp.s.get("fixed", {}), **amp.s["base"], **kn}
+        f5 = int(0.005 * fs); w5 = np.ones(len(x)); w5[:f5] = np.linspace(0, 1, f5); w5[-f5:] = np.linspace(1, 0, f5)   # the same fades spice_null gives its input
+        ys = SN.render(sp["kind"], sp.get("repo", "."), full, x, fs, sp.get("dt_us", 1.3)); ye = a32.render(x * w5, kn, cab=False, sr=fs, keep_channels=True)[:, 0]
+        return c, ys, ye
+    for (n, kn), ys, ye in pool.map(run, sets):
+        if not (np.all(np.isfinite(ys)) and np.all(np.isfinite(ye))): R.check("spice_null", n, False, "NaN/Inf"); continue
+        skip = int(0.2 * fs); a, b = ys[skip:] - ys[skip:].mean(), ye[skip:] - ye[skip:].mean()
+        L = 1 << int(np.ceil(np.log2(2 * len(a)))); A = np.fft.rfft(a, L); B = np.fft.rfft(b, L); w = np.fft.rfftfreq(L) * 2 * np.pi
+        xc = np.fft.irfft(B * np.conj(A), L); lags = np.r_[0:65, -64:0]; k = lags[np.argmax(np.abs(xc[lags]))]
+        best = None
+        for dlt in k + np.arange(-1, 1.0001, 0.05):
+            bs = np.fft.irfft(B * np.exp(1j * w * dlt), L)[:len(a)]; g = np.dot(a, bs) / np.dot(bs, bs); r = g * bs - a
+            e = np.sum(r ** 2) / np.sum(a ** 2)
+            if best is None or e < best[0]: best = (e, dlt, g, r)
+        e, dlt, g, r = best
+        # per third octave: the level difference (the linear response) and the residual left after that band's own best gain,
+        # phase and delay (+/-3 samples): what no linear filter explains (the oversampling filters' phase near 19 kHz differs
+        # from the netlist's, which has none, so the broadband residual alone rises at the top octave by construction)
+        cs = 1000 * 2.0 ** (np.arange(-13, 14) / 3); fr = np.fft.rfftfreq(L, 1 / fs); lv, nl = [], []
+        for c_ in cs:
+            m = (fr >= c_ / 2 ** (1 / 6)) & (fr < c_ * 2 ** (1 / 6)); Ab, Bb = A[m], B[m]; pa, pb = np.sum(np.abs(Ab) ** 2), np.sum(np.abs(Bb) ** 2)
+            if pa <= 0 or pb <= 0: lv.append(np.nan); nl.append(np.nan); continue
+            lv.append(10 * np.log10(pb * g * g / pa)); wb = w[m]; bestb = 1.0
+            for dd in np.arange(-3, 3.0001, 0.1):
+                Bs = Bb * np.exp(1j * wb * (dlt + dd)); H = np.sum(np.conj(Bs) * Ab) / np.sum(np.abs(Bs) ** 2)
+                bestb = min(bestb, np.sum(np.abs(Ab - H * Bs) ** 2) / pa)
+            nl.append(10 * np.log10(bestb + 1e-30))
+        lv, nl = np.array(lv), np.array(nl); live = np.isfinite(nl)
+        bl = 10 * np.log10(np.array([np.sum(np.abs(A[(fr >= c_ / 2 ** (1 / 6)) & (fr < c_ * 2 ** (1 / 6))]) ** 2) + 1e-30 for c_ in cs])); live &= bl > bl.max() - 60
+        wi = int(np.nanargmax(np.where(live, nl, np.nan))); worst = nl[wi]
+        lim = sp.get("max_band_db"); ok = lim is not None and worst <= lim
+        R.check("spice_null", n, ok, f"residual {10 * np.log10(e):.1f} dB in all (engine x {g:.4g}, delay {-dlt:+.2f} samples); worst third octave after its own gain/phase/delay {worst:+.1f} dB at {cs[wi]:.0f} Hz; "
+                "by band (level difference / nonlinear residual): " + ", ".join(f"{c_:.0f} {l_:+.1f}/{v:+.0f}" for c_, l_, v, k_ in zip(cs, lv, nl, live) if k_)
+                + (f" (limit {lim:+.0f} dB)" if lim is not None else " (reported: no limit in the spec)"), warn_only=lim is None)
+
+TESTS["spice_null"] = t_spice_null
+DEEP_ONLY.add("spice_null")
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true")
-    ap.add_argument("--only"); ap.add_argument("--json"); ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    if "--selftest" in sys.argv:
+        f = _P().selftest() + selftest_round3()
+        try:
+            import peaq
+        except ImportError:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import peaq
+        f += peaq.selftest(); print(f"amp_sanity selftest: {f} failed"); sys.exit(f)
+    ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true", help="the same as --tier quick")
+    ap.add_argument("--tier", choices=("quick", "full", "deep"), default=None, help="quick (CI), full (before a demo or release: the default), deep (adds ngspice and the largest grids)")
+    ap.add_argument("--cli32", help="the same engine built at 32x oversampling (spec cli_32x): the ground truth for convergence and standard")
+    ap.add_argument("--only"); ap.add_argument("--skip", help="tests to leave out"); ap.add_argument("--json"); ap.add_argument("--jobs", type=int, default=os.cpu_count())
     a = ap.parse_args()
-    spec = json.load(open(a.spec)); amp = Amp(spec, a.cli); R = Report(spec.get("known_exceptions")); di = guitar_di()
-    print(f"{spec['name']}: {amp.cli}"); t0 = time.time()
+    TIER["name"] = a.tier or ("quick" if a.quick else "full"); quick = TIER["name"] == "quick"
+    spec = json.load(open(a.spec)); amp = Amp(spec, a.cli); amp.cli32 = os.path.expanduser(a.cli32) if a.cli32 else None
+    R = Report(); di = guitar_di()
+    print(f"{spec['name']}: {amp.cli} (tier {TIER['name']})"); t0 = time.time()
+    for k in spec.get("known_exceptions", []):
+        R.check("known_exceptions", f"{k.get('test')}: {k.get('case')}", False, "rejected: no point exceptions (Clay, 2026-11-28). Remove the entry; "
+                "the check it names now runs over a region with a continuous, perceptual criterion (alias_masked, touch_region)")
     with ThreadPoolExecutor(a.jobs) as pool:
         for name, fn in TESTS.items():
             if a.only and name not in a.only.split(","): continue
-            fn(amp, R, pool, a.quick, di) if name in NEEDS_DI else fn(amp, R, pool, a.quick)
-    if not a.only:
-        for k in R.known:
-            if k not in R.seen: R.check("known_exceptions", f"{k[0]}: {k[1]}", False, "listed in known_exceptions but no such check ran (renamed or removed?)", warn_only=True)
-    print(f"\n{spec['name']}: {R.fails} failed of {len(R.rows)} checks, {time.time() - t0:.0f} s")
-    if a.json: json.dump({"amp": spec["name"], "limits": LIMITS, "results": R.rows}, open(a.json, "w"), indent=1)
+            if a.skip and name in a.skip.split(","): continue
+            if name in DEEP_ONLY and TIER["name"] != "deep" and not (a.only and name in a.only.split(",")): continue
+            fn(amp, R, pool, quick, di) if name in NEEDS_DI else fn(amp, R, pool, quick)
+    print(f"\n{spec['name']}: {R.fails} failed of {len(R.rows)} checks, tier {TIER['name']}, {time.time() - t0:.0f} s")
+    if a.json: json.dump({"amp": spec["name"], "tier": TIER["name"], "limits": LIMITS, "results": R.rows}, open(a.json, "w"), indent=1)
     sys.exit(min(R.fails, 100))
 
 if __name__ == "__main__":

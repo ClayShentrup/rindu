@@ -29,7 +29,7 @@ def run(mode="bursts", drive=5, fuzz=0, level=5):
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u) / FS:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, BLEND=clamp(fuzz / 10, 0, 1), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
         net = net.replace(f"__{k}__", str(v))
-    open(os.path.join(d, "d.cir"), "w").write(net.replace(".include j201.lib", f".include {os.path.join(SP, 'j201.lib')}"))
+    open(os.path.join(d, "d.cir"), "w").write(net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}"))
     subprocess.run(["ngspice", "-b", "d.cir"], capture_output=True, timeout=6000, cwd=d)
     sv = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1::2]
     subprocess.run([os.path.join(H, "drive_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64"), str(drive), str(fuzz), str(level)], check=True)

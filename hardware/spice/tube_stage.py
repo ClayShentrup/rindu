@@ -1,5 +1,11 @@
 # DC transfer of a tube stage (grid swing -> plate swing around the bias point) and the JFET stage that matches its shape
 import subprocess, numpy as np, os, tempfile, sys
+# the J201 card: the smooth-cutoff Parker-Skellern J201X (j201_ps.lib, what the plug-in runs since 2.2); set_model("level1") for the
+# vendor level-1 card the fits were first made with
+LIB, J, MOD = "j201_ps.lib", "XJ", "J201X"
+def set_model(m):
+    global LIB, J, MOD
+    LIB, J, MOD = ("j201.lib", "J", "J201") if m == "level1" else ("j201_ps.lib", "XJ", "J201X")
 def run(net):
     d=tempfile.mkdtemp(); f=os.path.join(d,"c.cir"); o=os.path.join(d,"o.txt")
     open(f,"w").write(net.replace("OUTFILE",o)); subprocess.run(["ngspice","-b",f],capture_output=True)
@@ -36,10 +42,10 @@ wrdata OUTFILE v(p)
 .end"""
     x,y=run(net); return x,y-vp,vp,vk
 def jfet_curve(rd,rs,vdd,bypassed):
-    net=f""".include j201.lib
+    net=f""".include {LIB}
 VD dd 0 {vdd}
 VG g 0 0
-J1 d g s J201
+{J}1 d g s {MOD}
 RD dd d {rd}
 RS s 0 {rs}
 .op
@@ -52,10 +58,10 @@ print v(s) v(d)
     out=subprocess.run(["ngspice","-b",f],capture_output=True,text=True).stdout
     vs=float([l for l in out.splitlines() if l.strip().startswith("v(s)")][0].split("=")[1]); vd=float([l for l in out.splitlines() if l.strip().startswith("v(d)")][0].split("=")[1])
     spart=f"VS s 0 {vs}" if bypassed else f"RS s 0 {rs}"
-    net=f""".include j201.lib
+    net=f""".include {LIB}
 VD dd 0 {vdd}
 VG g 0 0
-J1 d g s J201
+{J}1 d g s {MOD}
 RD dd d {rd}
 {spart}
 .dc VG -3 1 0.004

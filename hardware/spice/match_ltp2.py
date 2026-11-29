@@ -3,16 +3,22 @@ biased at Vb) to a valve stage's static transfer curve (shape only: input scale 
 import numpy as np, subprocess, tempfile, os, itertools, json, sys
 from multiprocessing import Pool
 E6 = [1.0, 1.5, 2.2, 3.3, 4.7, 6.8]
+# the J201 card: the smooth-cutoff Parker-Skellern J201X (j201_ps.lib, what the plug-in runs since 2.2); set_model("level1") for the
+# vendor level-1 card the fits were first made with
+LIB, J, MOD = "j201_ps.lib", "XJ", "J201X"
+def set_model(m):
+    global LIB, J, MOD
+    LIB, J, MOD = ("j201.lib", "J", "J201") if m == "level1" else ("j201_ps.lib", "XJ", "J201X")
 def pair_curve(args):
     rd, rs, rt, vb, vdd = args
-    net = f""".include j201.lib
+    net = f""".include {LIB}
 VD dd 0 {vdd}
 VB b 0 {vb}
 VX x 0 0
 E1 g1 b x 0 1.0
 E2 g2 b x 0 0.0
-J1 d1 g1 s1 J201
-J2 d2 g2 s2 J201
+{J}1 d1 g1 s1 {MOD}
+{J}2 d2 g2 s2 {MOD}
 RD1 dd d1 {rd}
 RD2 dd d2 {rd}
 RS1 s1 t {rs}

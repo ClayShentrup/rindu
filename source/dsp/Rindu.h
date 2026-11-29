@@ -14,11 +14,22 @@
 #include <memory>
 #include <mutex>
 #include "JfetKit.h"
+// Rootstock (extern/rootstock, a git submodule): the shared amp framework's half-band oversampling, antiderivative
+// antialiasing, knob laws and guards. Included by path, so every build (plug-in, tools, tests, WebAssembly) finds it as is.
+#include "../../extern/rootstock/include/rootstock/dsp.h"
 
-// RND_REFERENCE=1 builds the reference engine: 8x oversampling and every original numerical path, the engine the committed
-// reference set (tests/reference/) was rendered from. tools/reference_check.py holds the normal build to it.
+// RND_REFERENCE=1 builds the reference engine: every original numerical path (exact solves, no tables, no antialiasing, the
+// cab at the inner rate). With -DRND_OS=32 it is the converged engine the committed reference set (tests/reference/) is
+// rendered from (CMake target rindu_cli_ref32); tools/reference_check.py and the sanity suite's convergence and standard
+// checks hold the normal build to it. Without RND_OS it runs 8x, the engine rindu_tests_reference checks.
 #ifndef RND_REFERENCE
 #define RND_REFERENCE 0
+#endif
+#ifndef RND_ECHO_TAB
+#define RND_ECHO_TAB 0
+#endif
+#ifndef RND_LOOP_ADAA
+#define RND_LOOP_ADAA 1
 #endif
 
 
@@ -65,14 +76,21 @@ inline void print(double samples) {
 #define RND_PROF_PRINT(n) ((void)0)
 #endif
 
+#if defined(_MSC_VER)
+#define RND_NOINLINE __declspec(noinline)
+#else
+#define RND_NOINLINE __attribute__((noinline))
+#endif
 namespace rnd {
+namespace rsd = rootstock::dsp;
 
 constexpr double kPi = 3.14159265358979323846;
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
 // Knob laws (2.2). Every one is smooth: 2.0-2.2.0 used two straight segments meeting at half way with slopes 0.2 and 1.8
 // (taperA), a 9:1 kink that made one-unit cliffs at 5 -> 6 on the UH-20. Each law is an exponential (b^x - 1) / (b - 1) through
 // the points the defaults pin, or a custom law; in production they are digital pots (or custom-taper pots).
-inline double expLaw(double x, double b) { return (std::pow(b, x) - 1) / (b - 1); }
+// (Rootstock's AudioTaper, the same law given by its value at half way: 1 / (1 + sqrt b))
+inline rsd::AudioTaper expTaper(double b) { return rsd::AudioTaper(0.5, 1 / (1 + std::sqrt(b))); }
 // A custom law as eleven points (per knob unit), joined by a monotone cubic (Fritsch-Carlson): smooth, and never turning back
 inline double law11(const double (&t)[11], double x) {
     const double k = clampd(x, 0, 1) * 10; const int i = std::min(9, (int)k); const double u = k - i;
@@ -89,13 +107,13 @@ inline double law11(const double (&t)[11], double x) {
 constexpr double kBassLaw[11] = {0.0, 0.4048, 0.5282, 0.6266, 0.6883, 0.7385, 0.7821, 0.8231, 0.8663, 0.9183, 1.0};
 constexpr double kCutLaw[11] = {0.0, 0.2026, 0.3148, 0.4506, 0.5594, 0.6488, 0.7238, 0.7919, 0.8575, 0.9247, 1.0};
 constexpr double kTrebleLaw[11] = {0.0, 0.3889, 0.5353, 0.64, 0.7191, 0.7597, 0.8305, 0.8793, 0.9223, 0.9612, 1.0};
-inline double taperA(double x) { return expLaw(x, 81.0); }                 // a smooth audio law: 0.1 at half way
+inline double taperA(double x) { static const rsd::AudioTaper t(0.5, 0.1); return t(x); }   // a smooth audio law: 0.1 at half way
 // Volume: the exponential law (31^x - 1) / 30 from 3 up (0.06 at 3, the default, as before), and below 3 (2.2, second
 // pass) the same law's slope at 3 carried on, an even 4.64 dB per number, so it no longer turns straight near 0: there its
 // bottom two numbers moved the level 5-6 dB a number and the spectrum's lowest band 15 dB in half a number. Volume 0 is
 // 0.012 (38 dB under Volume 10), not silent; Master fades to off. A digital pot (or a 47k log pot with 560R under it).
 constexpr double kVolDbPerUnit = 4.6392;   // d/dx of 20 log10((31.049^x - 1) / 30.049) at x = 0.3, per tenth
-inline double lawVolume(double x) { return x >= 0.3 ? expLaw(x, 31.049) : 0.06 * std::pow(10.0, kVolDbPerUnit * (10 * x - 3) / 20); }
+inline double lawVolume(double x) { static const rsd::AudioTaper t = expTaper(31.049); return x >= 0.3 ? t(x) : 0.06 * std::pow(10.0, kVolDbPerUnit * (10 * x - 3) / 20); }
 // Master's law (v2.1): the 10% log law from 7 up; below 7, an even fall per number down to a fade at 0 (5 dB in 2.1, 4 dB
 // since 2.2: Master 1 with Volume low was 30 dB under the default, near silent). The 10% law's kink at 5 made one step of the
 // knob almost 9 dB once the power stage no longer saturated everything; a custom-taper (or digital) pot
@@ -153,12 +171,36 @@ struct Biquad {
     }
 };
 
-struct Butter8 {   // 8th-order Butterworth low-pass for the oversampling filters
-    Biquad s[4];
-    void set(double f, double fs) { s[0].lp2(f, 0.5098, fs); s[1].lp2(f, 0.6013, fs); s[2].lp2(f, 0.9000, fs); s[3].lp2(f, 2.5629, fs); }
-    void reset() { for (auto& b : s) b.reset(); }
-    inline double process(double x) { return s[3].process(s[2].process(s[1].process(s[0].process(x)))); }
+// (2.2, Rootstock) The oversampling filters: polyphase IIR half-bands (rootstock::dsp::Upsampler / Downsampler; Valenzuela &
+// Constantinides 1983), one elliptic half-band per factor of two, flat to 20 kHz at 44.1 kHz and 100 dB down on everything
+// that would fold onto 0-20 kHz (the reference engine: 130 dB). They replace an 8th-order Butterworth up and down, which
+// drooped 10.4 dB at 20 kHz through the pair and let the 17th harmonic of a 2637 Hz note fold onto 729 Hz only 60 dB down at
+// 44.1 kHz (the sanity suite's masked-aliasing gate: +15 dB over its threshold at the default settings). Rootstock goes to
+// 16x; the 32x reference build adds a fifth half-band, designed at run time to the reference attenuation.
+struct Oversampling {
+    rsd::Upsampler up; rsd::Downsampler dn; rsd::HalfbandFilter up5[1], dn5[1]; int os = 8; bool x32 = false;
+    void prepare(int factor, const rsd::HalfbandCascade& design) {
+        x32 = factor > rsd::kMaxOversampling; const int f = x32 ? rsd::kMaxOversampling : factor;
+        up.prepare(f, design); dn.prepare(f, design); os = x32 ? 2 * rsd::kMaxOversampling : up.factor();
+        if (x32) {   // the stage between 16x and 32x, as rsd::designHalfbandCascade would make it (normalised to 44.1 kHz)
+            const double lo = 44100.0 * rsd::kMaxOversampling, tw = (lo - 2 * 20000.0) / (2 * lo);
+            const rsd::HalfbandStage s = rsd::designHalfband(design.targetDb, tw); up5[0].setDesign(s); dn5[0].setDesign(s);
+        }
+    }
+    void reset() { up.reset(); dn.reset(); up5[0].reset(); dn5[0].reset(); }
+    inline void upsample(double x, double* out) {
+        if (!x32) { up.process(x, out); return; }
+        double t[rsd::kMaxOversampling]; up.process(x, t);
+        for (int i = 0; i < rsd::kMaxOversampling; ++i) up5[0].up(t[i], out[2 * i], out[2 * i + 1]);
+    }
+    inline double downsample(const double* in) {
+        if (!x32) return dn.process(in);
+        double t[rsd::kMaxOversampling];
+        for (int i = 0; i < rsd::kMaxOversampling; ++i) t[i] = dn5[0].down(in[2 * i], in[2 * i + 1]);
+        return dn.process(t);
+    }
 };
+constexpr int kMaxOS = 2 * rsd::kMaxOversampling;
 
 struct DelayLine {
     std::vector<float> b; int w = 0, mask = 0;
@@ -188,27 +230,30 @@ inline double softSat(double x) {   // tanh's Pade form, clamped where it reache
 // softSat with first-order antiderivative antialiasing (Parker, Zavalishin & Le Bivic, "Reducing the aliasing of nonlinear
 // waveshaping using continuous-time convolution", DAFx 2016): the output is the curve's mean along the last step,
 // (F(x1) - F(x0)) / (x1 - x0), with F its antiderivative. In closed form, softSat = x/9 + (8/3) x / (x^2 + 3), so
-// F = x^2/18 + (4/3) ln(1 + x^2/3) inside the clamp and |x| - 3 + F(3) beyond it. Inside, the difference is taken without
-// cancellation: (x1 + x0)/18 + (4/3) q ln(1 + z)/z, with q = (x1 + x0)/(3 + x0^2) and z = (x1 - x0) q, so a small step needs
-// no fallback. Small-signal it is (x0 + x1)/2, a half-sample delay and a two-point average.
+// F = x^2/18 + (4/3) ln(1 + x^2/3) inside the clamp and |x| - 3 + F(3) beyond it. Small-signal it is (x0 + x1)/2, a
+// half-sample delay and a two-point average. (2.2: Rootstock's Adaa1 runs it, the curve at the step's midpoint for steps
+// under a millionth of the input.)
 inline double softSatF(double x) {
     const double a = std::abs(x); if (a >= 3) return a - 3 + (0.5 + 4.0 / 3 * std::log(4.0));
     const double x2 = x * x; return x2 / 18 + 4.0 / 3 * std::log1p(x2 / 3);
 }
-struct SoftSatAdaa {
-    double x0 = 0;
-    void reset() { x0 = 0; }
-    inline double tick(double x1) {
-        const double a = x0; x0 = x1;
-        if (std::abs(a) < 3 && std::abs(x1) < 3) {
-            const double s = a + x1, q = s / (3 + a * a), z = (x1 - a) * q;
-            const double L = std::abs(z) < 1e-5 ? 1 - z * (0.5 - z / 3) : std::log1p(z) / z;   // ln(1 + z)/z, its series near 0
-            return s / 18 + 4.0 / 3 * q * L;
-        }
-        const double d = x1 - a;
-        return std::abs(d) < 1e-9 ? softSat(0.5 * (a + x1)) : (softSatF(x1) - softSatF(a)) / d;
-    }
+// its slope, for Rootstock's loop solvers: (9 - x^2)^2 / (9 (3 + x^2)^2) inside the clamp
+struct SoftSatCurve {
+    static double f(double x) { return softSat(x); }
+    static double F(double x) { return softSatF(x); }
+    static double df(double x) { if (std::abs(x) >= 3) return 0; const double a = 9 - x * x, b = 3 + x * x; return a * a / (9 * b * b); }
 };
+#if RND_ECHO_TAB
+// softSat sampled every 1/1024 on [-3, 3] (held at +-1 beyond, where it clamps), for Rootstock's tabulated ADAA: no logarithm per
+// sample; the linear interpolant is within 1e-7 of the curve
+inline const rsd::TabulatedCurve& softSatTable() {
+    static const rsd::TabulatedCurve t = [] { rsd::TabulatedCurve c; c.sample([](double x) { return softSat(x); }, 6145, -3.0, 3.0); return c; }();
+    return t;
+}
+struct SoftSatAdaa : rsd::TabulatedAdaa1 { SoftSatAdaa() : rsd::TabulatedAdaa1(&softSatTable()) {} };
+#else
+using SoftSatAdaa = rsd::Adaa1<SoftSatCurve>;
+#endif
 // white noise, seeded (Marsaglia's xorshift32, "Xorshift RNGs", J. Stat. Software 2003): integer arithmetic, so every
 // platform draws the same sequence; uniform on [-1, 1), variance 1/3
 struct Noise {
@@ -348,8 +393,8 @@ struct Echo {
         const double mod = sDig * dig.s + sWow * wow.s + dN;
         const double yl = l.tap(t + mod + 2), yr = r.tap(1.5 * t - mod + 2);
         const double fl = bpl.process(hpl.process(lpl.process(yr))), fr = bpr.process(hpr.process(lpr.process(yl)));   // ping-pong
-        l.push(inL + k * rdrive * satL.tick(drive * fl));
-        r.push(inR + k * rdrive * satR.tick(drive * fr));
+        l.push(inL + k * rdrive * satL.process(drive * fl));
+        r.push(inR + k * rdrive * satR.process(drive * fr));
         oL = opl.process(yl); oR = opr.process(yr);
     }
 };
@@ -365,28 +410,30 @@ struct Echo {
 // flutter at the grain rate as a two-head crossfade does. Reads are at whole samples: at twice the speed an exact octave.
 struct OctaveUp {
     static constexpr int NH = 3;
-    int G = 2880, Q = 960, J = 1200, n = 0, n0 = 0, j[NH] = {}; unsigned sd = 1; Rotor ph; Noise rng;
+    int G = 2880, Q = 960, J = 1200, n0 = 0, base = 0, m[NH] = {}, d[NH] = {}; unsigned sd = 1; Noise rng;
+    static int grain(double fs) { return 3 * (int)std::round(0.02 * fs); }
+    static void window(std::vector<double>& w, double fs) { const int g = grain(fs); w.resize((size_t)g); for (int i = 0; i < g; ++i) { const double v = std::sin(kPi * i / g); w[(size_t)i] = (2.0 / 3) * v * v; } }
     void prepare(double fs, int idx) {
-        G = 3 * (int)std::round(0.02 * fs); Q = G / 3; J = std::max(1, (int)std::round(0.025 * fs));
-        ph.set(fs / (2.0 * G), fs);   // pi n / G: head 0's window is sin^2 of it
+        G = grain(fs); Q = G / 3; J = std::max(1, (int)std::round(0.025 * fs));
         n0 = (idx * G / 7) % G; sd = 0x9E3779B9u ^ (0x85EBCA6Bu * (unsigned)(idx + 1));
     }
     int reach() const { return G + J + 4; }   // the furthest a head reads behind the line's own delay
     inline int draw() { return 2 + (int)(J * (rng.bits() * (1.0 / 4294967296.0))); }   // the same share of J at every rate
-    void reset() { rng.seed(sd); n = n0; ph.reset(0.5 * n0 / G); for (int k = 0; k < NH; ++k) j[k] = draw(); }
-    // b: a line's buffer (mask + 1 long), wr: where its next sample goes, base: the line's own delay. Head k is k thirds of a
-    // grain on, so with s, c the sine and cosine of pi n / G its window (2/3) sin^2(pi n / G + k pi / 3) is (2/3) s^2 and
-    // (2/3) (c sqrt(3)/2 +- s/2)^2: one rotor for all three, and they sum to s^2 + c^2 = 1
-    inline double read(const float* b, int mask, int wr, int base) const {
-        const double s = ph.s, c = ph.c, h = 0.86602540378443865 * c, u = h + 0.5 * s, v = h - 0.5 * s;
-        const double wk[NH] = {(2.0 / 3) * s * s, (2.0 / 3) * u * u, (2.0 / 3) * v * v};
-        double y = 0;
-        for (int k = 0; k < NH; ++k) { int m = n + k * Q; if (m >= G) m -= G; y += wk[k] * b[(wr - (base + G - m + j[k])) & mask]; }
-        return y;
+    // Head k is k thirds of a grain on: at m[k] samples into its grain, its window is (2/3) sin^2(pi m / G), and the three sum
+    // to (2/3)(sin^2 + sin^2(+60) + sin^2(+120)) = 1. It reads d[k] = base + G - m + jitter samples behind the line's write
+    // index, one sample less each sample (twice the line's speed: an octave up), from base + G + a new jitter at each grain.
+    // lineDelay: the line's own delay (base).
+    void reset(int lineDelay) {
+        rng.seed(sd); base = lineDelay;
+        for (int k = 0; k < NH; ++k) { m[k] = (n0 + k * Q) % G; d[k] = base + G - m[k] + draw(); }
+    }
+    // b: a line's buffer (mask + 1 long), wr: where its next sample goes; win: the window, (2/3) sin^2(pi m / G) for m = 0 ..
+    // G-1 (window(); one table the reverb keeps for all its lines)
+    inline double read(const float* b, int mask, int wr, const double* win) const {
+        return win[m[0]] * b[(wr - d[0]) & mask] + win[m[1]] * b[(wr - d[1]) & mask] + win[m[2]] * b[(wr - d[2]) & mask];
     }
     inline void step() {   // a head whose window has reached zero starts its next grain at a new depth
-        if (++n == G) { n = 0; ph.reset(0); } else ph.step();
-        for (int k = 0; k < NH; ++k) { int m = n + k * Q; if (m >= G) m -= G; if (m == 0) j[k] = draw(); }
+        for (int k = 0; k < NH; ++k) { --d[k]; if (++m[k] == G) { m[k] = 0; d[k] = base + G + draw(); } }
     }
 };
 
@@ -429,7 +476,7 @@ struct Reverb {
     static constexpr int kCtl = 16;
     int nt[2] = {}, tl[2][NL] = {}, td[2][NL] = {}; double ts[2][NL] = {};   // the output taps inside the lines, each side's: line, delay, sign
     double g[NL] = {}, bd[NL] = {}, zd[NL] = {};
-    OctaveUp oct[NS]; Rotor lfo[4]; Biquad hpL, hpR; double fs = 48000, shim = 0, norm = 0.5;
+    OctaveUp oct[NS]; std::vector<double> octWin; Rotor lfo[4]; Biquad hpL, hpR; double fs = 48000, shim = 0, norm = 0.5;
     double sShim = 0, sNorm = 0.5, aG = 0.001;   // shimmer and the output scale, gliding (a Decay or Shimmer move jumped the tail)
     void snap() { sShim = shim; sNorm = norm; }
     // the side a line belongs to: 0 1 1 0 0 1 1 0 ..., so each side has lines of every length (alternate lines gave the left
@@ -437,7 +484,7 @@ struct Reverb {
     static constexpr int side(int i) { return (i ^ (i >> 1)) & 1; }
     void prepare(double s) {
         fs = s;
-        for (int i = 0; i < NS; ++i) oct[i].prepare(fs, i);
+        OctaveUp::window(octWin, fs); for (int i = 0; i < NS; ++i) oct[i].prepare(fs, i);
         int ln = 0, an = 0;
         for (int i = 0; i < NL; ++i) {
             dl[i] = std::max(2, (int)std::lround(kLine[i] * 1e-3 * fs)); da[i] = std::max(1, (int)std::lround(kAp[i] * 1e-3 * fs));
@@ -457,7 +504,7 @@ struct Reverb {
     void reset() {
         std::fill(lb.begin(), lb.end(), 0.f); std::fill(ab.begin(), ab.end(), 0.f); wr = 0; kr = 0;
         preL.reset(); preR.reset(); for (auto& x : ap) x.reset();
-        hpL.reset(); hpR.reset(); for (double& z : zd) z = 0; for (auto& o : oct) o.reset();
+        hpL.reset(); hpR.reset(); for (double& z : zd) z = 0; for (int i = 0; i < NS; ++i) oct[i].reset(dl[i]);
         const double ph[4] = {0, 0.21, 0.47, 0.71}; for (int i = 0; i < 4; ++i) lfo[i].reset(ph[i]);
         snap();
     }
@@ -481,6 +528,11 @@ struct Reverb {
         // every Decay; the in-line taps make a short tail relatively louder, hence the 1/T60^2 term)
         norm = 0.599 * std::pow(T60 / 3.0, -0.3) * std::pow(10.0, -0.3663 / (T60 * T60)) * (1 + 0.1 * shim);
     }
+    // the shimmer lines' octave-up readings crossfaded in (out of line: inlined, it made the rest of tick() slower to run)
+    RND_NOINLINE void shimmerLines(double* y) {
+        const size_t LN = ls;
+        for (int i = 0; i < NS; ++i) { y[i] = (1 - sShim) * y[i] + sShim * oct[i].read(&lb[i * LN], lmask, wr, octWin.data()); oct[i].step(); }
+    }
     inline void tick(double inL, double inR, double& oL, double& oR) {
         preL.push(hpL.process(inL)); preR.push(hpR.process(inR));
         double vl = preL.tapInt(pre), vr = preR.tapInt(pre);
@@ -491,8 +543,7 @@ struct Reverb {
         double y[NL];
         for (int i = 0; i < NL; ++i) y[i] = lb[i * LN + ((wr - dl[i]) & lmask)];
         sShim += aG * (shim - sShim); sNorm += aG * (norm - sNorm); if (shim == 0 && sShim < 1e-7) sShim = 0;
-        if (sShim > 0)
-            for (int i = 0; i < NS; ++i) { y[i] = (1 - sShim) * y[i] + sShim * oct[i].read(&lb[i * LN], lmask, wr, dl[i]); oct[i].step(); }
+        if (sShim > 0) shimmerLines(y);
         for (int i = 0; i < NL; ++i) { zd[i] = g[i] * (1 - bd[i]) * y[i] + bd[i] * zd[i]; y[i] = zd[i]; }
         double sl = (y[0] + y[3]) + (y[4] + y[7]) + (y[8] + y[11]) + (y[12] + y[15]);   // side(i) = 0
         double sr = (y[1] + y[2]) + (y[5] + y[6]) + (y[9] + y[10]) + (y[13] + y[14]);   // side(i) = 1
@@ -602,14 +653,22 @@ struct JPair {
     void settle(double vb) { constants(); vt = vb + 0.4; i1 = i2 = 0.5 * vt / Rt; for (int k = 0; k < 6; ++k) solve(vb, vb); q1 = d1(); q2 = d2(); pvt = vt; pi1 = i1; pi2 = i2; }
 };
 
-// (2.2, second pass) first-order antiderivative antialiasing (Parker, Zavalishin & Le Bivic, DAFx 2016) for the tabulated
-// memoryless stages: each table also holds its output's running integral (the cubic of each cell integrated exactly), and a
-// stage's output is the integral's difference across the last step over the step (the mean of the curve along the step), so
-// what a hard-clipping stage makes above half the inner rate folds back about 10 dB less. Its state: the last input and the
-// integrals there. A step under 1e-6 V takes the curve at the step's middle instead (the difference would lose precision).
-struct Adaa { double u = 0, P0 = 0, P1 = 0; bool on = false; void reset() { on = false; } };
-inline double cellInt(const double* k, double t) { return t * (k[0] + t * (k[1] / 2 + t * (k[2] / 3 + t * k[3] / 4))); }
-inline double cellInt(const float* k, double t) { return t * (k[0] + t * ((double)k[1] / 2 + t * ((double)k[2] / 3 + t * (double)k[3] / 4))); }
+// (2.2) first-order antiderivative antialiasing (Parker, Zavalishin & Le Bivic, DAFx 2016) for the tabulated memoryless
+// stages, by Rootstock (rootstock::dsp::TabulatedCurve): each stage's exact solve sampled on its table's grid and joined
+// linearly, with its antiderivative integrated exactly, and the stage's output is the curve's mean along the last step (the
+// mean of the curve over [last input, input], exact for any step with no small-step threshold), so what a hard-clipping stage
+// makes above half the inner rate folds back about 10 dB less. Its state (rootstock::dsp::TabulatedAdaa1, one per output):
+// the last input, and the antiderivative there. The curve is handed over at each call, not kept, since an engine is copied
+// (the browser player's snapshots). After a reset (the stage solved exactly outside its table) the first output is the curve
+// at the input itself. (The cubic cells beside them serve the stages' plain lookups.)
+struct Adaa {
+    rsd::TabulatedAdaa1 a, b; bool on = false;
+    void reset() { on = false; }
+    inline double one(const rsd::TabulatedCurve& c, double x) { if (!on) { a.reset(x); on = true; } return a.process(c, x); }
+    inline void two(const rsd::TabulatedCurve& c, const rsd::TabulatedCurve& d, double x, double& y, double& z) {
+        if (!on) { a.reset(x); b.reset(x); on = true; } y = a.process(c, x); z = b.process(d, x);
+    }
+};
 
 // a gate fed through a coupling capacitor from a low-impedance source (an op-amp output through Rs), leaked by Rg to a bias
 // voltage; the gate junction conducts once it is forward-biased against its own source (the J201 vendor diode)
@@ -647,29 +706,23 @@ struct CoupledGate {
         for (int i = 0; i <= n; ++i) { const double u = vopen + i * kTh, g = jk::gateClampFast(u, rth, 0, vopen); double di; jk::J201::igd(g, di); y[i] = g; m[i] = gr / (gr + di) * kTh; }
         ct.resize(n);
         for (int i = 0; i < n; ++i) ct[i] = {y[i], m[i], 3 * (y[i + 1] - y[i]) - 2 * m[i] - m[i + 1], 2 * (y[i] - y[i + 1]) + m[i] + m[i + 1]};
-        cti.assign((size_t)n + 1, 0.0); for (int i = 0; i < n; ++i) cti[(size_t)i + 1] = cti[(size_t)i] + kTh * cellInt(ct[(size_t)i].data(), 1.0);
+        // the junction's voltage above the source as one curve of u: u itself below the opening voltage (a volt of it, then
+        // extended at slope 1), the exact solve above, to the table's end
+        std::vector<double> cv((size_t)n + 1 + 256);
+        for (int i = 0; i < 256; ++i) cv[(size_t)i] = vopen - (256 - i) * kTh;
+        for (int i = 0; i <= n; ++i) cv[(size_t)(256 + i)] = y[(size_t)i];
+        gc.build(cv.data(), (int)cv.size(), vopen - 1, vopen + n * kTh, rsd::TabulatedCurve::Ends::Extend);
+        gEnd = vopen + n * kTh;
     }
-    std::vector<double> cti;   // the junction voltage's integral at each cell's start, from vopen (for tickAdaa)
+    rsd::TabulatedCurve gc; double gEnd = 0;   // the junction's curve (for tickAdaa) and where its table ends
     // (2.2, second pass) tickTable with antiderivative antialiasing of the junction: the gate's voltage above its source is a
     // memoryless function of u (u itself below the opening voltage, the table above it), so it is taken as its mean over the
     // last step (Adaa). The power pair's gates (beyond the table: the exact solve, and the state starts again)
     Adaa ad;
     inline double tickAdaa(double vin, double vsrc) {
         const double veq = vin - vc - h * ic, vth = veq * aG + Vb * aB, u = vth - vsrc;
-        double P, g;
-        if (u < vopen) { P = 0.5 * u * u; g = u; }
-        else {
-            const double p = (u - vopen) * kTrh; const int i = (int)p;
-            if (i >= (int)ct.size()) { ad.reset(); const double vg = jk::gateClampFast(vth, rth, vsrc, vopen); const double c = (veq - vg) * rreq; vc += h * (c + ic); ic = c; return vg; }
-            const double t = p - i; const auto& k = ct[(size_t)i];
-            g = ((k[3] * t + k[2]) * t + k[1]) * t + k[0]; P = 0.5 * vopen * vopen + cti[(size_t)i] + kTh * cellInt(k.data(), t);
-        }
-        const double du = u - ad.u, Pp = ad.P0; const bool was = ad.on; ad.u = u; ad.P0 = P; ad.on = true;
-        double G = g;
-        if (was) {
-            if (std::abs(du) >= 1e-6) G = (P - Pp) / du;
-            else { const double um = u - 0.5 * du; G = um < vopen ? um : clampTable(um); }
-        }
+        if (u >= gEnd) { ad.reset(); const double vg = jk::gateClampFast(vth, rth, vsrc, vopen); const double c = (veq - vg) * rreq; vc += h * (c + ic); ic = c; return vg; }
+        const double G = ad.one(gc, u);
         const double vg = vsrc + G, c = (veq - vg) * rreq;
         vc += h * (c + ic); ic = c;
         return vg;
@@ -701,7 +754,7 @@ struct StageTable {
     // float coefficients (each cell's own polynomial, so their rounding stays near 1e-7 of the swing), to keep the tables small
     std::vector<std::array<float, 4>> cy, cs;
     double rest = 0;                      // the output at the resting gate voltage (0, or the middle of a follower's range)
-    std::vector<double> iy;               // the output's integral at each cell's start (for Adaa)
+    rsd::TabulatedCurve ly;               // the output as a Rootstock curve (for Adaa)
     // vdd, rd, rs: the gain stage (rs unbypassed; 0 = the source grounded); rf: the follower's source resistor; the gate-voltage
     // range [lo, hi]. Follower only (rd < 0): the table is the follower's source voltage against its gate.
     StageTable(double vdd, double rd, double rs, double rf, double vlo, double vhi) : lo(vlo), hi(vhi), NC((int)std::lround((vhi - vlo) * rh)), src(rd >= 0 && rs > 0) {
@@ -727,20 +780,14 @@ struct StageTable {
         cy.resize(NC); if (src) cs.resize(NC);
         for (int i = 0; i < NC; ++i) { cy[i] = herm(y[i], y[i + 1], m[i], m[i + 1]); if (src) cs[i] = herm(s[i], s[i + 1], ms[i], ms[i + 1]); }
         double vs; rest = (*this)(rd < 0 ? 0.5 * (lo + hi) : 0, vs);
-        iy.assign((size_t)NC + 1, 0.0); for (int i = 0; i < NC; ++i) iy[(size_t)i + 1] = iy[(size_t)i] + h * cellInt(cy[(size_t)i].data(), 1.0);
+        ly.build(y.data(), NC + 1, lo, hi, rsd::TabulatedCurve::Ends::Hold);   // (held at its ends, as the cells are)
     }
     // the output with antiderivative antialiasing (vs as operator() gives it, at v itself: the gate-conduction tests use it)
     inline double adaa(double v, Adaa& a, double& vs) const {
         double p = (v - lo) * rh; if (p < 0) p = 0; if (p > NC - 1e-9) p = NC - 1e-9;
-        const int i = (int)p; const double t = p - i; const auto& k = cy[(size_t)i];
+        const int i = (int)p; const double t = p - i;
         if (src) { const auto& q = cs[(size_t)i]; vs = ((q[3] * t + q[2]) * t + q[1]) * t + q[0]; } else vs = 0;
-        const double y = ((k[3] * t + k[2]) * t + k[1]) * t + k[0];
-        // beyond the table the output is held at its end (the integral grows linearly there)
-        const double vc = lo + p * h, P = iy[(size_t)i] + h * cellInt(k.data(), t) + (v - vc) * y;
-        const double du = v - a.u, Pp = a.P0; const bool was = a.on; a.u = v; a.P0 = P; a.on = true;
-        if (!was) return y;
-        if (std::abs(du) < 1e-6) { double z; return (*this)(v - 0.5 * du, z); }
-        return (P - Pp) / du;
+        return a.one(ly, v);   // (beyond the table: held at its ends)
     }
     // cubic Hermite: from the cell's coefficients, 3 multiply-adds each (beyond the range: held at its ends)
     inline double operator()(double v, double& vs) const {
@@ -772,7 +819,7 @@ struct BypassTable {
     static constexpr double h = 1.0 / 1024, rh = 1024;
     double lo = -6, hi = 3, voff0 = 0; int NC = 0;
     std::vector<std::array<double, 4>> ti, tf;   // the current; the follower's source (GainFollower) or the drain (CSStage)
-    std::vector<double> ii, iff;                 // their integrals at each cell's start (for Adaa)
+    rsd::TabulatedCurve cI, cF;                  // the same as Rootstock curves (for Adaa)
     template <class Solve> void build(double vlo, double vhi, double v0, Solve&& solve) {   // solve(u, I&, out&)
         lo = vlo; hi = vhi; voff0 = v0; NC = (int)std::lround((hi - lo) * rh);
         std::vector<double> I(NC + 1), F(NC + 1), dI(NC + 1), dF(NC + 1);
@@ -784,17 +831,12 @@ struct BypassTable {
         auto herm = [](double y0, double y1, double m0, double m1) { return std::array<double, 4>{y0, m0, 3 * (y1 - y0) - 2 * m0 - m1, 2 * (y0 - y1) + m0 + m1}; };
         ti.resize(NC); tf.resize(NC);
         for (int k = 0; k < NC; ++k) { ti[k] = herm(I[k], I[k + 1], dI[k], dI[k + 1]); tf[k] = herm(F[k], F[k + 1], dF[k], dF[k + 1]); }
-        ii.assign((size_t)NC + 1, 0.0); iff.assign((size_t)NC + 1, 0.0);
-        for (int k = 0; k < NC; ++k) { ii[(size_t)k + 1] = ii[(size_t)k] + h * cellInt(ti[(size_t)k].data(), 1.0); iff[(size_t)k + 1] = iff[(size_t)k] + h * cellInt(tf[(size_t)k].data(), 1.0); }
+        cI.build(I.data(), NC + 1, lo, hi); cF.build(F.data(), NC + 1, lo, hi);
     }
     // both outputs with antiderivative antialiasing; false outside the table (the caller solves exactly and resets a)
     inline bool adaa(double u, Adaa& a, double& I, double& F) const {
         const double p = (u - lo) * rh; if (!(p >= 0) || p >= NC) { a.reset(); return false; }
-        const int k = (int)p; const double t = p - k; const auto& x = ti[(size_t)k]; const auto& y = tf[(size_t)k];
-        const double PI = ii[(size_t)k] + h * cellInt(x.data(), t), PF = iff[(size_t)k] + h * cellInt(y.data(), t);
-        const double du = u - a.u, pI = a.P0, pF = a.P1; const bool was = a.on; a.u = u; a.P0 = PI; a.P1 = PF; a.on = true;
-        if (was && std::abs(du) >= 1e-6) { I = (PI - pI) / du; F = (PF - pF) / du; return true; }
-        return (*this)(was ? u - 0.5 * du : u, I, F);
+        a.two(cI, cF, u, I, F); return true;
     }
     inline bool operator()(double u, double& I, double& F) const {
         const double p = (u - lo) * rh; if (!(p >= 0) || p >= NC) return false;
@@ -812,15 +854,12 @@ struct StringTable {
         for (int k = 0; k <= NC; ++k) { const double v = -lim + k * h, e = 1e-6; jk::DiodeString a = d, b = d, z = d; y[k] = z(v); m[k] = (b(v + e) - a(v - e)) / (2 * e) * h; }
         c.resize(NC);
         for (int k = 0; k < NC; ++k) c[k] = {y[k], m[k], 3 * (y[k + 1] - y[k]) - 2 * m[k] - m[k + 1], 2 * (y[k] - y[k + 1]) + m[k] + m[k + 1]};
-        ic.assign((size_t)NC + 1, 0.0); for (int k = 0; k < NC; ++k) ic[(size_t)k + 1] = ic[(size_t)k] + h * cellInt(c[(size_t)k].data(), 1.0);
+        cy.build(y.data(), NC + 1, -lim, lim);
     }
-    std::vector<double> ic;
+    rsd::TabulatedCurve cy;   // the current as a Rootstock curve (for Adaa)
     inline bool adaa(double v, Adaa& a, double& i) const {   // the current with antiderivative antialiasing
         const double p = (v + lim) * rh; if (!(p >= 0) || p >= NC) { a.reset(); return false; }
-        const int k = (int)p; const double t = p - k; const double P = ic[(size_t)k] + h * cellInt(c[(size_t)k].data(), t);
-        const double du = v - a.u, Pp = a.P0; const bool was = a.on; a.u = v; a.P0 = P; a.on = true;
-        if (was && std::abs(du) >= 1e-6) { i = (P - Pp) / du; return true; }
-        return (*this)(was ? v - 0.5 * du : v, i);
+        i = a.one(cy, v); return true;
     }
     inline bool operator()(double v, double& i) const {
         const double p = (v + lim) * rh; if (!(p >= 0) || p >= NC) return false;
@@ -883,13 +922,14 @@ struct Pedal {
     // into 4.7n, with the follower's 800R: 21 kHz at the bottom of the knob, 2.9 kHz at the top (3.1 kHz before). With the
     // fixed 3.1 kHz the pedal at its lowest took the Top Boost's chime off and sat 1-2.4 dB under bypass, more at the chimey
     // settings; overdrives darken as their gain comes up anyway
+    static const rsd::AudioTaper& driveLaw() { static const rsd::AudioTaper t = expTaper(245.4); return t; }
     static double odR(double x) { return 800 + 820 + 10e3 * clampd(x, 0, 1); }
     void set(double driveKnob, double fuzzKnob, double levelKnob) {
         // Drive: input -> 100k (a smooth law, 0.06 at half way: (245^x - 1) / 244) -> 13.7k -> ground, the wiper between; its
         // divide and its source resistance. With 8.2k and a 10% law the pedal at its lowest was 3 dB under bypass; 13.7k (and the
         // overdrive's low-pass opened at the bottom of the knob, odR) puts it level with bypass (within 0.5 LU at every context
         // the sanity suite's switch-in check plays). The 2.1 law was two straight segments meeting at half way (a kink)
-        const double x = clampd(driveKnob / 10, 0, 1), t = expLaw(x, 245.4);   // 0.06 at half way
+        const double x = clampd(driveKnob / 10, 0, 1), t = driveLaw()(x);   // 0.06 at half way
         const double rt = 100e3 * (1 - t), rb = 13.7e3 + 100e3 * t;
         aT = rb / (rt + rb); gA.Rs = rt * rb / (rt + rb) + 10e3; gA.constants(); gA.ct.clear();   // (its source resistance moves with Drive: no table, the exact solve)
         odLP.lp(1 / (2 * kPi * odR(x) * 4.7e-9), fs);   // the overdrive's treble roll-off, on Drive's second gang
@@ -933,10 +973,10 @@ struct Pedal {
 class Engine {
 public:
     void prepare(double sampleRate) {
-        OS = kFixedOS > 0 ? kFixedOS : std::max(1, (int)std::ceil(kInnerMin / sampleRate - 1e-9));
+        OS = std::min(kMaxOS, kFixedOS > 0 ? kFixedOS : rsd::supportedFactor(std::max(1, (int)std::ceil(kInnerMin / sampleRate - 1e-9))));
         fs = sampleRate; FSI = fs * OS;
-        aaup.set(std::min(19000.0, 0.45 * fs), FSI); aadn.set(std::min(19000.0, 0.45 * fs), FSI);   // (under the host's Nyquist at 22.05 or 32 kHz)
-        aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); chStep = 1 / (0.020 * fs);
+        ovs.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard); OS = ovs.os; FSI = fs * OS;
+        aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); fbStep = 1 / (0.010 * FSI); chStep = 1 / (0.020 * fs);
         swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
         tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3;
@@ -944,6 +984,7 @@ public:
         pp.Vp = 24; pp.Rd = 4.7e3; pp.Rs = 1000; pp.Rt = 6.8e3;
         for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSI); g->buildTable(); }
         chorus.prepare(fs); echo.prepare(fs); reverb.prepare(fs); pedal.prepare(FSI);
+        guardL.prepare(fs, 1e3, 64, 0.02); guardR.prepare(fs, 1e3, 64, 0.02);
         mixHP.hp1(3, FSI);
         padOpen = jk::J201::openBelow(kPadR);
         aClipI = 1 - std::exp(-1 / (0.005 * FSI)); clipIn.hp(1 / (2 * kPi * (39e3 + 4.7e3) * 1e-6), FSI);
@@ -972,7 +1013,7 @@ public:
 #endif
     }
     void reset() {
-        aaup.reset(); aadn.reset();
+        ovs.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
         sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
@@ -980,7 +1021,7 @@ public:
         for (auto* g : {&ga, &gb}) { g->reset(); g->vc = -g->Vb; g->ad.reset(); }
         stack.reset(); spk.reset(); vol.reset(); fbN.reset(); fbP.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
-        vfb = 0; vSag = 24; iSense = 0; sagRun = sagOn;
+        vfb = 0; hP1 = hP2 = 0; gFb = fbOn ? 1 : 0; vSag = 24; iSense = 0; sagRun = sagOn;
         chorus.reset(); echo.reset(); reverb.reset(); pedal.reset();
         swEnvF = swEnvS = 0; swGain = 1; swArmed = true; swClosing = false;
     }
@@ -1002,13 +1043,17 @@ public:
     }
 
     inline void tick(double x, double& oL, double& oR) {
+        // (2.2) a NaN or infinite input sample (from a host or a plug-in before this one) becomes silence before it reaches a
+        // single state (rootstock::dsp::sanitize); one such sample left every state in the amp NaN, and the output with it
+        x = rsd::sanitize(x, 1e4);
         if (gliding && ++glideN >= glideStep) { glideN = 0; glide(); }
         const double xin = x * p.inputVolts;
         masS += aSm * (masA - masS);
-        double ydec = 0;
+        double hi[kMaxOS];
+        ovs.upsample(xin, hi);
+        RND_LAP(UP);
         for (int k = 0; k < OS; ++k) {
-            double u = aaup.process(k == 0 ? xin * OS : 0.0);
-            RND_LAP(UP);
+            double u = hi[k];
             // the pedal in front, at the amp's inner rate (it clips); switched by a relay with a 10 ms JFET crossfade around it (a
             // bare relay clicked: the pedal's output differs from the dry signal in phase and shape)
             if (pedalOn || pedM > 0) {
@@ -1017,11 +1062,10 @@ public:
                 u = pedM >= 1 ? y : u + (y - u) * pedM * pedM * (3 - 2 * pedM);
             }
             RND_LAP(PEDAL);
-            const double ya = amp(u);
-            const double y = aadn.process(ya);
-            RND_LAP(DOWN);
-            if (k == 0) ydec = y;
+            hi[k] = amp(u);
         }
+        const double ydec = ovs.downsample(hi);
+        RND_LAP(DOWN);
 #if RND_REFERENCE
         double a = ydec * gAmp;
 #else
@@ -1060,15 +1104,19 @@ public:
         if (sEcho > 0) { double dl, dr; echo.tick(L, R, dl, dr); L += sEcho * dl; R += sEcho * dr; }
         if (sRev > 0) { double hl, hr; reverb.tick(L, R, hl, hr); L += sRev * hl; R += sRev * hr; }
         oL = L * sOut; oR = R * sOut;
+        // and if anything inside ever diverges (a non-finite output, or one past any physical bound for 64 samples), every
+        // state is put back to rest, the effects' lines and tails too, and the output fades back in over 20 ms
+        bool cleared = false; auto clear = [&] { if (!cleared) { reset(); cleared = true; } };
+        oL = guardL.check(oL, clear); oR = guardR.check(oR, clear);
         RND_LAP(FX);
     }
+    int divergenceResets() const { return guardL.resets() + guardR.resets(); }
 
 private:
-    // Oversampling. The reference engine runs 8x at every host rate. The normal build picks the smallest factor that keeps the
-    // inner rate at 352.8 kHz (8 x 44.1 kHz) or above: 8x at 44.1 and 48 kHz, 4x at 88.2 and 96, 2x at 176.4 and 192, so a
-    // high host rate no longer multiplies the work. Fewer than 8x at 48 kHz fails the reference set's aliasing rule (no more
-    // than 3 dB above the reference): 7x by up to 5 dB on tones between the two the checker gates on, 6x by 7.5 dB, 4x by 20.
-    // -DRND_OS=n fixes the factor at n instead.
+    // Oversampling. The reference engine runs 8x at every host rate (32x with -DRND_OS=32). The normal build picks the
+    // smallest power of two (the half-band cascade's factors) that keeps the inner rate at 352.8 kHz (8 x 44.1 kHz) or above:
+    // 8x at 44.1 and 48 kHz, 4x at 88.2 and 96, 2x at 176.4 and 192, 16x at 22.05 and 32 kHz, so a high host rate no longer
+    // multiplies the work. -DRND_OS=n (1, 2, 4, 8, 16 or 32) fixes the factor at n instead.
 #if defined(RND_OS)
     static constexpr int kFixedOS = RND_OS;
 #elif RND_REFERENCE
@@ -1102,10 +1150,11 @@ private:
     static constexpr double kLM = 0.15 * 0.28 / 0.18, kFbA = kLtpA / kLM * (2.137 / kGainPP);   // Glass: the v2.0 loop gain, kept
     Params p;
     double fs = 48000, FSI = 384000;
-    rnd::Butter8 aaup, aadn;
+    Oversampling ovs;
     jk::CSStage v1; jk::GainFollower tb; JPair pi, pp; CoupledGate ga, gb;
     jk::Network<3> vol; jk::Network<7> stack; jk::Network<3> spk; jk::Network<2> fbN;
     Biquad cutA, cutB, mixHP, otHP, otLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
+    double hP1 = 0, hP2 = 0, gFb = 0, fbStep = 1;   // the LM3886 coupling's last two outputs (the Glass loop's prediction); Glass's switch
     double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, masS = 0.5; bool fbOn = false, clipOn = false, clipRun = false;   // masS: Master, gliding (5 ms)
     // the Clip stage: its input coupling (1u into 39k + 4.7k), the drive stage's dt / 2 Cf, its coefficients at the pot's
     // setting, the feedback capacitor's voltage and the last inverting-input voltage
@@ -1168,6 +1217,7 @@ private:
     double clipG = 1, clipM = 1, clipB = 1, sClipG = 1, sClipM = 1, sClipB = 1;   // the drive's gain, the makeup's, gang B; the same gliding (5 ms)
     // effects
     Chorus chorus; Echo echo; Reverb reverb; Pedal pedal;
+    rsd::DivergenceGuard guardL, guardR;   // (2.2) a divergence (non-finite, or over 1000x full scale for 64 samples) resets every state
     bool chorusOn = false, swellOn = false, pedalOn = false; double echoMix = 0, revMix = 0, sEcho = 0, sRev = 0, sOut = 1, aSm = 0.004;
     double pedM = 0, pedStep = 1, chM = 0, chStep = 1;   // the pedal's and the chorus's switch crossfades (0 out .. 1 in)
     Params tgt; bool gliding = false; int glideN = 0, glideStep = 48;   // the knobs' target (setParams) and the glide toward it
@@ -1263,6 +1313,23 @@ private:
         if (probe) probe[3] = st;
         const double vg = mixHP.process(st * masS * kMix);
         RND_LAP(STACK);
+        // Glass, delay-free (2.2): the feedback this sample is the speaker network's response to this sample's output, not the
+        // last one's (a one-sample delay in the loop at the 384 kHz inner rate raised Glass 10 by 2.8 dB at 20 kHz against a 32x
+        // engine; Zavalishin, "The Art of VA Filter Design", the instantaneous-response form). Everything from the LM3886's
+        // input coupling to the Glass pickoff is linear (the rails are never reached), so its output is the networks' state
+        // response plus their direct gain times this sample's input. That direct gain is tiny (two low-passes, the LM3886's
+        // 16 kHz and the pickoff's 3.6-7 kHz pole, each pass under 2% of a sample's input at once), so the input is taken as
+        // the last two samples' linear extrapolation: what is left of the loop's delay is that small share times the
+        // extrapolation's second-order error. The networks advance once, with the real output, below.
+        if (gFb > 0 || fbOn) {
+            gFb = fbOn ? std::min(1.0, gFb + fbStep) : std::max(0.0, gFb - fbStep);   // switched in and out over 10 ms
+            const double hh = 2 * hP1 - hP2, va = otLP.b0 * hh + otLP.z1, vsh = rail(spk.outV(va) * spkNorm, kRail);
+#if RND_REFERENCE
+            vfb = gFb * gFb * (3 - 2 * gFb) * fbN.outV(vsh);
+#else
+            vfb = gFb * gFb * (3 - 2 * gFb) * (fbP.b0 * vsh + fbP.z1);
+#endif
+        } else vfb = 0;
 #if RND_REFERENCE
         pi.solve(kPiBias + vg, kPiBias - kFbA * vfb);
 #else
@@ -1277,7 +1344,11 @@ private:
 #if RND_REFERENCE
         if (!sagRun) { gA = ga.tick(oa, pp.s1()); gB = gb.tick(ob, pp.s2()); }
 #else
+#if RND_LOOP_ADAA
         if (!sagRun) { gA = ga.tickAdaa(oa, pp.s1()); gB = gb.tickAdaa(ob, pp.s2()); }
+#else
+        if (!sagRun) { gA = ga.tickTable(oa, pp.s1()); gB = gb.tickTable(ob, pp.s2()); }
+#endif
 #endif
         else {   // on the sag rail: the bias (VS / 6) moves the leaks and the buffers' reference together
             const double vb = vSag * kBiasS - kBiasN, off = vb - kPpBias;
@@ -1285,7 +1356,11 @@ private:
 #if RND_REFERENCE
             gA = ga.tick(oa + off, pp.s1()); gB = gb.tick(ob + off, pp.s2());
 #else
+#if RND_LOOP_ADAA
             gA = ga.tickAdaa(oa + off, pp.s1()); gB = gb.tickAdaa(ob + off, pp.s2());
+#else
+            gA = ga.tickTable(oa + off, pp.s1()); gB = gb.tickTable(ob + off, pp.s2());
+#endif
 #endif
         }
         RND_LAP(GATES);
@@ -1300,24 +1375,30 @@ private:
 #if RND_REFERENCE
         const double vl = vo - jk::diodeString(vo, rth + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT) * rth;
 #else
+#if RND_LOOP_ADAA
         double il; if (!tLim->adaa(vo, adLim, il)) il = limiter(vo);
+#else
+        double il; if (!(*tLim)(vo, il)) il = limiter(vo);
+#endif
         const double vl = vo - il * rth;
 #endif
         const double vprim = kPP * vl;
         if (probe) probe[6] = vl;
         RND_LAP(LIM);
         // LM3886 in current drive: the speaker's own impedance shapes the response; the rails are never reached
-        const double vamp = otLP.process(otHP.process(vprim));
+        const double hc = otHP.process(vprim); hP2 = hP1; hP1 = hc;
+        const double vamp = otLP.process(hc);
         const double ipre = sagRun ? (spk.portG() * vamp - spk.portJ()) * kAmpA : 0;   // its output current (the sense)
         const double xs = spk.process(vamp) * spkNorm, vs = rail(xs, kRail);
         if (probe) { probe[7] = xs; probe[8] = vs; probe[9] = vSag; }
         RND_LAP(SPK);
         if (sagRun) sagStep(xs != 0 ? ipre * vs / xs : ipre);
         RND_LAP(SAG);
+        // the Glass network advances with this sample's speaker voltage (it always runs, so switching Glass in finds it current)
 #if RND_REFERENCE
-        vfb = fbOn ? fbN.process(vs) : 0;
+        fbN.process(vs);
 #else
-        vfb = fbOn ? fbP.process(vs) : 0;   // the same network as one pole (the same trapezoidal rule)
+        fbP.process(vs);   // the same network as one pole (the same trapezoidal rule)
 #endif
         RND_LAP(FB);
 #if RND_REFERENCE

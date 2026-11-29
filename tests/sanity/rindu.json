@@ -1,6 +1,8 @@
 {
  "name": "Rindu",
  "cli": "build/rindu_cli",
+ "cli_32x": "build/rindu_cli_ref32",
+ "block_arg": true,
  "io": "wav",
  "fixed": {
   "chorus": 0,
@@ -622,5 +624,34 @@
   "master",
   "sag"
  ],
- "_quarter_knobs_note": "Clip is judged by clip_character (both halves of its travel audible, a texture descriptor past its JND, the distortion and loudness held) and left out of quarters: by Clay's spec it holds the amount of distortion, so where the amp is clean (base, and the Master, Sag and Clip contexts at Volume 3) it has little to change, by design"
+ "_quarter_knobs_note": "Clip is judged by clip_character (both halves of its travel audible, a texture descriptor past its JND, the distortion and loudness held) and left out of quarters: by Clay's spec it holds the amount of distortion, so where the amp is clean (base, and the Master, Sag and Clip contexts at Volume 3) it has little to change, by design",
+ "loop_knobs": [
+  "glass"
+ ],
+ "spice_null": {
+  "kind": "rindu",
+  "repo": ".",
+  "settings": [
+   {
+    "name": "base",
+    "knobs": {}
+   },
+   {
+    "name": "volume 7, master 9",
+    "knobs": {
+     "volume": 7,
+     "master": 9
+    }
+   },
+   {
+    "name": "glass 10",
+    "knobs": {
+     "glass": 10
+    }
+   }
+  ]
+ },
+ "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28, QA owner",
+ "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
+ "_round3_note": "2026-11-28: round 3 vendored (amp_sanity, perceptual, peaq, spice_null; reference_check adapted). cli_32x is the same source at 32x oversampling (CMake target rindu_cli_ref32, -DRND_OS=32); the renderer takes block=N (block_arg); spice_null runs in the deep tier only"
 }

@@ -3,9 +3,13 @@
 // rindu_cli --probe [key=value ...]          (stepped sines: level and THD per input level)
 // rindu_cli --presets                        (the factory presets as JSON: [{"name", "knobs"}], for the sanity suite)
 // A knob can also move during the render: key@seconds=value (e.g. clip@1.5=8) sets it at that time, as a host would at a
-// block boundary (the sanity suite's knob-move click check).
+// block boundary (the sanity suite's knob-move click check). block=N renders in N-sample blocks as the plug-in's processBlock
+// does: the parameters are set before every block, and a move takes effect at the first block starting at or after its time
+// (without it, moves land on 64-sample boundaries and the parameters are set only when one moves).
 #include "cli_params.h"
 #include "../source/Presets.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -87,25 +91,38 @@ int main(int argc, char** argv) {
     bool interleaved = false;
     for (int i = 3; i < argc; ++i) if (!std::strcmp(argv[i], "stereo_in=1")) interleaved = true;
     if (!readWav(argv[1], x, sr, interleaved)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
-    // key@seconds=value: knob moves during the render, applied at 64-sample block boundaries as a host would
-    std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed;
+    // key@seconds=value: knob moves during the render, applied at 64-sample block boundaries as a host would (block=N: at
+    // the first N-sample block starting at or after the move)
+    std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed; int block = 0;
     for (int i = 3; i < argc; ++i) {
         std::string a = argv[i]; const auto at = a.find('@'), eq = a.find('=');
-        if (at != std::string::npos && eq != std::string::npos && at < eq)
-            moves.push_back({(size_t)(std::atof(a.substr(at + 1, eq - at - 1).c_str()) * sr) / 64 * 64, a.substr(0, at) + a.substr(eq)});
+        if (a.rfind("block=", 0) == 0) block = std::max(1, std::atoi(a.c_str() + 6));
+        else if (at != std::string::npos && eq != std::string::npos && at < eq)
+            moves.push_back({(size_t)std::llround(std::atof(a.substr(at + 1, eq - at - 1).c_str()) * sr), a.substr(0, at) + a.substr(eq)});
         else if (a != "stereo_in=1" && a != "stereo_in=0") fixed.push_back(argv[i]);
     }
+    if (!block) for (auto& m : moves) m.first = m.first / 64 * 64;
     std::vector<char*> av = {argv[0], argv[1], argv[2]}; av.insert(av.end(), fixed.begin(), fixed.end());
     rnd::Params p = parse((int)av.size(), av.data(), 3);
     rnd::Engine e; e.setParams(p); e.prepare(sr);
     const size_t tail = (size_t)(sr * 6);
     std::vector<float> L(x.size() + tail), R(x.size() + tail);
-    for (size_t i = 0; i < L.size(); ++i) {
-        bool moved = false;
-        for (auto& m : moves) if (m.first == i) { applyKnob(p, m.second); moved = true; }
-        if (moved) e.setParams(p);
-        double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r;
-    }
+    if (block) {   // as processBlock: the moves due by this block's start, the parameters set, the block rendered
+        std::vector<char> done(moves.size(), 0); std::vector<float> in((size_t)block);
+        for (size_t i = 0; i < L.size(); i += (size_t)block) {
+            for (size_t k = 0; k < moves.size(); ++k) if (!done[k] && moves[k].first <= i) { applyKnob(p, moves[k].second); done[k] = 1; }
+            e.setParams(p);
+            const int n = (int)std::min<size_t>((size_t)block, L.size() - i);
+            for (int j = 0; j < n; ++j) in[(size_t)j] = i + j < x.size() ? x[i + j] : 0.f;
+            e.process(in.data(), &L[i], &R[i], n);
+        }
+    } else
+        for (size_t i = 0; i < L.size(); ++i) {
+            bool moved = false;
+            for (auto& m : moves) if (m.first == i) { applyKnob(p, m.second); moved = true; }
+            if (moved) e.setParams(p);
+            double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r;
+        }
     writeWav(argv[2], L, R, sr);
     return 0;
 }

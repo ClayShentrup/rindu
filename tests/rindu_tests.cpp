@@ -307,14 +307,14 @@ int main(int argc, char** argv) {
     // the LM3886 never reaches its rails: the speaker voltage before the rails stays inside them, everything on 10
     {
         Engine e; e.prepare(FS); e.setParams(max10()); double pr[11] = {}; e.probe = pr; double pk = 0; const auto x = plucks(1.0, 1.0);
-        for (size_t i = 0; i < x.size(); ++i) for (int k = 0; k < e.OS; ++k) { const double u = e.aaup.process(k == 0 ? x[i] * 1.6 * e.OS : 0.0); e.aadn.process(e.amp(u)); pk = std::max(pk, std::abs(pr[7])); }
+        for (size_t i = 0; i < x.size(); ++i) { double hi[kMaxOS]; e.ovs.upsample(x[i] * 1.6, hi); for (int k = 0; k < e.OS; ++k) { hi[k] = e.amp(hi[k]); pk = std::max(pk, std::abs(pr[7])); } e.ovs.downsample(hi); }
         check(pk < 0.8 * e.kRail, "everything on 10, hard plucks: the LM3886 stays off its rails", "%.2f (limit %.2f)", pk, 0.8 * e.kRail);
     }
     // the feedback loop must not ring above the audio band (the 48 kHz output would hide it): primary voltage after an impulse
     for (double gl : {0.0, 5.0, 10.0}) for (double cut : {0.0, 10.0}) for (double mas : {3.0, 10.0}) {
         Engine e; e.prepare(FS); e.setParams(P({{"glass", gl}, {"cut", cut}, {"master", mas}, {"volume", 5}}));
         const int n = (int)e.FSI; double tot = 0;
-        for (int i = 0; i < n; ++i) { e.amp(e.aaup.process(i == 800 ? 0.05 * e.OS : 0.0)); if (i > n / 2) { const double v = (e.pp.d1() - e.pp.d2()) - (e.pp.q1 - e.pp.q2); tot += v * v; } }
+        for (int i = 0; i < n; i += e.OS) { double hi[kMaxOS]; e.ovs.upsample(i == 800 ? 0.05 : 0.0, hi); for (int k = 0; k < e.OS; ++k) { e.amp(hi[k]); if (i + k > n / 2) { const double v = (e.pp.d1() - e.pp.d2()) - (e.pp.q1 - e.pp.q2); tot += v * v; } } }
         char nm[96]; std::snprintf(nm, sizeof nm, "glass %.0f, cut %.0f, master %.0f: loop settles after an impulse", gl, cut, mas);
         check(std::sqrt(tot / (n / 2)) < 1e-4, nm, "%.2g V (limit %.0g)", std::sqrt(tot / (n / 2)), 1e-4);
     }
@@ -431,6 +431,40 @@ int main(int argc, char** argv) {
 
     std::printf("bookkeeping\n");
     check(jk::unconverged() == 0, "no JFET solve ran out of iterations in the whole suite", "%.0f unconverged (limit %.0f)", (double)jk::unconverged(), 0);
+
+    // (2.2) guards: a NaN or infinite input sample is silence (the render matches a clean one to rounding 100 ms on), and a
+    // state that diverges inside (a NaN put in the reverb's lines and the phase inverter) resets everything and fades back in
+    std::printf("guards\n");
+    {
+        const Params p = P({{"volume", 7}, {"master", 9}, {"clip", 5}, {"sag", 5}, {"chorus", 5}, {"delaymix", 4}, {"hallmix", 5}, {"shimmer", 4}});
+        const auto x = plucks(1.5, 0.5);
+        for (double bad : {std::nan(""), HUGE_VAL}) {
+            auto y = x; y[(size_t)(0.5 * FS)] = (float)bad; const Out a = render(p, x), b = render(p, y);
+            // the sanity suite's rule: from 100 ms on, every 10 ms frame finite and within 1 dB of the clean render (the one sample
+            // that became silence rings on in the echo and the reverb, a little)
+            double worst = 0; bool fin = true; const size_t fr = (size_t)(0.01 * FS);
+            for (size_t i = (size_t)(0.6 * FS); i + fr <= a.L.size(); i += fr) {
+                double ea = 0, eb = 0; for (size_t k = i; k < i + fr; ++k) { fin = fin && std::isfinite(b.L[k]) && std::isfinite(b.R[k]); ea += a.L[k] * a.L[k]; eb += b.L[k] * b.L[k]; }
+                if (ea > 1e-14) worst = std::max(worst, std::abs(db(eb / ea)));
+            }
+            check(fin && worst < 1, std::isnan(bad) ? "a NaN input sample: back to the clean render 100 ms on" : "an infinite input sample: the same",
+                  "worst 10 ms frame %.3f dB off (limit %.0f)", fin ? worst : 1e9, 1);
+        }
+        Engine e; e.prepare(FS); e.setParams(p); double l = 0, r = 0;
+        for (size_t i = 0; i < x.size(); ++i) {
+            if (i == (size_t)(0.5 * FS)) e.reverb.zd[0] = std::nan("");   // a reverb line's absorbent filter
+            e.tick(x[i], l, r);
+        }
+        check(std::isfinite(l) && std::isfinite(r) && e.divergenceResets() >= 1, "a NaN in the reverb: every state reset, the output finite again",
+              "%.0f resets (limit >= %.0f)", (double)e.divergenceResets(), 1);
+        // the plug-in's blocks: parameters set before every block of any size give the renderer's output exactly
+        Engine e1, e2; e1.prepare(FS); e1.setParams(p); e2.prepare(FS); e2.setParams(p); double worst = 0;
+        std::vector<float> L1(x.size()), R1(x.size()), L2(x.size()), R2(x.size());
+        e1.process(x.data(), L1.data(), R1.data(), (int)x.size());
+        for (size_t i = 0; i < x.size(); i += 61) { const int n = (int)std::min<size_t>(61, x.size() - i); e2.setParams(p); e2.process(&x[i], &L2[i], &R2[i], n); }
+        for (size_t i = 0; i < x.size(); ++i) worst = std::max(worst, (double)std::abs(L1[i] - L2[i]));
+        check(worst == 0, "blocks of 61 with the parameters set each time: identical", "%.2g (limit %.0f)", worst, 0);
+    }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;

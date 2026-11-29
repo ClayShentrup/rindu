@@ -5,14 +5,14 @@ from multiprocessing import Pool
 E6 = [1.0, 1.5, 2.2, 3.3, 4.7, 6.8]
 def pair_curve(args):
     rd, rs, rt, vb, vdd = args
-    net = f""".include j201.lib
+    net = f""".include j201_ps.lib
 VD dd 0 {vdd}
 VB b 0 {vb}
 VX x 0 0
 E1 g1 b x 0 1.0
 E2 g2 b x 0 0.0
-J1 d1 g1 s1 J201
-J2 d2 g2 s2 J201
+XJ1 d1 g1 s1 J201X
+XJ2 d2 g2 s2 J201X
 RD1 dd d1 {rd}
 RD2 dd d2 {rd}
 RS1 s1 t {rs}

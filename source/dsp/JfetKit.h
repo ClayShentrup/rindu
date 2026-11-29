@@ -4,6 +4,8 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+// the J201's channel: Rootstock's Parker-Skellern model (ngspice JFET level 2, the smooth-cutoff card j201::kSmooth)
+#include "../../extern/rootstock/include/rootstock/dsp/jfet.h"
 
 namespace jk {
 
@@ -131,24 +133,28 @@ struct Network {
 
 constexpr double VT = 0.025852;   // kT/q at 27 C
 
-// SPICE NJF level 1 (Shichman-Hodges) with the J201 parameters; the drain/source series resistances (1 ohm each) are left out
+// The J201. Its channel (2.2): Rootstock's Parker-Skellern model with the smooth-cutoff card (rootstock::dsp::j201::kSmooth,
+// ngspice NJF level 2: hardware/spice/j201_ps.lib, J201X): the vendor level-1 card's Beta, Vto and Lambda, so above threshold
+// it is the level-1 J201 to 0.11% of the current from a quarter of IDSS up, but its current turns off smoothly below Vto, at
+// 60 mV a decade, as a real JFET does, where level 1's square law stopped dead at Vto (its curvature jumping from 2 Beta to 0:
+// harmonics falling only as 1/k^3, which folded back audibly at the hottest settings). Its gate junction is the vendor card's,
+// unchanged (diffusion + recombination, the depletion capacitances); the 1-ohm drain/source resistances are left out.
+inline const rootstock::dsp::ParkerSkellern kJ201Channel{rootstock::dsp::j201::kSmooth};
 struct J201 {
     static constexpr double Beta = 1.304e-3, Vto = -0.5961, Lambda = 2.8e-3, Is = 114.5e-15, N = 1, Isr = 1.091e-12, Nr = 2, M = 0.3876, Pb = 0.5;
-    // drain current for vds >= 0 (the stages here never reverse it)
-    static double id(double vgs, double vds) {
-        const double vov = vgs - Vto;
-        if (vov <= 0 || vds <= 0) return 0;
-        const double cl = 1 + Lambda * vds;
-        return vds >= vov ? Beta * vov * vov * cl : Beta * vds * (2 * vov - vds) * cl;
-    }
+    // drain current (both signs of vds, as SPICE: the drain and source swap below 0)
+#if RND_J201_LEVEL1   // (measurement only: the 2.1 level-1 channel)
+    static double id(double vgs, double vds) { const double vov = vgs - Vto; if (vov <= 0 || vds <= 0) return 0; const double cl = 1 + Lambda * vds; return vds >= vov ? Beta * vov * vov * cl : Beta * vds * (2 * vov - vds) * cl; }
+    static inline double idd(double vgs, double vds, double& gm, double& gds) { const double vov = vgs - Vto; if (vov <= 0 || vds <= 0) { gm = gds = 0; return 0; } const double cl = 1 + Lambda * vds;
+        if (vds >= vov) { const double q = Beta * vov * vov; gm = 2 * Beta * vov * cl; gds = q * Lambda; return q * cl; }
+        const double q = Beta * vds * (2 * vov - vds); gm = 2 * Beta * vds * cl; gds = 2 * Beta * (vov - vds) * cl + q * Lambda; return q * cl; }
+#else
+    static inline double id(double vgs, double vds) { return kJ201Channel.id(vgs, vds); }
     // the same drain current with its exact partial derivatives (gm = d id / d vgs, gds = d id / d vds), for Newton
     static inline double idd(double vgs, double vds, double& gm, double& gds) {
-        const double vov = vgs - Vto;
-        if (vov <= 0 || vds <= 0) { gm = gds = 0; return 0; }
-        const double cl = 1 + Lambda * vds;
-        if (vds >= vov) { const double q = Beta * vov * vov; gm = 2 * Beta * vov * cl; gds = q * Lambda; return q * cl; }
-        const double q = Beta * vds * (2 * vov - vds); gm = 2 * Beta * vds * cl; gds = 2 * Beta * (vov - vds) * cl + q * Lambda; return q * cl;
+        const rootstock::dsp::JfetEval e = kJ201Channel.eval(vgs, vds); gm = e.gm; gds = e.gds; return e.id;
     }
+#endif
     static constexpr double Cgd0 = 4.06e-12, Cgs0 = 3.002e-12, Fc = 0.5;
     // junction depletion capacitance at reverse bias v (SPICE form, linear above Fc*Pb)
     static double cj(double c0, double v) {
@@ -265,13 +271,15 @@ template <int n> inline bool gaussStep(const double* Jm, const double* r, double
 
 // Accepting a Newton step without evaluating the residual after it. After a full (unlimited) step the residual of an equation
 // id(v) - (linear terms) = 0 is exactly the Taylor remainder of id along the step dv (the linear parts cancel), and id's
-// gradient is Lipschitz with constant L <= 6 Beta wherever 0 < vds <= 40 and vgs <= 39 (the Shichman-Hodges model is C1 there:
-// the saturation, triode and cut-off pieces join with equal gradients; the largest second-derivative norm is 4.7 Beta, in
-// triode). So |residual| <= 3 Beta |dv|^2, which is under 4e-16 A, inside the 1e-15 A that newton()'s tol = 1e-11 (on residuals
-// scaled by 1e4) asks for, whenever |dv|^2 < 1e-13 V^2. For a gate junction between -50 and 0 V, ig'' < 3e-9 A/V^2 (diffusion
+// gradient is Lipschitz: the smooth J201's Hessian has a spectral norm of at most 3.26 Beta wherever vgs <= 0.5 V and
+// 0 < vds <= 30 V (Rootstock's bound for the Parker-Skellern card, docs/techniques/smooth-jfet-cutoff.md; level 1's was
+// (1 + sqrt 5) Beta = 3.24 Beta, in triode). Taken as |residual| <= 3.26 Beta |dv|^2 (twice the Taylor bound's margin), that is
+// under 4.3e-16 A, inside the 1e-15 A that newton()'s tol = 1e-11 (on residuals scaled by 1e4) asks for, whenever
+// |dv|^2 < 1e-13 V^2. jfetInBound is that region (a gate above 0.5 V conducts hard; the solves then check the residual). For a gate junction between -50 and 0 V, ig'' < 3e-9 A/V^2 (diffusion
 // 1.7e-10, recombination 2.4e-9 with its fac term < 6, the fac derivatives 4e-11), so its remainder there is under 1e-21 A.
 constexpr double kSmallStep2 = 1e-13;
-inline bool jfetInBound(double vgs, double vds) { return vds > 0 && vds <= 40 && vgs <= 39; }
+constexpr double kHessBeta = 3.26;   // the bound above, in units of Beta
+inline bool jfetInBound(double vgs, double vds) { return vds > 0 && vds <= 30 && vgs <= 0.5; }
 
 // the same Newton with the exact Jacobian: fj(x, r, J) fills the residual and its Jacobian in one pass (one model evaluation a
 // step instead of n + 1); the same step limit and the same stopping rule (residual norm under tol)
@@ -413,7 +421,9 @@ struct CSStage {
     // small-signal input capacitance at the operating point (Miller): Cgs bootstrapped by an unbypassed source resistor,
     // Cgd multiplied by (1 + gain to the drain); rload: the AC load on the drain besides Rd (0 = none)
     double inputCapacitance(double rload = 0) const {
-        const double gm = 2 * std::sqrt(J201::Beta * std::max(id, 1e-12)), rdl = rload > 0 ? Rd * rload / (Rd + rload) : Rd;
+        // gm at the operating point (the gate at its DC rest, 0 V), from the channel model: the square law's 2 sqrt(Beta id) no
+        // longer holds near cutoff
+        const double gm = std::max(kJ201Channel.eval(-vs, vd - vs).gm, 1e-9), rdl = rload > 0 ? Rd * rload / (Rd + rload) : Rd;
         const double rsu = Cs > 0 ? Rs1 : Rs1 + Rs2, a = gm * rdl / (1 + gm * rsu), as = gm * rsu / (1 + gm * rsu);
         return J201::cj(J201::Cgs0, -vs) * (1 - as) + J201::cj(J201::Cgd0, -vd) * (1 + a);
     }
@@ -454,10 +464,10 @@ struct CSStage {
             const double df = -gm * reffc - gds * (rgd + reffc) - 1;
             double n = I - fv / df; const bool full = n > lo && n < hi; if (!full) n = 0.5 * (lo + hi);
             if (std::abs(n - I) < 1e-13) { I = n; break; }
-            // a full step this small: the next one is under 3 Beta |dv|^2 / |f'| (|f'| >= 1; see kSmallStep2), here under 1e-16 A,
+            // a full step this small: the next one is under 3.26 Beta |dv|^2 / |f'| (|f'| >= 1; see kSmallStep2), here under 1e-16 A,
             // a thousandth of the 1e-13 A step that ends the loop, so stop at n
             const double dI = n - I, ns = reffc * n + voff;
-            if (full && 3 * J201::Beta * (reffc * reffc + (rgd + reffc) * (rgd + reffc)) * dI * dI < 1e-16
+            if (full && kHessBeta * J201::Beta * (reffc * reffc + (rgd + reffc) * (rgd + reffc)) * dI * dI < 1e-16
                 && jfetInBound(vg - s, d - s) && jfetInBound(vg - ns, vdk - rgd * n - ns)) { I = n; break; }
             I = n;
         }
