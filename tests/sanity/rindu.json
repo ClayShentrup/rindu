@@ -448,6 +448,10 @@
  "dynamics_exempt": [
   "Clip lead (volume 5, clip 10)"
  ],
+ "dynamics_min": {
+  "Sag 10, pushed (volume 7, master 9)": 5.0
+ },
+ "_dynamics_min_note": "2026-11-29 (the lead's ruling (a)): at Sag 10 pushed the supply's brown-out compresses by design, in the reference circuit too: the amp's netlist (hardware/spice/rindu.cir.tmpl) in ngspice gives 5.32 dB out for the dynamics check's 15.6 dB pick difference (196 Hz at 0.03 and 0.18, cab off), the engine 5.28 (hardware/verify/dynamics_floor.py). The floor is the netlist's figure less 0.3 dB",
  "dynamics_contexts": [
   {
    "name": "moderate (volume 5, master 6)",
@@ -490,6 +494,12 @@
    {
     "name": "base (volume 3: clean, exempt from texture)",
     "knobs": {}
+   },
+   {
+    "name": "between (volume 4)",
+    "knobs": {
+     "volume": 4
+    }
    },
    {
     "name": "edge (volume 5)",
@@ -625,6 +635,16 @@
   "sag"
  ],
  "_quarter_knobs_note": "Clip is judged by clip_character (both halves of its travel audible, a texture descriptor past its JND, the distortion and loudness held) and left out of quarters: by Clay's spec it holds the amount of distortion, so where the amp is clean (base, and the Master, Sag and Clip contexts at Volume 3) it has little to change, by design",
+ "quarter_floors": {
+  "drive": {
+   "volume 10": {
+    "shape_db": 0.49,
+    "thd_db": 0.34,
+    "attack_db": 0.61
+   }
+  }
+ },
+ "_quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20 and Hanwell): Drive at Volume 10 from the reference circuit, the pedal's netlist (hardware/spice/drive.cir.tmpl) into the amp's (hardware/spice/rindu.cir.tmpl), both in ngspice at this spec's base with Volume 10 and the pedal's Fuzz 0 / Level 5, measured as the quarters check measures (hardware/verify/drive_floor.py; the engine's cab applied to the netlist's speaker). A pedal's first half into an amp that already saturates is masked: in the netlists Drive's quarters move shape/THD/attack-or-decay 1.17/0.14/0.79, 0.61/0.42/0.76, 1.36/0.10/0.82 and 2.90/3.26/1.77 dB (the engine: 1.1/0.0/0.8, 0.6/0.3/0.8, 1.5/0.1/0.8, 2.9/3.3/1.9). The floors are 80% of the weakest quarter's (2.5-5) three measures; the Drive law is left as it is. Every other context keeps the suite's floors",
  "loop_knobs": [
   "glass"
  ],
@@ -650,12 +670,16 @@
     }
    }
   ],
-  "max_band_db": -9.0,
-  "_max_band_db_note": "2026-11-28 (QA owner): Rindu 8158c01 (rindu.cir.tmpl with j201_ps.lib, the J201X) against its 32x build: worst judged band -12 dB (volume 7 / master 9, DI phrase, 5 kHz; multitone -20 to -25), plus a 3 dB margin. Re-derive when the netlist or the engine's circuit changes, never loosen to pass."
+  "max_band_db": -22.0,
+  "_max_band_db_note": "2026-11-29 (QA owner, adopted from the master): -22 dB, the master's, re-derived with the 0.2 s pre-roll on c55e465 against a fresh 32x build: worst judged band -25.7 dB (volume 7 / master 9, multitone, 16 kHz; DI phrase -27.6 to -29) plus a 3 dB margin; 7/7 pass on 8f5e7b4. Re-derive when the netlist or the engine's circuit changes, never loosen to pass."
  },
  "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28, QA owner",
  "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
  "_round3_note": "2026-11-28: round 3 vendored (amp_sanity, perceptual, peaq, spice_null; reference_check adapted). cli_32x is the same source at 32x oversampling (CMake target rindu_cli_ref32, -DRND_OS=32); the renderer takes block=N (block_arg); spice_null runs in the deep tier only",
  "speaker_v_per_fs": 87.68,
- "_speaker_v_per_fs_note": "speaker volts per output full scale, cab off, Output 0 dB: 3.125 V per model unit / gAmp (Rindu.h: kOut / kLM = 0.03564). The LM3886's input is padded (v2.1) so its +/-32 V rails are never reached: the power pair's limiter sets the ceiling, about 8.7 V peak at all gain 10 (under 10 W into the 6.4-ohm voice coil)"
+ "_speaker_v_per_fs_note": "speaker volts per output full scale, cab off, Output 0 dB: 3.125 V per model unit / gAmp (Rindu.h: kOut / kLM = 0.03564). The LM3886's input is padded (v2.1) so its +/-32 V rails are never reached: the power pair's limiter sets the ceiling, about 8.7 V peak at all gain 10 (under 10 W into the 6.4-ohm voice coil)",
+ "speaker_model": {
+  "zout_ohm": 70.0,
+  "_note": "2026-11-29 (QA owner, confirmed by the builder): the amp's output impedance into the reference speaker for speaker_dc's excursion rule: current drive with a 70-ohm-equivalent output impedance (Rindu.h, the LM3886 + speaker network)"
+ }
 }

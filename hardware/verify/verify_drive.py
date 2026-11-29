@@ -20,16 +20,20 @@ def bursts(levels=(-40, -22, -10, -4)):
         seg.append(1.6 * 10 ** (db / 20) * np.sin(2 * np.pi * F0 * tt) * env); seg.append(np.zeros(int(0.05 * FS)))
     return np.concatenate(seg), spans
 
+def build_net(drive=5, fuzz=0, level=5, tend=1.0):
+    """the netlist (drive.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt)"""
+    x = clamp(drive / 10, 0, 1); t = expLaw(x, 245.4)   # the Drive pot's smooth law, 0.06 at half way (Rindu.h)
+    rt, rb = 100e3 * (1 - t) + 1e-3, 13.7e3 + 100e3 * t
+    net = open(os.path.join(SP, "drive.cir.tmpl")).read()
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, BLEND=clamp(fuzz / 10, 0, 1), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
+        net = net.replace(f"__{k}__", str(v))
+    return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
+
 def run(mode="bursts", drive=5, fuzz=0, level=5):
     d = tempfile.mkdtemp()
     u, spans = amp_pluck(F0, 0.5, 0.75) if mode == "pluck" else bursts()
     np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(u)) / FS, u], fmt="%.9e"); u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
-    x = clamp(drive / 10, 0, 1); t = expLaw(x, 245.4)   # the Drive pot's smooth law, 0.06 at half way (Rindu.h)
-    rt, rb = 100e3 * (1 - t) + 1e-3, 13.7e3 + 100e3 * t
-    net = open(os.path.join(SP, "drive.cir.tmpl")).read()
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u) / FS:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, BLEND=clamp(fuzz / 10, 0, 1), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
-        net = net.replace(f"__{k}__", str(v))
-    open(os.path.join(d, "d.cir"), "w").write(net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}"))
+    open(os.path.join(d, "d.cir"), "w").write(build_net(drive, fuzz, level, len(u) / FS))
     subprocess.run(["ngspice", "-b", "d.cir"], capture_output=True, timeout=6000, cwd=d)
     sv = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1::2]
     subprocess.run([os.path.join(H, "drive_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64"), str(drive), str(fuzz), str(level)], check=True)

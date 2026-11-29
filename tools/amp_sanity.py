@@ -313,8 +313,10 @@ def loud_level(y):
 def t_continuity(amp, R, pool, quick, di):
     print("continuity: every knob in half steps, no sudden level jumps")
     clip = di[:int(9 * SR)]
-    vals = np.arange(0, 10.01, 1.0 if quick else 0.5)
     for k in amp.s["knobs"]:
+        # (2026-11-29, Hanwell's builder) gain knobs always in half steps: jump_gain_db is a half-step limit, and whole steps
+        # in the quick tier read a steep taper's 1 -> 2 as one 8 dB jump (two half steps of 4.6 and 3.6 dB, both within it)
+        vals = np.arange(0, 10.01, 0.5 if (k in amp.s["gain_knobs"] or not quick) else 1.0)
         lv = list(pool.map(lambda v: loud_level(amp.render(clip, {k: float(v)})), vals))
         j = np.abs(np.diff(lv))
         if k in amp.s["gain_knobs"]: j[vals[:-1] < 1.0] = 0     # volume-type pots are steep near 0 by design
@@ -820,6 +822,28 @@ def blocking_dips(y, x, loud):
     runs = np.diff(np.flatnonzero(np.diff(np.concatenate([[0], bad.astype(int), [0]]))))[::2] if bad.any() else [0]
     return max(runs) * FL / SR * 1000
 
+LIMITS.update({"fuzz_silent_margin_db": 6.0})
+_LAWS = {}
+def level_laws(amp, x, fx_off):
+    """(cached per amp) each level knob's small-signal law: the fuzz signal's playing level at base with that knob at 0, 0.25, 0.5,
+    1, 1.5, 2, 3, 4, 6, 8, 10, relative to base (dB)"""
+    key = id(amp)
+    if key in _LAWS: return _LAWS[key]
+    ks = amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", [])); grid = [0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 10]; n_play = int(4 * SR)
+    lv = lambda kn: db(np.mean(amp.render(x, dict(fx_off, **kn))[:n_play] ** 2))
+    ref = lv({}); laws = {k: (grid, [lv({k: v}) - ref for v in grid]) for k in ks if k in amp.s["knobs"]}
+    _LAWS[key] = laws; return laws
+
+def predicted_level(amp, kn, x, fx_off, ch=0):
+    """the setting's playing level as its level knobs predict it: rendered with them at base, plus each one's law at its value"""
+    laws = level_laws(amp, x, fx_off)
+    if not laws: return None
+    n_play = int(4 * SR); kb = dict(kn); base = {**amp.s.get("fixed", {}), **amp.s["base"]}
+    for k in laws: kb[k] = base.get(k, 5)
+    y = amp.render(x, kb, keep_channels=True); ref = db(np.mean(y[:n_play, min(ch, y.shape[1] - 1)] ** 2))
+    return ref + sum(float(np.interp(kn.get(k, base.get(k, 5)), g, l)) - float(np.interp(base.get(k, 5), g, l)) for k, (g, l) in laws.items())
+
+
 def fuzz_one(amp, kn, x, fx_off):
     """every per-setting check on one random setting; returns a list of problems"""
     bad = []; y = amp.render(x, kn, keep_channels=True); n_play = int(4 * SR)
@@ -830,7 +854,13 @@ def fuzz_one(amp, kn, x, fx_off):
         yc = y[:, c]; play, tail = yc[:n_play], yc[n_play:]
         rp = db(np.mean(play ** 2)); dc = 20 * np.log10(abs(yc.mean()) + 1e-12)
         if dc > LIMITS["fuzz_dc_dbfs"] and rp > -60: bad.append(f"ch{c + 1} DC {dc:.0f} dBFS")
-        if rp < LIMITS["fuzz_silent_dbfs"] and not mutes: bad.append(f"ch{c + 1} silent while playing ({rp:.0f} dBFS)")
+        if rp < LIMITS["fuzz_silent_dbfs"] and not mutes:
+            # (2026-11-29) not a fault when the level knobs (level_knobs, else cliff_lu_exempt) near their minimum predict it: the
+            # same setting with them at base, less each one's measured small-signal law from base to its value (level_laws),
+            # under the floor + fuzz_silent_margin_db. An amp the level knobs say should be heard, yet silent, is the bug
+            pred = predicted_level(amp, kn, x, fx_off, c)
+            if pred is None or pred >= LIMITS["fuzz_silent_dbfs"] + LIMITS["fuzz_silent_margin_db"]:
+                bad.append(f"ch{c + 1} silent while playing ({rp:.0f} dBFS" + (f"; the level knobs predict {pred:.0f}" if pred is not None else "") + ")")
         t1, tN = db(np.mean(tail[:SR] ** 2)), db(np.mean(tail[-SR:] ** 2))
         pk_play = 20 * np.log10(np.abs(play).max() + 1e-12); pk_tail = 20 * np.log10(np.abs(tail).max() + 1e-12)
         if tN > -70 and tN > t1 + LIMITS["fuzz_tail_grow_db"]: bad.append(f"ch{c + 1} tail grows {t1:.0f} -> {tN:.0f} dBFS (runaway)")
@@ -1365,7 +1395,9 @@ def t_default_shape(amp, R, pool, quick, di):
 
 def t_dynamics(amp, R, pool, quick):
     """(Hanwell review 7) picking dynamics: at every preset and at each dynamics_contexts setting, a 15.6 dB pick difference
-    (196 Hz at 0.03 and 0.18) must come out at least dynamics_min_db apart"""
+    (196 Hz at 0.03 and 0.18) must come out at least dynamics_min_db apart (6 dB), or, where the spec's dynamics_min names the
+    context, at least that reference-derived floor (measured from the amp's netlist in ngspice there); dynamics_exempt (lead
+    presets) is unchanged"""
     cs = [(c.get("name", str(c["knobs"])), c["knobs"]) for c in amp.s.get("dynamics_contexts", [])] + [(p["name"], p["knobs"]) for p in amp.s.get("presets", [])]
     if not cs: return
     print("dynamics: a harder pick comes out louder")
@@ -1379,7 +1411,10 @@ def t_dynamics(amp, R, pool, quick):
         if n in ex:
             R.check("dynamics", n + " (exempt: clean-up)", cu[n] >= LIMITS["touch_db"], f"distortion falls {cu[n]:.1f} dB from hard to soft (min {LIMITS['touch_db']}); {d:.1f} dB out for 15.6 dB in")
             continue
-        R.check("dynamics", n, d >= LIMITS["dynamics_min_db"], f"{d:.1f} dB out for 15.6 dB in (min {LIMITS['dynamics_min_db']})")
+        # (2026-11-29) spec dynamics_min {context or preset name: dB}: a reference-derived floor (the amp's netlist in ngspice at
+        # that context, e.g. a Sag brown-out that compresses by design) overriding dynamics_min_db there only; say how in the spec
+        mn = float(amp.s.get("dynamics_min", {}).get(n, LIMITS["dynamics_min_db"]))
+        R.check("dynamics", n, d >= mn, f"{d:.1f} dB out for 15.6 dB in (min {mn:g}" + (", the netlist-derived floor for this context" if n in amp.s.get("dynamics_min", {}) else "") + ")")
 
 def t_knee(amp, R, pool, quick):
     """(Hanwell review 8) breakup knee: from -30 to -10 dBFS input in 1 dB steps, THD may rise at most knee_db per 1 dB, at each
@@ -2346,8 +2381,10 @@ def cone_excursion(v, sr, zout, ts=SPK_TS, box=None):
 def t_speaker_dc(amp, R, pool, quick):
     """(2026-11-29) speaker DC and what the cone does after playing, cab off (the speaker signal), each channel, in volts (spec
     speaker_v_per_fs: speaker volts per 1.0 of cab-off output; without it the held rule runs against -60 dBFS and the excursion
-    rule cannot run, WARN [not covered]). Signal: 1 s of idle, a hard 1 s burst (an E5 power chord at 0.5, picked, 10 ms
-    fade), 3 s of recovery. Three rules, physical rather than generic (revised twice with the coordinator: the UH-20 showed
+    rule cannot run, WARN [not covered]). Signal: 1 s of idle, a hard 1 s burst (an E5 power chord at 0.5, picked), 3 s of
+    recovery; the burst stops as a palm mute does, its last 40 ms under exp(-t / 10 ms) (the primary stop, judged), and again
+    with a 10 ms linear fade (a diagnostic, WARN: no real note stops that fast, and an edge that quick pushes energy through
+    any subsonic). Three rules, physical rather than generic (revised twice with the coordinator: the UH-20 showed
     that a post-playing low-frequency step is a faithful property of asymmetric clipping into coupling caps, its engine
     matching its netlist, so a level-against-peak rule judged physics, not design):
       held DC (safety)   the 100 ms moving mean under spk_dc_steady_v (50 mV) at idle (0.5-0.95 s) and settled (the last 0.5 s)
@@ -2355,14 +2392,17 @@ def t_speaker_dc(amp, R, pool, quick):
                          V128's published set) behind the amp's output impedance (spec speaker_model.zout_ohm: Hanwell and Rindu
                          about 70 ohm, current drive; UH-20 its netlist's voltage-driven LM3886) in the amp's intended cab (spec
                          speaker_model.box; default open back): the peak excursion from 50 ms after the burst on (the notes'
-                         own motion rung out: behind 70 ohm the driver's total Q is about 5, a 20 ms ring time) under
-                         spk_xmax_share (50 %) of the speaker's published Xmax (0.8 mm): a safety limit. (Not "after under
+                         own motion rung out: behind 70 ohm the driver's total Q is about 5, a 20 ms ring time) under the
+                         larger of spk_xmax_share (50 %) of the speaker's published Xmax (0.8 mm) and the peak the playing itself
+                         reached (at extreme settings the music drives the cone past Xmax / 2, so the speaker already takes
+                         that; continuous, and it still catches thumps bigger than the music at normal settings): safety. (Not "after under
                          during": below Fs excursion per volt is flat and above it falls as (Fs/f)^2, so a 2-10 Hz release step
                          of a few volts out-moves 20 V notes in any asymmetric-clipping amp, real ones included)
       damping            a test for an underdamped or unstable slow mode, not for size (the cone limit covers size): the
                          post-playing 100 ms mean's successive half-cycles (its largest |value| between zero crossings, from
-                         its largest on) may not exceed spk_dc_overshoot (50 %) of the half-cycle before (over
-                         spk_dc_overshoot_floor_v, 10 mV), and the excursion's sub-20 Hz content may not grow from one 0.5 s
+                         its largest on): once at least three are over spk_dc_overshoot_floor_v (10 mV), no half-cycle from the
+                         third on may exceed spk_dc_overshoot (50 %) of the one before (a mode keeps a constant ratio; a single
+                         doublet, e.g. a bias recovering through two high-passes, has one large second lobe and passes), and the excursion's sub-20 Hz content may not grow from one 0.5 s
                          window to the next nor sustain (the last window over a tenth of the first while above 1 % of the
                          playing's peak excursion). The ordinary step response of cascaded AC couplings overshoots through zero
                          once and dies (two first-order high-passes: a single lobe of e^-2 = 14 %); a free decay with half-
@@ -2378,12 +2418,21 @@ def t_speaker_dc(amp, R, pool, quick):
     fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
     sets = [(n, kn) for n, kn in hot_corners(amp)] + [(c["name"], c["knobs"]) for c in amp.s.get("alias_corners", [])]
     sets += [(f"random {i}", dict(kn, **fx_off)) for i, kn in enumerate([kn for kn in random_settings(amp, 6 * SPK_DC_RANDOM[tier], seed=97) if not muted(amp, kn)][:SPK_DC_RANDOM[tier]])]
-    rng = np.random.default_rng(5); burst = sum(pluck(SR / n, 1.0, .5, rng) for n in (582, 388, 291)); burst[-SR // 100:] *= np.linspace(1, 0, SR // 100)
-    x = np.concatenate([np.zeros(SR), burst, np.zeros(3 * SR)]); b0, b_end = SR, 2 * SR
+    # (2026-11-29) two stops: the primary a palm-mute-like damped decay (the chord's last 40 ms under exp(-t / 10 ms), its last 2 ms
+    # faded: no real note stops in 10 ms, and an edge that fast pushes energy through any subsonic); the 10 ms fade as a diagnostic
+    rng = np.random.default_rng(5); chord = sum(pluck(SR / n, 1.0, .5, rng) for n in (582, 388, 291))
+    stops = {}
+    for nm_, n_dec in (("mute", int(0.04 * SR)), ("fade", SR // 100)):
+        b = chord.copy()
+        if nm_ == "mute":
+            env = np.exp(-np.arange(n_dec) / (0.01 * SR)); env[-SR // 500:] *= np.linspace(1, 0, SR // 500); b[-n_dec:] *= env
+        else: b[-n_dec:] *= np.linspace(1, 0, n_dec)
+        stops[nm_] = np.concatenate([np.zeros(SR), b, np.zeros(3 * SR)])
+    b0, b_end = SR, 2 * SR
     lim_s = LIMITS["spk_dc_steady_v"] if k else 10 ** (-60 / 20); ovl = LIMITS["spk_dc_overshoot"]; flo = LIMITS["spk_dc_overshoot_floor_v"] if k else 10 ** (-70 / 20)
     lp = butter(4, 20.0, "lp", fs=SR, output="sos")
     def run(c):
-        n, kn = c; y = amp.render(x, dict(kn, **fx_off), cab=False, keep_channels=True)
+        (n, kn), stop = c; x = stops[stop]; y = amp.render(x, dict(kn, **fx_off), cab=False, keep_channels=True)
         out = []
         for ch in range(y.shape[1]):
             if not np.all(np.isfinite(y[:, ch])): out.append(None); continue
@@ -2404,19 +2453,23 @@ def t_speaker_dc(amp, R, pool, quick):
         return c, out
     fmt = (lambda v: f"{v * 1000:.1f} mV" if abs(v) < 1 else f"{v:.2f} V") if k else (lambda v: f"{20 * np.log10(abs(v) + 1e-12):.0f} dBFS")
     mm = lambda v: f"{v * 1000:.2f} mm"
-    bad_rand = []; nr = sum(1 for n, _ in sets if n.startswith("random"))
-    for (n, kn), out in pool.map(run, sets):
+    bad_rand = []; fade_bad = []; nr = sum(1 for n, _ in sets if n.startswith("random"))
+    for ((n, kn), stop), out in pool.map(run, [(s, st) for s in sets for st in ("mute", "fade")]):
         bad = []; det = []
         for ch, o in enumerate(out):
             if o is None: bad.append(f"ch{ch + 1} NaN/Inf"); continue
             if o["idle"] > lim_s: bad.append(f"ch{ch + 1} held DC {fmt(o['idle'])} at idle")
             if o["tail"] > lim_s: bad.append(f"ch{ch + 1} held DC {fmt(o['tail'])} settled")
-            hv = o["halves"]; under = [(i, hv[i] / hv[i - 1]) for i in range(1, len(hv)) if hv[i] > flo and hv[i] > ovl * hv[i - 1]]
+            # (2026-11-29, Rindu's builder) a mode keeps a constant ratio, a doublet (a bias recovering through two high-passes)
+            # does not: judged only once at least three half-cycles are over the floor, on pairs from (2, 3) on
+            hv = o["halves"]; nf = sum(1 for h in hv if h > flo)
+            under = [(i, hv[i] / hv[i - 1]) for i in range(2, len(hv)) if hv[i] > flo and hv[i] > ovl * hv[i - 1]] if nf >= 3 else []
             if under:
                 i_, r_ = max(under, key=lambda t: t[1])
                 bad.append(f"ch{ch + 1} an underdamped LF mode after the playing: half-cycle {i_ + 1} is {100 * r_:.0f} % of the one before ({fmt(hv[i_])} after {fmt(hv[i_ - 1])}; limit {100 * ovl:.0f} %)")
             if "x_play" in o:
-                if o["x_after"] > LIMITS["spk_xmax_share"] * SPK_TS["xmax"]: bad.append(f"ch{ch + 1} the cone moves {mm(o['x_after'])} {o['t_after']:.2f} s after the playing, over {100 * LIMITS['spk_xmax_share']:.0f} % of the reference speaker's {mm(SPK_TS['xmax'])} Xmax")
+                xl_ = max(LIMITS["spk_xmax_share"] * SPK_TS["xmax"], o["x_play"])   # (2026-11-29) or what the music itself drove the cone to
+                if o["x_after"] > xl_: bad.append(f"ch{ch + 1} the cone moves {mm(o['x_after'])} {o['t_after']:.2f} s after the playing, over the limit {mm(xl_)} (the larger of half the reference speaker's {mm(SPK_TS['xmax'])} Xmax and the {mm(o['x_play'])} the playing reached)")
                 rw = o["lf"]; big = o["x_play"] * 0.01
                 grow = [i for i in range(1, len(rw)) if rw[i] > rw[i - 1] * 10 ** (1 / 20) and rw[i] > big]
                 if grow: bad.append(f"ch{ch + 1} sub-20 Hz cone motion grows after the playing ({', '.join(mm(r) for r in rw)} rms per 0.5 s)")
@@ -2425,7 +2478,10 @@ def t_speaker_dc(amp, R, pool, quick):
                 hv = o["halves"]
                 det.append(f"held DC idle {fmt(o['idle'])}, settled {fmt(o['tail'])} (limit {fmt(lim_s)}); post-playing LF half-cycles {' / '.join(fmt(h) for h in hv[:4])}"
                            + (f" (ratios {', '.join(f'{100 * hv[i] / hv[i - 1]:.0f}' for i in range(1, min(len(hv), 4)))} %, limit {100 * ovl:.0f} % over {fmt(flo)})" if len(hv) > 1 else " (no zero crossing)")
-                           + (f"; cone {mm(o['x_after'])} after the playing (limit {mm(LIMITS['spk_xmax_share'] * SPK_TS['xmax'])}, half the reference Xmax; {mm(o['x_play'])} during it), zout {zout:g} ohm, {box_s}" if "x_play" in o else ""))
+                           + (f"; cone {mm(o['x_after'])} after the playing (limit {mm(max(LIMITS['spk_xmax_share'] * SPK_TS['xmax'], o['x_play']))}: half Xmax or the {mm(o['x_play'])} during it), zout {zout:g} ohm, {box_s}" if "x_play" in o else ""))
+        if stop == "fade":   # the diagnostic stop: WARN only
+            if bad: fade_bad.append((n, bad))
+            continue
         if n.startswith("random"):
             if bad: bad_rand.append((n, bad, kn))
             continue
@@ -2433,6 +2489,8 @@ def t_speaker_dc(amp, R, pool, quick):
     for n, b, kn in bad_rand[:10]:
         R.check("speaker_dc", n, False, "; ".join(b) + "  [" + " ".join(f"{a_}={v}" for a_, v in kn.items()) + "]")
     R.check("speaker_dc", f"{nr} random settings", not bad_rand, f"{len(bad_rand)} of {nr} over a limit" if bad_rand else "all within the limits")
+    R.check("speaker_dc (10 ms stop, diagnostic)", f"{len(sets)} settings", not fade_bad, (f"{len(fade_bad)} settings over a limit with the burst cut in 10 ms (no real note stops that fast): "
+            + "; ".join(f"{n}: {b[0]}" for n, b in fade_bad[:6])) if fade_bad else "all within the limits with the 10 ms stop too", warn_only=True)
 
 TESTS["speaker_dc"] = t_speaker_dc
 
