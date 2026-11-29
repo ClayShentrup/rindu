@@ -306,7 +306,7 @@ int main(int argc, char** argv) {
     }
     // the LM3886 never reaches its rails: the speaker voltage before the rails stays inside them, everything on 10
     {
-        Engine e; e.prepare(FS); e.setParams(max10()); double pr[10] = {}; e.probe = pr; double pk = 0; const auto x = plucks(1.0, 1.0);
+        Engine e; e.prepare(FS); e.setParams(max10()); double pr[11] = {}; e.probe = pr; double pk = 0; const auto x = plucks(1.0, 1.0);
         for (size_t i = 0; i < x.size(); ++i) for (int k = 0; k < e.OS; ++k) { const double u = e.aaup.process(k == 0 ? x[i] * 1.6 * e.OS : 0.0); e.aadn.process(e.amp(u)); pk = std::max(pk, std::abs(pr[7])); }
         check(pk < 0.8 * e.kRail, "everything on 10, hard plucks: the LM3886 stays off its rails", "%.2f (limit %.2f)", pk, 0.8 * e.kRail);
     }

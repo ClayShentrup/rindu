@@ -6,10 +6,33 @@ THD of each burst in both simulations, and the Sag rail's droop and recovery."""
 import numpy as np, subprocess, os, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__)); SP = os.path.join(H, "..", "spice")
 FS = 384000.0
-KLM = 0.15   # the LM3886's gain relative to v2.0 (Rindu.h kLM)
-def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
+# The plug-in's laws and tables, read from Rindu.h itself so the two cannot drift apart
+import re
+_SRC = open(os.path.join(H, "..", "..", "source", "dsp", "Rindu.h")).read()
+def _table(name):
+    m = re.search(name + r"\[[^\]]*\](?:\[[^\]]*\])? = \{(.*?)\};", _SRC, re.S); return np.array([float(v) for v in re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", m.group(1))])
+KLM = 0.15 * 0.28 / 0.18   # the LM3886's gain relative to v2.0 (Rindu.h kLM)
+KMIX = 0.18                # the stack -> phase inverter divider (Rindu.h kMix)
 def clamp(x, a, b): return max(a, min(b, x))
-def taperMaster(x): return taperA(x) if x >= 0.7 else 0.46 * 10 ** (2.5 * (x - 0.7)) * min(1.0, x / 0.1)   # Rindu.h
+def expLaw(x, b): return (b ** x - 1) / (b - 1)
+def lawVolume(x): return expLaw(x, 31.049)
+def taperMaster(x): return 0.1 + 1.8 * (x - 0.5) if x >= 0.7 else 0.46 * 10 ** (2.5 * (x - 0.7)) * min(1.0, x / 0.1)   # Rindu.h
+def law11(t, x):   # Rindu.h law11: eleven points joined by a monotone cubic
+    k = clamp(x, 0, 1) * 10; i = min(9, int(k)); u = k - i
+    def sl(j):
+        dl = t[j] - t[j - 1] if j > 0 else t[1] - t[0]; dr = t[j + 1] - t[j] if j < 10 else t[10] - t[9]
+        return dr if j == 0 else dl if j == 10 else (0.0 if dl * dr <= 0 else 2 * dl * dr / (dl + dr))
+    m0, m1 = sl(i), sl(i + 1); u2 = u * u; u3 = u2 * u
+    return (2 * u3 - 3 * u2 + 1) * t[i] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * t[i + 1] + (u3 - u2) * m1
+BASSLAW, CUTLAW, TREBLELAW = _table("kBassLaw"), _table("kCutLaw"), _table("kTrebleLaw")
+CLIPLAW, MAKEUP, SWING = _table("kClipLaw"), _table("kClipMakeup").reshape(11, 11), _table("kFollowerSwing")
+def clip_gains(volume, clip):   # Rindu.h update(): the Clip drive's gain and the makeup's
+    x = clamp(clip, 0, 10); i = min(9, int(x)); u = x - i; depth = np.exp(np.log(CLIPLAW[i]) + u * (np.log(CLIPLAW[i + 1]) - np.log(CLIPLAW[i])))
+    xv = clamp(volume, 0, 10) * 2; j = min(19, int(xv)); sw = SWING[j] + (xv - j) * (SWING[j + 1] - SWING[j])
+    div = 4.7e3 / (39e3 + 4.7e3); g = clamp(depth * 2.45 / (div * sw), 1, 200)
+    a = clamp(volume, 0, 10); b = x; ia, ib = min(9, int(a)), min(9, int(b)); ua, ub = a - ia, b - ib
+    mdb = (1 - ua) * ((1 - ub) * MAKEUP[ia, ib] + ub * MAKEUP[ia, ib + 1]) + ua * ((1 - ub) * MAKEUP[ia + 1, ib] + ub * MAKEUP[ia + 1, ib + 1])
+    return g, 10 ** (mdb / 20) / (div * g)
 
 def bursts(levels=(-40, -22, -10, -4), f0=440.0):
     seg = [np.zeros(int(0.15 * FS))]; spans = []
@@ -26,39 +49,40 @@ def pluck(f0=196.0, peak=0.5, seconds=0.75):
         q = (p + 1) % L; v = buf[p]; buf[p] = 0.49993 * (buf[p] + buf[q]); p = q; y[i] = v
     return 1.6 * peak * y, [(s0, n, 0)]
 
-def run(mode="bursts", volume=3, treble=6, bass=4, body=3, cut=3, master=7, clip=0, glass=0, sag=0):
+def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0):
     d = tempfile.mkdtemp()
     u, spans = pluck() if mode == "pluck" else bursts()
     tv = np.arange(len(u)) / FS
     np.savetxt(os.path.join(d, "in.pwl"), np.c_[tv, u], fmt="%.9e")
     u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
-    va = clamp(taperA(volume / 10), 0.001, 0.999); tt_ = clamp(taperA(clamp(treble / 10, 0.002, 0.998)), 0.001, 0.999); bb = clamp(taperA(clamp(bass / 10, 0.002, 0.998)), 0.001, 0.999)
-    rbody = 330 + 10e3 * taperA(clamp(body / 10, 0, 1))
-    # The drive stage's op-amp: open-loop gain 1e5 with one pole (10 MHz gain-bandwidth; the OPA2134's is 8), its internal node
-    # clamped at the +/-13.5 V rails by near-ideal diodes, a unity buffer out (a hard clamp after an ideal high-gain stage leaves
-    # ngspice at a too-small timestep where the output slams into a rail). The makeup's rails, +/-13.5 V, rounded within 14 mV.
-    sclamp = lambda u, k=0.02: f"(({u})-{k}*ln(1+exp((({u})-13.5)/{k}))+{k}*ln(1+exp((-({u})-13.5)/{k})))"
-    if clip >= 0.05:   # the Clip stage (Rindu.h clipStage): ideal op-amps clipping at +/-13.5 V
-        rf = 4.7e3 + 100e3 * taperA(clamp(clip / 10, 0, 1))
-        clipin = "\n".join(["CCL fb clc 1u", "RCL1 clc cli 39k", "RCL2 cli 0 4.7k", "GCLA 0 cloi cli clfb 1m", "CCLI cloi 0 15.9p", "RCLI cloi 0 100Meg", "DCL1 cloi clp DCLAMP", "VCLP clp 0 13.5", "DCL2 cln cloi DCLAMP", "VCLN cln 0 -13.5", "ECLO clo 0 cloi 0 1",
-                            f"RCLF clo clfb {rf}", "CCLF clo clfb 1n", "RCLG clfb 0 4.7k", "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD",
-                            f"BCLM x 0 V={sclamp('4.65*V(clk)')}"])
+    va = clamp(lawVolume(clamp(volume / 10, 0, 1)), 0.001, 0.999)
+    tt_ = clamp(np.exp(np.log(0.005) * (1 - law11(TREBLELAW, treble / 10))), 0.001, 0.999)
+    rbass = 7.5e3 * np.exp(5.743 * (law11(BASSLAW, bass / 10) - 1))   # Rindu.h bassLaw, bodyLaw
+    rbody = np.exp(3.4587 + 4.2709 * clamp(body / 10, 0, 1) ** 0.4962)
+    # The Clip stage (Rindu.h clipStage): the drive (gain G from the controller's table) as an ideal op-amp with a soft clamp at
+    # its +/-16.5 V swing (rounded within 20 mV; a hard clamp leaves ngspice at a too-small timestep), 4.7k into node K and the
+    # LED strings, the makeup (M) clamped the same way
+    sclamp = lambda u, k=0.02: f"(({u})-{k}*ln(1+exp((({u})-16.5)/{k}))+{k}*ln(1+exp((-({u})-16.5)/{k})))"
+    if clip >= 0.05:
+        g, m = clip_gains(volume, clip)
+        clipin = "\n".join(["CCL fb clc 1u", "RCL1 clc cli 39k", "RCL2 cli 0 4.7k", f"BCLO clo 0 V={sclamp(f'{g:.9g}*V(cli)')}",
+                            "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM x 0 V={sclamp(f'{m:.9g}*V(clk)')}"])
     else: clipin = "EBX x 0 fb 0 1"   # the pot's switch: the stage bypassed
-    mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 100e3 * (1 - clamp(cut / 10, 0, 1)) + 1000
-    gl = clamp(glass / 10, 0, 1); rglass = 9.1e3 + 100e3 * taperA(1 - gl) if gl > 0.01 else 1e12
+    mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
+    gl = clamp(glass / 10, 0, 1); rglass = 109.1e3 * np.exp(-np.log(109.1 / 6.8) * gl ** 1.2029) if gl > 0.01 else 1e12
     gsag = clamp(sag / 10, 0, 1) if sag >= 0.05 else 0   # the Sag pot, 100k lin as a divider
-    nU, nD = 0.13 / 0.025852, 0.12 / 0.025852; isU, isD = 1e-3 / np.exp(2.75 / 0.13), 1e-3 / np.exp(2.15 / 0.12)
+    nU, nD = 0.12 / 0.025852, 0.13 / 0.025852; isU, isD = 1e-3 / np.exp(2.15 / 0.12), 1e-3 / np.exp(2.75 / 0.13)
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u)/FS:.6f}", VA=va, TT=tt_, BB=bb, RBODY=rbody, CLIPIN=clipin,
-                     MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066, KMIX=0.28, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u)/FS:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
+                     MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066, KMIX=KMIX, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
                      RGLASS=rglass, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
     open(os.path.join(d, "r.cir"), "w").write(net.replace(".include j201.lib", f".include {os.path.join(SP, 'j201.lib')}"))
     subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=6000, cwd=d)
     sp = np.loadtxt(os.path.join(d, "sp.txt")); sv = sp[:, 1::2]
     exe = os.path.join(H, "plugin_nodes"); subprocess.run([exe, os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(x) for x in (volume, treble, bass, body, cut, master, clip, glass, sag)], check=True)
-    pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 10)
+    pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 11)
     n = min(len(sv), len(pl)); sv = sv[:n]; pl = pl[:n]
     pre = slice(int(0.05 * FS), int(0.14 * FS)); act = np.arange(n) >= int(0.15 * FS)
     spice = {"V1 drain": sv[:, 0], "follower": sv[:, 1], "Clip node": sv[:, 2], "stack out": sv[:, 3], "phase inverter d1": sv[:, 4], "phase inverter d2": sv[:, 5],

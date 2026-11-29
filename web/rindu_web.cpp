@@ -20,7 +20,7 @@ struct Amp {
     float in[kMaxBlock], l[kMaxBlock], r[kMaxBlock];
     // the plug-in's defaults (its parameter layout), where they differ from rnd::Params' own
     Amp() {
-        p.volume = 3; p.treble = 6; p.bass = 4; p.body = 3; p.cut = 3; p.master = 7; p.glass = 2; p.clip = 0;
+        p.volume = 3; p.treble = 5; p.bass = 2; p.body = 3; p.cut = 2; p.master = 7; p.glass = 2; p.clip = 0;
         p.chorus = 3; p.rate = 3; p.delayMix = 3; p.delayMs = 380; p.feedback = 4; p.hallMix = 4; p.decay = 5; p.swell = 0;
         p.trimDb = 0; p.inputVolts = 1.6; p.sag = 0; p.drive = 0; p.fuzz = 0; p.level = 5; p.chorusFb = 0; p.age = 3; p.shimmer = 0;
     }

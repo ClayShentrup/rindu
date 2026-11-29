@@ -16,10 +16,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout
         l.add(std::make_unique<AudioParameterFloat>(ParameterID{id, 1}, name, NormalisableRange<float>(0.f, 10.f, 0.1f), def));
     };
     knob("volume", "Volume", 3.f);
-    knob("treble", "Treble", 6.f);
-    knob("bass", "Bass", 4.f);
+    knob("treble", "Treble", 5.f);
+    knob("bass", "Bass", 2.f);
     knob("body", "Body", 3.f);
-    knob("cut", "Cut", 3.f);
+    knob("cut", "Cut", 2.f);
     knob("master", "Master", 7.f);
     knob("glass", "Glass", 2.f);
     knob("clip", "Clip", 0.f);
@@ -76,11 +76,10 @@ void RinduProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     const int n = buffer.getNumSamples();
     const int nin = getTotalNumInputChannels(), nout = getTotalNumOutputChannels();
     if ((int)mono.size() < n) { mono.resize((size_t)n); outL.resize((size_t)n); outR.resize((size_t)n); }
-    for (int i = 0; i < n; ++i) {
-        float s = 0;
-        for (int c = 0; c < nin; ++c) s += buffer.getReadPointer(c)[i];
-        mono[(size_t)i] = nin > 0 ? s / (float)nin : 0.f;
-    }
+    // the guitar is input channel 1 (2.2.0: averaging the channels put a guitar on input 1 of a stereo track, or of the
+    // standalone app, in 6 dB low)
+    if (nin > 0) std::copy(buffer.getReadPointer(0), buffer.getReadPointer(0) + n, mono.begin());
+    else std::fill(mono.begin(), mono.begin() + n, 0.f);
     engine.setParams(readParams());
     engine.process(mono.data(), outL.data(), outR.data(), n);
     for (int i = 0; i < n; ++i) { const double a = 0.5 * (std::abs(outL[(size_t)i]) + std::abs(outR[(size_t)i])); meter += meterCoef * (a - meter); }

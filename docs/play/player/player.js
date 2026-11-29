@@ -244,7 +244,8 @@ export async function mountPlayer(root, amp, opts = {}) {
     A.engineReady = new Promise((res, rej) => { A.onReady = res; A.onFail = rej; });
     const node = new AudioWorkletNode(ctx, 'amp-player', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCountMode: 'max',
-      processorOptions: { wasm: engine ? await engineBytes() : null, values: values.slice(), source: S.source, loop: S.loop, bypass: S.bypass },
+      processorOptions: { wasm: engine ? await engineBytes() : null, values: values.slice(), source: S.source, loop: S.loop, bypass: S.bypass,
+                          guard: S.source === 'recording' && B.mode === 'auto' },
     });
     node.port.onmessage = e => onWorklet(e.data);
     node.connect(ctx.destination);
@@ -332,6 +333,10 @@ export async function mountPlayer(root, amp, opts = {}) {
     if (m.type === 'ready') {
       A.ready = true; A.readyMs = m.ms; if (A.onReady) { A.onReady(); A.onReady = null; }
       setStatus(`Ready. The circuit's tables took ${(m.ms / 1000).toFixed(1)} s to build; running at ${(m.sampleRate / 1000).toFixed(1)} kHz.`);
+      // timed before the first note: too slow for real time here, so buffered from the start (nothing was played)
+      if (m.overload && S.source === 'recording' && B.mode === 'auto') toBuffered();
+    } else if (m.type === 'overload') {   // late while playing: the worklet has already faded out; buffered from here
+      if (S.source === 'recording' && B.mode === 'auto' && !B.active) toBuffered();
     } else if (m.type === 'error') { setStatus(`The engine failed to start: ${m.message}`, true); if (A.onFail) A.onFail(new Error(m.message)); }
     else if (m.type === 'meter') meterIn(m);
     else if (m.type === 'pos') { if (A.recRate) S.pos = m.pos / A.recRate; }
@@ -407,6 +412,7 @@ export async function mountPlayer(root, amp, opts = {}) {
   showMode();
   modeSel.addEventListener('change', () => {
     B.mode = modeSel.value; store.set('playback', B.mode);
+    if (A.node) A.node.port.postMessage({ type: 'guard', on: S.source === 'recording' && B.mode === 'auto' });
     if (B.mode === 'auto') { B.slow = false; store.set('slow', '0'); }   // measure again
     showMode();
     if (S.source === 'recording' && A.ctx && B.active !== wantBuffered()) { const was = S.playing; pause(); closeAudio(); if (was) play(); }
@@ -496,7 +502,7 @@ export async function mountPlayer(root, amp, opts = {}) {
     recPane.classList.toggle('hide', src !== 'recording'); livePane.classList.toggle('hide', src !== 'live');
     recSel.value = src === 'live' ? 'live' : `rec:${S.recIndex}`;
     if (src === 'live' && S.playing) pause();
-    if (A.node) { A.node.port.postMessage({ type: 'source', source: src }); send(byKey.involts, src === 'live' ? S.liveVolts : recVolts()); }
+    if (A.node) { A.node.port.postMessage({ type: 'source', source: src }); A.node.port.postMessage({ type: 'guard', on: src === 'recording' && B.mode === 'auto' }); send(byKey.involts, src === 'live' ? S.liveVolts : recVolts()); }
   }
 
   async function startLive() {

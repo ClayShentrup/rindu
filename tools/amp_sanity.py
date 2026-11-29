@@ -28,6 +28,9 @@ What each check catches (all were real bugs in these amps):
                not gain): the 100 ms loudness may never rise more than 1 dB above its lowest point so far, after the
                first 150 ms and while the input still sounds. A supply or compressor that pulls the level down and lets
                it swell back fails it
+  (round 2, 2026-11-28: the UH-20 and Hanwell listening reviews' gaps) switches, ghost, cliffs, switch_in, quarters,
+               small_signal, default_shape, dynamics, knee, level_switches, aliasing_loud, output, stereo_input, claims: each
+               described at its definition, with the spec fields it reads
   range        each "character" knob in the spec's range_knobs makes a large, measurable difference across its travel in the
                context where it works (a Clip that went inert at high gain, a Sag that only turned the level down, both
                passed every other check). Optional: an amp whose spec has no range_knobs skips it.
@@ -239,7 +242,7 @@ def t_sweep(amp, R, pool, quick, di):
                 if g not in amp.s.get("level_free", []) and lvl < best - LIMITS["level_dip_db"]: bad.append(f"level fell {best - lvl:.1f} dB")
                 if drop > LIMITS["dropout_frac"] or ev >= LIMITS["dropout_event_ms"]: bad.append(f"dropouts {drop * 100:.1f}% (longest {ev:.0f} ms)")
                 if v >= 4 and prev is not None and crest > pcrest + LIMITS["crest_rise_db"] and pv >= 4: bad.append(f"crest rose {crest - pcrest:.1f} dB")
-                if noise > LIMITS["noise_db"]: (bad if ctxname == "base" else warns).append(f"noise {noise:.0f} dB")
+                if noise > LIMITS["noise_db"]: (bad if ctxname == "base" or noise > LIMITS.get("noise_hot_db", 0.0) else warns).append(f"noise {noise:.0f} dB")   # (round 2: FAIL within noise_hot_db at a hot context)
                 if bad: ok = False; msgs.append(f"{g}={v}: " + ", ".join(bad))
                 best = max(best, lvl); prev = e; pcrest = crest; pv = v
             if warns: R.check("sweep", f"{g} ({ctxname}) noise", False, "between-note hiss/hum close to the playing: " + ", ".join(warns), warn_only=True)
@@ -261,9 +264,11 @@ def t_touch(amp, R, pool, quick):
     for n, _ in hot_corners(amp):
         soft = max(res[(n, f, 0.03)] for f in (110, 196)); clean = min(res[(n, f, 0.2)] - res[(n, f, 0.03)] for f in (110, 196))
         maxed = n == "all gain 10"
-        ok = clean >= LIMITS["touch_db"] and (maxed or soft <= ceil)
+        # (round 2, UH-20 review 11) at all gain 10 the soft-picking ceiling and the 3 dB clean-up are waived, but the amp must
+        # still clean up at least touch_maxed_db (soft picking may not distort more than hard): FAIL
+        ok = (clean >= LIMITS["touch_db"] and soft <= ceil) if not maxed else clean >= LIMITS.get("touch_maxed_db", 0.0)
         R.check("touch", n, ok, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil}), cleans up by {clean:.1f} dB "
-                f"from hard to soft (min {LIMITS['touch_db']})", warn_only=maxed)
+                f"from hard to soft (min {LIMITS['touch_db'] if not maxed else LIMITS.get('touch_maxed_db', 0.0)})")
 
 def t_alias(amp, R, pool, quick):
     print("aliasing: energy off the harmonic series")
@@ -271,8 +276,7 @@ def t_alias(amp, R, pool, quick):
     res = list(pool.map(lambda j: (j, harmonic_shares(amp.render(sine(j[2], 0.2), j[1]), j[2])[1]), jobs))
     for n, _ in hot_corners(amp):
         r = [(j[2], v) for j, v in res if j[0] == n]; worst = max(r, key=lambda t: t[1])
-        R.check("aliasing", n, worst[1] < LIMITS["alias_db"], f"worst {worst[1]:.1f} dB at {worst[0]} Hz (limit {LIMITS['alias_db']})",
-                warn_only=n == "all gain 10")
+        R.check("aliasing", n, worst[1] < LIMITS["alias_db"], f"worst {worst[1]:.1f} dB at {worst[0]} Hz (limit {LIMITS['alias_db']})")   # (round 2: all gain 10 too)
 
 def loud_level(y):
     e = env_db(y); return np.mean(e[e > e.max() - 15])
@@ -292,9 +296,10 @@ def t_continuity(amp, R, pool, quick, di):
 def t_alive(amp, R, pool, quick, di):
     print("alive: every knob changes the sound")
     clip = di[:int(9 * SR)]
-    for k in amp.s["knobs"]:
-        ctx = amp.s.get("alive_context", {}).get(k, {})
-        y0, y1 = pool.map(lambda v: amp.render(clip, dict(ctx, **{k: v})), (0, 10))
+    sw = amp.s.get("switch_knobs", {})
+    for k in amp.s["knobs"] + list(sw):   # (round 2, Hanwell 2) every switch too: its first value against its last
+        ctx = amp.s.get("alive_context", {}).get(k, {}); lo, hi = (sw[k][0], sw[k][-1]) if k in sw else (0, 10)
+        y0, y1 = pool.map(lambda v: amp.render(clip, dict(ctx, **{k: v})), (lo, hi))
         _, b0 = third_octaves(y0); _, b1 = third_octaves(y1)
         dl = abs(loud_level(y1) - loud_level(y0)); dmax = max(np.max(np.abs(b1 - b0)), dl)
         R.check("alive", k, dmax >= LIMITS["alive_db"], f"largest change {dmax:.1f} dB")
@@ -433,10 +438,23 @@ def t_range(amp, R, pool, quick, di):
                 dd, dc = dist[-1] - dist[0], comp[-1] - comp[0]
                 back = [f"{nm} falls {a - b:.1f} dB from {knob} {steps[k]} to {steps[k + 1]}" for nm, xs in (("distortion", dist), ("compression", comp))
                         for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0]
-                ok = dd >= sp.get("min_distortion_db", 2.0) and dc >= sp.get("min_compression_db", 4.0) and not back
+                # (round 2, Hanwell 6 / UH-20 6) the THD rise is at least min_distortion_db (now 3 by default), no 0.5 step takes
+                # more than max_step_share of it (default 0.3: a knob that does its work in one place), and, where the spec asks
+                # (max_level_change_db), the guitar DI's loudness stays within that across the travel (a level-held clipper)
+                extra = []
+                mss = sp.get("max_step_share", 0.3)
+                if mss and dd > 0:
+                    fine = np.arange(0, 10.01, 0.5); fine = np.r_[steps[0], fine[fine > steps[0]]]   # (from the spec's first step: a knob whose 0 is a bypass, e.g. Drive with the fuzz on, starts past it; its 0 -> 0.1 is switch_in's)
+                    fd = list(pool.map(lambda v: harmonic_shares(amp.render(sine(f, lvl), dict(c, **{knob: float(v)}), cab=False), f)[0], fine))
+                    stp = np.diff(fd); w = int(np.argmax(stp))
+                    if stp[w] > mss * (max(fd) - fd[0]): extra.append(f"{stp[w]:.1f} dB of the {max(fd) - fd[0]:.1f} dB rise in one half step ({fine[w]:g}-{fine[w + 1]:g}; max {mss * 100:.0f}%)")
+                if "max_level_change_db" in sp:
+                    lv = list(pool.map(lambda v: loud_level(amp.render(di[:int(9 * SR)], dict(c, **{knob: v}))), steps)); dlv = max(abs(x - lv[0]) for x in lv)
+                    if dlv > sp["max_level_change_db"]: extra.append(f"loudness moves {dlv:.1f} dB across the travel (max {sp['max_level_change_db']})")
+                ok = dd >= sp.get("min_distortion_db", 3.0) and dc >= sp.get("min_compression_db", 4.0) and not back and not extra
                 R.check("range", f"{knob} ({ctxname(c)})", ok, f"distortion {dist[0]:.1f} -> {dist[-1]:.1f} dB re fundamental ({dd:+.1f}, min "
-                        f"{sp.get('min_distortion_db', 2.0):+.0f}), compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min "
-                        f"{sp.get('min_compression_db', 4.0):+.0f})" + ("; " + "; ".join(back) if back else ""))
+                        f"{sp.get('min_distortion_db', 3.0):+.0f}), compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min "
+                        f"{sp.get('min_compression_db', 4.0):+.0f})" + ("; " + "; ".join(back + extra) if back or extra else ""))
         elif meas == "supply":
             ch = held_chord(); sl = sp.get("soft_level", 0.03); steps = sp.get("steps", [0, 5, 10])
             jobs = [(i, v, w) for i in range(len(ctxs)) for v in steps for w in ("di", "chord", "soft")]
@@ -448,12 +466,21 @@ def t_range(amp, R, pool, quick, di):
                 d0, d5, d10 = (harmonic_shares(res[(i, v, "soft")], 196)[0] for v in steps)
                 lv = [loud_level_median(res[(i, v, "di")]) for v in steps]
                 tl = [tail_slope(res[(i, v, "chord")]) for v in steps]
-                drop = lv[0] - lv[-1]; ok = (d10 - d0 >= sp.get("min_soft_distortion_db", 3.0) and d5 - d0 >= sp.get("min_half_distortion_db", 2.0)
+                # (round 2, UH-20 review 6 / Hanwell 10) more than volume: the soft-picking THD rise, or (level-matched) the
+                # spectrum's shape by 1 dB, or the held chord's attack over its body by 1.5 dB; the upper half does its share
+                # (d10 - d5 at least a third of d10 - d0); and the level drop at most max_level_drop_db (3 again by default)
+                s0, s10 = shape_of(res[(i, steps[0], "di")]), shape_of(res[(i, steps[-1], "di")]); dsh = float(np.max(np.abs(s10 - s0)))
+                a0, a10 = attack_db(res[(i, steps[0], "chord")])[0], attack_db(res[(i, steps[-1], "chord")])[0]
+                thd_ok = d10 - d0 >= sp.get("min_soft_distortion_db", 3.0) and d5 - d0 >= sp.get("min_half_distortion_db", 2.0)
+                effect = thd_ok or dsh >= 1.0 or abs(a10 - a0) >= 1.5
+                upper = (d10 - d5) >= (d10 - d0) / 3 - 1e-9 if thd_ok else True
+                drop = lv[0] - lv[-1]; ok = (effect and upper
                        and sp.get("min_level_drop_db", 0.5) <= drop <= sp.get("max_level_drop_db", 3.0) and tl[-1] >= tl[0] - 0.05)
                 R.check("range", f"{knob} ({ctxname(c)})", ok, f"soft-picking distortion {d0:.1f} / {d5:.1f} / {d10:.1f} dB re fundamental at "
                         f"{knob} {steps[0]} / {steps[1]} / {steps[2]} (min +{sp.get('min_soft_distortion_db', 3.0):.0f} at 10, +{sp.get('min_half_distortion_db', 2.0):.0f} at 5); "
                         f"steady level {-drop:+.1f} dB (between -{sp.get('max_level_drop_db', 3.0)} and -{sp.get('min_level_drop_db', 0.5)}); "
-                        f"held-chord tail {tl[0]:.2f} -> {tl[-1]:.2f} dB/s (may not decay faster)")
+                        f"held-chord tail {tl[0]:.2f} -> {tl[-1]:.2f} dB/s (may not decay faster); level-matched shape {dsh:.1f} dB, attack {a0:.1f} -> {a10:.1f} dB"
+                        + ("" if upper else f"; the upper half adds only {d10 - d5:.1f} of the {d10 - d0:.1f} dB"))
         else: R.check("range", knob, False, f"unknown measure {meas!r}")
 
 TESTS = {"stability": t_stability, "sweep": t_sweep, "touch": t_touch, "aliasing": t_alias, "continuity": t_continuity,
@@ -664,11 +691,21 @@ def t_tone(amp, R, pool, quick, di):
             sh = [res[(k, ci, v)] for v in steps]; tot = float(np.max(np.abs(sh[-1] - sh[0])))
             q = [float(np.max(np.abs(b - a))) for a, b in zip(sh, sh[1:])]
             nm = f"{k} ({', '.join(f'{a} {b}' for a, b in c.items()) or 'base'})"
-            R.check("tone", nm, tot >= LIMITS["tone_min_db"], f"shape moves {tot:.1f} dB from 0 to 10 (min {LIMITS['tone_min_db']}); by quarter: "
-                    + ", ".join(f"{x:.1f}" for x in q))
-            dead = [f"{steps[i]}-{steps[i + 1]}" for i, x in enumerate(q) if x < LIMITS["tone_dead_db"]]
-            if dead and tot >= LIMITS["tone_min_db"]:
-                R.check("tone", nm + " dead stretch", False, f"{', '.join(dead)} moves the shape under {LIMITS['tone_dead_db']} dB", warn_only=True)
+            # (2026-11-28, Clay: "clearly discernible across the whole travel") at the base setting a tone knob must move the
+            # shape by tone_min_db, every quarter of its travel by tone_dead_db, and no quarter may carry more than
+            # tone_bunch of the total: FAIL. In the other contexts (another knob far from its default, where the two may mask
+            # each other in the circuit) only the total is required; a dead or bunched quarter there is a WARN.
+            # (round 2, Hanwell review 4) a quarter is dead under tone_dead_db or under tone_dead_share of the total
+            dead = [f"{steps[i]}-{steps[i + 1]}" for i, x in enumerate(q) if x < max(LIMITS["tone_dead_db"], LIMITS.get("tone_dead_share", 0) * tot)]
+            bunch = max(q) / max(tot, 1e-9)
+            detail = f"shape moves {tot:.1f} dB from 0 to 10 (min {LIMITS['tone_min_db']}); by quarter: " + ", ".join(f"{x:.1f}" for x in q) + f" (strongest {100 * bunch:.0f}% of the total, max {100 * LIMITS['tone_bunch']:.0f}%)"
+            if ci == 0:
+                bad = (["near-inert"] if tot < LIMITS["tone_min_db"] else []) + ([f"{', '.join(dead)} under {LIMITS['tone_dead_db']} dB"] if dead else []) + (["bunched"] if bunch > LIMITS["tone_bunch"] else [])
+                R.check("tone", nm, not bad, ("; ".join(bad) + ": " if bad else "") + detail)
+            else:
+                R.check("tone", nm, tot >= LIMITS["tone_min_db"], detail)
+                if dead or bunch > LIMITS["tone_bunch"]:
+                    R.check("tone", nm + " spread", False, (f"{', '.join(dead)} moves the shape under {LIMITS['tone_dead_db']} dB" if dead else "") + ("; " if dead and bunch > LIMITS["tone_bunch"] else "") + (f"{100 * bunch:.0f}% in one quarter" if bunch > LIMITS["tone_bunch"] else ""), warn_only=True)
 
 LIMITS.update({
     "pump_db": 1.0,               # t_pump_fx: a held chord may not rise more than this after 150 ms
@@ -687,8 +724,9 @@ LIMITS.update({
     "fxmax_peak_dbfs": 6.0,       # effects at their extremes: the output's peak stays under this
     "preset_level_db": 9.0,       # every preset's loudness within this of the presets' median
     "preset_peak_dbfs": -1.0,     # and its peak under this (the plug-in's output into a host)
-    "tone_min_db": 3.0,           # a tone knob 0 -> 10 moves the spectrum's shape this much somewhere (t_tone)
-    "tone_dead_db": 0.5,          # a quarter of its travel moving it less everywhere is a dead stretch (WARN)
+    "tone_min_db": 5.0,           # a tone knob 0 -> 10 moves the spectrum's shape this much somewhere (t_tone; 3 until 2026-11-28)
+    "tone_dead_db": 1.0,          # each quarter of its travel must move it this much (at base: FAIL; 0.5 and WARN until 2026-11-28)
+    "tone_bunch": 0.6,            # and no quarter may carry more than this share of the 0 -> 10 move (at base: FAIL)
 })
 
 def all_knobs(amp):
@@ -704,10 +742,12 @@ def random_settings(amp, n, seed=2026):
     """n seeded random settings of every knob (effects and pedal included), extremes over-weighted: each knob is at its
     bottom with probability 0.3, its top 0.3, else uniform"""
     rng = np.random.default_rng(seed); ks = all_knobs(amp); out = []
+    sw = amp.s.get("switch_knobs", {}); rs = np.random.default_rng(seed + 1)   # (round 2, Hanwell 2) switches too, from their own stream
     for _ in range(n):
         s = {}
         for k in ks:
             r = rng.uniform(); s[k] = knob_value(amp, k, 0.0 if r < 0.3 else 1.0 if r < 0.6 else float(rng.uniform()))
+        for k, vals in sw.items(): s[k] = vals[int(rs.integers(len(vals)))]
         out.append(s)
     return out
 
@@ -791,7 +831,11 @@ def t_cpu(amp, R, pool, quick):
     sets = [("all 10", {k: knob_value(amp, k, 1.0) for k in all_knobs(amp)}), ("base", {})] + [(f"random {i}", kn) for i, kn in enumerate(random_settings(amp, 4 if quick else 10, seed=11))]
     di = guitar_di(seed=4); play = di[:int(2 * SR)]; loop = np.concatenate([play] * 11)
     def timed(x, kn):
-        t0 = time.perf_counter(); amp.render(x, kn); return time.perf_counter() - t0
+        # (round 2, Hanwell review 12) the renderer's own CPU time (getrusage of the children), not the wall clock, which a busy
+        # machine inflates
+        import resource
+        r0 = resource.getrusage(resource.RUSAGE_CHILDREN); amp.render(x, kn); r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return (r1.ru_utime + r1.ru_stime) - (r0.ru_utime + r0.ru_stime)
     for name, kn in sets:
         # best of three of each (a busy machine only ever slows a render down), and a floor of 30 ms per second, so the
         # scheduler's noise between two fast renders can't read as a denormal slow-down (one did reach 1.96x under load)
@@ -821,15 +865,18 @@ def t_clicks(amp, R, pool, quick):
         # against the larger of the playing before the move and the playing 50-300 ms after it (a knob that changes the level
         # changes every step; a click is a step above both)
         r = max(max_step(y[m:m + int(0.02 * SR), c]) / max(max_step(y[m - SR // 2:m, c]), max_step(y[m + int(0.05 * SR):m + int(0.3 * SR), c]), 1e-9) for c in range(y.shape[1]))
-        quiet = np.abs(y[m - SR // 2:m + int(0.3 * SR)]).max() < 1e-4   # silent around the move (a mute knob): nothing to click against
+        quiet = np.abs(y[m - SR // 2:m]).max() < 1e-4   # silent before the move (a mute knob): judged by the pop it makes instead
+        if quiet:   # (round 2, UH-20 review gap 1) the peak in the 50 ms after may not pass switch_silence_dbfs
+            pk = 20 * np.log10(np.abs(y[m:m + int(0.05 * SR)]).max() + 1e-12); r = pk if pk > LIMITS.get("switch_silence_dbfs", -60.0) else 0.0
         return j, r, quiet
     res = list(pool.map(run, jobs)); worst = []
     for (i, kn, k, v), r, quiet in res:
         if not quiet and r > LIMITS["click_ratio"]: worst.append((r, f"{k} {kn.get(k)} -> {v}", kn))
+        if quiet and r > 0: worst.append((r, f"{k} {kn.get(k)} -> {v} (in silence)", kn))   # (round 2: a quiet move is not skipped)
     worst.sort(key=lambda w: -w[0])
     for r, mv, kn in worst[:15]:
         R.check("clicks", mv, False, f"a step {r:.1f}x the largest before it (limit {LIMITS['click_ratio']})  [" + " ".join(f"{a}={b}" for a, b in kn.items()) + "]")
-    R.check("clicks", f"{n} knob moves", not worst, f"{len(worst)} of {n} moves click" if worst else f"the worst step {max(r for _, r, q in res if not q):.1f}x (limit {LIMITS['click_ratio']})")
+    R.check("clicks", f"{n} knob moves", not worst, f"{len(worst)} of {n} moves click" if worst else f"the worst step {max([r for _, r, q in res if not q] or [0]):.1f}x (limit {LIMITS['click_ratio']})")
 
 def t_fxmax(amp, R, pool, quick):
     """effects at their extremes stay bounded and die away to silence when the input stops (unless sustain is documented)"""
@@ -954,6 +1001,364 @@ def t_presets(amp, R, pool, quick, di):
 TESTS.update({"pedal": t_pedal, "pump_fx": t_pump_fx, "range": t_range_limits, "fuzz": t_fuzz, "cpu": t_cpu, "clicks": t_clicks, "fxmax": t_fxmax, "mono": t_mono, "rates_all": t_rates_all, "presets": t_presets})
 TESTS["tone"] = t_tone
 NEEDS_DI |= {"pedal", "mono", "rates_all", "presets", "tone"}
+
+# ================================================================ round 2 (2026-11-28): the UH-20 and Hanwell reviews' gaps
+# Two independent listening reviews found 24 faults that every check above passed: switch pops, mid-travel cliffs from a
+# two-segment taper, a Drive whose bottom was "less than off", tone knobs that fade out with gain, Sag as a volume knob, a Clip
+# that darkened by 15 dB, aliasing at a clean preamp into a cranked power amp, a stereo input halved. Each check below is aimed
+# at one of them and is general: an amp's spec tunes it with the fields named in each docstring, and where the two reviews
+# asked for the same thing the stricter limit is used.
+#
+# Spec fields read here (all optional):
+#   contexts           [{name, knobs}] the settings the per-context checks run at (default: base and each gain knob at 10);
+#                      e.g. clean at Master 3 / 6.5 / 9.5, crunch, lead, lead at Master 9.5
+#   switches           [{knob, from, to}] switch toggles and threshold crossings (bright, a loop relay, Drive 0 <-> 0.1) for
+#                      the switches check; their knobs also join the random settings, the alive check and the clicks check
+#   switch_knobs       {knob: [values]} switch-type knobs (bright, shift) for fuzz and alive (not the cab_on / cab_off
+#                      output, which every render sets)
+#   switch_in          {knob: {at, min_level_db, max_level_db, min_thd_db, max_shape_db}}: the knob just past its switch
+#   quarter_knobs      knobs for the per-quarter effect floor (default: every knob; a supply knob only at its supply contexts)
+#   cliff_lu_exempt    level and gain knobs: judged on THD along their small-signal gain in the cliffs check (see there)
+#   level_knobs        knobs whose quarters may count loudness as their effect (default: cliff_lu_exempt)
+#   dynamics_exempt    preset or context names (high-gain leads) that skip the 6 dB dynamics rule and keep the clean-up rule
+#   small_signal       {knob: {freq, ref, min_range_db, min_each_quarter_db, min_top_quarter_db, each_way_db, from_mid, max_side_db,
+#                      vs_knob}} small-signal checks (a low-level noise burst's transfer at freq, re ref if given)
+#   default_knobs      the plug-in's own defaults (for the default_shape and output checks)
+#   default_shape      {knob: min_db}: the knob 0 vs 10 at the plug-in's defaults moves the spectrum's shape this much
+#   dynamics_contexts  [{knobs}] where a 15.6 dB pick difference must give dynamics_min_db of output difference (default: presets)
+#   knee_contexts      [{knobs}] where THD may rise at most knee_db per 1 dB of input from -30 to -10 dBFS (default: base)
+#   level_switches     {knob: max_db}: on vs off within max_db of loudness at every gain step
+#   alias_corners      [{name, knobs}] extra aliasing corners, also checked at the louder amplitudes
+#   output             {hot: [knobs], hot_max_dbfs, default_peak_dbfs, default_tol_db}: the output ceiling and the default level
+#   stereo_input       {arg}: the renderer's argument for a two-channel interleaved input (L, R), to check L-only = mono
+#   claims             [{name, knobs, measure: thd_medium | gain_at, freq, min, max, ref_knobs}]: what the README says, measured
+LIMITS.update({
+    "tone_dead_share": 0.15,      # (Hanwell review 4) each quarter of a tone knob at least this share of the 0 -> 10 move (t_tone)
+    "tone_half_step_db": 3.0,     # shape change between adjacent half steps of any tone knob
+    "switch_silence_dbfs": -60.0, # a switch or threshold toggled in silence: the peak in the 50 ms after
+    "hf_click_db": 6.0,           # HF (above 4 kHz) in 2 ms frames after a toggle, over the steady HF ...
+    "hf_click_floor_db": -45.0,   # ... and over this, re the note's rms, both: a click
+    "ghost_dbfs": -90.0,          # an effect switched off for 3 s of silence and on again: what comes back
+    "cliff_ratio": 2.5,           # one knob unit's change over the knob's median per-unit change ...
+    "cliff_floor_lu": 1.0, "cliff_floor_thd_db": 2.0, "cliff_floor_shape_db": 1.5,   # ... and above these floors: a cliff
+    "cliff_max_lu": 3.0, "cliff_max_thd_db": 6.0,          # hard limits per unit, anywhere the amp is not near mute
+    "quarter_shape_db": 1.0, "quarter_thd_db": 2.0, "quarter_attack_db": 1.0,   # a quarter of any knob, in any context: one of these
+    "quarter_level_db": 1.0,      # ... or, for a level or gain knob (level_knobs), this much loudness
+    "dynamics_min_db": 6.0,       # output difference for a 15.6 dB pick difference
+    "knee_db": 6.0,               # THD rise per 1 dB of input, -30 to -10 dBFS
+    "alias_db_03": -50.0, "alias_db_05": -45.0,   # aliasing at hard (0.3) and very hard (0.5) picking
+    "touch_maxed_db": 0.0,        # at all gain 10 the amp must still clean up at least this much (FAIL)
+    "noise_hot_db": -20.0,        # between-note hiss within this of the playing at a hot context: FAIL
+    "stereo_db": 0.1,             # a stereo input with only L against the mono input
+})
+
+def ctx_list(amp):
+    c = amp.s.get("contexts")
+    if c: return [(x["name"], x["knobs"]) for x in c]
+    return [("base", {})] + [(f"{g} 10", {g: 10}) for g in amp.s["gain_knobs"]]
+
+def shape_of(y, band_lo=60, band_hi=10000):
+    cs, b = third_octaves(y); m = (cs >= band_lo) & (cs <= band_hi); b = b[m]; return b - b.mean()
+
+def medium_thd(amp, kn, a=0.1, f=196):
+    return harmonic_shares(amp.render(sine(f, a), kn, cab=False), f)[0]
+
+def attack_db(y):
+    e = env_db(y); t = np.arange(len(e)) * FL / SR
+    return float(e[t < 0.03].mean() - e[(t >= 0.1) & (t < 0.4)].mean()), float(e[(t >= 0.1) & (t < 0.4)].mean() - e[(t >= 1.8) & (t < 2.3)].mean())
+
+def hf_frames(y, sr=SR):
+    from scipy.signal import butter, sosfilt
+    h = sosfilt(butter(4, 4000, "hp", fs=sr, output="sos"), y); n = int(0.002 * sr)
+    k = len(h) // n; return 10 * np.log10(np.mean(h[:k * n].reshape(k, n) ** 2, 1) + 1e-30)
+
+def t_switches(amp, R, pool, quick):
+    """(UH-20 review 1, Hanwell 2-3) every switch toggle and threshold crossing in the spec's switches, at every context: in
+    silence the peak in the 50 ms after may not pass switch_silence_dbfs (a pop); while a clean A2 + E3 chord rings, the largest
+    sample step in the 20 ms after may not pass click_ratio times the steady ones, and the energy above 4 kHz in 2 ms frames may
+    not rise hf_click_db over the steady HF while above hf_click_floor_db re the note (a click). Needs spec automation."""
+    sw = amp.s.get("switches", [])
+    if not sw: return
+    if not amp.s.get("automation"):
+        R.check("switches", "toggles", False, "[not covered] the renderer takes no knob moves (spec automation)", warn_only=True); return
+    print("switches: every switch and threshold, toggled in silence and while a clean chord rings")
+    t = np.arange(int(2.0 * SR)) / SR
+    chord = 0.08 * (np.sin(2 * np.pi * 110 * t) + np.sin(2 * np.pi * 164.81 * t)) * np.minimum(1, t / 0.05)
+    sil = np.zeros(len(t)); m = int(1.0 * SR) // 64 * 64
+    cl = ctx_list(amp); jobs = [(ci, si) for ci in range(len(cl)) for si in range(len(sw))]
+    def run(j):
+        ck, s = cl[j[0]][1], sw[j[1]]; kn = dict(ck, **{s["knob"]: s["from"], f"{s['knob']}@1.0": s["to"]})
+        ys = amp.render(sil, kn, keep_channels=True); yp = amp.render(chord, kn, keep_channels=True)
+        pk = max(20 * np.log10(np.abs(ys[m:m + int(0.05 * SR), c]).max() + 1e-12) for c in range(ys.shape[1]))
+        ratio = 0.0; hf = -200.0
+        for c in range(yp.shape[1]):
+            y = yp[:, c]; quiet = np.abs(y[m - SR // 2:m]).max() < 1e-4
+            if not quiet:
+                ratio = max(ratio, max_step(y[m:m + int(0.02 * SR)]) / max(max_step(y[m - SR // 2:m]), max_step(y[m + int(0.05 * SR):m + int(0.3 * SR)]), 1e-9))
+            # steady: the loudest 2 ms of HF in the 0.4 s before the toggle (a distorted chord's HF swings from frame to frame;
+            # a click is HF above anything the steady playing reaches); the toggle: the 20 ms after it
+            fr = hf_frames(y); i0 = m // int(0.002 * SR); steady = fr[i0 - 200:i0 - 2].max()
+            note = 10 * np.log10(np.mean(y[m - SR // 2:m] ** 2) + 1e-30); jump = fr[i0:i0 + 10].max()
+            if jump - steady > LIMITS["hf_click_db"]: hf = max(hf, jump - note)
+        return j, pk, ratio, hf
+    for (ci, si), pk, ratio, hf in pool.map(run, jobs):
+        cn, s = cl[ci][0], sw[si]
+        bad = []
+        if pk > LIMITS["switch_silence_dbfs"]: bad.append(f"pops to {pk:.0f} dBFS in silence")
+        if ratio > LIMITS["click_ratio"]: bad.append(f"a step {ratio:.1f}x the steady ones while playing")
+        if hf > LIMITS["hf_click_floor_db"]: bad.append(f"an HF burst {hf:.0f} dB re the note")
+        R.check("switches", f"{s['knob']} {s['from']} -> {s['to']} ({cn})", not bad, "; ".join(bad) if bad else
+                f"silence peak {pk:.0f} dBFS, step {ratio:.1f}x, no HF burst")
+
+def t_ghost(amp, R, pool, quick):
+    """(Hanwell review 1) ghost buffers: each effect at 6 for 1 s of playing, then 0 for 3 s of silence, then 6 again: nothing
+    of the old playing may come back (under ghost_dbfs). Needs spec automation and fx_knobs."""
+    fx = amp.s.get("fx_knobs", [])
+    if not fx or not amp.s.get("automation"): return
+    print("ghost: an effect switched off and on again after silence brings back nothing of the old playing")
+    x = np.concatenate([guitar_di(seed=5)[:SR], np.zeros(5 * SR)])
+    def run(f):
+        y = amp.render(x, {f: 6, f"{f}@1.0": 0, f"{f}@4.0": 6}, keep_channels=True); return f, 20 * np.log10(np.abs(y[int(4.0 * SR):]).max() + 1e-12)
+    for f, pk in pool.map(run, fx):
+        R.check("ghost", f, pk < LIMITS["ghost_dbfs"], f"after 3 s off, back on: peak {pk:.0f} dBFS (limit {LIMITS['ghost_dbfs']})")
+
+def t_cliffs(amp, R, pool, quick, di):
+    """(UH-20 review 2, Hanwell 9) every knob in half steps at every context: no cliff. Per knob unit, the change in loudness,
+    medium-picking THD (196 Hz at 0.1) and spectral shape may not exceed cliff_ratio times the knob's median per-unit change
+    while above the floors (a two-segment taper's kink), nor cliff_max_lu / cliff_max_thd_db per unit, over the steps where the
+    loudness is within 20 dB of the knob's loudest in that context (below that the amp is near mute); the shape may not change by
+    more than tone_half_step_db between adjacent half steps. Knobs in cliff_lu_exempt (level and gain knobs, whose job is
+    loudness and drive) are judged on THD along their small-signal gain instead: per unit, the THD change over that unit's
+    small-signal gain change (196 Hz at 0.003, cab off) at most knee_db dB per dB (the knee check, along the knob; a power
+    knee rises 2-4 dB per dB, so a per-unit THD cap would ask for a nearly dead knob there), and the small-signal gain change per
+    unit within cliff_ratio times its median (a taper's kink still fails). They skip the absolute LU-per-unit limit and keep the
+    relative rule on loudness and shape; tone knobs and Clip keep every rule."""
+    print("cliffs: every knob in half steps, no sudden jump in level, distortion or tone anywhere in its travel")
+    clip = di[:int(9 * SR)]; vals = np.arange(0, 10.01, 1.0 if quick else 0.5); per = 1 if quick else 2
+    ks = [k for k in amp.s["knobs"]]
+    cl = ctx_list(amp); jobs = [(ci, k, float(v)) for ci in range(len(cl)) for k in ks for v in vals]
+    def run(j):
+        ci, k, v = j; kn = dict(cl[ci][1], **{k: v}); y = amp.render(clip, kn)
+        ss = fund_db(amp.render(sine(196, 0.003), kn, cab=False), 196) if k in amp.s.get("cliff_lu_exempt", []) else 0.0
+        return j, (loud_level(y), medium_thd(amp, kn), shape_of(y), ss)
+    res = dict(pool.map(run, jobs))
+    for ci, (cn, ck) in enumerate(cl):
+        for k in ks:
+            r = [res[(ci, k, float(v))] for v in vals]
+            lv = np.array([x[0] for x in r]); th = np.array([x[1] for x in r]); sh = [x[2] for x in r]
+            dl = np.abs(lv[per:] - lv[:-per]); dt = np.abs(th[per:] - th[:-per]); ds = np.array([np.max(np.abs(sh[i + per] - sh[i])) for i in range(len(sh) - per)])
+            live = lv[:-per] > lv.max() - 20; live &= lv[per:] > lv.max() - 20
+            hs = max(float(np.max(np.abs(b - a))) for a, b in zip(sh, sh[1:])) if not quick else 0.0
+            bad = []
+            exempt = k in amp.s.get("cliff_lu_exempt", []); lu_hard = None if exempt else LIMITS["cliff_max_lu"]
+            if exempt and live.any():
+                gs = np.array([x[3] for x in r]); dg = np.abs(gs[per:] - gs[:-per])
+                ratio = np.where(dg > 0.25, dt / np.maximum(dg, 1e-9), np.where(dt > LIMITS["cliff_floor_thd_db"], 99.0, 0.0))
+                i = int(np.argmax(np.where(live, ratio, -1)))
+                if ratio[i] > LIMITS["knee_db"]: bad.append(f"THD rises {dt[i]:.1f} dB for {dg[i]:.1f} dB of small-signal gain from {vals[i]:g} to {vals[i + per]:g} ({ratio[i]:.1f} dB per dB, limit {LIMITS['knee_db']})")
+                mg = float(np.median(dg[live])); i = int(np.argmax(np.where(live, dg, -1)))
+                if dg[i] > LIMITS["cliff_ratio"] * mg and dg[i] > LIMITS["cliff_floor_lu"]: bad.append(f"small-signal gain jumps {dg[i]:.1f} dB from {vals[i]:g} to {vals[i + per]:g} ({dg[i] / max(mg, 1e-9):.1f}x its median {mg:.1f})")
+            for nm, d, floor, hard in (("loudness", dl, LIMITS["cliff_floor_lu"], lu_hard), ("THD", dt, LIMITS["cliff_floor_thd_db"], None if exempt else LIMITS["cliff_max_thd_db"]),
+                                       ("shape", ds, LIMITS["cliff_floor_shape_db"], None)):
+                if not live.any(): continue
+                med = float(np.median(d[live])); i = int(np.argmax(np.where(live, d, -1))); a, b = vals[i], vals[i + per]
+                # a gain or level knob (cliff_lu_exempt) is judged on THD along its gain (above), not per unit
+                rel = not (exempt and nm == "THD")
+                if rel and d[i] > LIMITS["cliff_ratio"] * med and d[i] > floor: bad.append(f"{nm} jumps {d[i]:.1f} from {a:g} to {b:g} ({d[i] / max(med, 1e-9):.1f}x its median {med:.1f})")
+                elif hard is not None and d[i] > hard: bad.append(f"{nm} moves {d[i]:.1f} from {a:g} to {b:g} (limit {hard})")
+            if hs > LIMITS["tone_half_step_db"]: bad.append(f"shape moves {hs:.1f} dB in one half step (limit {LIMITS['tone_half_step_db']})")
+            R.check("cliffs", f"{k} ({cn})", not bad, "; ".join(bad) if bad else
+                    f"per unit at most {dl[live].max() if live.any() else 0:.1f} LU, {dt[live].max() if live.any() else 0:.1f} dB THD, {ds[live].max() if live.any() else 0:.1f} dB shape")
+
+def t_switch_in(amp, R, pool, quick, di):
+    """(UH-20 review 3, Hanwell 6) a knob just past its switch (spec switch_in) is the same amp as at 0, not "less than off":
+    loudness change within [min_level_db, max_level_db], THD change at least min_thd_db, shape change at most max_shape_db, at
+    every context."""
+    si = amp.s.get("switch_in", {})
+    if not si: return
+    print("switch-in: just past a switch, the amp is what it was at 0")
+    clip = di[:int(9 * SR)]
+    cl = ctx_list(amp); jobs = [(ci, k, v) for ci in range(len(cl)) for k, sp in si.items() for v in (0.0, sp.get("at", 0.1))]
+    res = dict(pool.map(lambda j: (j, (lambda kn: (lambda y: (loud_level(y), medium_thd(amp, kn), shape_of(y)))(amp.render(clip, kn)))(dict(cl[j[0]][1], **{j[1]: j[2]}))), jobs))
+    for ci, (cn, ck) in enumerate(cl):
+        for k, sp in si.items():
+            a, b = res[(ci, k, 0.0)], res[(ci, k, sp.get("at", 0.1))]; dl = b[0] - a[0]; dt = b[1] - a[1]; ds = float(np.max(np.abs(b[2] - a[2])))
+            bad = []
+            if dl < sp.get("min_level_db", -0.5): bad.append(f"level {dl:+.1f} LU (min {sp.get('min_level_db', -0.5)})")
+            if dl > sp.get("max_level_db", 99): bad.append(f"level {dl:+.1f} LU (max {sp['max_level_db']})")
+            if dt < sp.get("min_thd_db", -1.0): bad.append(f"THD {dt:+.1f} dB (min {sp.get('min_thd_db', -1.0)})")
+            if ds > sp.get("max_shape_db", 99): bad.append(f"shape {ds:.1f} dB (max {sp['max_shape_db']})")
+            R.check("switch_in", f"{k} 0 -> {sp.get('at', 0.1)} ({cn})", not bad, "; ".join(bad) if bad else f"level {dl:+.1f} LU, THD {dt:+.1f} dB, shape {ds:.1f} dB")
+
+def t_quarters(amp, R, pool, quick, di):
+    """(UH-20 review 4, Hanwell 4) every knob does something in every quarter of its travel at every context: each quarter must
+    move the level-matched spectral shape by quarter_shape_db, or medium-picking THD by quarter_thd_db, or a held chord's attack
+    (first 30 ms over 100-400 ms) or decay (100-400 ms over 1.8-2.3 s) by quarter_attack_db."""
+    print("quarters: every knob, every quarter, every context: an audible effect (shape, distortion, attack or decay)")
+    ks = amp.s.get("quarter_knobs") or amp.s["knobs"]; clip = di[:int(9 * SR)]; st = [0, 2.5, 5, 7.5, 10]; ch = held_chord()
+    # a supply knob (pump_supply_knob, default "sag") is judged only where the supply is pushed: its range_knobs supply contexts
+    sk = amp.s.get("pump_supply_knob", "sag"); rk = amp.s.get("range_knobs", {}).get(sk, {})
+    supply_ctx = [(", ".join(f"{a} {b}" for a, b in c.items() if a != "_limits"), {a: b for a, b in c.items() if a != "_limits"}) for c in rk.get("contexts", [])] if rk.get("measure") == "supply" else None
+    cl = ctx_list(amp); cl_for = {k: (supply_ctx if (k == sk and supply_ctx) else cl) for k in ks}
+    allc = []
+    for k in ks:
+        for c in cl_for[k]:
+            if c not in allc: allc.append(c)
+    cl = allc; jobs = [(ci, k, v) for k in ks for ci, c in enumerate(cl) if c in cl_for[k] for v in st]
+    def run(j):
+        ci, k, v = j; kn = dict(cl[ci][1], **{k: v}); y = amp.render(clip, kn)
+        return j, (shape_of(y), medium_thd(amp, kn), attack_db(amp.render(ch, kn, cab=False)), loud_level(y))
+    res = dict(pool.map(run, jobs))
+    for ci, (cn, ck) in enumerate(cl):
+        for k in ks:
+            if (ci, k, st[0]) not in res: continue
+            r = [res[(ci, k, v)] for v in st]; bad = []; desc = []; lvk = k in amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
+            for i in range(4):
+                s = float(np.max(np.abs(r[i + 1][0] - r[i][0]))); t = abs(r[i + 1][1] - r[i][1]); at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
+                lu = abs(r[i + 1][3] - r[i][3]) if lvk else 0.0   # a level or gain knob's own job is loudness: a level change counts
+                desc.append(f"{s:.1f}/{t:.1f}/{at:.1f}" + (f"/{lu:.1f} LU" if lvk else ""))
+                if s < LIMITS["quarter_shape_db"] and t < LIMITS["quarter_thd_db"] and at < LIMITS["quarter_attack_db"] and lu < LIMITS["quarter_level_db"]: bad.append(f"{st[i]:g}-{st[i + 1]:g}")
+            R.check("quarters", f"{k} ({cn})", not bad, ("dead: " + ", ".join(bad) + "; " if bad else "") + "shape/THD/attack-or-decay by quarter (dB): " + ", ".join(desc))
+
+def ss_response(amp, kn, cab):
+    rng = np.random.default_rng(1); x = rng.standard_normal(3 * SR) * 0.002
+    y = amp.render(x, kn, cab=cab); X = np.fft.rfft(x[SR:]); Y = np.fft.rfft(y[SR:]); f = np.fft.rfftfreq(2 * SR, 1 / SR); H = np.abs(Y) / (np.abs(X) + 1e-12)
+    return lambda c: 20 * np.log10(np.median(H[(f > c / 1.1) & (f < c * 1.1)]) + 1e-12)
+
+def t_small_signal(amp, R, pool, quick):
+    """(UH-20 review 5) small-signal ranges (spec small_signal): the transfer of a low-level noise burst at freq (re ref if
+    given) across a knob: min_range_db from 0 to 10, every quarter at least min_each_quarter_db, the top quarter at least
+    min_top_quarter_db, each_way_db from the middle (from_mid, default 5) to each end, or for a side effect (vs_knob: the
+    knob's 0 vs 10 change in tilt) at most max_side_db"""
+    ss = amp.s.get("small_signal", {})
+    if not ss: return
+    print("small signal: each tone control's range where it works")
+    st = [0, 2.5, 5, 7.5, 10]
+    jobs = [(k, v) for k in ss for v in st]
+    res = dict(pool.map(lambda j: (j, ss_response(amp, {j[0]: j[1]}, ss[j[0]].get("cab", True))), jobs))
+    for k, sp in ss.items():
+        g = [res[(k, v)](sp["freq"]) - (res[(k, v)](sp["ref"]) if sp.get("ref") else 0) for v in st]
+        q = [abs(b - a) for a, b in zip(g, g[1:])]; rng_ = max(g) - min(g); bad = []
+        if "max_side_db" in sp:
+            if rng_ > sp["max_side_db"]: bad.append(f"changes {rng_:.1f} dB (max {sp['max_side_db']})")
+        else:
+            if rng_ < sp.get("min_range_db", 0): bad.append(f"range {rng_:.1f} dB (min {sp['min_range_db']})")
+            if min(q) < sp.get("min_each_quarter_db", 0): bad.append(f"a quarter of {min(q):.1f} dB (min {sp['min_each_quarter_db']})")
+            if q[-1] < sp.get("min_top_quarter_db", 0): bad.append(f"top quarter {q[-1]:.1f} dB (min {sp['min_top_quarter_db']})")
+            if "each_way_db" in sp:
+                mid = st.index(sp.get("from_mid", 5)); lo, hi = abs(g[mid] - g[0]), abs(g[-1] - g[mid])
+                if min(lo, hi) < sp["each_way_db"]: bad.append(f"{lo:.1f} dB down, {hi:.1f} dB up from {st[mid]:g} (min {sp['each_way_db']} each way)")
+        R.check("small_signal", f"{k} at {sp['freq']} Hz" + (f" re {sp['ref']} Hz" if sp.get("ref") else ""), not bad,
+                ("; ".join(bad) + "; " if bad else "") + "at 0/2.5/5/7.5/10: " + " ".join(f"{x:+.1f}" for x in g) + " dB")
+
+def t_default_shape(amp, R, pool, quick, di):
+    """(Hanwell review 5) at the plug-in's own defaults (default_knobs), each knob in default_shape moves the shape 0 vs 10 by
+    at least its min_db"""
+    dsh = amp.s.get("default_shape", {})
+    if not dsh: return
+    print("default shape: at the plug-in's defaults the knob still works")
+    clip = di[:int(9 * SR)]; dk = amp.s.get("default_knobs", {})
+    for k, mn in dsh.items():
+        a, b = (shape_of(amp.render(clip, dict(dk, **{k: v}))) for v in (0, 10)); d = float(np.max(np.abs(b - a)))
+        R.check("default_shape", k, d >= mn, f"0 vs 10 at the defaults moves the shape {d:.1f} dB (min {mn})")
+
+def t_dynamics(amp, R, pool, quick):
+    """(Hanwell review 7) picking dynamics: at every preset and at each dynamics_contexts setting, a 15.6 dB pick difference
+    (196 Hz at 0.03 and 0.18) must come out at least dynamics_min_db apart"""
+    cs = [(c.get("name", str(c["knobs"])), c["knobs"]) for c in amp.s.get("dynamics_contexts", [])] + [(p["name"], p["knobs"]) for p in amp.s.get("presets", [])]
+    if not cs: return
+    print("dynamics: a harder pick comes out louder")
+    C = dict(cs); jobs = [(n, a) for n in C for a in (0.03, 0.18)]
+    res = dict(pool.map(lambda j: (j, fund_db(amp.render(sine(196, j[1]), C[j[0]], cab=False), 196)), jobs))
+    ex = set(amp.s.get("dynamics_exempt", []))
+    if ex:   # exempt (high-gain lead presets): no 6 dB rule, but the clean-up rule (distortion falls touch_db from hard to soft)
+        cu = dict(pool.map(lambda n: (n, harmonic_shares(amp.render(sine(196, 0.18), C[n], cab=False), 196)[0] - harmonic_shares(amp.render(sine(196, 0.03), C[n], cab=False), 196)[0]), [n for n in C if n in ex]))
+    for n, _ in cs:
+        d = res[(n, 0.18)] - res[(n, 0.03)]
+        if n in ex:
+            R.check("dynamics", n + " (exempt: clean-up)", cu[n] >= LIMITS["touch_db"], f"distortion falls {cu[n]:.1f} dB from hard to soft (min {LIMITS['touch_db']}); {d:.1f} dB out for 15.6 dB in")
+            continue
+        R.check("dynamics", n, d >= LIMITS["dynamics_min_db"], f"{d:.1f} dB out for 15.6 dB in (min {LIMITS['dynamics_min_db']})")
+
+def t_knee(amp, R, pool, quick):
+    """(Hanwell review 8) breakup knee: from -30 to -10 dBFS input in 1 dB steps, THD may rise at most knee_db per 1 dB, at each
+    knee_contexts setting (default: base and the contexts)"""
+    cs = [(c.get("name", str(c["knobs"])), c["knobs"]) for c in amp.s.get("knee_contexts", [])] or ctx_list(amp)
+    print("knee: distortion comes on gradually with picking strength")
+    lv = np.arange(-30, -9.9, 2.0 if quick else 1.0)
+    C = dict(cs); jobs = [(n, float(l)) for n in C for l in lv]
+    res = dict(pool.map(lambda j: (j, harmonic_shares(amp.render(sine(196, 10 ** (j[1] / 20)), C[j[0]], cab=False), 196)[0]), jobs))
+    for n, _ in cs:
+        t = np.array([res[(n, float(l))] for l in lv]); d = np.diff(t) / np.diff(lv); i = int(np.argmax(d))
+        R.check("knee", n, d[i] <= LIMITS["knee_db"], f"THD rises at most {d[i]:.1f} dB per dB of input, at {lv[i]:.0f} dBFS (limit {LIMITS['knee_db']})")
+
+def t_level_switches(amp, R, pool, quick, di):
+    """(Hanwell review 13) a switch in level_switches (e.g. bright) on vs off within max_db of loudness at every gain step"""
+    ls = amp.s.get("level_switches", {})
+    if not ls: return
+    print("level switches: a tone switch does not turn into a volume switch")
+    clip = di[:int(9 * SR)]; g = amp.s["gain_knobs"][0]; st = [0, 2.5, 5, 7.5, 10]
+    jobs = [(k, gv, on) for k in ls for gv in st for on in (0, 1)]
+    res = dict(pool.map(lambda j: (j, loud_level(amp.render(clip, {g: j[1], j[0]: j[2]}))), jobs))
+    for k, mx in ls.items():
+        d = [res[(k, gv, 1)] - res[(k, gv, 0)] for gv in st]; w = max(d, key=abs)
+        R.check("level_switches", k, abs(w) <= mx, f"on vs off {', '.join(f'{x:+.1f}' for x in d)} dB at {g} {'/'.join(f'{v:g}' for v in st)} (max {mx})")
+
+def t_alias_loud(amp, R, pool, quick):
+    """(UH-20 review 7) aliasing at hard (0.3) and very hard (0.5) picking at the hot corners and alias_corners: under
+    alias_db_03 and alias_db_05; "all gain 10" included (FAIL)"""
+    print("aliasing (loud): harder picking at the hot corners and the spec's corners")
+    cs = hot_corners(amp) + [(c["name"], c["knobs"]) for c in amp.s.get("alias_corners", [])]
+    C = dict(cs); jobs = [(n, f, a) for n in C for f in (880, 1318) for a in (0.3, 0.5)]
+    res = dict(pool.map(lambda j: (j, harmonic_shares(amp.render(sine(j[1], j[2]), C[j[0]]), j[1])[1]), jobs))
+    for n, _ in cs:
+        w3 = max(res[(n, f, 0.3)] for f in (880, 1318)); w5 = max(res[(n, f, 0.5)] for f in (880, 1318))
+        R.check("aliasing_loud", n, w3 < LIMITS["alias_db_03"] and w5 < LIMITS["alias_db_05"], f"{w3:.1f} dB at 0.3 (limit {LIMITS['alias_db_03']}), {w5:.1f} dB at 0.5 (limit {LIMITS['alias_db_05']})")
+
+def t_output(amp, R, pool, quick, di):
+    """(UH-20 review 8) the output without presets: the hottest settings peak at most hot_max_dbfs, and the plug-in's defaults
+    at default_peak_dbfs +/- default_tol_db (on the guitar DI)"""
+    o = amp.s.get("output")
+    if not o: return
+    print("output: the hottest settings stay under full scale and the defaults sit where the manual says")
+    pk = lambda kn: 20 * np.log10(np.abs(amp.render(di, kn, keep_channels=True)).max() + 1e-12)
+    for kn in o.get("hot", []):
+        p = pk(kn); R.check("output", "hot " + " ".join(f"{k}={v}" for k, v in kn.items()), p <= o.get("hot_max_dbfs", -0.3), f"peak {p:.1f} dBFS (max {o.get('hot_max_dbfs', -0.3)})")
+    if "default_peak_dbfs" in o:
+        p = pk(amp.s.get("default_knobs", {})); t = o.get("default_tol_db", 1.5)
+        R.check("output", "defaults", abs(p - o["default_peak_dbfs"]) <= t, f"peak {p:.1f} dBFS ({o['default_peak_dbfs']} +/- {t})")
+
+def t_stereo_input(amp, R, pool, quick, di):
+    """(UH-20 review 9) a stereo input with the guitar on L only arrives at full level: within stereo_db of the mono input
+    (spec stereo_input: the renderer's argument for an interleaved two-channel input)"""
+    si = amp.s.get("stereo_input")
+    if not si:
+        R.check("stereo_input", "L only", False, "[not covered] the renderer takes no stereo input (spec stereo_input)", warn_only=True); return
+    clip = di[:int(6 * SR)]; y1 = amp.render(clip, {})
+    x2 = np.stack([clip, np.zeros_like(clip)], 1).ravel(); y2 = amp.render(x2, {si["arg"].split("=")[0]: si["arg"].split("=")[1]})[:len(y1)]
+    d = loud_level(y2) - loud_level(y1)
+    R.check("stereo_input", "L only", abs(d) <= LIMITS["stereo_db"], f"{d:+.2f} dB against mono (limit {LIMITS['stereo_db']})")
+
+def t_claims(amp, R, pool, quick):
+    """(UH-20 review 10) what the README says, measured (spec claims): thd_medium (% at 196 Hz, 0.1) or gain_at (small-signal dB
+    at freq against ref_knobs) between min and max"""
+    cl = amp.s.get("claims", [])
+    if not cl: return
+    print("claims: the manual's numbers")
+    for c in cl:
+        if c["measure"] == "thd_medium":
+            v = 100 * 10 ** (medium_thd(amp, c["knobs"]) / 20); unit = "%"
+        else:
+            v = ss_response(amp, c["knobs"], c.get("cab", False))(c["freq"]) - ss_response(amp, c.get("ref_knobs", {}), c.get("cab", False))(c["freq"]); unit = " dB"
+        ok = c.get("min", -1e9) <= v <= c.get("max", 1e9)
+        R.check("claims", c["name"], ok, f"{v:.1f}{unit} (claimed {c.get('min', '-')}..{c.get('max', '-')})")
+
+TESTS.update({"switches": t_switches, "ghost": t_ghost, "cliffs": t_cliffs, "switch_in": t_switch_in, "quarters": t_quarters,
+              "small_signal": t_small_signal, "default_shape": t_default_shape, "dynamics": t_dynamics, "knee": t_knee,
+              "level_switches": t_level_switches, "aliasing_loud": t_alias_loud, "output": t_output, "stereo_input": t_stereo_input,
+              "claims": t_claims})
+NEEDS_DI |= {"cliffs", "switch_in", "quarters", "default_shape", "level_switches", "output", "stereo_input"}
+
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true")

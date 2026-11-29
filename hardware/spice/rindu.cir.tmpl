@@ -1,6 +1,6 @@
 * Rindu: the whole amp to the speaker, as built (J201 vendor model, ideal op-amp buffers, LED and junction diodes; the LM3886
 * is a behavioural block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
-* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBODY, CLIPIN (the Clip stage's lines), MAS,
+* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBASS, RBODY, CLIPIN (the Clip stage's lines), MAS,
 * RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off); input is a file read by
 * the XSPICE filesource.
 .include j201.lib
@@ -35,25 +35,25 @@ CS2 s2 0 10u
 J3 dd d2 f J201
 RF f 0 100k
 * Clip (v2.2), substituted by verify_rindu.py: CLIPIN is the stage (Clip above 0) or a plain buffer (Clip 0: the pot's switch
-* bypasses the stage; the TL072 buffer drives the stack). The stage: TL072 buffer -> 1u -> 39k / 4.7k -> OPA2134 non-inverting
-* (one-pole op-amp, 10 MHz, +/-13.5 V swing), gain 1 + (4.7k + Clip 100k audio) / 4.7k with 1n across the feedback resistance -> 4.7k ->
-* node K: the LED strings to ground -> the makeup (x 4.65: 1 + 36.5k / 10k, +/-13.5 V) -> node X, into the stack
+* bypasses the stage; the TL072 buffer drives the stack). The stage: TL072 buffer -> 1u -> 39k / 4.7k -> the drive (OPA2134, its
+* gain G set by digital pots from Clip and Volume, +/-16.5 V swing) -> 4.7k -> node K: the LED strings to ground -> the makeup (M,
+* the same way) -> node X, into the stack
 EBUF3 fb 0 f 0 1
 __CLIPIN__
 EBUF2 sb 0 x 0 1
-* stack (scaled): 100R in; 500p; treble 100k log; bass 100k log (33k in series with its top, 2.2); 220n x2; Body; 10k slope; 40k load
+* stack (scaled, 2.2): 100R in; 500p; treble 100k log; 124k from its bottom to W; 220n x2; 10k slope; 40k load; W -> Bass -> Body -> ground
 RSRC sb s0 100
 C1 s0 s1t 500p
 RT1 s1t s5 {100k*(1-__TT__)}
 RT2 s5 s2t {100k*__TT__}
-RB1x s2t s4 {100k*(1-__BB__)+33k}
-RB2x s4 0 {100k*__BB__+1}
+RB1x s2t s4 124k
+RB2x s4 s6b __RBASS__
 C2 s2t s3 220n
 C3 s3 s4 220n
-RBODY s4 0 __RBODY__
+RBODY s6b 0 __RBODY__
 RSL s3 s0 10k
 RLD s5 0 40k
-* Master and the 0.395 divider (x kMix), 3 Hz coupling into the first gate of the phase inverter
+* Master and the divider (x kMix, 0.18 since 2.2), 3 Hz coupling into the first gate of the phase inverter
 EMX mx 0 s5 0 {__MAS__*__KMIX__}
 CMX mx gpi 0.53u
 RMX gpi b4 100k
@@ -67,19 +67,19 @@ RPD2 dd pd2 47k
 RPS1 ps1 pt 47
 RPS2 ps2 pt 47
 RPT pt 0 47k
-* TL072 x kGainPP each side (AC), then Cut (ro 22k, rc/2 + C2 per side)
+* TL072 x kGainPP each side (AC), then Cut (2.2: ro 7.32k, rc/2 + 50.8n per side)
 CP1 pd1 pa 10u
 RP1 pa 0 10Meg
 CP2 pd2 pb 10u
 RP2 pb 0 10Meg
 EA oa 0 pa 0 __KPP__
 EB ob 0 pb 0 __KPP__
-ROA oa ca 22k
+ROA oa ca 7.32k
 RCA ca cak {__RCUT__/2}
-CCA cak 0 16.9n
-ROB ob cb 22k
+CCA cak 0 50.8n
+ROB ob cb 7.32k
 RCB cb cbk {__RCUT__/2}
-CCB cbk 0 16.9n
+CCB cbk 0 50.8n
 * the two buffers that drive the power pair take the pair's bias as their reference (out = in + bias - 4 V)
 BA2 ca2 0 V=V(ca)+V(b4s)-4
 BB2 cb2 0 V=V(cb)+V(b4s)-4

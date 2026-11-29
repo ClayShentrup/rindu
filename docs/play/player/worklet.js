@@ -12,6 +12,13 @@ const now = globalThis.performance ? () => performance.now() : () => Date.now();
 const QUANTUM = 128;
 const MAX_DEBT = 50, MAX_WAIT = 60;   // ms
 const START_SECONDS = 0.75, XFADE_SECONDS = 0.02;
+// overload guard (processorOptions.guard: a recording, playback mode auto). A device that can't keep up must never be heard
+// crackling: the engine is timed before the first note (TRIAL_SECONDS of a hard chord), and a share of real time above
+// GUARD_SPEED holds the transport and tells the player to switch to buffered playback; while playing, a block that takes more
+// than LATE of its time, twice within half a second, or a 100 ms window above WINDOW_LOAD does the same at once, the
+// output fading out over one block instead of breaking up. (A per-second average hid both: a slow phone crackled for
+// 1.5-2.5 s before the switch.)
+const TRIAL_SECONDS = 0.25, GUARD_SPEED = 0.5, LATE = 0.9, WINDOW_LOAD = 0.75;
 
 class AmpPlayer extends AudioWorkletProcessor {
   constructor(options) {
@@ -36,13 +43,29 @@ class AmpPlayer extends AudioWorkletProcessor {
     // buffered mode
     this.buffered = false; this.q = []; this.qEpoch = -1; this.vt = 0; this.waiting = true; this.underruns = 0; this.old = null; this.xf = 0;
     this.chunkPort = null; this.ackN = 0;
+    this.guard = !!o.guard; this.held = false; this.lateAt = -1e9; this.wBusy = 0; this.wSpan = 0; this.fade = 1;
     if (!o.wasm) { this.port.postMessage({ type: 'ready', ms: 0, sampleRate, engine: false }); return; }   // buffered only
     loadAmp(o.wasm).then(engine => {
       const t0 = now();
       this.amp = engine.create(sampleRate);
+      if (globalThis.__ampHook) this.amp = globalThis.__ampHook(this.amp);   // (tools/worklet_test.mjs: a simulated clock)
       this.values.forEach((v, id) => this.amp.setParam(id, v));
       this.amp.prepare();
-      this.port.postMessage({ type: 'ready', ms: now() - t0, sampleRate });
+      const ms = now() - t0;
+      // the trial: a hard chord through the engine at these settings, timed, then the engine prepared again
+      let speed = 0;
+      if (this.guard) {
+        const nb = Math.max(1, Math.round(TRIAL_SECONDS * sampleRate / QUANTUM)), x = this.mono;
+        const t1 = now();
+        for (let b = 0; b < nb; b++) {
+          for (let i = 0; i < QUANTUM; i++) { const t = (b * QUANTUM + i) / sampleRate; x[i] = 0.15 * (Math.sin(2 * Math.PI * 82.5 * t) + Math.sin(2 * Math.PI * 123.75 * t) + Math.sin(2 * Math.PI * 165 * t)); }
+          this.amp.process(x, this.L, this.R, QUANTUM);
+        }
+        speed = (now() - t1) / 1000 / (nb * QUANTUM / sampleRate);
+        this.amp.prepare();
+        if (speed > GUARD_SPEED) this.held = true;
+      }
+      this.port.postMessage({ type: 'ready', ms, sampleRate, speed, overload: this.held });
     }).catch(err => this.port.postMessage({ type: 'error', message: String(err && err.message || err) }));
   }
 
@@ -63,6 +86,7 @@ class AmpPlayer extends AudioWorkletProcessor {
       case 'trim': this.trimT = Math.pow(10, m.db / 20); break;
       case 'volume': this.volT = m.db <= -60 ? 0 : Math.pow(10, m.db / 20); break;
       case 'bypass': this.bypass = m.on; break;
+      case 'guard': this.guard = !!m.on; if (!this.guard) { this.held = false; this.fade = 1; } break;
       case 'buffered':   // switch to playing the worker's chunks, which arrive on m.port
         this.buffered = true; this.q = []; this.qEpoch = -1; this.waiting = true; this.chunkPort = m.port;
         this.chunkPort.onmessage = e => this.chunk(e.data);
@@ -129,7 +153,7 @@ class AmpPlayer extends AudioWorkletProcessor {
       if (c) x.set(c);
     } else if (this.buffered) {
       // the dry signal comes with the queued audio (step 3)
-    } else if (this.rec && this.playing && this.amp) {   // the transport waits for the engine
+    } else if (this.rec && this.playing && this.amp && !this.held) {   // the transport waits for the engine (and a held one stays)
       const r = this.rec;
       for (let i = 0; i < n; i++) {
         if (this.pos >= r.length) {
@@ -170,14 +194,24 @@ class AmpPlayer extends AudioWorkletProcessor {
     this.debt = Math.min(MAX_DEBT, Math.max(0, this.debt + tSet - Math.max(0, budget - tProc)));
     this.busy += dt; this.span += budget;
     if (this.span >= 1000) { this.load = this.busy / this.span; this.busy = 0; this.span = 0; }   // over the last second
+    // the guard, while a recording plays in real time: a late block twice within half a second, or a busy 100 ms window
+    if (this.guard && !this.held && !this.buffered && this.source !== 'live' && this.playing && this.amp) {
+      let over = false;
+      // (a block that applied a knob change carries its rebuild: not counted as late, the 100 ms window still sees it)
+      if (dt > LATE * budget && tSet === 0) { if (this.frames - this.lateAt < 0.5 * sampleRate) over = true; this.lateAt = this.frames; }
+      this.wBusy += dt; this.wSpan += budget;
+      if (this.wSpan >= 100) { if (this.wBusy / this.wSpan > WINDOW_LOAD) over = true; this.wBusy = 0; this.wSpan = 0; }
+      if (over) { this.held = true; this.port.postMessage({ type: 'overload', load: dt / budget }); }
+    }
     // 4. bypass crossfade, volume, output meter, analysis tap
-    const wetT = this.bypass ? 0 : 1, s = this.stats;
+    const wetT = this.bypass ? 0 : 1, s = this.stats, fadeT = this.held ? 0 : 1, fd = 1 / n;
     let opk = this.outPk;
     for (let i = 0; i < n; i++) {
       this.wet += 2 * this.k * (wetT - this.wet);
       this.vol += this.k * (this.volT - this.vol);
+      if (fadeT < this.fade) this.fade = this.fade > fd * 1.5 ? this.fade - fd : 0; else if (fadeT > this.fade) this.fade = Math.min(1, this.fade + fd);   // held: out over one block
       const dry = x[i] * (1 - this.wet);
-      const l = (this.L[i] * this.wet + dry) * this.vol, r = (this.R[i] * this.wet + dry) * this.vol;
+      const l = (this.L[i] * this.wet + dry) * this.vol * this.fade, r = (this.R[i] * this.wet + dry) * this.vol * this.fade;
       oL[i] = l; if (oR !== oL) oR[i] = r;
       const a = Math.max(Math.abs(l), Math.abs(r)); if (a > opk) opk = a;
       s.in += x[i] * x[i]; s.l += l * l; s.r += r * r; if (a > s.pk) s.pk = a;

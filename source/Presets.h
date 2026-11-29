@@ -15,14 +15,14 @@ struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; 
 inline const std::vector<Preset>& presets() {
     // every preset names every knob (a missing one would keep whatever the last preset left)
     static const std::vector<Preset> p = {
-        RND_PRESET("Kintsugi Station",     3, 6, 4, 3, 3, 7, 2, 0, 0,   0, 0, 5,   3, 3, 0,   3, 380, 4, 3,   4, 5, 0,   0),
-        RND_PRESET("Dimension Wash",       3, 6, 4, 3, 3, 7, 3, 0, 0,   0, 0, 5,   4, 2, 0,   2, 420, 3, 2,   6, 7, 0,   0),
-        RND_PRESET("Blue Cascade",         3, 6, 4, 3, 3, 7, 2, 0, 0,   0, 0, 5,   5, 3, 2,   6, 440, 6, 2,   6, 8, 2,   0),
-        RND_PRESET("Underwater Glass",     4, 6, 4, 6, 2, 6, 7, 0, 0,   0, 0, 5,   8, 2.5, 6, 3, 300, 4, 4,   4, 6, 0,   0),
-        RND_PRESET("Tape and Embers",      4, 5, 5, 7, 4, 8, 2, 0, 2,   3, 0, 5,   2, 2, 0,   4, 360, 5, 9,   3, 5, 0,   0),
-        RND_PRESET("Honey and Fuzz",       3, 6, 4, 5, 4, 7, 2, 0, 0,   6, 5, 5,   3, 3, 0,   4, 480, 5, 6,   5, 6, 0,   0),
-        RND_PRESET("Swell and Cathedral",  4, 5, 4, 6, 3, 6, 6, 3, 0,   0, 0, 5,   3, 2, 0,   5, 520, 6, 3,   8, 9, 4,   6),
-        RND_PRESET("Bare Chime",           2, 6, 4, 2, 2, 7, 0, 0, 0,   0, 0, 5,   0, 3, 0,   0, 380, 4, 3,   0, 5, 0,   0),
+        RND_PRESET("Kintsugi Station",     3, 5, 2, 3, 2, 7, 2, 0, 0,   0, 0, 5,   3, 3, 0,   3, 380, 4, 3,   4, 5, 0,   0),
+        RND_PRESET("Dimension Wash",       3, 5, 2, 3, 2, 7, 3, 0, 0,   0, 0, 5,   4, 2, 0,   2, 420, 3, 2,   6, 7, 0,   0),
+        RND_PRESET("Blue Cascade",         3, 5, 2, 3, 2, 7, 2, 0, 0,   0, 0, 5,   5, 3, 2,   6, 440, 6, 2,   6, 8, 2,   0),
+        RND_PRESET("Underwater Glass",     4, 5, 2, 6, 1.1, 6, 7, 0, 0,   0, 0, 5,   8, 2.5, 6,   3, 300, 4, 4,   4, 6, 0,   0),
+        RND_PRESET("Tape and Embers",      4, 3.6, 2.9, 7, 2.7, 8, 2, 0, 2,   3, 0, 5,   2, 2, 0,   4, 360, 5, 9,   3, 5, 0,   0),
+        RND_PRESET("Honey and Fuzz",       3, 5, 2, 5, 2.7, 7, 2, 0, 0,   6, 5, 5,   3, 3, 0,   4, 480, 5, 6,   5, 6, 0,   0),
+        RND_PRESET("Swell and Cathedral",  4, 3.6, 2, 6, 2, 6, 6, 3, 0,   0, 0, 5,   3, 2, 0,   5, 520, 6, 3,   8, 9, 4,   6),
+        RND_PRESET("Bare Chime",           2, 5, 2, 2, 1.1, 7, 0, 0, 0,   0, 0, 5,   0, 3, 0,   0, 380, 4, 3,   0, 5, 0,   0),
     };
     return p;
 }

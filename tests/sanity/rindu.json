@@ -28,10 +28,10 @@
  ],
  "base": {
   "volume": 3,
-  "treble": 6,
-  "bass": 4,
+  "treble": 5,
+  "bass": 2,
   "body": 3,
-  "cut": 3,
+  "cut": 2,
   "master": 7,
   "glass": 2,
   "clip": 0,
@@ -52,10 +52,10 @@
    "name": "Torn chime",
    "knobs": {
     "volume": 7,
-    "treble": 5,
-    "bass": 4,
+    "treble": 3.6,
+    "bass": 2,
     "body": 3,
-    "cut": 4,
+    "cut": 2.7,
     "master": 9,
     "glass": 0,
     "clip": 0,
@@ -180,8 +180,8 @@
     "name": "bright clean",
     "knobs": {
      "volume": 4,
-     "treble": 8,
-     "bass": 3,
+     "treble": 7.2,
+     "bass": 1.2,
      "body": 7,
      "cut": 0,
      "master": 5,
@@ -196,10 +196,28 @@
    "contexts": [
     {},
     {
-     "fuzz": 5
+     "fuzz": 5,
+     "_limits": {
+      "steps": [
+       0.1,
+       2.5,
+       5,
+       7.5,
+       10
+      ]
+     }
     },
     {
-     "fuzz": 10
+     "fuzz": 10,
+     "_limits": {
+      "steps": [
+       0.1,
+       2.5,
+       5,
+       7.5,
+       10
+      ]
+     }
     }
    ]
   },
@@ -219,19 +237,24 @@
      "volume": 6
     },
     {
-     "volume": 8
+     "volume": 8,
+     "_limits": {
+      "min_distortion_db": 1.0,
+      "min_compression_db": 8.0
+     }
     },
     {
      "volume": 10,
      "_limits": {
       "min_distortion_db": 0.0,
-      "min_compression_db": 8.0
+      "min_compression_db": 8.0,
+      "max_step_share": 0
      }
     },
     {
      "volume": 7,
-     "treble": 5,
-     "cut": 4,
+     "treble": 3.6,
+     "cut": 2.7,
      "master": 9,
      "glass": 0,
      "_limits": {
@@ -239,15 +262,16 @@
       "min_compression_db": 8.0
      }
     }
-   ]
+   ],
+   "_note": "contexts where the amp alone already measures 15% THD or more at medium picking (Volume 8 and 10, Torn chime) are held to Clip's compression (+8 dB) and +1 dB of distortion, at most; below that, +2 dB and +4 dB (Volume 2: +2 dB of compression, its signals are small)"
   },
   "sag": {
    "measure": "supply",
    "contexts": [
     {
      "volume": 7,
-     "treble": 5,
-     "cut": 4,
+     "treble": 3.6,
+     "cut": 2.7,
      "master": 9,
      "glass": 0
     },
@@ -283,8 +307,8 @@
    },
    {
     "volume": 7,
-    "treble": 5,
-    "cut": 4,
+    "treble": 3.6,
+    "cut": 2.7,
     "glass": 0
    },
    {
@@ -455,8 +479,50 @@
    "body": 8
   },
   {
-   "treble": 3,
+   "treble": 1.9,
    "volume": 6
   }
- ]
+ ],
+ "cliff_lu_exempt": [
+  "volume",
+  "master"
+ ],
+ "dynamics_exempt": [
+  "Clip lead (volume 5, clip 10)"
+ ],
+ "dynamics_contexts": [
+  {
+   "name": "moderate (volume 5, master 6)",
+   "knobs": {
+    "volume": 5,
+    "master": 6
+   }
+  },
+  {
+   "name": "moderate (volume 6, master 7)",
+   "knobs": {
+    "volume": 6,
+    "master": 7
+   }
+  },
+  {
+   "name": "moderate (volume 7, master 7)",
+   "knobs": {
+    "volume": 7,
+    "master": 7
+   }
+  }
+ ],
+ "switch_in": {
+  "drive": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "max_level_db": 0.5
+  },
+  "clip": {
+   "at": 0.1,
+   "min_level_db": -1.0,
+   "max_level_db": 1.0
+  }
+ }
 }

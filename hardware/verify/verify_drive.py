@@ -8,7 +8,8 @@ import numpy as np, subprocess, os, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__)); SP = os.path.join(H, "..", "spice")
 sys.path.insert(0, H); from verify_rindu import pluck as amp_pluck
 FS = 384000.0; F0 = 196.0
-def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
+def expLaw(x, b): return (b ** x - 1) / (b - 1)
+def taperA(x): return expLaw(x, 81.0)   # Rindu.h: a smooth audio law, 0.1 at half way
 def clamp(x, a, b): return max(a, min(b, x))
 
 def bursts(levels=(-40, -22, -10, -4)):
@@ -23,7 +24,7 @@ def run(mode="bursts", drive=5, fuzz=0, level=5):
     d = tempfile.mkdtemp()
     u, spans = amp_pluck(F0, 0.5, 0.75) if mode == "pluck" else bursts()
     np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(u)) / FS, u], fmt="%.9e"); u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
-    x = clamp(drive / 10, 0, 1); t = 0.12 * x if x <= 0.5 else 0.06 + 1.88 * (x - 0.5)   # the Drive pot's 6% log law (Rindu.h)
+    x = clamp(drive / 10, 0, 1); t = expLaw(x, 245.4)   # the Drive pot's smooth law, 0.06 at half way (Rindu.h)
     rt, rb = 100e3 * (1 - t) + 1e-3, 13e3 + 100e3 * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u) / FS:.6f}", RT=rt, RB=rb, BLEND=clamp(fuzz / 10, 0, 1), LEVEL=taperA(clamp(level / 10, 0, 1))).items():

@@ -123,5 +123,31 @@ for (const speed of [0.7, 0.95, 1.3]) {
   const ok = speed < 1 ? bc.underruns === 0 && lag <= 0.5 : bc.underruns > 0;
   check(ok, `renderer at ${Math.round(100 * speed)}% of real time: starts after ${bc.startup.toFixed(2)} s, ${bc.underruns} underruns (${speed < 1 ? 'must be 0' : 'must wait, not skip'}), buffer up to ${bc.aheadMax.toFixed(2)} s ahead, a knob change sounds ${lag.toFixed(2)} s after the playhead${speed < 1 ? ' (limit 0.5)' : ''}`);
 }
+// the overload guard (playback mode auto, a recording): a device too slow for real time must never be heard crackling.
+// Timed before the first note, a slow engine holds the transport (silence, no underrun heard) and asks for buffered
+// playback; a fast one plays, and if it turns slow while playing (late blocks) it fades out within a block and asks.
+{
+  // a slow device: every block costs 1.3 of its time from the start (the trial included)
+  const { loadAmp } = await import(pathToFileURL(join(root, 'docs/play/player/wasm-amp.js')));
+  const eng = await loadAmp(wasm);
+  const realCreate = eng.create.bind(eng);
+  for (const [name, trial, later, expectHeld] of [['too slow from the start', 1.3, 1.3, 'ready'], ['fast, then slow while playing', 0.1, 1.2, 'overload'], ['fast throughout', 0.1, 0.1, null]]) {
+    let load = trial;
+    globalThis.__ampHook = a => { const pr = a.process.bind(a); a.process = (...x) => { clock += load * BLOCK_MS * x[3] / N; pr(...x); }; return a; };
+    const p = new Proc({ processorOptions: { wasm, values, source: 'recording', recording: rec, playing: true, loop: true, guard: true } });
+    while (!p.port.sent.some(m => m.type === 'ready')) await new Promise(r => setTimeout(r, 2));
+    const ready = p.port.sent.find(m => m.type === 'ready');
+    load = later;
+    const out = [[new Float32Array(N), new Float32Array(N)]]; let loudAfterHold = 0, heldAt = -1, blocks = Math.round(1000 / BLOCK_MS);
+    for (let b = 0; b < blocks; b++) {
+      p.process([[]], out);
+      if (heldAt < 0 && p.held) heldAt = b;
+      if (heldAt >= 0 && b > heldAt) for (const v of out[0][0]) loudAfterHold = Math.max(loudAfterHold, Math.abs(v));
+    }
+    const asked = p.port.sent.some(m => m.type === 'overload') ? 'overload' : ready.overload ? 'ready' : null;
+    check(asked === expectHeld && loudAfterHold === 0, `guard, ${name}: trial speed ${ready.speed.toFixed(2)} of real time, ${asked ? `asked for buffered playback (${asked}${heldAt > 0 ? ` after ${(heldAt * BLOCK_MS).toFixed(0)} ms` : ''})` : 'played in real time'}, output after the hold ${loudAfterHold === 0 ? 'silent' : loudAfterHold.toFixed(3)}`);
+  }
+  globalThis.__ampHook = null;
+}
 console.log(failures ? `${failures} FAILED` : 'all passed');
 process.exit(failures ? 1 : 0);
