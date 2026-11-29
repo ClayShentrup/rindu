@@ -8,15 +8,15 @@ H = os.path.dirname(os.path.abspath(__file__)); SP = os.path.join(H, "..", "spic
 FS = 384000.0
 # The plug-in's laws and tables, read from Rindu.h itself so the two cannot drift apart
 import re
-_SRC = open(os.path.join(H, "..", "..", "source", "dsp", "Rindu.h")).read()
+_SRC = open(os.path.join(H, "..", "..", "source", "dsp", "Rindu.h")).read() + open(os.path.join(H, "..", "..", "source", "dsp", "RinduClipTables.h")).read()
 def _table(name):
     m = re.search(name + r"\[[^\]]*\](?:\[[^\]]*\])? = \{(.*?)\};", _SRC, re.S); return np.array([float(v) for v in re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", m.group(1))])
 KLM = 0.15 * 0.28 / 0.18   # the LM3886's gain relative to v2.0 (Rindu.h kLM)
 KMIX = 0.18                # the stack -> phase inverter divider (Rindu.h kMix)
 def clamp(x, a, b): return max(a, min(b, x))
 def expLaw(x, b): return (b ** x - 1) / (b - 1)
-def lawVolume(x): return expLaw(x, 31.049)
-def taperMaster(x): return 0.1 + 1.8 * (x - 0.5) if x >= 0.7 else 0.46 * 10 ** (2.5 * (x - 0.7)) * min(1.0, x / 0.1)   # Rindu.h
+def lawVolume(x): return expLaw(x, 31.049) if x >= 0.3 else 0.06 * 10 ** (4.6392 * (10 * x - 3) / 20)   # Rindu.h (2.2: below 3, the slope at 3 carried on)
+def taperMaster(x): return 0.1 + 1.8 * (x - 0.5) if x >= 0.7 else 0.46 * 10 ** (2.0 * (x - 0.7)) * min(1.0, x / 0.1)   # Rindu.h
 def law11(t, x):   # Rindu.h law11: eleven points joined by a monotone cubic
     k = clamp(x, 0, 1) * 10; i = min(9, int(k)); u = k - i
     def sl(j):
@@ -25,14 +25,14 @@ def law11(t, x):   # Rindu.h law11: eleven points joined by a monotone cubic
     m0, m1 = sl(i), sl(i + 1); u2 = u * u; u3 = u2 * u
     return (2 * u3 - 3 * u2 + 1) * t[i] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * t[i + 1] + (u3 - u2) * m1
 BASSLAW, CUTLAW, TREBLELAW = _table("kBassLaw"), _table("kCutLaw"), _table("kTrebleLaw")
-CLIPLAW, MAKEUP, SWING = _table("kClipLaw"), _table("kClipMakeup").reshape(11, 11), _table("kFollowerSwing")
-def clip_gains(volume, clip):   # Rindu.h update(): the Clip drive's gain and the makeup's
-    x = clamp(clip, 0, 10); i = min(9, int(x)); u = x - i; depth = np.exp(np.log(CLIPLAW[i]) + u * (np.log(CLIPLAW[i + 1]) - np.log(CLIPLAW[i])))
-    xv = clamp(volume, 0, 10) * 2; j = min(19, int(xv)); sw = SWING[j] + (xv - j) * (SWING[j + 1] - SWING[j])
-    div = 4.7e3 / (39e3 + 4.7e3); g = clamp(depth * 2.45 / (div * sw), 1, 200)
-    a = clamp(volume, 0, 10); b = x; ia, ib = min(9, int(a)), min(9, int(b)); ua, ub = a - ia, b - ib
-    mdb = (1 - ua) * ((1 - ub) * MAKEUP[ia, ib] + ub * MAKEUP[ia, ib + 1]) + ua * ((1 - ub) * MAKEUP[ia + 1, ib] + ub * MAKEUP[ia + 1, ib + 1])
-    return g, 10 ** (mdb / 20) / (div * g)
+ATTEN, DRIVE, MAKEUP = (_table(n).reshape(11, 11) for n in ("kClipAttenDb", "kClipDriveDb", "kClipMakeupDb"))
+def _t11(t, volume, clip):   # Rindu.h table11: bilinear over [Volume unit][Clip unit]
+    x, y = clamp(volume, 0, 10), clamp(clip, 0, 10); i, j = min(9, int(x)), min(9, int(y)); u, w = x - i, y - j
+    return (1 - u) * ((1 - w) * t[i, j] + w * t[i, j + 1]) + u * ((1 - w) * t[i + 1, j] + w * t[i + 1, j + 1])
+def clip_gains(volume, clip):   # Rindu.h update(): gang B (the stage gain), the LED drive's gain and the makeup's
+    div = 4.7e3 / (39e3 + 4.7e3)
+    b = 10 ** (min(0.0, _t11(ATTEN, volume, clip)) / 20); g = clamp(10 ** (_t11(DRIVE, volume, clip) / 20), 1, 400)
+    return b, g, 10 ** (_t11(MAKEUP, volume, clip) / 20) / (div * g)
 
 def bursts(levels=(-40, -22, -10, -4), f0=440.0):
     seg = [np.zeros(int(0.15 * FS))]; spans = []
@@ -59,24 +59,25 @@ def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip
     tt_ = clamp(np.exp(np.log(0.005) * (1 - law11(TREBLELAW, treble / 10))), 0.001, 0.999)
     rbass = 7.5e3 * np.exp(5.743 * (law11(BASSLAW, bass / 10) - 1))   # Rindu.h bassLaw, bodyLaw
     rbody = np.exp(3.4587 + 4.2709 * clamp(body / 10, 0, 1) ** 0.4962)
-    # The Clip stage (Rindu.h clipStage): the drive (gain G from the controller's table) as an ideal op-amp with a soft clamp at
+    # The Clip stage (Rindu.h clipStage): gang B scales the V1 buffer (KVOL); the drive (gain G from the controller's table) as an ideal op-amp with a soft clamp at
     # its +/-16.5 V swing (rounded within 20 mV; a hard clamp leaves ngspice at a too-small timestep), 4.7k into node K and the
     # LED strings, the makeup (M) clamped the same way
     sclamp = lambda u, k=0.02: f"(({u})-{k}*ln(1+exp((({u})-16.5)/{k}))+{k}*ln(1+exp((-({u})-16.5)/{k})))"
+    cb = 1.0
     if clip >= 0.05:
-        g, m = clip_gains(volume, clip)
+        cb, g, m = clip_gains(volume, clip)
         clipin = "\n".join(["CCL fb clc 1u", "RCL1 clc cli 39k", "RCL2 cli 0 4.7k", f"BCLO clo 0 V={sclamp(f'{g:.9g}*V(cli)')}",
                             "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM x 0 V={sclamp(f'{m:.9g}*V(clk)')}"])
     else: clipin = "EBX x 0 fb 0 1"   # the pot's switch: the stage bypassed
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
-    gl = clamp(glass / 10, 0, 1); rglass = 109.1e3 * np.exp(-np.log(109.1 / 6.8) * gl ** 1.2029) if gl > 0.01 else 1e12
-    gsag = clamp(sag / 10, 0, 1) if sag >= 0.05 else 0   # the Sag pot, 100k lin as a divider
+    gl = clamp(glass / 10, 0, 1); tau = ((1 + 3.21) ** gl - 1) / 3.21; rglass = clamp((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12   # Rindu.h glassR
+    gsag = 1 - (1 - clamp(sag / 10, 0, 1)) ** 2 if sag >= 0.05 else 0   # the Sag pot (2.2: a digital pot on the law 1 - (1 - x)^2, Rindu.h sagLaw)
     nU, nD = 0.12 / 0.025852, 0.13 / 0.025852; isU, isD = 1e-3 / np.exp(2.15 / 0.12), 1e-3 / np.exp(2.75 / 0.13)
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u)/FS:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
-                     MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066, KMIX=KMIX, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
-                     RGLASS=rglass, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
+                     MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb, KMIX=KMIX, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
+                     RGLASS=rglass, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
     open(os.path.join(d, "r.cir"), "w").write(net.replace(".include j201.lib", f".include {os.path.join(SP, 'j201.lib')}"))
     subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=6000, cwd=d)

@@ -76,6 +76,12 @@ Added 2026-11-28 (Rindu 2.2; each against a fault that once shipped or nearly di
   presets      every factory preset (renderer --presets; spec presets_cli) rendered and put through the main checks
   range        contexts may carry their own "_limits"
   tone         tone knobs judged by the spectrum's shape across their travel (near-inert FAIL, dead stretch WARN)
+Added 2026-11-28 (UH-20, for all three amps' Clip):
+  clip_character  Clip as a character knob (spec clip_character): at each context Clip 0 -> 10 holds BS.1770 loudness (+/-1 LU)
+               and the perceived distortion (Rnonlin as pdl_db, perceptual.py) within one unit of the gain knob there, and,
+               unless the context is clean, changes audibly in both halves of its travel (the difference's own Rnonlin) with at
+               least one texture descriptor past its JND, all on the cab-on output. Replaces Clip's range_knobs entry. See its
+               block comment for the fields and the calibration.
 Their spec fields: fx_context, stability_knobs, pedal, pump_fx, knob_ranges, fuzz_settings, mute_knobs, sustain_by_design,
 automation, presets_cli, fx_max, stereo_fx (each described where it is read, below).
 """
@@ -1358,6 +1364,144 @@ TESTS.update({"switches": t_switches, "ghost": t_ghost, "cliffs": t_cliffs, "swi
               "level_switches": t_level_switches, "aliasing_loud": t_alias_loud, "output": t_output, "stereo_input": t_stereo_input,
               "claims": t_claims})
 NEEDS_DI |= {"cliffs", "switch_in", "quarters", "default_shape", "level_switches", "output", "stereo_input"}
+
+
+# ================================================================ clip_character (2026-11-28): Clip as a character knob
+# Clay's Clip spec for all three amps: "hold the amount of apparent distortion fixed while changing the mix of how you get it".
+# Gain sets how much distortion there is; Clip moves the same apparent amount from the JFET stages' soft squash (Clip 0) to the
+# asymmetric LED clipping (Clip 10), the gain around the stages coming down to compensate. "Apparent distortion" is measured
+# perceptually (perceptual.py, next to this file): Rnonlin (Tan, Moore, Zacharov & Mattila 2004) of the output against the amp's
+# own linear response (the same setting rendered 40 dB down and scaled back up, so the tone stack and cab are in both), as
+# pdl_db. THD would not do: at equal THD a hard clipper is heard as more distorted (perceptual.py --selftest).
+#
+# Everything is measured as heard, on the cab-on output. Calibration (perceptual.py, the soft-to-LED morph at constant pdl through
+# a 100 Hz - 4.86 kHz fourth-order cab; numbers 2026-11-28): through a cab, DIN sharpness moves only +2.5..+5 % across the whole
+# soft-to-LED shift (its JND is about 10 %), and the waveform's flat tops do not survive the cab's filtering, so neither can carry
+# the rule; Rindu's measurements agree (sharpness 0-2 % at matched pdl). What survives, and what the rule rests on:
+#   audible     the difference itself: Rnonlin of the Clip-c output against the Clip-0 output (the same input, level-matched by
+#               the measure's own normalisation). Under AUDIBLE_R the difference is heard. AUDIBLE_R = 0.985: below the threshold
+#               of audibility of 6 of the 8 listener groups in de Santis (2007), Table 5.2 (0.958-0.999 for nonlinear
+#               distortion of music), so most listeners hear it. Clip 0 -> 5 and 5 -> 10 must each be audible (both halves of the
+#               travel work). In the synthetic morph the difference becomes audible by this measure within the first 10-20 % of
+#               the shift (R 0.95-0.99 at a tenth of it) and reaches 0.88-0.95 at the full shift.
+#   descriptors what the difference is, each against its own just-noticeable difference; at least min_descriptors (default 1)
+#               of them must move by it, so the audible difference is a change of texture, not of something else:
+#                 harmonic spread 1-4 kHz of a hard-picked 196 Hz tone (the band a guitar cab passes), 1.0 dB (the JND of a band's
+#                   level in a spectral profile, Green 1988)
+#                 crest factor of the DI's loud 50 ms frames (flat-topping as heard), 0.5 dB
+#                 roughness (Daniel & Weber estimate), 17 % (Zwicker & Fastl: the roughness difference limen)
+#                 per-note attack of a held chord (first 30 ms over 100-400 ms), 1.0 dB (the suite's quarter_attack_db)
+#                 DIN sharpness, 10 % (reported with the rest; through a cab it rarely reaches this)
+#
+# Spec field clip_character (replaces the Clip entry in range_knobs and its max_level_change_db gain-tracking rule: a knob named
+# here is left out of the range check):
+#   knob                 the Clip knob (default "clip")
+#   gain_knob            the main gain knob whose one unit calibrates the distortion window (a context may name its own)
+#   contexts             [{name, knobs, gain_knob?}] e.g. low / mid / high gain, and low and high Master; each on top of base
+#   steps                Clip values (default 0, 2.5, 5, 7.5, 10)
+#   max_lu               loudness (BS.1770, the guitar DI, cab on) within this of Clip 0 at every step (default 1.0)
+#   window_units         the distortion window: this many units of gain_knob at the context, at Clip 0 (default 1.0) ...
+#   pdl_floor_db         ... but never under this (default 1.0 dB of pdl: a gain unit that moves less is itself near-inert there)
+#   exempt_pdl_db        a context whose Clip 0 pdl is under this has nearly no distortion to convert: the texture rules do not
+#                        apply there (default -10.5 dB = Rnonlin 0.958, the least sensitive group's threshold of audibility in
+#                        de Santis 2007, Table 5.2: below it the distortion itself is at most barely audible)
+#   audible_r            AUDIBLE_R above (default 0.985)
+#   min_descriptors      how many descriptors must reach their JND (default 1); min_spread_db, min_crest_db, min_rough_rel,
+#                        min_attack_db, min_sharp_rel override the JNDs above
+#   level                the hard-picked tone's level (default 0.25)
+#   linear_db            the level of the linear-reference render (default -40 dB)
+#
+# Fields of each result: pdl (dB) at every step and the window; LUFS moves; the difference R for 0->5, 5->10 and 0->10; each
+# descriptor at Clip 0 and 10; and, reported only, Aures sharpness, the high-harmonic share and THD of the tone, and Rnonlin's
+# predicted rating.
+LIMITS.update({"cc_audible_r": 0.985, "cc_min_spread_db": 1.0, "cc_min_crest_db": 0.5, "cc_min_rough_rel": 0.17, "cc_min_attack_db": 1.0,
+               "cc_min_sharp_rel": 0.10})
+
+def _perceptual():
+    try:
+        import perceptual as PM
+    except ImportError:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import perceptual as PM
+    return PM
+
+def t_clip_character(amp, R, pool, quick, di):
+    """(2026-11-28, Clay's Clip spec) at each clip_character context, Clip 0 -> 10: loudness within max_lu, apparent
+    (perceived) distortion within a window of one unit of the gain knob there, and, unless the context is clean, an audible
+    change (both halves of the travel) that is a change of texture. See the block comment above for the fields."""
+    cc = amp.s.get("clip_character")
+    if not cc: return
+    PM = _perceptual(); PM._calibrate(); PM._calibrate_rough()
+    print("clip_character: Clip holds the apparent distortion and the loudness while the texture moves from soft to LED clipping")
+    knob = cc.get("knob", "clip"); steps = cc.get("steps", [0, 2.5, 5, 7.5, 10]); lvl = cc.get("level", 0.25)
+    if 5 not in steps: steps = sorted(set(steps) | {5})
+    alin = 10 ** (cc.get("linear_db", -40.0) / 20); clip = di[:int(9 * SR)]; ch = held_chord()
+    aud = cc.get("audible_r", LIMITS["cc_audible_r"])
+    mins = {"spread": cc.get("min_spread_db", LIMITS["cc_min_spread_db"]), "crest": cc.get("min_crest_db", LIMITS["cc_min_crest_db"]),
+            "rough": cc.get("min_rough_rel", LIMITS["cc_min_rough_rel"]), "attack": cc.get("min_attack_db", LIMITS["cc_min_attack_db"]),
+            "sharp": cc.get("min_sharp_rel", LIMITS["cc_min_sharp_rel"])}
+    ctxs = [(c.get("name", ", ".join(f"{a} {b}" for a, b in c["knobs"].items())), c["knobs"], c.get("gain_knob", cc.get("gain_knob", amp.s["gain_knobs"][0]))) for c in cc["contexts"]]
+    def gain_pair(ck, g):
+        base = amp.s["base"].get(g, 0); g0 = float(ck.get(g, base)); lo, hi = g0 - 0.5, g0 + 0.5
+        if lo < 0: lo, hi = 0.0, 1.0
+        if hi > 10: lo, hi = 9.0, 10.0
+        return lo, hi
+    jobs = [("c", ci, v) for ci in range(len(ctxs)) for v in steps] + [("g", ci, w) for ci in range(len(ctxs)) for w in (0, 1)]
+    def rend(j):
+        kind, ci, v = j; nm, ck, g = ctxs[ci]
+        kn = dict(ck, **{knob: v}) if kind == "c" else dict(ck, **{knob: steps[0], g: gain_pair(ck, g)[v]})
+        y = amp.render(clip, kn); yl = amp.render(clip * alin, kn) / alin
+        if kind != "c": return j, (y, yl)
+        return j, (y, yl, amp.render(sine(196, lvl), kn), amp.render(ch, kn))
+    rendered = dict(pool.map(rend, jobs))
+    # the measures in worker processes (numpy-heavy Python would serialise on one interpreter's lock)
+    from concurrent.futures import ProcessPoolExecutor
+    i5 = steps.index(5)
+    with ProcessPoolExecutor(max(1, getattr(pool, "_max_workers", os.cpu_count()))) as pp:
+        fut = {j: (pp.submit(PM.clip_metrics, *rendered[j]) if j[0] == "c" else pp.submit(PM.pdl_of, rendered[j][0], rendered[j][1])) for j in jobs}
+        dif = {(ci, a, b): pp.submit(PM.difference_R, rendered[("c", ci, steps[a])][0], rendered[("c", ci, steps[b])][0])
+               for ci in range(len(ctxs)) for a, b in ((0, i5), (i5, len(steps) - 1), (0, len(steps) - 1))}
+        res = {j: f.result() for j, f in fut.items()}; dres = {k: f.result() for k, f in dif.items()}
+    for ci, (nm, ck, g) in enumerate(ctxs):
+        r = [res[("c", ci, v)] for v in steps]; r0, r10 = r[0], r[-1]
+        lo, hi = gain_pair(ck, g); unit = abs(res[("g", ci, 1)] - res[("g", ci, 0)]) / (hi - lo)
+        win = max(cc.get("window_units", 1.0) * unit, cc.get("pdl_floor_db", 1.0))
+        dp = [x["pdl"] - r0["pdl"] for x in r]; wd = max(dp, key=abs)
+        dl = [x["lufs"] - r0["lufs"] for x in r]; wl = max(dl, key=abs)
+        ex_t = cc.get("exempt_pdl_db", -10.5); exempt = r0["pdl"] < ex_t
+        d05, d510, d010 = dres[(ci, 0, i5)], dres[(ci, i5, len(steps) - 1)], dres[(ci, 0, len(steps) - 1)]
+        dd = {"spread": r10["spread"] - r0["spread"], "crest": r10["crest"] - r0["crest"], "rough": r10["rough"] / max(r0["rough"], 1e-3) - 1,
+              "attack": r10["attack"] - r0["attack"], "sharp": r10["sharp"] / r0["sharp"] - 1}
+        moved = [k for k in dd if abs(dd[k]) >= mins[k]]
+        bad = []
+        if abs(wl) > cc.get("max_lu", 1.0): bad.append(f"loudness moves {wl:+.1f} LU (max {cc.get('max_lu', 1.0)})")
+        if abs(wd) > win: bad.append(f"apparent distortion moves {wd:+.1f} dB pdl, more than one {g} unit here ({win:.1f} dB)")
+        if not exempt:
+            if d05 > aud: bad.append(f"Clip 0 -> 5 not audible (difference R {d05:.4f}, audible under {aud})")
+            if d510 > aud: bad.append(f"Clip 5 -> 10 not audible (difference R {d510:.4f}, audible under {aud})")
+            if len(moved) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches its JND")
+        fmt = {"spread": "{:+.1f} dB", "crest": "{:+.2f} dB", "rough": "{:+.0%}", "attack": "{:+.1f} dB", "sharp": "{:+.0%}"}
+        detail = (f"pdl {' / '.join('%.1f' % x['pdl'] for x in r)} dB at {knob} {'/'.join(f'{v:g}' for v in steps)} (window +/-{win:.1f}: one {g} unit "
+                  f"{lo:g}->{hi:g} moves {unit:.1f}); LUFS {' / '.join(f'{x:+.1f}' for x in dl)}; "
+                  + (f"clean (Clip 0 pdl under {ex_t:g} dB): texture exempt; " if exempt else "")
+                  + f"difference R 0->5 {d05:.4f}, 5->10 {d510:.4f}, 0->10 {d010:.4f} (audible under {aud}); "
+                  + "texture 0 -> 10: " + ", ".join(f"{k} " + fmt[k].format(dd[k]) + (" *" if k in moved else "") for k in dd)
+                  + f" (* = past its JND: spread {mins['spread']} dB, crest {mins['crest']} dB, roughness {mins['rough']:.0%}, attack {mins['attack']} dB, sharpness {mins['sharp']:.0%}); "
+                  f"reported: Aures {r0['aures']:.2f} -> {r10['aures']:.2f}, high harmonics {r0['hh']:.1f} -> {r10['hh']:.1f} dB, THD {r0['thd']:.1f} -> {r10['thd']:.1f} dB, "
+                  f"Rnonlin {r0['R']:.3f} -> {r10['R']:.3f}, rating {r0['rating']:.1f} -> {r10['rating']:.1f}")
+        R.check("clip_character", nm, not bad, ("; ".join(bad) + " | " if bad else "") + detail)
+
+def t_range_cc(amp, R, pool, quick, di):
+    """the range check without the clip_character knob (its old saturation-range and gain-tracking rules are replaced)"""
+    cc = amp.s.get("clip_character")
+    if cc and cc.get("knob", "clip") in amp.s.get("range_knobs", {}):
+        import copy
+        a2 = copy.copy(amp); a2.s = dict(amp.s, range_knobs={k: v for k, v in amp.s["range_knobs"].items() if k != cc.get("knob", "clip")})
+        R.check("range", cc.get("knob", "clip"), True, "judged by clip_character instead (its range_knobs entry is ignored)")
+        return t_range_limits(a2, R, pool, quick, di)
+    return t_range_limits(amp, R, pool, quick, di)
+
+TESTS.update({"range": t_range_cc, "clip_character": t_clip_character})
+NEEDS_DI |= {"clip_character"}
 
 
 def main():

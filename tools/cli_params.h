@@ -19,6 +19,9 @@ inline void applyKnob(rnd::Params& p, const std::string& a) {
     const auto eq = a.find('='); if (eq == std::string::npos) return;
     const std::string k = a.substr(0, eq); const double v = std::atof(a.c_str() + eq + 1);
     if (k == "cab") p.cabOn = v > 0.5;
+    else if (k == "cal_b" || k == "cal_g" || k == "cal_m") {   // Clip's three laws in dB, given directly (tools/clip_calibrate.py)
+        p.calOn = true; (k == "cal_b" ? p.calB : k == "cal_g" ? p.calG : p.calM) = v;
+    }
     else if (m.count(k)) *m[k] = v; else std::fprintf(stderr, "unknown param %s\n", k.c_str());
 }
 inline rnd::Params parseParams(int argc, char** argv, int from) {

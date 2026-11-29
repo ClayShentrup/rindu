@@ -67,6 +67,32 @@ function writeMonoFloatWav(path, x, sr) {
   writeFileSync(path, b);
 }
 
+// (2.2) the page's defaults and presets are the plug-in's: every default in source/PluginProcessor.cpp (createLayout) and
+// every factory preset (tools/rindu_cli --presets, from source/Presets.h) must be in docs/play/amp.js as they are there
+let metaBad = 0;
+{
+  const src = readFileSync(join(root, 'source/PluginProcessor.cpp'), 'utf8');
+  const defs = {};
+  for (const m of src.matchAll(/knob\("(\w+)",\s*"[^"]*",\s*([-\d.]+)f\)/g)) defs[m[1]] = Number(m[2]);
+  for (const m of src.matchAll(/ParameterID\{"(\w+)", 1\}, "[^"]*", NormalisableRange<float>\(([-\d.]+)f, ([-\d.]+)f[^)]*\), ([-\d.]+)f\)/g)) defs[m[1]] = Number(m[4]);
+  for (const [k, v] of Object.entries(defs)) {
+    const p = amp.params.find(q => q.key === k);
+    if (!p) { console.log(`FAIL defaults: the plug-in's ${k} is not in docs/play/amp.js`); metaBad++; }
+    else if (Math.abs(p.def - v) > 1e-6) { console.log(`FAIL defaults: ${k} is ${p.def} on the page, ${v} in the plug-in`); metaBad++; }
+  }
+  const cliPresets = JSON.parse(execFileSync(cli, ['--presets']).toString());
+  if (cliPresets.length !== amp.presets.length) { console.log(`FAIL presets: ${amp.presets.length} on the page, ${cliPresets.length} in the plug-in`); metaBad++; }
+  cliPresets.forEach((q, i) => {
+    const w = amp.presets[i];
+    if (!w || w.name !== q.name) { console.log(`FAIL presets: #${i + 1} is "${w ? w.name : '-'}" on the page, "${q.name}" in the plug-in`); metaBad++; return; }
+    for (const [ck, v] of Object.entries(q.knobs)) {
+      const p = amp.params.find(r => r.cli === ck);
+      if (!p || Math.abs((w.values[p.key] ?? NaN) - v) > 1e-6) { console.log(`FAIL presets: ${q.name} ${p ? p.key : ck} is ${p ? w.values[p.key] : '-'} on the page, ${v} in the plug-in`); metaBad++; }
+    }
+  });
+  console.log(metaBad ? `defaults and presets: ${metaBad} differences` : `PASS defaults (${Object.keys(defs).length}) and presets (${cliPresets.length}) match the plug-in`);
+}
+
 const { x, sr } = readWav(input);
 const N = x.length, TAIL = sr * 6, NT = N + TAIL;   // tools/rindu_cli renders 6 s past the input
 const engine = await loadAmp(readFileSync(wasmPath));
@@ -111,4 +137,4 @@ for (const s of settings) {
 }
 rmSync(tmp, { recursive: true, force: true });
 console.log(`worst: ${worst === -Infinity ? 'bit-identical' : worst.toFixed(1) + ' dB re peak'} (limit ${limitDb} dB)`);
-process.exit(fail ? 1 : 0);
+process.exit(fail || metaBad ? 1 : 0);

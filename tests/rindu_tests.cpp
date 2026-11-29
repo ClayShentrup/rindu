@@ -291,7 +291,7 @@ int main(int argc, char** argv) {
         // the rail's equation: a steady sense current settles the hold capacitor at its divider (2.2k charging, 47k bleeding) and
         // the rail at 24 V - R2 x the sink current
         Engine q; q.prepare(FS); q.setParams(P({{"sag", 5}})); for (int i = 0; i < 400000; ++i) q.sagStep(0.25);
-        const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), want = 24 - q.kSagR2 * std::min(q.sagLaw(0.5) * env, q.kSagVmax) / q.kSagRE;
+        const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), want = 24 - q.kSagR2 * std::min(q.sagLaw(0.5) * env, q.kSagVmax * 0.5) / q.kSagRE;   // (the clamp: its second gang, 0.5)
         check(std::abs(q.vSag - want) < 1e-6, "sag rail: steady state matches its equation", "%.2g V (limit %.0g)", std::abs(q.vSag - want), 1e-6);
         // the droop is fast and the recovery slow (30-150 ms): a step of load current on, then off
         {

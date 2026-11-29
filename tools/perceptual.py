@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+"""perceptual: psychoacoustic measures for judging an amp's distortion by ear-like numbers (numpy + scipy; pyloudnorm for
+BS.1770 if installed). Written for the amp-sanity clip_character check (2026-11-28): a Clip knob that holds the amount of
+apparent distortion fixed while it changes how the distortion is made needs "apparent distortion" measured perceptually,
+not as THD (a hard clipper has more high harmonics than a soft one at equal THD, and is heard as more distorted).
+
+Measures
+  rnonlin(ref, y)      Tan, Moore, Zacharov & Mattila (2004), "Predicting the perceived quality of nonlinearly distorted
+                       music and speech signals", JAES 52(7/8) 699-711. Both signals through an outer/middle-ear weighting
+                       and 40 fourth-order gammatone filters 1 ERB_N wide (50 Hz - 19.7 kHz, equally spaced on the ERB_N
+                       scale); 30 ms frames; in every frame and filter the normalized cross-correlation of the distorted
+                       output's frame against the reference's three frames around it, maximised over lags of -10..+10 ms;
+                       across filters each frame's maxima are weighted by the filter's output level (full weight within 40
+                       dB of the frame's loudest filter, none 80 dB down, linear in dB between) and averaged; Rnonlin is the
+                       mean over frames. 1 = no distortion. Implementation follows the description and equations in
+                       de Santis (2007), "Perception & thresholds of nonlinear distortion using complex signals", AAU
+                       master's thesis, section 3.2 (MATLAB code reproducing the paper). Our additions, documented here:
+                       (1) frames whose reference is more than 40 dB under its loudest frame are left out (the paper's
+                       stimuli were continuous music; a guitar part has gaps where only the noise floor would correlate);
+                       (2) the outer/middle-ear filter is the ITU-R BS.1387 (PEAQ) outer- and middle-ear weighting
+                       W(f) = -2.184 f^-0.8 + 6.5 exp(-0.6 (f - 3.3)^2) - 0.001 f^3.6 dB (f in kHz), applied zero-phase,
+                       in place of the paper's 4097-tap FIR fit of Glasberg & Moore (2002), which has the same shape
+                       (passes 0.5-5 kHz, rolls off below and above).
+  pdl_db(R)            "perceived distortion level": 10 log10(1/R^2 - 1) dB. For an output that is the reference plus
+                       uncorrelated distortion of power N, the normalized correlation is 1/sqrt(1 + N/S), so this inverts
+                       Rnonlin to the auditory-filter-weighted distortion-to-signal ratio in dB. It is a monotone map of
+                       Rnonlin that does not saturate near R = 1 or R = 0, so steps along it are comparable at clean and
+                       at high-gain settings (a dB scale, like loudness). Used by clip_character as "apparent distortion".
+  predicted_rating(R)  the fitted rating curve (a + b R^c)/(a + R^c), 1 (very distorted) .. ~9 (undistorted), with de
+                       Santis' fit to his listening test, a = 0.1674, b = 9.063, c = 10.1 (it saturates at 1 for anything
+                       a guitar amp calls crunch, so the check uses pdl_db; the rating is reported for orientation).
+  gedlee_gm(T)         Geddes & Lee (2003), "Auditory perception of nonlinear distortion - theory", AES 115th convention:
+                       Gm = sqrt( integral_-1^1 cos^2(pi x / 2) (T''(x))^2 dx ) for a static transfer curve T on [-1, 1].
+                       Only meaningful for a memoryless nonlinearity: used to validate the model on known curves.
+  lufs(y)              ITU-R BS.1770-4 integrated loudness (pyloudnorm; falls back to an in-module K-weighting + gating).
+  specific_loudness    a Zwicker-type model (Zwicker & Fastl, Psychoacoustics, ch. 8): 0.1-Bark bands from the spectrum
+                       (Zwicker's critical-band rate, Traunmuller's formula), excitation spread with Terhardt's slopes
+                       (27 dB/Bark below, 24 + 230/f - 0.155 L dB/Bark above: Terhardt's
+                       0.2 L refit so the model reproduces the sone scale, 1 / 3.8 / 15 / 74 sone at 40 / 60 / 80 / 100 dB), threshold in quiet (Terhardt 1979), specific
+                       loudness N' = 0.08 (E_TQ/E_0)^0.23 [(0.5 + 0.5 E/E_TQ)^0.23 - 1] sone/Bark. Calibrated so a 1 kHz
+                       tone at 40 dB SPL is 1 sone. Levels: a full-scale sine is 100 dB SPL after the signal has been set
+                       to LISTEN_LUFS (-20 LUFS, about 80 dB SPL: loud practice level), so the texture numbers do not
+                       depend on the plug-in's output level.
+  sharpness(y)         DIN 45692 (g(z) = 1 up to 15.8 Bark, 0.85 + 0.15 exp(0.42 (z - 15.8)) above) and Aures (1985)
+                       (N' weighted by exp(0.171 z), over ln(0.05 N + 1)), in acum, both calibrated so 1 kHz critical-band
+                       noise (920-1080 Hz) at 60 dB SPL is 1.00 acum; per 100 ms frame, loudness-weighted mean over the
+                       frames within 20 dB of the loudest.
+  roughness(y)         an estimate after Daniel & Weber (1997), "Psychoacoustical roughness: implementation of an optimized
+                       model", Acustica 83: 47 gammatone bands 0.5 Bark apart, each band's Hilbert envelope through a
+                       modulation band-pass peaking at 70 Hz, modulation depth m = rms of the filtered envelope over the
+                       envelope's mean (capped at 1), specific roughness (g(z) m k_{i-2} k_i)^2 with k the correlation of
+                       neighbouring bands' filtered envelopes, summed; calibrated so a 1 kHz tone at 60 dB, 100 % amplitude
+                       modulated at 70 Hz, is 1.00 asper. Simplified (one modulation filter for all bands, smooth g(z)),
+                       so it is an estimate: reported, not gated.
+  (texture, for clip_character: crest_db, harmonic_spread_db, note_attack_db, roughness and sharpness on the cab-on output,
+   and difference_R, the audibility of the difference between two outputs; below are waveform measures kept for reference
+   that do not survive a cab's filtering)
+  flat_top(y, f)       flat-topping of a steady sine's output: the share of each cycle within 10 % (of peak-to-peak) of
+                       the cycle's extreme, averaged over both polarities. A sine is 0.205, a soft clipper rises toward
+                       ~0.4, a hard clipper toward 0.5 (a square).
+  high_harmonic_db     the share of the harmonic power (harmonics 2..N up to 10 kHz) carried by harmonics 5 and above, dB.
+                       A hard clipper's harmonics fall as 1/k, a soft clipper's much faster, at equal total.
+
+Validation: `perceptual.py --selftest` runs the known cases (tanh at rising drive; a hard and a soft clipper set to equal
+THD; Gm of x + x^3; the loudness/sharpness/roughness calibration points) and prints PASS/FAIL. What it checks, and why, is
+in selftest() below.
+"""
+
+import numpy as np
+from functools import lru_cache
+from scipy.signal import lfilter, butter, sosfilt, hilbert
+
+LISTEN_LUFS = -20.0       # every signal is set to this loudness before the loudness-model texture measures
+FS_SINE_SPL = 100.0       # a full-scale sine (peak 1.0) = this many dB SPL in the texture measures
+
+# ------------------------------------------------------------------ helpers
+def erb_n(f): return 24.7 * (4.37 * f / 1000 + 1)                       # Glasberg & Moore (1990)
+def erb_rate(f): return 21.4 * np.log10(4.37 * f / 1000 + 1)
+def erb_rate_inv(e): return (10 ** (e / 21.4) - 1) * 1000 / 4.37
+def bark(f): return 26.81 * f / (1960 + f) - 0.53                        # Traunmuller (1990)
+def bark_inv(z): return 1960 * (z + 0.53) / (26.28 - z)
+
+def peaq_weight_db(f):
+    """ITU-R BS.1387 outer- and middle-ear weighting (dB), f in Hz"""
+    k = np.maximum(np.asarray(f, float), 10.0) / 1000
+    return -0.6 * 3.64 * k ** -0.8 + 6.5 * np.exp(-0.6 * (k - 3.3) ** 2) - 1e-3 * k ** 3.6
+
+def zero_phase_eq(y, sr, gain_db_fn):
+    n = len(y); N = 1 << int(np.ceil(np.log2(n + 1)))
+    Y = np.fft.rfft(y, N); f = np.fft.rfftfreq(N, 1 / sr)
+    return np.fft.irfft(Y * 10 ** (gain_db_fn(f) / 20), N)[:n]
+
+def gammatone_bank(y, sr, fcs, order=4):
+    """4th-order gammatone filters 1.019 ERB_N wide, as a cascade of complex one-pole filters (Hohmann 2002, Acta Acustica
+    88: numerically stable at any centre frequency; scipy's expanded polynomial form is not at 50 Hz). Unity gain at fc;
+    the real output is 2 Re of the analytic band signal."""
+    y = np.asarray(y, float); out = np.empty((len(fcs), len(y)))
+    for i, fc in enumerate(fcs):
+        bw = 1.019 * erb_n(fc); p = np.exp(-2 * np.pi * bw / sr) * np.exp(2j * np.pi * fc / sr)
+        z = y.astype(complex)
+        for _ in range(order): z = lfilter([1 - abs(p)], [1, -p], z)
+        out[i] = 2 * z.real
+    return out
+
+def rnonlin_fcs(n=40, lo=50.0, hi=19739.0):
+    return erb_rate_inv(np.linspace(erb_rate(lo), erb_rate(hi), n))
+
+# ------------------------------------------------------------------ Rnonlin
+def rnonlin(ref, y, sr=48000, frame_ms=30.0, lag_ms=10.0, n_filters=40, gate_db=40.0, detail=False):
+    """Tan et al. (2004) Rnonlin of the distorted y against the undistorted ref (same length, time aligned)."""
+    ref = np.asarray(ref, float); y = np.asarray(y, float); n = min(len(ref), len(y)); ref, y = ref[:n], y[:n]
+    hi = min(19739.0, 0.45 * sr)
+    fcs = rnonlin_fcs(n_filters, 50.0, hi)
+    X = gammatone_bank(zero_phase_eq(ref, sr, peaq_weight_db), sr, fcs)
+    Yb = gammatone_bank(zero_phase_eq(y, sr, peaq_weight_db), sr, fcs)
+    L = int(round(frame_ms * sr / 1000)); lag = int(round(lag_ms * sr / 1000)); nf = n // L
+    if nf < 3: raise ValueError("signal too short for Rnonlin")
+    # reference level per frame (all filters): the gate
+    fr_lvl = 10 * np.log10(np.mean(ref[:nf * L].reshape(nf, L) ** 2, 1) + 1e-30)
+    use = np.flatnonzero(fr_lvl > fr_lvl.max() - gate_db); use = use[(use >= 1) & (use < nf - 1)]
+    N = 1 << int(np.ceil(np.log2(3 * L + L)))
+    Xmax = np.zeros((len(fcs), len(use))); Lev = np.zeros_like(Xmax)
+    for j in range(len(fcs)):
+        x = X[j]; yy = Yb[j]
+        segx = np.stack([x[(i - 1) * L:(i + 2) * L] for i in use])           # three frames around frame i
+        segy = np.stack([yy[i * L:(i + 1) * L] for i in use])
+        # cross-correlation c[eta] = sum_m y(m) x(m + L + eta), m over the frame: lags -lag..+lag
+        C = np.fft.irfft(np.fft.rfft(segx, N, axis=1) * np.conj(np.fft.rfft(segy, N, axis=1)), N, axis=1)
+        etas = np.arange(-lag, lag + 1); C = C[:, L + etas]
+        cs = np.concatenate([np.zeros((len(use), 1)), np.cumsum(segx ** 2, 1)], 1)
+        ex = cs[:, L + etas + L] - cs[:, L + etas]                               # energy of x over the shifted window
+        ey = np.sum(segy ** 2, 1, keepdims=True)
+        r = C / np.sqrt(ex * ey + 1e-300)
+        Xmax[j] = np.max(r, 1)
+        Lev[j] = 10 * np.log10(ey[:, 0] / L + 1e-30)
+    rel = Lev - Lev.max(0, keepdims=True)
+    w = np.clip((rel + 80.0) / 40.0, 0.0, 1.0)
+    per_frame = np.sum(w * np.clip(Xmax, 0, 1), 0) / np.maximum(np.sum(w, 0), 1e-12)
+    R = float(np.mean(per_frame))
+    if detail: return R, per_frame, fcs, Xmax
+    return R
+
+def pdl_db(R):
+    R = float(np.clip(R, 1e-6, 1 - 1e-12)); return 10 * np.log10(1 / R ** 2 - 1)
+
+def predicted_rating(R, a=0.1674, b=9.063, c=10.1):
+    Rc = max(R, 0) ** c; return (a + b * Rc) / (a + Rc)
+
+# ------------------------------------------------------------------ GedLee
+def gedlee_gm(T, n=20001):
+    x = np.linspace(-1, 1, n); h = x[1] - x[0]; t = T(x)
+    d2 = np.gradient(np.gradient(t, h), h)
+    return float(np.sqrt(np.trapezoid(np.cos(np.pi * x / 2) ** 2 * d2 ** 2, x)))
+
+# ------------------------------------------------------------------ loudness (BS.1770)
+def lufs(y, sr=48000):
+    y = np.asarray(y, float)
+    try:
+        import pyloudnorm
+        v = pyloudnorm.Meter(sr).integrated_loudness(y)
+        return float(v) if np.isfinite(v) else -200.0
+    except ImportError:
+        pass
+    # BS.1770-4 K-weighting (pre-filter + RLB) at 48 kHz coefficients, recomputed for sr by the bilinear designs below
+    from scipy.signal import bilinear
+    def shelf(fc, G, Q):
+        A = 10 ** (G / 40); w = 2 * np.pi * fc / sr; al = np.sin(w) / (2 * Q); c = np.cos(w)
+        b = [A * ((A + 1) + (A - 1) * c + 2 * np.sqrt(A) * al), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - 2 * np.sqrt(A) * al)]
+        a = [(A + 1) - (A - 1) * c + 2 * np.sqrt(A) * al, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - 2 * np.sqrt(A) * al]
+        return np.array(b) / a[0], np.array(a) / a[0]
+    b1, a1 = shelf(1681.97, 3.99984, 0.7071752)
+    z = lfilter(b1, a1, y); z = sosfilt(butter(2, 38.13547, "hp", fs=sr, output="sos"), z)
+    if z.ndim == 2: z = z
+    blk = int(0.4 * sr); hop = int(0.1 * sr); ms = np.array([np.mean(z[i:i + blk] ** 2, axis=0).sum() if z.ndim == 2 else np.mean(z[i:i + blk] ** 2) for i in range(0, len(z) - blk + 1, hop)])
+    l = -0.691 + 10 * np.log10(ms + 1e-30); g = ms[l > -70]
+    if not len(g): return -200.0
+    rel = -0.691 + 10 * np.log10(g.mean()) - 10; g2 = ms[(l > -70) & (l > rel)]
+    return float(-0.691 + 10 * np.log10(g2.mean()))
+
+def set_lufs(y, target=LISTEN_LUFS, sr=48000):
+    l = lufs(y, sr); return y * 10 ** ((target - l) / 20) if l > -150 else y
+
+# ------------------------------------------------------------------ Zwicker-type specific loudness
+DZ = 0.1
+Z = np.arange(DZ / 2, 24.0, DZ)            # band centres, Bark
+
+def threshold_quiet_db(f):
+    k = np.maximum(np.asarray(f, float), 20.0) / 1000
+    return 3.64 * k ** -0.8 - 6.5 * np.exp(-0.6 * (k - 3.3) ** 2) + 1e-3 * k ** 4
+
+def _band_power(Y2, fr):
+    """power per 0.1-Bark band (linear, SPL-calibrated intensity re 1e-12)"""
+    zb = bark(np.maximum(fr, 1.0)); idx = np.floor(zb / DZ).astype(int); ok = (idx >= 0) & (idx < len(Z)) & (fr >= 20)
+    P = np.zeros(Y2.shape[:-1] + (len(Z),))
+    if Y2.ndim == 1: np.add.at(P, idx[ok], Y2[ok])
+    else:
+        for r in range(Y2.shape[0]): np.add.at(P[r], idx[ok], Y2[r, ok])
+    return P
+
+def _spread(P):
+    """excitation (intensity) per band from band powers, Terhardt slopes"""
+    fz = bark_inv(Z); L = 10 * np.log10(P + 1e-30)
+    dz = Z[None, :] - Z[:, None]                                           # [source, target]
+    out = np.zeros_like(P)
+    for r in range(P.shape[0]) if P.ndim == 2 else [None]:
+        p = P if r is None else P[r]; l = L if r is None else L[r]
+        up = (24 + 230 / fz - SLOPE_K * np.maximum(l, 0))[:, None]          # dB per Bark, falling, above the source
+        att = np.where(dz >= 0, up * dz, 27.0 * (-dz))
+        e = (p[:, None] * 10 ** (-np.maximum(att, 0) / 10)).sum(0)
+        if r is None: out = e
+        else: out[r] = e
+    return out
+
+SLOPE_K = 0.155    # Terhardt's 0.2 dB/Bark per dB, refit so the model gives Zwicker's sone scale (1/3.8/15/74 sone at 40/60/80/100 dB)
+_NCAL = [1.0]
+def _nprime(E):
+    etq = 10 ** (threshold_quiet_db(bark_inv(Z)) / 10)
+    n = 0.08 * etq ** 0.23 * ((0.5 + 0.5 * E / etq) ** 0.23 - 1)
+    return np.maximum(n, 0) * _NCAL[0]
+
+def _spectra(y, sr, frame_s=0.1):
+    """per-frame power spectra in SPL-calibrated intensity units (a full-scale sine = FS_SINE_SPL dB)"""
+    n = int(frame_s * sr); k = max(1, len(y) // n); fr = np.fft.rfftfreq(n, 1 / sr)
+    seg = y[:k * n].reshape(k, n) * np.hanning(n)
+    Y2 = np.abs(np.fft.rfft(seg, axis=1)) ** 2 * (2 / (np.sum(np.hanning(n) ** 2) * n)) * n   # mean-square per bin
+    Y2 = Y2 / 0.5 * 10 ** (FS_SINE_SPL / 10)                                # sine of peak 1 (ms 0.5) -> FS_SINE_SPL
+    return Y2, fr
+
+def specific_loudness(y, sr=48000, frame_s=0.1, calibrated=True):
+    Y2, fr = _spectra(np.asarray(y, float), sr, frame_s)
+    return _nprime(_spread(_band_power(Y2, fr)))
+
+def total_loudness(Np): return Np.sum(-1) * DZ
+
+def _g_din(z): return np.where(z < 15.8, 1.0, 0.85 + 0.15 * np.exp(0.42 * (z - 15.8)))
+_SCAL = {"din": 1.0, "aures": 1.0}
+
+def _sharp_frames(Np, kind):
+    N = total_loudness(Np)
+    if kind == "din": s = 0.11 * (Np * _g_din(Z) * Z).sum(-1) * DZ / np.maximum(N, 1e-9)
+    else: s = 0.11 * 0.078 * (Np * np.exp(0.171 * Z)).sum(-1) * DZ / np.log(0.05 * np.maximum(N, 1e-9) + 1)
+    return s * _SCAL[kind], N
+
+def sharpness(y, sr=48000, kind="din", level_set=True):
+    """loudness-weighted mean sharpness (acum) over the frames within 20 dB (in sone: 1/4) of the loudest"""
+    y = set_lufs(np.asarray(y, float), LISTEN_LUFS, sr) if level_set else np.asarray(y, float)
+    s, N = _sharp_frames(specific_loudness(y, sr), kind)
+    use = N > 0.25 * N.max()
+    return float(np.sum(s[use] * N[use]) / np.sum(N[use]))
+
+def loudness_sone(y, sr=48000, level_set=False):
+    y = set_lufs(np.asarray(y, float), LISTEN_LUFS, sr) if level_set else np.asarray(y, float)
+    N = total_loudness(specific_loudness(y, sr)); return float(np.median(N[N > 0.25 * N.max()]))
+
+def _tone(f, spl, dur=1.0, sr=48000):
+    t = np.arange(int(dur * sr)) / sr; return 10 ** ((spl - FS_SINE_SPL) / 20) * np.sin(2 * np.pi * f * t)
+
+def _cb_noise(lo, hi, spl, dur=1.0, sr=48000, seed=3):
+    rng = np.random.default_rng(seed); n = int(dur * sr); X = np.fft.rfft(rng.standard_normal(n)); f = np.fft.rfftfreq(n, 1 / sr)
+    X[(f < lo) | (f > hi)] = 0; x = np.fft.irfft(X, n); x *= np.sqrt(0.5) / np.sqrt(np.mean(x ** 2))
+    return x * 10 ** ((spl - FS_SINE_SPL) / 20)
+
+@lru_cache(None)
+def _calibrate():
+    _NCAL[0] = 1.0
+    n1 = total_loudness(specific_loudness(_tone(1000, 40))).mean(); _NCAL[0] = 1.0 / n1
+    _SCAL["din"] = _SCAL["aures"] = 1.0
+    ref = _cb_noise(920, 1080, 60)
+    for k in ("din", "aures"):
+        _SCAL[k] = 1.0 / sharpness(ref, level_set=False, kind=k)
+    return dict(n_cal=_NCAL[0], s_cal=dict(_SCAL))
+
+# ------------------------------------------------------------------ roughness (estimate)
+_RCAL = [1.0]
+def _rough_raw(y, sr=48000):
+    zc = np.arange(0.5, 24.0, 0.5); fcs = bark_inv(zc); fcs = fcs[fcs < 0.45 * sr]; zc = zc[:len(fcs)]
+    B = gammatone_bank(y, sr, fcs)
+    env = np.abs(hilbert(B, axis=1))
+    sos = butter(2, [32.0, 150.0], "bandpass", fs=sr, output="sos")            # modulation band-pass, peak near 70 Hz
+    cut = int(0.1 * sr)
+    fe = sosfilt(sos, env, axis=1)[:, cut:]; em = env[:, cut:].mean(1)
+    m = np.minimum(np.sqrt(np.mean(fe ** 2, 1)) * np.sqrt(2) / np.maximum(em, 1e-12), 1.0)
+    # (only bands carrying sound: an envelope 60 dB under the loudest band adds nothing)
+    lv = 20 * np.log10(em + 1e-30); m = np.where(lv > lv.max() - 60, m, 0.0)
+    def corr(a, b):
+        a = a - a.mean(); b = b - b.mean(); return float(np.sum(a * b) / np.sqrt(np.sum(a * a) * np.sum(b * b) + 1e-300))
+    k = np.ones(len(zc))
+    for i in range(len(zc)):
+        ka = corr(fe[i], fe[i - 2]) if i >= 2 else 1.0
+        kb = corr(fe[i], fe[i + 2]) if i + 2 < len(zc) else 1.0
+        k[i] = max(ka, 0) * max(kb, 0)
+    g = np.interp(zc, [0, 2.5, 6, 10, 14, 18, 24], [0.6, 0.8, 1.0, 1.0, 0.9, 0.75, 0.6])
+    return float(np.sum((g * m * k) ** 2) * 0.5)
+
+def roughness(y, sr=48000, level_set=True):
+    y = set_lufs(np.asarray(y, float), LISTEN_LUFS, sr) if level_set else np.asarray(y, float)
+    return _rough_raw(y, sr) * _RCAL[0]
+
+@lru_cache(None)
+def _calibrate_rough():
+    t = np.arange(48000) / 48000
+    x = 10 ** ((60 - FS_SINE_SPL) / 20) * (1 + np.cos(2 * np.pi * 70 * t)) / 1.0 * np.sin(2 * np.pi * 1000 * t) / np.sqrt(1.5)
+    _RCAL[0] = 1.0 / _rough_raw(x)
+    return _RCAL[0]
+
+# ------------------------------------------------------------------ waveform texture
+FLAT_TOL = 0.03   # flat-topping: the share of each cycle within 3 % of peak-to-peak of its extremes (see calibrate_texture)
+def _steady(y, sr, t0=0.6, t1=1.6):
+    y = np.asarray(y, float)[int(t0 * sr):int(t1 * sr)]; return y - y.mean()
+
+def flat_top(y, f, sr=48000, tol=FLAT_TOL):
+    """share of each cycle within tol (of peak-to-peak) of the cycle's extreme, both polarities averaged; per cycle"""
+    y = _steady(y, sr); P = sr / f; nc = int(len(y) / P) - 1; vals = []
+    for c in range(nc):
+        s = y[int(round(c * P)):int(round((c + 1) * P))]
+        hi, lo = s.max(), s.min(); pp = hi - lo
+        if pp <= 0: continue
+        vals.append(0.5 * (np.mean(s > hi - tol * pp) + np.mean(s < lo + tol * pp)))
+    return float(np.median(vals)) if vals else 0.0
+
+def harmonics(y, f, sr=48000, fmax=10000.0):
+    y = _steady(y, sr); Y = np.abs(np.fft.rfft(y * np.blackman(len(y)))) ** 2; fr = np.fft.rfftfreq(len(y), 1 / sr)
+    return np.array([Y[np.abs(fr - k * f) < 5].sum() for k in range(1, int(min(fmax, sr / 2 - 10) / f) + 1)])
+
+def high_harmonic_db(y, f, sr=48000, k0=5):
+    H = harmonics(y, f, sr); return float(10 * np.log10(H[k0 - 1:].sum() / max(H[1:].sum(), 1e-30) + 1e-30))
+
+def thd_db(y, f, sr=48000):
+    H = harmonics(y, f, sr); return float(10 * np.log10(H[1:].sum() / H[0] + 1e-30))
+
+
+def led_clip(v, c, k=0.05):
+    """an asymmetric diode-type clipper (two LED drops on the positive swing, one on the negative): a sharp exponential knee
+    k (in units of c) into a flat top, like a diode shunt into a low impedance"""
+    hi, lo = 2 * c, -c; kk = k * c
+    up = np.maximum(v - (hi - kk), 0); dn = np.maximum((lo + kk) - v, 0)
+    return np.where(up > 0, hi - kk * np.exp(-up / kk), np.where(dn > 0, lo + kk * np.exp(-dn / kk), v))
+
+def calibrate_texture(target_pdls=(0.0, 6.0), alphas=(0, 0.2, 0.4, 0.6, 0.8, 1.0), verbose=True):
+    """The calibration behind amp-sanity's clip_character texture rules (its block comment has the numbers). A synthetic Clip: a soft stage tanh(g x)/g, then an LED-type
+    clipper (led_clip) whose threshold falls from far above the soft stage's output (alpha 0: soft only) to 0.15 of that output's
+    peak (alpha 1: mostly LED clipping), the soft gain g re-solved at each alpha so the guitar-like phrase's pdl stays at the
+    target (Clay's "hold the apparent distortion, change how you get it"). Texture per alpha: DIN sharpness of the phrase, and
+    flat-topping and high-harmonic share of a 196 Hz sine at the phrase's peak through the same clipper. Returns the rows; the
+    minimums are read at the alpha where sharpness has risen one JND (10 %)."""
+    x = _guitarish(); sr = 48000; s = 0.5 * np.sin(2 * np.pi * 196 * np.arange(2 * sr) / sr); rows = []
+    def chain(v, g, a, pk):
+        u = np.tanh(g * v) / g
+        c = (1e3 if a == 0 else pk * (0.15 + 0.85 * (1 - a) ** 2) / 2)
+        return led_clip(u, c) if a > 0 else u
+    for tp in target_pdls:
+        for a in alphas:
+            lo, hi = 0.05, 200.0
+            for _ in range(16):
+                g = np.sqrt(lo * hi); pk = np.tanh(g * 0.5) / g
+                if pdl_db(rnonlin(x, chain(x, g, a, pk))) > tp: hi = g
+                else: lo = g
+            g = np.sqrt(lo * hi); pk = np.tanh(g * 0.5) / g; yx = chain(x, g, a, pk); ys = chain(s, g, a, pk)
+            r = dict(pdl_target=tp, alpha=a, g=g, pdl=pdl_db(rnonlin(x, yx)), sharp=sharpness(yx), flat=flat_top(ys, 196),
+                     flat10=flat_top(ys, 196, tol=0.1), hh=high_harmonic_db(ys, 196), thd=thd_db(ys, 196))
+            rows.append(r)
+            if verbose: print("  " + "  ".join(f"{k} {v:.3f}" if isinstance(v, float) else f"{k} {v}" for k, v in r.items()), flush=True)
+    return rows
+
+def transfer(x, y, sr=48000, nfft=8192):
+    """the complex small-signal transfer y/x (Welch cross-spectrum over the auto-spectrum), as a function of frequency"""
+    from scipy.signal import csd, welch
+    f, pxy = csd(x, y, fs=sr, nperseg=nfft); _, pxx = welch(x, fs=sr, nperseg=nfft)
+    H = pxy / np.maximum(pxx, 1e-30)
+    return lambda fq: np.interp(fq, f, H.real) + 1j * np.interp(fq, f, H.imag)
+
+def harmonic_phasors(y, f, sr=48000, fmax=10000.0):
+    """complex amplitudes of the harmonics of a steady tone of integer frequency f over 0.6-1.6 s (exact DFT bins)"""
+    y = _steady(y, sr); n = len(y); t = np.arange(n) / sr; K = int(min(fmax, sr / 2 - 10) / f)
+    return np.array([2 * np.mean(y * np.exp(-2j * np.pi * k * f * t)) for k in range(1, K + 1)])
+
+def equalised_cycle(y, f, H, sr=48000, fmax=10000.0, n=2048):
+    """one cycle of the steady tone with the amp's linear response taken back out: each harmonic divided by H(k f) / H(f)
+    (H from transfer(), the same setting at a linear level). What is left is the shape the nonlinearity made, without the tone
+    stack's, the presence's or the power section's tilt and phase turning a flat top into a slope."""
+    c = harmonic_phasors(y, f, sr, fmax); k = np.arange(1, len(c) + 1); h = H(k * f); h = h / h[0]
+    c = c / np.where(np.abs(h) > 1e-3, h, 1e-3); ph = 2 * np.pi * np.arange(n) / n
+    return np.real(sum(c[i] * np.exp(1j * (i + 1) * ph) for i in range(len(c))))
+
+def flat_top_cycle(cyc, tol=FLAT_TOL):
+    hi, lo = cyc.max(), cyc.min(); pp = hi - lo
+    return float(0.5 * (np.mean(cyc > hi - tol * pp) + np.mean(cyc < lo + tol * pp))) if pp > 0 else 0.0
+
+def texture_eq(y, f, H, sr=48000, k0=5):
+    """flat-topping and the high-harmonic share of a steady tone, the amp's linear response taken out (equalised_cycle)"""
+    c = harmonic_phasors(y, f, sr); k = np.arange(1, len(c) + 1); h = H(k * f); h = h / h[0]
+    p = np.abs(c / np.where(np.abs(h) > 1e-3, h, 1e-3)) ** 2
+    return flat_top_cycle(equalised_cycle(y, f, H, sr)), float(10 * np.log10(p[k0 - 1:].sum() / max(p[1:].sum(), 1e-30) + 1e-30))
+
+def crest_db(y, sr=48000, win=0.05):
+    """flat-topping as heard: the median crest factor (peak over rms, dB) of the 50 ms frames within 20 dB of the loudest;
+    a squarer wave has the lower crest, and the crest survives a cab's filtering far better than the waveform's tops do"""
+    n = int(win * sr); k = len(y) // n; f = np.asarray(y[:k * n], float).reshape(k, n)
+    r = np.sqrt(np.mean(f ** 2, 1)) + 1e-30; pk = np.abs(f).max(1); lv = 20 * np.log10(r); use = lv > lv.max() - 20
+    return float(np.median(20 * np.log10(pk[use] / r[use])))
+
+def harmonic_spread_db(y, f, sr=48000, lo=1000.0, hi=4000.0):
+    """harmonic spread within the band a guitar cab passes: the power of the harmonics between lo and hi (1-4 kHz) over that
+    of the harmonics 2.. below lo, dB (a steady tone through the amp, cab on)"""
+    H = harmonics(y, f, sr, fmax=hi); k = np.arange(1, len(H) + 1) * f
+    return float(10 * np.log10(H[(k >= lo) & (k <= hi)].sum() / max(H[1:][k[1:] < lo].sum(), 1e-30) + 1e-30))
+
+def note_attack_db(y, sr=48000):
+    """per-note attack shape of a held chord: the first 30 ms over 100-400 ms, dB"""
+    n = int(0.01 * sr); k = len(y) // n; e = 10 * np.log10(np.mean(np.asarray(y[:k * n], float).reshape(k, n) ** 2, 1) + 1e-30); t = np.arange(k) * 0.01
+    return float(e[t < 0.03].mean() - e[(t >= 0.1) & (t < 0.4)].mean())
+
+def clip_metrics(y, yl, s, ch, f=196, sr=48000):
+    """everything amp_sanity's clip_character reads from one setting, all as heard (cab on): y the guitar DI's output, yl the
+    same at the linear level scaled back (Rnonlin's reference), s a steady hard-picked tone of f Hz, ch a held chord. Module
+    level, so a process pool can run it."""
+    _calibrate(); _calibrate_rough(); r = rnonlin(yl, y, sr)
+    return dict(R=r, pdl=pdl_db(r), rating=predicted_rating(r), lufs=lufs(y, sr), sharp=sharpness(y, sr), aures=sharpness(y, sr, kind="aures"),
+                rough=roughness(y, sr), crest=crest_db(y, sr), spread=harmonic_spread_db(s, f, sr), attack=note_attack_db(ch, sr),
+                hh=high_harmonic_db(s, f, sr), thd=thd_db(s, f, sr))
+
+def difference_R(a, b, sr=48000):
+    """how audible the difference between two outputs of the same input is: Rnonlin of b against a (1 = the same; under the
+    thresholds of audibility in de Santis 2007 Table 5.2, 0.958-0.999, a listener hears the difference)"""
+    return rnonlin(a, b, sr)
+
+def pdl_of(y, yl, sr=48000):
+    return pdl_db(rnonlin(yl, y, sr))
+
+# ------------------------------------------------------------------ validation
+def _guitarish(sr=48000, dur=4.0, seed=1):
+    """a test phrase for the self-test: plucked-string-like decaying harmonic notes and a two-note chord"""
+    rng = np.random.default_rng(seed); t = np.arange(int(0.5 * sr)) / sr; out = []
+    for f in (110, 165, 220, 330, 147, 196, 247):
+        n = sum((0.7 ** k) * np.sin(2 * np.pi * f * (k + 1) * t + rng.uniform(0, 6.28)) for k in range(8))
+        out.append(n * np.exp(-t * 3) * np.minimum(1, t / 0.003))
+    t2 = np.arange(int(1.0 * sr)) / sr
+    ch = sum(sum((0.7 ** k) * np.sin(2 * np.pi * f * (k + 1) * t2) for k in range(6)) for f in (110, 165))
+    out.append(ch * np.exp(-t2 * 1.5) * np.minimum(1, t2 / 0.003))
+    x = np.concatenate(out); return 0.5 * x / np.abs(x).max()
+
+def selftest(verbose=True):
+    """Known cases. Returns the number of failures.
+    1. tanh(g x)/tanh(g) at rising drive g: Rnonlin falls and pdl_db rises monotonically (Tan et al. 2003/2004: ratings fall
+       steadily with the drive of a soft clipper).
+    2. hard clip vs soft clip at equal THD (on a 196 Hz sine, at 4 % and 25 % THD): the hard clipper has the lower Rnonlin
+       (heard as more distorted), the higher Gm, flatter tops and is sharper (Geddes & Lee 2003: higher-order products are
+       more audible; Tan, Moore & Zacharov 2003: THD does not rank clipping types the way listeners do). The high-harmonic
+       share is reported, not ranked: at 4 % THD the hard clipper's is 22 dB higher, but at 25 % a soft clipper driven that
+       hard is nearly square and its share is the higher (-9.2 vs -11.2 dB).
+    3. Gm of x + x^3 against the closed form sqrt(36 * (1/3 - 2/pi^2)) = 2.166 (the integral of cos^2(pi x/2) (6x)^2).
+    4. calibration points: 1 kHz tone at 40 dB = 1 sone, 1 kHz critical-band noise at 60 dB = 1 acum (DIN and Aures), and
+       1 kHz at 60 dB, 100 % AM at 70 Hz = 1 asper; and sharpness rises for a 4 kHz band against 1 kHz (Zwicker & Fastl:
+       about 3.3 acum at 4 kHz... our model is reported, the check is only the direction and > 2 acum).
+    5. loudness: the same signal 6 dB up reads 6.0 LU louder."""
+    _calibrate(); _calibrate_rough(); fails = 0; sr = 48000
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    x = _guitarish()
+    # 1
+    gs = [0.5, 1, 2, 4, 8, 16]; Rs = [rnonlin(x, np.tanh(g * x) / np.tanh(g)) for g in gs]
+    pd = [pdl_db(r) for r in Rs]
+    chk("tanh drive", all(b < a for a, b in zip(Rs, Rs[1:])) and all(b > a for a, b in zip(pd, pd[1:])),
+        "Rnonlin " + " ".join(f"{r:.3f}" for r in Rs) + " / pdl " + " ".join(f"{p:.1f}" for p in pd) + f" dB at drive {gs}")
+    # 2: equal THD, on the 196 Hz sine the THD is matched on (a steady tone: both clippers see the same level distribution; a
+    # decaying phrase or a chord would let the soft clipper's high gain distort the quiet parts too, a level-distribution effect)
+    s = 0.5 * np.sin(2 * np.pi * 196 * np.arange(int(2 * sr)) / sr)
+    soft = lambda v, g: np.tanh(g * v) / g
+    hard = lambda v, c: np.clip(v, -c, c)
+    for gsoft in (1.5, 6.0):
+        target = thd_db(soft(s, gsoft), 196); lo, hi = 0.01, 0.5
+        for _ in range(50):
+            c = 0.5 * (lo + hi)
+            if thd_db(hard(s, c), 196) > target: lo = c
+            else: hi = c
+        ch_ = 0.5 * (lo + hi); ys, yh = soft(s, gsoft), hard(s, ch_)
+        Rs_, Rh_ = rnonlin(s, ys), rnonlin(s, yh)
+        hs, hh = high_harmonic_db(ys, 196), high_harmonic_db(yh, 196)
+        fs_, fh = flat_top(ys, 196), flat_top(yh, 196)
+        ss, sh = sharpness(ys), sharpness(yh)
+        gms = gedlee_gm(lambda v: soft(v * 0.5, gsoft) / 0.5); gmh = gedlee_gm(lambda v: hard(v * 0.5, ch_) / 0.5)
+        chk(f"hard vs soft at equal THD ({target:.0f} dB)", Rh_ < Rs_ and sh > ss and gmh > gms and fh > fs_,
+            f"THD {target:.1f} / {thd_db(yh, 196):.1f} dB; Rnonlin soft {Rs_:.3f} hard {Rh_:.3f} (pdl {pdl_db(Rs_):.1f} / {pdl_db(Rh_):.1f} dB); "
+            f"high harmonics {hs:.1f} / {hh:.1f} dB; flat top {fs_:.3f} / {fh:.3f}; sharpness {ss:.3f} / {sh:.3f} acum; Gm {gms:.1f} / {gmh:.1f}")
+    # 3
+    gm = gedlee_gm(lambda v: v + v ** 3); want = np.sqrt(36 * (1 / 3 - 2 / np.pi ** 2))
+    chk("Gm of x + x^3", abs(gm - want) < 0.01, f"{gm:.3f} (closed form {want:.3f})")
+    # 4
+    n40 = total_loudness(specific_loudness(_tone(1000, 40))).mean(); n80 = total_loudness(specific_loudness(_tone(1000, 80))).mean()
+    chk("loudness calibration", abs(n40 - 1) < 0.02 and 13 < n80 < 19, f"1 kHz 40 dB = {n40:.2f} sone, 80 dB = {n80:.1f} sone (Zwicker: 16)")
+    s1 = sharpness(_cb_noise(920, 1080, 60), level_set=False); s4 = sharpness(_cb_noise(3700, 4400, 60), level_set=False)
+    sa = sharpness(_cb_noise(920, 1080, 60), level_set=False, kind="aures")
+    chk("sharpness calibration", abs(s1 - 1) < 0.02 and abs(sa - 1) < 0.02 and s4 > 2.0, f"1 kHz CB noise {s1:.2f} acum (Aures {sa:.2f}), 4 kHz {s4:.2f} acum")
+    t = np.arange(sr) / sr
+    am = 10 ** ((60 - FS_SINE_SPL) / 20) * (1 + np.cos(2 * np.pi * 70 * t)) * np.sin(2 * np.pi * 1000 * t) / np.sqrt(1.5)
+    am4 = 10 ** ((60 - FS_SINE_SPL) / 20) * (1 + np.cos(2 * np.pi * 4 * t)) * np.sin(2 * np.pi * 1000 * t) / np.sqrt(1.5)
+    r70 = roughness(am, level_set=False); r4 = roughness(am4, level_set=False); r0 = roughness(_tone(1000, 60), level_set=False)
+    chk("roughness calibration", abs(r70 - 1) < 0.02 and r4 < 0.3 and r0 < 0.05, f"70 Hz AM {r70:.2f} asper, 4 Hz AM {r4:.2f}, pure tone {r0:.3f}")
+    # 5
+    chk("BS.1770", abs((lufs(2 * x) - lufs(x)) - 6.02) < 0.05, f"+6.02 dB reads {lufs(2 * x) - lufs(x):+.2f} LU")
+    return fails
+
+if __name__ == "__main__":
+    import sys
+    if "--calibrate" in sys.argv:
+        _calibrate(); calibrate_texture(); sys.exit(0)
+    if "--selftest" in sys.argv:
+        f = selftest(); print(f"perceptual selftest: {f} failed"); sys.exit(f)
+    print(__doc__)

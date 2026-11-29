@@ -221,50 +221,6 @@
     }
    ]
   },
-  "clip": {
-   "measure": "saturation",
-   "contexts": [
-    {
-     "volume": 2,
-     "_limits": {
-      "min_compression_db": 2.0
-     }
-    },
-    {
-     "volume": 4
-    },
-    {
-     "volume": 6
-    },
-    {
-     "volume": 8,
-     "_limits": {
-      "min_distortion_db": 1.0,
-      "min_compression_db": 8.0
-     }
-    },
-    {
-     "volume": 10,
-     "_limits": {
-      "min_distortion_db": 0.0,
-      "min_compression_db": 8.0,
-      "max_step_share": 0
-     }
-    },
-    {
-     "volume": 7,
-     "treble": 3.6,
-     "cut": 2.7,
-     "master": 9,
-     "glass": 0,
-     "_limits": {
-      "min_distortion_db": 1.0,
-      "min_compression_db": 8.0
-     }
-    }
-   ],
-   "_note": "contexts where the amp alone already measures 15% THD or more at medium picking (Volume 8 and 10, Torn chime) are held to Clip's compression (+8 dB) and +1 dB of distortion, at most; below that, +2 dB and +4 dB (Volume 2: +2 dB of compression, its signals are small)"
-  },
   "sag": {
    "measure": "supply",
    "contexts": [
@@ -524,5 +480,50 @@
    "min_level_db": -1.0,
    "max_level_db": 1.0
   }
+ },
+ "clip_character": {
+  "knob": "clip",
+  "gain_knob": "volume",
+  "contexts": [
+   {
+    "name": "base (volume 3: clean, exempt from texture)",
+    "knobs": {}
+   },
+   {
+    "name": "edge (volume 5)",
+    "knobs": {
+     "volume": 5
+    }
+   },
+   {
+    "name": "crunch (volume 7)",
+    "knobs": {
+     "volume": 7
+    }
+   },
+   {
+    "name": "full (volume 10)",
+    "knobs": {
+     "volume": 10
+    }
+   },
+   {
+    "name": "Torn chime (volume 7, master 9)",
+    "knobs": {
+     "volume": 7,
+     "treble": 3.6,
+     "cut": 2.7,
+     "master": 9,
+     "glass": 0
+    }
+   },
+   {
+    "name": "low master (volume 8, master 4)",
+    "knobs": {
+     "volume": 8,
+     "master": 4
+    }
+   }
+  ]
  }
 }

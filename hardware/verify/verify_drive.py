@@ -25,9 +25,9 @@ def run(mode="bursts", drive=5, fuzz=0, level=5):
     u, spans = amp_pluck(F0, 0.5, 0.75) if mode == "pluck" else bursts()
     np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(u)) / FS, u], fmt="%.9e"); u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
     x = clamp(drive / 10, 0, 1); t = expLaw(x, 245.4)   # the Drive pot's smooth law, 0.06 at half way (Rindu.h)
-    rt, rb = 100e3 * (1 - t) + 1e-3, 13e3 + 100e3 * t
+    rt, rb = 100e3 * (1 - t) + 1e-3, 13.7e3 + 100e3 * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u) / FS:.6f}", RT=rt, RB=rb, BLEND=clamp(fuzz / 10, 0, 1), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u) / FS:.6f}", RT=rt, RB=rb, RLO2=9e3 * x + 1e-3, BLEND=clamp(fuzz / 10, 0, 1), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
         net = net.replace(f"__{k}__", str(v))
     open(os.path.join(d, "d.cir"), "w").write(net.replace(".include j201.lib", f".include {os.path.join(SP, 'j201.lib')}"))
     subprocess.run(["ngspice", "-b", "d.cir"], capture_output=True, timeout=6000, cwd=d)

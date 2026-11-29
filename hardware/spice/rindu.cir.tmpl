@@ -1,7 +1,7 @@
 * Rindu: the whole amp to the speaker, as built (J201 vendor model, ideal op-amp buffers, LED and junction diodes; the LM3886
 * is a behavioural block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
 * Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBASS, RBODY, CLIPIN (the Clip stage's lines), MAS,
-* RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off); input is a file read by
+* RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off), GCLAMP (its second gang: the converter's clamp, a fraction of 1.2 V); input is a file read by
 * the XSPICE filesource.
 .include j201.lib
 .model LEDU D(IS=__ISU__ N=__NU__ RS=1 CJO=10p)
@@ -18,7 +18,8 @@ J1 d1 g1 s1 J201
 RD1 dd d1 22k
 RS1 s1 0 100
 CS1 s1 0 470u
-* buffer (x kVolBuf, AC) -> 5.1k -> 5n -> Volume 47k log (1n across its top)
+* buffer (x kVolBuf, AC; and x Clip's gang B, a digital-pot divider at its input: KVOL carries both) -> 5.1k -> 5n -> Volume
+* 47k log (1n across its top)
 CB1 d1 d1a 10u
 RB1 d1a 0 10Meg
 EBUF1 b1 0 d1a 0 __KVOL__
@@ -36,7 +37,7 @@ J3 dd d2 f J201
 RF f 0 100k
 * Clip (v2.2), substituted by verify_rindu.py: CLIPIN is the stage (Clip above 0) or a plain buffer (Clip 0: the pot's switch
 * bypasses the stage; the TL072 buffer drives the stack). The stage: TL072 buffer -> 1u -> 39k / 4.7k -> the drive (OPA2134, its
-* gain G set by digital pots from Clip and Volume, +/-16.5 V swing) -> 4.7k -> node K: the LED strings to ground -> the makeup (M,
+* gain G set by digital pots from Clip and Volume, +/-16.5 V swing; gang B, the stage gain ahead of Volume, comes down as G rises) -> 4.7k -> node K: the LED strings to ground -> the makeup (M,
 * the same way) -> node X, into the stack
 EBUF3 fb 0 f 0 1
 __CLIPIN__
@@ -108,7 +109,7 @@ BREC rec 0 V=5*__KAMPA__*abs(I(VSNS))*V(railf)
 BCHG 0 env I=max(V(rec)-V(env),0)/2.2k
 CENV env 0 1u
 RENV env 0 100k
-BSINK adj 0 I=min(__GSAG__*V(env),1.2)/1000
+BSINK adj 0 I=min(__GSAG__*V(env),1.2*__GCLAMP__)/1000
 * power pair (4.7k drains, 1k per side, 6.8k tail) with the limiter across its drains: 4 junctions each way through 4.7k
 J6 qd1 ga qs1 J201
 J7 qd2 gb qs2 J201
@@ -149,10 +150,10 @@ CES spb 0 {5/(2*3.14159265358979*75*35.5556)}
 BX spx 0 V=V(spk)*__SPKN__
 Brailf railf 0 V=1/pow(1+pow(abs(V(spx))/__KRAIL__,8),0.125)
 BVS vs 0 V=V(spx)*V(railf)
-* Glass: speaker -> 9.1k + 100k reverse-audio -> node gfb -> 470R || 100n
+* Glass (2.2): speaker -> 1.47k + 100k (a digital pot on Rindu.h glassR's law) -> node gfb -> 100R || 470n
 RGL vs gfb __RGLASS__
-RFB gfb 0 470
-CFB gfb 0 100n
+RFB gfb 0 100
+CFB gfb 0 470n
 .options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12 itl4=200
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control

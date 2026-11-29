@@ -81,7 +81,7 @@
       }
     },
     {
-      "name": "everything at 10 (output +12)",
+      "name": "everything at 10 (output +12, the pedal and the 2.2 air too)",
       "knobs": {
         "volume": 10,
         "treble": 10,
@@ -100,7 +100,13 @@
         "decay": 10,
         "swell": 10,
         "output": 12,
-        "sag": 10
+        "sag": 10,
+        "drive": 10,
+        "fuzz": 10,
+        "level": 10,
+        "chfb": 10,
+        "age": 10,
+        "shimmer": 10
       }
     },
     {
@@ -177,6 +183,21 @@
       "name": "swell 6",
       "knobs": {
         "swell": 6
+      }
+    },
+    {
+      "name": "clip 6, volume 8 (Clip as character: gang B and the LEDs)",
+      "knobs": {
+        "clip": 6,
+        "volume": 8
+      }
+    },
+    {
+      "name": "sag 5, volume 7, master 9",
+      "knobs": {
+        "sag": 5,
+        "volume": 7,
+        "master": 9
       }
     }
   ]
