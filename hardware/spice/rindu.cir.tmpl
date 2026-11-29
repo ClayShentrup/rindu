@@ -22,7 +22,8 @@ RD1 dd d1 22k
 RS1D s1 s1b __RS1__
 RS1 s1b 0 100
 CS1 s1b 0 470u
-* buffer (x kVolBuf, AC; and x Clip's gang B, a digital-pot divider at its input: KVOL carries both) -> 5.1k -> 5n -> Volume
+* buffer (x kVolBuf, AC; x Clip's gang B, a digital-pot divider at its input; x Glass's makeup gang A, its share of V1's lost
+* gain by Volume (Rindu.h kGlMkShare): KVOL carries all three) -> 5.1k -> 5n -> Volume
 * 47k log (1n across its top)
 CB1 d1 d1a 10u
 RB1 d1a 0 10Meg
@@ -58,7 +59,8 @@ C3 s3 s4 220n
 RBODY s6b 0 __RBODY__
 RSL s3 s0 10k
 RLD s5 0 40k
-* Master and the divider (x kMix, 0.18 since 2.2), 3 Hz coupling into the first gate of the phase inverter
+* Master and the divider (x kMix, 0.18 since 2.2; x Glass's makeup gang B, the rest of V1's lost gain: KMIX carries both), 3 Hz
+* coupling into the first gate of the phase inverter
 EMX mx 0 s5 0 {__MAS__*__KMIX__}
 CMX mx gpi 0.53u
 RMX gpi b4 100k

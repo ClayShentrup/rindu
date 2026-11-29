@@ -25,7 +25,8 @@ def law11(t, x):   # Rindu.h law11: eleven points joined by a monotone cubic
     m0, m1 = sl(i), sl(i + 1); u2 = u * u; u3 = u2 * u
     return (2 * u3 - 3 * u2 + 1) * t[i] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * t[i + 1] + (u3 - u2) * m1
 VOLMAP = _table("kVolMap")
-GLMAKE = _table("kGlMakeDb")   # Rindu.h: Glass's makeup at the stack-to-PI divider (2.2 voicing)
+GLMAKE = _table("kGlMakeDb")   # Rindu.h: Glass's makeup (2.2 voicing)
+GLSHARE = _table("kGlMkShare")   # Rindu.h: its share at the stack-to-PI divider by Volume, the rest at the V1 buffer (KVOL)
 GLRS1, GLFROM = (float(v) for v in re.search(r"kGlRs1 = ([0-9.e]+), kGlRs1From = ([0-9.e]+);", _SRC).groups())   # Rindu.h: V1's source resistance at Glass 10, from where
 def glRs1(gl): t = clamp((gl - GLFROM) / (1 - GLFROM), 0, 1); return GLRS1 * t * t * (3 - 2 * t)   # Rindu.h glRs1   # Rindu.h: Volume's law above 3 read through this map (2.2 voicing)
 BASSLAW, CUTLAW, TREBLELAW = _table("kBassLaw"), _table("kCutLaw"), _table("kTrebleLaw")
@@ -78,9 +79,10 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     gsag = 1 - (1 - clamp(sag / 10, 0, 1)) ** 2 if sag >= 0.05 else 0   # the Sag pot (2.2: a digital pot on the law 1 - (1 - x)^2, Rindu.h sagLaw)
     nU, nD = 0.12 / 0.025852, 0.13 / 0.025852; isU, isD = 1e-3 / np.exp(2.15 / 0.12), 1e-3 / np.exp(2.75 / 0.13)
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
+    mk, sh = law11(GLMAKE, gl), law11(GLSHARE, clamp(volume / 10, 0, 1))   # Glass's two makeup gangs (Rindu.h glMkA, glMkB)
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
-                     MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb, KMIX=KMIX * 10 ** (law11(GLMAKE, gl) / 20), KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
+                     MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb * 10 ** ((1 - sh) * mk / 20), KMIX=KMIX * 10 ** (sh * mk / 20), KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
                      RGLASS=rglass, RS1=max(glRs1(gl), 1e-3), KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** 0.6 if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")

@@ -1335,7 +1335,7 @@ private:
     // fuzzed pedal's square edges into the LEDs folded and intermodulated down to 100-180 Hz (alias_music against the 32x
     // build, up to +6.2 dB over the masked threshold at Drive 5, Clip 10, Fuzz 7)
     bool clip2 = false; rsd::HalfbandFilter cUp, cDn;
-    int glJ = 0; double glW = 0, glMk = 1, glRsS = 0, glRsT = 0, aGlRs = 0.001; const double* tV1d0 = nullptr;
+    int glJ = 0; double glW = 0, glMkA = 1, glMkB = 1, glRsS = 0, glRsT = 0, aGlRs = 0.001; const double* tV1d0 = nullptr;
     // V1's source resistance follows Glass per sample (a 20 ms glide: stepped at each rebuild it left an HF burst at -12 dB re the
     // note on a Glass jump), its node and the drain's resting voltage with it (a DC servo at the buffer: the bias moves with the
     // degeneration, and its step thumped)
@@ -1384,6 +1384,14 @@ private:
     // whole of it at 10 (648 ohm at 9, where the glass point is judged)
     static double glRs1(double gl) { const double t = clampd((gl - kGlRs1From) / (1 - kGlRs1From), 0, 1); return kGlRs1 * t * t * (3 - 2 * t); }
     static constexpr double kGlMakeDb[11] = {0, 0, 0, 0, 0.54, 2.12, 3.77, 5.23, 6.37, 7.08, 7.37};   // measured: V1's gain loss at 1 kHz, small signal
+    // (2.2, the lead's ruling) the makeup is two gangs, at the buffer after V1 (A) and at the stack-to-phase-inverter divider
+    // (B), its share at B by Volume (a controller law, as Clip's): all of it at B up to Volume 5, so the Top Boost stage is
+    // driven less and the glass point (the JC-120's 0.65% at Volume 3) and Glass's cleaning at Volume 5 are as they were;
+    // easing to 0.45 at Volume 10. With all of it at B the power stage, pushed 7.4 dB harder at Volume 10, met the feedback's
+    // rising loop gain: medium-picking THD fell 2.6 dB per unit of Glass from 8 to 10 (the cliffs check, 5x its median); no
+    // law of the degeneration moved it (its top fell the same with the smoothstep, a straight law and the whole 686R from
+    // Glass 6); at 0.45 the worst unit is about 1.6 dB
+    static constexpr double kGlMkShare[11] = {1, 1, 1, 1, 1, 1, 0.951, 0.861, 0.744, 0.606, 0.45};
     static double glRs1Node(int k) { return kGlRs1 * k / (kGlN - 1); }
     // (2.2) the antialiased gates of the power pair, inside the Glass loop, lag it by a fraction of an inner sample (their
     // two-point average, as the coupling network passes it on); the pickoff's one pole gets a lead of that time,
@@ -1500,7 +1508,7 @@ private:
         // Volume, then the Top Boost stage and its follower; the wiper drives the gate (conducting when overdriven)
         // Clip's gang B at the buffer's input (unity with Clip at 0; it glides)
         if (sClipB != clipB) { sClipB += aClipI * (clipB - sClipB); if (std::abs(sClipB - clipB) < 1e-9) sClipB = clipB; }
-        const double vb = d1 * kVolBuf * sClipB, wOpen = vol.injV(vb);
+        const double vb = d1 * kVolBuf * sClipB * glMkA, wOpen = vol.injV(vb);
 #if RND_REFERENCE
         const double gw = jk::gateClamp(wOpen, vol.Zi, tb.a.vs);          // its gate current loads the network (blocking)
         vol.process(vb, -(wOpen - gw) / vol.Zi);
@@ -1523,7 +1531,7 @@ private:
         // tone stack (Body is its mid resistor), Master, then the phase inverter with the Glass feedback at its second gate
         const double st = stack.process(x);
         if (probe) probe[3] = st;
-        const double vg = mixHP.process(st * masS * kMix * glMk);
+        const double vg = mixHP.process(st * masS * kMix * glMkB);
         RND_LAP(STACK);
         // the loop (phase inverter -> power pair -> LM3886 -> speaker -> Glass) at LOS times the inner rate (RND_LOOP_OS,
         // prototype), its resamplers outside it, so the loop keeps no delay
@@ -1780,7 +1788,8 @@ private:
             // that would make it ring (the valve-era 91k + 1M into 4.7k || 10n, scaled: the same divider at full and the same pole)
             const double gl = clampd(p.glass / 10, 0, 1);
             { glRsT = glRs1(gl); if (force) { glRsS = glRsT; setRs1(glRsS); v1.prepare(FSI); adV1.reset(); }
-              glMk = std::pow(10.0, law11(kGlMakeDb, gl) / 20); }
+              const double mk = law11(kGlMakeDb, gl), sh = law11(kGlMkShare, clampd(p.volume / 10, 0, 1));
+              glMkA = std::pow(10.0, (1 - sh) * mk / 20); glMkB = std::pow(10.0, sh * mk / 20); }
             fbOn = gl > 0.01;
             // (2.2, second pass) the law: what the feedback does, 20 log10(1 + 3 T) with T the loop gain re Glass 10's (about 1.07),
             // rises evenly with the knob (the speaker's resonance, where the current drive raises the loop gain about three times,
