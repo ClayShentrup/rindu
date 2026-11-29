@@ -19,14 +19,12 @@ RDB dw 0 __RB__
 RSA dw xa 10k
 CA xa ga 1n
 RGA ga 0 1Meg
-* first stage: J201, 15k drain, 470R source, its drain into two J201 followers (10k), one for each stage that follows
+* first stage: J201, 15k drain, 470R source, its drain into a J201 follower (10k)
 XJA da ga sa J201MX
 RDA vdd da 15k
 RSSA sa 0 470
 XJFA vdd da fa J201MX
 RFA fa 0 10k
-XJFA2 vdd da fa2 J201MX
-RFA2 fa2 0 10k
 * overdrive: 10k -> 3.3n -> gate B (1M) -> the same stage again -> 820R + Drive's second gang (10k lin, RLO2) + 4.7n
 RSB fa xb 10k
 CB xb gb 3.3n
@@ -38,12 +36,28 @@ XJFB vdd db fb J201MX
 RFB fb 0 10k
 RLO fb lo {820+__RLO2__}
 CLO lo 0 4.7n
-* fuzz: 10k -> 1n -> gate F (1M) -> J201, 15k drain, source grounded -> follower -> 10k + 6.8n
-RSF fa2 xf 10k
+* fuzz (2.2 voicing, Royal Jelly-style: the same at every Drive): its own first stage from the input follower, 1u -> 82k / 18k ->
+* 10k -> 1n -> gate (1M) -> J201 15k / 470R -> follower; a TL072 inverter (ideal, AC-coupled 1u / 100k) -> 10k -> 1n -> gate F (1M)
+* -> J201, 33k drain, source grounded -> follower -> 10k + 6.8n; the output's TL072 inverting x4 makeup is in EOUT
+CFD s0 ftop 1u
+RFD1 ftop fw 82k
+RFD2 fw 0 18k
+RSA2 fw xa2 10k
+CA2 xa2 ga2 1n
+RGA2 ga2 0 1Meg
+XJA2 da2 ga2 sa2 J201MX
+RDA2 vdd da2 15k
+RSSA2 sa2 0 470
+XJFA2 vdd da2 fa2 J201MX
+RFA2 fa2 0 10k
+CFI fa2 fic 1u
+RFI fic 0 100k
+EINV fi 0 fic 0 -1
+RSF fi xf 10k
 CF xf gf 1n
 RGF gf 0 1Meg
 XJF df gf 0 J201MX
-RDF vdd df 15k
+RDF vdd df 33k
 XJFF vdd df ff J201MX
 RFF ff 0 10k
 RLF ff lf 10k
@@ -57,7 +71,7 @@ CDO oo lod 1u
 RDO lod 0 100k
 CDF of lfd 1u
 RDF2 lfd 0 100k
-EOUT out 0 VALUE={__LEVEL__*((1-__BLEND__)*V(lod)+__BLEND__*V(lfd))}
+EOUT out 0 VALUE={__LEVEL__*((1-__BLEND__)*V(lod)-__BLEND__*4*V(lfd))}
 .options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control

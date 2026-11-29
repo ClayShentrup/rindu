@@ -6,7 +6,8 @@ Prints each node's residual (after removing DC) relative to that node's signal, 
 THD of each burst in both simulations."""
 import numpy as np, subprocess, os, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__)); SP = os.path.join(H, "..", "spice")
-sys.path.insert(0, H); from verify_rindu import pluck as amp_pluck
+sys.path.insert(0, H); from verify_rindu import pluck as amp_pluck, _table, law11
+DRIVEMAP = _table("kDriveMap")   # Rindu.h Pedal: Drive's law read through this map (2.2 voicing)
 FS = 384000.0; F0 = 196.0
 def expLaw(x, b): return (b ** x - 1) / (b - 1)
 def taperA(x): return expLaw(x, 81.0)   # Rindu.h: a smooth audio law, 0.1 at half way
@@ -22,7 +23,7 @@ def bursts(levels=(-40, -22, -10, -4)):
 
 def build_net(drive=5, fuzz=0, level=5, tend=1.0):
     """the netlist (drive.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt)"""
-    x = clamp(drive / 10, 0, 1); t = expLaw(x, 245.4)   # the Drive pot's smooth law, 0.06 at half way (Rindu.h)
+    x = clamp(drive / 10, 0, 1); t = expLaw(law11(DRIVEMAP, x), 245.4)   # the Drive pot's smooth law, 0.06 at half way, through the map (Rindu.h)
     rt, rb = 100e3 * (1 - t) + 1e-3, 13.7e3 + 100e3 * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, BLEND=clamp(fuzz / 10, 0, 1), LEVEL=taperA(clamp(level / 10, 0, 1))).items():

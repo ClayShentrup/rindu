@@ -15,7 +15,7 @@ KLM = 0.15 * 0.28 / 0.18   # the LM3886's gain relative to v2.0 (Rindu.h kLM)
 KMIX = 0.18                # the stack -> phase inverter divider (Rindu.h kMix)
 def clamp(x, a, b): return max(a, min(b, x))
 def expLaw(x, b): return (b ** x - 1) / (b - 1)
-def lawVolume(x): return expLaw(x, 31.049) if x >= 0.3 else 0.06 * 10 ** ((4.6392 * (10 * x - 3) + 0.173 * (10 * x - 3) ** 2) / 20)   # Rindu.h (2.2: below 3, the slope at 3 carried on)
+def lawVolume(x): return expLaw(law11(VOLMAP, x), 31.049) if x >= 0.3 else 0.06 * 10 ** ((4.6392 * (10 * x - 3) + 0.173 * (10 * x - 3) ** 2) / 20)   # Rindu.h (2.2: below 3, the slope at 3 carried on)
 def taperMaster(x): return 0.1 + 1.8 * (x - 0.5) if x >= 0.7 else 0.46 * 10 ** (2.0 * (x - 0.7)) * min(1.0, x / 0.1)   # Rindu.h
 def law11(t, x):   # Rindu.h law11: eleven points joined by a monotone cubic
     k = clamp(x, 0, 1) * 10; i = min(9, int(k)); u = k - i
@@ -24,6 +24,7 @@ def law11(t, x):   # Rindu.h law11: eleven points joined by a monotone cubic
         return dr if j == 0 else dl if j == 10 else (0.0 if dl * dr <= 0 else 2 * dl * dr / (dl + dr))
     m0, m1 = sl(i), sl(i + 1); u2 = u * u; u3 = u2 * u
     return (2 * u3 - 3 * u2 + 1) * t[i] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * t[i + 1] + (u3 - u2) * m1
+VOLMAP = _table("kVolMap")   # Rindu.h: Volume's law above 3 read through this map (2.2 voicing)
 BASSLAW, CUTLAW, TREBLELAW = _table("kBassLaw"), _table("kCutLaw"), _table("kTrebleLaw")
 ATTEN, DRIVE, MAKEUP = (_table(n).reshape(11, 11) for n in ("kClipAttenDb", "kClipDriveDb", "kClipMakeupDb"))
 def _t11(t, volume, clip):   # Rindu.h table11: bilinear over [Volume unit][Clip unit]

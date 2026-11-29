@@ -115,9 +115,15 @@ constexpr double kVolDbPerUnit = 4.6392;   // d/dx of 20 log10((31.049^x - 1) / 
 // the straight 4.64, Volume's first number moved the loudness 4.1 dB at Master 10 where the rest of the knob, squeezed by the
 // power section, moves about 1.6 (the cliffs check: 2.6 times its median). Volume 0 is 1.6 dB louder than it was
 constexpr double kVolCurve = 0.173;
+// (2.2, voicing; the lead's ruling) above 3 the exponential law is read through this map (a monotone cubic; 3 and below as they
+// were, so the default chime is unchanged), so that at the default Master 7 the brief holds: clean up to about 5 (2.8% THD at
+// -18 dBFS), the edges tearing just past 6 (5%), Torn chime's tearing edge at 7-8 (8-13%), crunch at the top (17%). With the
+// plain law the edge came a number late (4.5% at 7, 9% at 8). Master sets how hard the power stage is hit: at Master 6 the top
+// is the edge of breakup (about 10%), at 8 and up it is hotter
+inline constexpr double kVolMap[11] = {0, 0.1, 0.2, 0.3, 0.43, 0.60, 0.69, 0.775, 0.86, 0.925, 1.0};
 inline double lawVolume(double x) {
     static const rsd::AudioTaper t = expTaper(31.049);
-    if (x >= 0.3) return t(x);
+    if (x >= 0.3) return t(law11(kVolMap, x));
     const double u = 10 * x - 3; return 0.06 * std::pow(10.0, (kVolDbPerUnit * u + kVolCurve * u * u) / 20);
 }
 // Master's law (v2.1): the 10% log law from 7 up; below 7, an even fall per number down to a fade at 0 (5 dB in 2.1, 4 dB
@@ -868,39 +874,41 @@ struct StringTable {
 // Signal path (hardware/README.md, "The pedal in front"; netlist hardware/spice/drive.cir, checked by verify_drive.py).
 // All on a 9 V rail (a 78L09 from the amp's 24 V), every pot 100k or less:
 //   input:  100n -> J201 follower (gate 1M to 4.5 V, source 10k) -> 1u -> Drive (100k, 6% log law, over 13.7k to ground, wiper)
-//   first stage: wiper -> 10k -> 1n -> gate (1M to ground) -> J201 stage (15k drain, 470R source), its drain into two J201
-//                followers (10k each), one for each of the two stages that follow, so neither loads the other
+//   first stage: wiper -> 10k -> 1n -> gate (1M to ground) -> J201 stage (15k drain, 470R source) -> J201 follower (10k)
 //     overdrive: 10k -> 3.3n -> gate (1M) -> the same stage + follower again -> 820R + Drive's second gang (10k lin) + 4.7n
 //                (21 kHz at the bottom of Drive, 2.9 kHz at the top) -> J201 follower -> 1u
-//     fuzz:      10k -> 1n -> gate (1M) -> J201 stage (15k drain, source grounded) + follower -> 10k + 6.8n (2.2 kHz)
-//                -> J201 follower -> 1u
+//     fuzz:      (its own) input follower -> 1u -> 82k / 18k -> 10k -> 1n -> gate (1M) -> J201 stage (15k drain, 470R source)
+//                + follower -> TL072 inverter -> 10k -> 1n -> gate (1M) -> J201 stage (33k drain, source grounded) +
+//                follower -> 10k + 6.8n (2.2 kHz) -> J201 follower -> 1u -> TL072 inverting x4 (makeup)
 //   Fuzz: a 100k lin pot from the overdrive's output to the fuzz's, its wiper into a J201 follower: the blend.
 //   Level: 100k log, to the amp's input. Drive at 0 (a relay) takes the pedal out of the path.
 // The overdrive is two gentle stages in a row (about x10 each): square-law JFET bending, mostly even harmonics, and a 160 Hz
 // coupling into the first that keeps the low strings from swamping the stages. The fuzz stage has its source grounded and its
-// drain starved (2 V at rest on 9 V): it swings far up and hardly down, so it squares the wave unevenly, and a hard chord drives
+// drain starved (33k: about 1 V at rest on 9 V): it swings far up and hardly down, so it squares the wave unevenly, and a hard chord drives
 // its gate into conduction, which charges its 1n coupling capacitor and shifts its bias, so it sags and sputters while a soft
 // note stays round. Gate stoppers and small coupling capacitors keep that from blocking.
 struct Pedal {
     static constexpr double kVdd = 9.0, kBias = 4.5;
     static const StageTable& buf() { static const StageTable t(kVdd, -1, 0, 10e3, -4.0, 13.0); return t; }
     static const StageTable& od() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0); return t; }
-    static const StageTable& fz() { static const StageTable t(kVdd, 15e3, 0, 10e3, -14.0, 3.0); return t; }
+    static const StageTable& fz() { static const StageTable t(kVdd, 33e3, 0, 10e3, -14.0, 3.0); return t; }   // (2.2: 33k, was 15k)
     static const StageTable& outF() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0); return t; }   // the output followers
-    CoupledGate gA, odB, fzB; OnePole inHP, odLP, fzLP, odDC, fzDC;
-    double fs = 384000, a = 0.1, blend = 0, level = 0.1, sA = 0, sB = 0, sF = 0, bufRest = 0;
+    CoupledGate gA, gF, odB, fzB; OnePole inHP, odLP, fzLP, odDC, fzDC;
+    double sAF = 0, fs = 384000, a = 0.1, blend = 0, level = 0.1, sA = 0, sB = 0, sF = 0, bufRest = 0;
     double aT = 0.1, blendT = 0, levelT = 0.1, kS = 2.6e-4;   // the knobs' targets; a, blend and level glide to them (10 ms)
     bool odRun = false, fzRun = false;
     const StageTable *tBuf = &buf(), *tOd = &od(), *tFz = &fz(), *tOut = &outF();   // (no static-guard check per call)
-    Adaa aOd1, aOd2, aFz, aOo, aFo;   // the stages' antialiasing state (the input buffer stays clean: none)
+    Adaa aOd1, aOd2, aFz, aOo, aFo, aF1;   // the stages' antialiasing state (the input buffer stays clean: none)
     double* probe = nullptr;   // verification: the nodes hardware/verify/verify_drive.py compares
     void prepare(double s) {
         fs = s;
-        for (auto* g : {&gA, &odB, &fzB}) { g->Rg = 1e6; g->Vb = 0; }
-        gA.C = 1e-9; odB.C = 3.3e-9; fzB.C = 1e-9;
-        odB.Rs = fzB.Rs = 10e3 + 800;   // the stopper and the follower's own output resistance
-        for (auto* g : {&gA, &odB, &fzB}) g->build(fs);
-        odB.buildTable(); fzB.buildTable();
+        for (auto* g : {&gA, &gF, &odB, &fzB}) { g->Rg = 1e6; g->Vb = 0; }
+        gA.C = 1e-9; gF.C = 1e-9; odB.C = 3.3e-9; fzB.C = 1e-9;
+        odB.Rs = 10e3 + 800;   // the stopper and the follower's own output resistance
+        fzB.Rs = 10e3;         // the stopper, driven by the TL072 inverter
+        gF.Rs = 10e3 + kFzDivR;   // the stopper and the fuzz divider's source resistance
+        for (auto* g : {&gA, &gF, &odB, &fzB}) g->build(fs);
+        odB.buildTable(); fzB.buildTable(); gF.buildTable();
         inHP.hp(1.6, fs);                                    // 1u into the Drive pot
         odLP.lp(1 / (2 * kPi * odR(0.0) * 4.7e-9), fs); fzLP.lp(1 / (2 * kPi * 10.8e3 * 6.8e-9), fs);
         odDC.hp(1.6, fs); fzDC.hp(1.6, fs);                  // 1u into the 100k blend pot
@@ -915,19 +923,30 @@ struct Pedal {
     }
     // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
     void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); odB.vc = od().rest; od()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od().rest; odDC.x1 = outF()(od().rest, vs); odDC.y1 = 0; }
-    void restFz() { double vs; aFz.reset(); aFo.reset(); fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
+    void restFz() { double vs; aF1.reset(); gF.reset(); od()(0, vs); sAF = vs; aFz.reset(); aFo.reset(); fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
     // (2.2, second pass) the overdrive's low-pass after its second stage: 820R plus a second gang of the Drive pot (10k lin)
     // into 4.7n, with the follower's 800R: 21 kHz at the bottom of the knob, 2.9 kHz at the top (3.1 kHz before). With the
     // fixed 3.1 kHz the pedal at its lowest took the Top Boost's chime off and sat 1-2.4 dB under bypass, more at the chimey
     // settings; overdrives darken as their gain comes up anyway
     static const rsd::AudioTaper& driveLaw() { static const rsd::AudioTaper t = expTaper(245.4); return t; }
     static double odR(double x) { return 800 + 820 + 10e3 * clampd(x, 0, 1); }
+    // (2.2, voicing) Drive's upper half: the overdrive arrived in the last three numbers (THD at -18 dBFS 2.5% at 6, 5.8 at 7,
+    // 11 at 8); the pot's law is now read through this map (the lower half as it was, the push), so it comes in from 5 on:
+    // about 4.5, 8.5, 13.5, 20 and 27% at 6, 7, 8, 9 and 10 (the overdrive's THD at -18 dBFS, base)
+    static constexpr double kDriveMap[11] = {0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.665, 0.752, 0.839, 0.923, 1};
+    // (2.2, voicing) the fuzz side, Royal Jelly-style: its own first stage from the input follower at a fixed divide (82k over
+    // 18k), so the fuzz is the same at every Drive (Drive is the overdrive's gain, as such blenders have it); a TL072 inverter
+    // ahead of the starved stage (which half-wave it squares, against the overdrive's: with both the same, the blend's
+    // harmonics partly cancelled and the middle of Fuzz was cleaner than either end, 17% at Drive 10 against 27 and 58); the
+    // starved stage's drain 33k (15k reached only 14-25% at Fuzz 10, depending on Drive); the other TL072 half inverting it
+    // back with x4 of makeup, level with the overdrive at Drive 6 (it was 8-15 dB under)
+    static constexpr double kFzDiv = 18e3 / (82e3 + 18e3), kFzDivR = 82e3 * 18e3 / (82e3 + 18e3), kFzMake = 4.0;
     void set(double driveKnob, double fuzzKnob, double levelKnob) {
         // Drive: input -> 100k (a smooth law, 0.06 at half way: (245^x - 1) / 244) -> 13.7k -> ground, the wiper between; its
         // divide and its source resistance. With 8.2k and a 10% law the pedal at its lowest was 3 dB under bypass; 13.7k (and the
         // overdrive's low-pass opened at the bottom of the knob, odR) puts it level with bypass (within 0.5 LU at every context
         // the sanity suite's switch-in check plays). The 2.1 law was two straight segments meeting at half way (a kink)
-        const double x = clampd(driveKnob / 10, 0, 1), t = driveLaw()(x);   // 0.06 at half way
+        const double x = clampd(driveKnob / 10, 0, 1), t = driveLaw()(law11(kDriveMap, x));   // 0.06 at half way
         const double rt = 100e3 * (1 - t), rb = 13.7e3 + 100e3 * t;
         aT = rb / (rt + rb); gA.Rs = rt * rb / (rt + rb) + 10e3; gA.constants(); gA.ct.clear();   // (its source resistance moves with Drive: no table, the exact solve)
         odLP.lp(1 / (2 * kPi * odR(x) * 4.7e-9), fs);   // the overdrive's treble roll-off, on Drive's second gang
@@ -944,8 +963,8 @@ struct Pedal {
         const bool useOd = blend < 0.995 || blendT < 0.995, useFz = blend > 0.005 || blendT > 0.005;
         if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
         if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd->adaa(g2o, aOd2, sB)); o = odDC.process(tOut->adaa(lo, aOo, z)); }
-        if (useFz) { g2f = fzB.tickTable(y1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOut->adaa(lf, aFo, z)); }
-        const double out = level * ((1 - blend) * o + blend * f);
+        if (useFz) { const double yf1 = tOd->adaa(gF.tickTable(kFzDiv * b, sAF), aF1, sAF); g2f = fzB.tickTable(2 * od().rest - yf1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOut->adaa(lf, aFo, z)); }
+        const double out = level * ((1 - blend) * o - blend * kFzMake * f);
         if (probe) { probe[0] = y1; probe[1] = lo; probe[2] = lf; probe[3] = out; probe[4] = g1; probe[5] = g2o; probe[6] = g2f; }
         return out;
     }

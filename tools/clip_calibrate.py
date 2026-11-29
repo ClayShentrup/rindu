@@ -40,7 +40,8 @@ PDL_TOL = 0.12                         # dB of pdl: tight, so the LEDs come in w
                                        # until a quarter of the travel, then all at once)
 SR = 48000
 
-def law(x): return (31.049 ** x - 1) / 30.049 if x >= 0.3 else 0.06 * 10 ** ((4.6392 * (10 * x - 3) + 0.173 * (10 * x - 3) ** 2) / 20)   # Rindu.h lawVolume
+sys.path.insert(0, os.path.join(ROOT, "hardware", "verify"))
+from verify_rindu import lawVolume as law   # Rindu.h lawVolume (its map above 3 read from Rindu.h)
 def ramp(v):   # (2.2, the coordinator's rulings (d), 2026-11-29) gang B eases in from 0 at Volume RAMP0 to the full rule at RAMP1,
     # an ease-out (level at RAMP1): 0.67 of the rule at Volume 4, where a smoothstep's half left Clip under clip_character's
     # audibility (R 0.9929 for each half against 0.9921 at Volume 4's weight). Only the rows' Volumes matter: the engine

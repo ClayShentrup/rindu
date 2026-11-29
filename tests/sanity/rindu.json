@@ -644,6 +644,329 @@
    }
   }
  },
+ "gain_map": {
+  "points": [
+   {
+    "name": "Top Boost chime (volume 3, master 7)",
+    "knobs": {
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     0.3
+    ],
+    "thd18": [
+     0,
+     1.4
+    ],
+    "reference": "brief: the Top Boost chime at low Volume; at most the AC30 Top Boost clean, Hanwell's waypoint ac30 (TONEX UK30, ~/hanwell/work/refs/ref_ac30.wav, the same measure): 0.3 / 1.4 %"
+   },
+   {
+    "name": "JC-120 glass (bright clean at volume 3)",
+    "knobs": {
+     "volume": 3,
+     "treble": 7.2,
+     "bass": 1.2,
+     "body": 7,
+     "cut": 0,
+     "master": 5,
+     "glass": 9,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     0.3
+    ],
+    "thd18": [
+     0,
+     1.4
+    ],
+    "reference": "brief: the Japanese solid-state glass (a JC-120 is cleaner than an AC30): at the chime Volume; at most the AC30 Top Boost clean, Hanwell's waypoint ac30 (TONEX UK30, ~/hanwell/work/refs/ref_ac30.wav, the same measure): 0.3 / 1.4 %; Rindu's cleanest bright setting measures 1.5 % at -18 dBFS (no JC-120 stepped-sine render exists yet); a JC-120 target is PENDING (a TONEX JC stepped-sine render, scheduled by the lead for when Clay is away); until then the AC30 bound, at Volume 3"
+   },
+   {
+    "name": "Orange warmth (warm clean)",
+    "knobs": {
+     "volume": 4,
+     "body": 7,
+     "master": 8,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     0.6
+    ],
+    "thd18": [
+     1.4,
+     5
+    ],
+    "reference": "brief: British valve warmth (an Orange clean): more harmonic than the chime, still clean (under 5 %)"
+   },
+   {
+    "name": "clean to about 5 (volume 5, master 7)",
+    "knobs": {
+     "volume": 5,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     0.6
+    ],
+    "thd18": [
+     0,
+     5
+    ],
+    "reference": "brief (README Volume): up to about 5 it rings clean even when you dig in"
+   },
+   {
+    "name": "edges tearing past 6 (volume 6.5, master 7)",
+    "knobs": {
+     "volume": 6.5,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     1
+    ],
+    "thd18": [
+     5,
+     10
+    ],
+    "reference": "brief: past 6 its edges start to tear (edge of breakup, 5-15 %)"
+   },
+   {
+    "name": "Torn chime's tearing edge (volume 7.5, master 7)",
+    "knobs": {
+     "volume": 7.5,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     1
+    ],
+    "thd18": [
+     8,
+     15
+    ],
+    "reference": "brief: Torn chime's tearing edge at 7-8"
+   },
+   {
+    "name": "crunch at the top (volume 10, master 7)",
+    "knobs": {
+     "volume": 10,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     3
+    ],
+    "thd18": [
+     15,
+     30
+    ],
+    "reference": "brief: crunch at the top (15-30 %), still cleaning up when played softly"
+   },
+   {
+    "name": "edge at the top (volume 10, master 6)",
+    "knobs": {
+     "volume": 10,
+     "master": 6,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     3
+    ],
+    "thd18": [
+     5,
+     15
+    ],
+    "reference": "the lead's ruling: Master sets how hard the power stage is hit; at Master 6 the top is the edge of breakup, by design"
+   },
+   {
+    "name": "Master 8 at least Master 7 (volume 6.5)",
+    "knobs": {
+     "volume": 6.5,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "edges tearing past 6 (volume 6.5, master 7)",
+    "reference": "the lead's ruling: at Master 8 and up at least the Master 7 figure (Master drives the power section)"
+   },
+   {
+    "name": "Master 8 at least Master 7 (volume 7.5)",
+    "knobs": {
+     "volume": 7.5,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "Torn chime's tearing edge (volume 7.5, master 7)",
+    "reference": "the lead's ruling: at Master 8 and up at least the Master 7 figure (Master drives the power section)"
+   },
+   {
+    "name": "Master 8 at least Master 7 (volume 10)",
+    "knobs": {
+     "volume": 10,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "crunch at the top (volume 10, master 7)",
+    "reference": "the lead's ruling: at Master 8 and up at least the Master 7 figure (Master drives the power section)"
+   },
+   {
+    "name": "pedal push (drive 3)",
+    "knobs": {
+     "drive": 3,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     0.6
+    ],
+    "thd18": [
+     0,
+     5
+    ],
+    "reference": "brief (README Drive): the lower half is a push that thickens the notes and leans on the amp a little"
+   },
+   {
+    "name": "overdrive arriving (drive 6)",
+    "knobs": {
+     "drive": 6,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     1
+    ],
+    "thd18": [
+     3,
+     8
+    ],
+    "reference": "the lead's ruling: the upper half's warm, singing overdrive arrives progressively from about 5-6"
+   },
+   {
+    "name": "singing overdrive (drive 8)",
+    "knobs": {
+     "drive": 8,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     2
+    ],
+    "thd18": [
+     8,
+     20
+    ],
+    "reference": "brief: a warm, singing overdrive"
+   },
+   {
+    "name": "singing overdrive (drive 10)",
+    "knobs": {
+     "drive": 10,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     3
+    ],
+    "thd18": [
+     15,
+     40
+    ],
+    "reference": "brief: a warm, singing overdrive, darkening as it comes up"
+   },
+   {
+    "name": "starved fuzz (fuzz 10, drive 1)",
+    "knobs": {
+     "drive": 1,
+     "fuzz": 10,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     10
+    ],
+    "thd18": [
+     30,
+     100
+    ],
+    "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
+   },
+   {
+    "name": "starved fuzz (fuzz 10, drive 5)",
+    "knobs": {
+     "drive": 5,
+     "fuzz": 10,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     10
+    ],
+    "thd18": [
+     30,
+     100
+    ],
+    "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
+   },
+   {
+    "name": "starved fuzz (fuzz 10, drive 10)",
+    "knobs": {
+     "drive": 10,
+     "fuzz": 10,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     10
+    ],
+    "thd18": [
+     30,
+     100
+    ],
+    "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
+   }
+  ],
+  "tol_db": 1.0,
+  "monotone": {
+   "knob": "volume",
+   "values": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "contexts": [
+    {
+     "master": 6
+    },
+    {
+     "master": 7
+    },
+    {
+     "master": 8
+    }
+   ],
+   "max_dip_db": 0.5
+  },
+  "_note": "2026-11-29 (the lead's rulings, from the gift brief: the Top Boost chime, the JC-120 glass, Orange warmth, Torn chime's tearing edge, the pedal's push, singing overdrive and starved fuzz). Point targets at Master 7 (the default), at least those at Master 8; at Master 6 the top is the edge of breakup by design. Only the AC30 has a stepped-sine reference render (Hanwell's waypoint); the rest are the brief's own bands (the samples' labels: under 5 % Clean, 5-15 % Edge of breakup, 15-30 % Crunch, over 30 % Heavy). THD at -36 / -18 dBFS, 220 Hz stepped sines, H2-H5, cab on"
+ },
+ "gain_map_measure": {
+  "harmonics": [
+   2,
+   5
+  ],
+  "cab": true,
+  "_note": "as Hanwell's map (its AC30 waypoint is the one stepped-sine reference here)"
+ },
  "_quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20 and Hanwell): Drive at Volume 10 from the reference circuit, the pedal's netlist (hardware/spice/drive.cir.tmpl) into the amp's (hardware/spice/rindu.cir.tmpl), both in ngspice at this spec's base with Volume 10 and the pedal's Fuzz 0 / Level 5, measured as the quarters check measures (hardware/verify/drive_floor.py; the engine's cab applied to the netlist's speaker). A pedal's first half into an amp that already saturates is masked: in the netlists Drive's quarters move shape/THD/attack-or-decay 1.17/0.14/0.79, 0.61/0.42/0.76, 1.36/0.10/0.82 and 2.90/3.26/1.77 dB (the engine: 1.1/0.0/0.8, 0.6/0.3/0.8, 1.5/0.1/0.8, 2.9/3.3/1.9). The floors are 80% of the weakest quarter's (2.5-5) three measures; the Drive law is left as it is. Every other context keeps the suite's floors",
  "loop_knobs": [
   "glass"
