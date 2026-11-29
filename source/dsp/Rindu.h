@@ -25,6 +25,9 @@
 #ifndef RND_REFERENCE
 #define RND_REFERENCE 0
 #endif
+#ifndef RND_LOOP_OS
+#define RND_LOOP_OS 1
+#endif
 
 
 // ---------------------------------------------------------------- profiling (tools/rindu_bench built with -DRND_PROFILE=1)
@@ -962,13 +965,14 @@ public:
         OS = std::min(kMaxOS, kFixedOS > 0 ? kFixedOS : rsd::supportedFactor(std::max(1, (int)std::ceil(kInnerMin / sampleRate - 1e-9))));
         fs = sampleRate; FSI = fs * OS;
         ovs.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard); OS = ovs.os; FSI = fs * OS;
-        aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); fbStep = 1 / (0.010 * FSI); chStep = 1 / (0.020 * fs);
+        FSL = FSI * LOS; lup.prepare(LOS); ldn.prepare(LOS);
+        aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); fbStep = 1 / (0.010 * FSL); chStep = 1 / (0.020 * fs);
         swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
         tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3;
         pi.Vp = 24; pi.Rd = 47e3; pi.Rs = 47; pi.Rt = 47e3;
         pp.Vp = 24; pp.Rd = 4.7e3; pp.Rs = 1000; pp.Rt = 6.8e3;
-        for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSI); g->buildTable(); }
+        for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSL); g->buildTable(); }
         chorus.prepare(fs); echo.prepare(fs); reverb.prepare(fs); pedal.prepare(FSI);
         guardL.prepare(fs, 1e3, 64, 0.02); guardR.prepare(fs, 1e3, 64, 0.02);
         mixHP.hp1(3, FSI);
@@ -1000,7 +1004,7 @@ public:
 #endif
     }
     void reset() {
-        ovs.reset();
+        ovs.reset(); lup.reset(); ldn.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
         sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
@@ -1136,7 +1140,8 @@ private:
     // Glass takes its feedback from the speaker, so its pickoff gains the same 16.5 dB and the loop gain is unchanged.
     static constexpr double kLM = 0.15 * 0.28 / 0.18, kFbA = kLtpA / kLM * (2.137 / kGainPP);   // Glass: the v2.0 loop gain, kept
     Params p;
-    double fs = 48000, FSI = 384000;
+    double fs = 48000, FSI = 384000, FSL = 384000;   // FSL: the loop's rate (LOS x FSI)
+    int LOS = RND_LOOP_OS; rsd::Upsampler lup; rsd::Downsampler ldn;
     Oversampling ovs;
     jk::CSStage v1; jk::GainFollower tb; JPair pi, pp; CoupledGate ga, gb;
     jk::Network<3> vol; jk::Network<7> stack; jk::Network<3> spk; jk::Network<2> fbN;
@@ -1256,7 +1261,7 @@ private:
     // 5.4 V clamp for every setting left the last half of the travel with nothing to do once the bias fault was fixed)
     static double sagLaw(double x) { const double u = 1 - clampd(x, 0, 1); return 1 - u * u; }
     inline void sagStep(double iOut) {
-        const double dt = 1 / FSI, v = kSagRect * std::abs(iOut);
+        const double dt = 1 / FSL, v = kSagRect * std::abs(iOut);
         iSense += dt / kSagCE * ((v > iSense ? (v - iSense) / kSagRA : 0.0) - iSense / kSagRR);   // iSense: the hold capacitor's voltage
         const double isink = std::min(gSag * iSense, kSagVmax * gSagClamp) / kSagRE;
         vSag += dt / kSagC * ((24.0 - vSag) / kSagR2 - isink);
@@ -1313,6 +1318,23 @@ private:
         if (probe) probe[3] = st;
         const double vg = mixHP.process(st * masS * kMix);
         RND_LAP(STACK);
+        // the loop (phase inverter -> power pair -> LM3886 -> speaker -> Glass) at LOS times the inner rate (RND_LOOP_OS,
+        // prototype), its resamplers outside it, so the loop keeps no delay
+        double vs;
+        if (LOS == 1) vs = loop(vg);
+        else { double a[rsd::kMaxOversampling], b[rsd::kMaxOversampling]; lup.process(vg, a); for (int j = 0; j < LOS; ++j) b[j] = loop(a[j]); vs = ldn.process(b); }
+#if RND_REFERENCE
+        const double out = cab(vs);
+        RND_LAP(CAB);
+        return out;
+#else
+        const double out = cabInner(vs);
+        RND_LAP(CAB);
+        return out;
+#endif
+    }
+
+    inline double loop(double vg) {
         // Glass, delay-free (2.2): the feedback this sample is the speaker network's response to this sample's output, not the
         // last one's (a one-sample delay in the loop at the 384 kHz inner rate raised Glass 10 by 2.8 dB at 20 kHz against a 32x
         // engine; Zavalishin, "The Art of VA Filter Design", the instantaneous-response form). Everything from the LM3886's
@@ -1389,15 +1411,7 @@ private:
         fbP.process(vs);   // the same network as one pole (the same trapezoidal rule)
 #endif
         RND_LAP(FB);
-#if RND_REFERENCE
-        const double out = cab(vs);
-        RND_LAP(CAB);
-        return out;
-#else
-        const double out = cabInner(vs);
-        RND_LAP(CAB);
-        return out;
-#endif
+        return vs;
     }
 
     // V1 and the Top Boost stage from their tables (BypassTable), the bypass capacitor advanced as tickFast does
@@ -1525,15 +1539,15 @@ private:
             // 100k pot covers four times the default's resistance; and a custom law, an even ratio per step, from 101k to 1k: Cut
             // did 12 of its 13 dB in its last quarter)
             const double rc = 101e3 * std::exp(-std::log(101.0) * law11(kCutLaw, p.cut / 10)), ro = 7.32e3, C2 = 50.8e-9;
-            cutA.firstOrder(1, rc / 2 * C2, 1, (rc / 2 + ro) * C2, Biquad::prewarp(1000, FSI));
-            cutB.firstOrder(1, rc / 2 * C2, 1, (rc / 2 + ro) * C2, Biquad::prewarp(1000, FSI));
+            cutA.firstOrder(1, rc / 2 * C2, 1, (rc / 2 + ro) * C2, Biquad::prewarp(1000, FSL));
+            cutB.firstOrder(1, rc / 2 * C2, 1, (rc / 2 + ro) * C2, Biquad::prewarp(1000, FSL));
             masA = clampd(taperMaster(p.master / 10), 0.001, 1);
             // LM3886 stage: input coupling (35 Hz) and the amp's 16 kHz bandwidth limit, into 2 x Alnico Blue (open back)
-            otHP.hp1(35, FSI); otLP.lp2(16000, 0.6, FSI);
+            otHP.hp1(35, FSL); otLP.lp2(16000, 0.6, FSL);
             spk.clear(); spk.rs = 70;
             { const double Re = 6.4, Le = 0.45e-3, fsr = 75, Qms = 5.0, Qes = 0.9, Res = Re * Qms / Qes, wr = 2 * kPi * fsr;
               spk.R(0, 1, Re); spk.L(1, 2, Le); spk.R(2, -1, Res); spk.L(2, -1, Res / (wr * Qms)); spk.C(2, -1, Qms / (wr * Res)); }
-            spk.out = 0; spk.build(FSI);
+            spk.out = 0; spk.build(FSL);
             spkNorm = (70 + 8.0) / 8.0 / 70 * kLM;
             // Glass: speaker -> 1.47k + 100k (a digital pot on the law below) -> node -> 100R || 470n; at full, half the feedback
             // that would make it ring (the valve-era 91k + 1M into 4.7k || 10n, scaled: the same divider at full and the same pole)
@@ -1545,9 +1559,9 @@ private:
             // the first number did three times the median's work on the resonance and the last moved the level 1.4 dB. The
             // pickoff is 100R || 470n (for 470R || 100n) so the law's 101k at Glass 0.4 fits the 100k pot. The default (2) is 0.2
             // dB from 2.2.0's loop gain.
-            fbN.clear(); fbN.rs = glassR(gl); fbN.R(0, -1, kGlR); fbN.C(0, -1, kGlC); fbN.out = 0; fbN.build(FSI);
-            { const double rs = fbN.rs, k = kGlR / (rs + kGlR), tau = rs * kGlR / (rs + kGlR) * kGlC, lag = kGateLag / FSI;
-              fbP.firstOrder(k, k * lag, 1, tau, 2 * FSI); }
+            fbN.clear(); fbN.rs = glassR(gl); fbN.R(0, -1, kGlR); fbN.C(0, -1, kGlC); fbN.out = 0; fbN.build(FSL);
+            { const double rs = fbN.rs, k = kGlR / (rs + kGlR), tau = rs * kGlR / (rs + kGlR) * kGlC, lag = kGateLag / FSL;
+              fbP.firstOrder(k, k * lag, 1, tau, 2 * FSL); }
             setCab(kCab);
         }
         // Sag: the pot divides the rectified sense voltage; 0 switches the converter out (and the rail is stiff again once
