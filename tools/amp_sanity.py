@@ -1258,8 +1258,13 @@ def t_quarters(amp, R, pool, quick, di):
         for c in cl_for[k]:
             if c not in allc: allc.append(c)
     cl = allc; jobs = [(ci, k, v) for k in ks for ci, c in enumerate(cl) if c in cl_for[k] for v in st]
+    # (2026-11-28, the coordinator's ruling for Hanwell, adopted from its vendored copy) spec quarter_overlay {knob: {knob: value}}:
+    # that knob's quarters are judged with these settings laid over every context (Hanwell: Presence at Feedback 7, the
+    # 2203-equivalent loop: a presence control can only act on the feedback that is there)
+    ov = amp.s.get("quarter_overlay", {})
+    def ctx_kn(ci, k): return dict(cl[ci][1], **ov.get(k, {}))
     def run(j):
-        ci, k, v = j; kn = dict(cl[ci][1], **{k: v}); y = amp.render(clip, kn)
+        ci, k, v = j; kn = dict(ctx_kn(ci, k), **{k: v}); y = amp.render(clip, kn)
         return j, (shape_of(y), medium_thd(amp, kn), attack_db(amp.render(ch, kn, cab=False)), loud_level(y))
     res = dict(pool.map(run, jobs))
     # (2026-11-28, approved by the coordinator for the Hanwell builder) the clip_character knob is skipped in any context that
@@ -1268,15 +1273,42 @@ def t_quarters(amp, R, pool, quick, di):
     cc = amp.s.get("clip_character"); cck = cc.get("knob", "clip") if cc else None; clean = {}
     if cck in ks:
         PM = _perceptual(); alin = 10 ** (cc.get("linear_db", -40.0) / 20); ex_t = cc.get("exempt_pdl_db", -10.5)
-        def pdl0(ci):
-            kn = dict(cl[ci][1], **{cck: 0}); return ci, PM.pdl_of(amp.render(clip, kn), amp.render(clip * alin, kn) / alin)
-        clean = {ci: p for ci, p in pool.map(pdl0, [ci for ci in range(len(cl)) if (ci, cck, st[0]) in res]) if p < ex_t}
+        def pdl0(ci):   # at the preamp (clip_character.preamp_knobs), as clip_character's weight reads it
+            kn = clip_preamp_kn(cc, dict(ctx_kn(ci, cck), **{cck: 0})); return ci, PM.pdl_of(amp.render(clip, kn), amp.render(clip * alin, kn) / alin)
+        allp = dict(pool.map(pdl0, [ci for ci in range(len(cl)) if (ci, cck, st[0]) in res])); wq = {ci: clip_weight(cc, p) for ci, p in allp.items()}
+        clean = {ci: p for ci, p in allp.items() if wq[ci] <= 0.0}
+        # (2026-11-28, approved by the coordinator) in the other contexts a character Clip holds apparent distortion constant by
+        # design, so level-matched shape and THD are the wrong yardstick: each quarter is judged by clip_character's own
+        # measures, the difference R between the quarter's ends (audible under audible_r, 0.985) and at least min_descriptors
+        # cab-surviving texture descriptors past their JNDs (spread 1 dB, crest 0.5 dB, roughness 17 %, attack 1 dB, sharpness 10 %)
+        lvl = cc.get("level", 0.25); chd = held_chord(); aud = cc.get("audible_r", LIMITS["cc_audible_r"])
+        jnd = {"spread": cc.get("min_spread_db", LIMITS["cc_min_spread_db"]), "crest": cc.get("min_crest_db", LIMITS["cc_min_crest_db"]),
+               "rough": cc.get("min_rough_rel", LIMITS["cc_min_rough_rel"]), "attack": cc.get("min_attack_db", LIMITS["cc_min_attack_db"]),
+               "sharp": cc.get("min_sharp_rel", LIMITS["cc_min_sharp_rel"])}
+        PM._calibrate(); PM._calibrate_rough()
+        def tex(j):
+            ci, v = j; kn = dict(ctx_kn(ci, cck), **{cck: v}); y = amp.render(clip, kn); s_ = amp.render(sine(196, lvl), kn); c_ = amp.render(chd, kn)
+            return j, (y, dict(spread=PM.harmonic_spread_db(s_, 196), crest=PM.crest_db(y), rough=PM.roughness(y), attack=PM.note_attack_db(c_), sharp=PM.sharpness(y)))
+        tx = dict(pool.map(tex, [(ci, v) for ci in allp if ci not in clean for v in st]))
+        dR = dict(pool.map(lambda j: (j, PM.difference_R(tx[(j[0], st[j[1]])][0], tx[(j[0], st[j[1] + 1])][0])), [(ci, i) for ci in allp if ci not in clean for i in range(4)]))
     for ci, (cn, ck) in enumerate(cl):
         for k in ks:
             if (ci, k, st[0]) not in res: continue
             if k == cck and ci in clean:
-                R.check("quarters", f"{k} ({cn})", True, f"skipped: clean by clip_character's rule ({k} 0 pdl {clean[ci]:.1f} dB, under {ex_t:g}): a character Clip is subtle "
+                R.check("quarters", f"{k} ({cn})", True, f"skipped: clean by clip_character's rule ({k} 0 pdl at the preamp {clean[ci]:.1f} dB, weight 0): a character Clip is subtle "
                         "at clean settings (Clay's spec); clip_character judges it"); continue
+            if k == cck and cc:
+                bad = []; desc = []
+                for i in range(4):
+                    d0, d1 = tx[(ci, st[i])][1], tx[(ci, st[i + 1])][1]
+                    dd = {"spread": d1["spread"] - d0["spread"], "crest": d1["crest"] - d0["crest"], "rough": d1["rough"] / max(d0["rough"], 1e-3) - 1,
+                          "attack": d1["attack"] - d0["attack"], "sharp": d1["sharp"] / max(d0["sharp"], 1e-9) - 1}
+                    w_ = wq[ci]; moved = [n_ for n_ in dd if abs(dd[n_]) >= w_ * jnd[n_]]; r_ = dR[(ci, i)]
+                    desc.append(f"R {r_:.4f}, " + (", ".join(moved) if moved else "no descriptor past its JND"))
+                    if not (r_ < 1 - w_ * (1 - aud) and len(moved) >= cc.get("min_descriptors", 1)): bad.append(f"{st[i]:g}-{st[i + 1]:g}")
+                R.check("quarters", f"{k} ({cn})", not bad, ("not a heard change of texture: " + ", ".join(bad) + "; " if bad else "")
+                        + f"by clip_character's measures at weight {wq[ci]:.2f} (preamp Clip 0 pdl {allp[ci]:.1f} dB; R under {1 - wq[ci] * (1 - aud):.4f}, a descriptor past {wq[ci]:.2f} of its JND), by quarter: " + "; ".join(desc))
+                continue
             r = [res[(ci, k, v)] for v in st]; bad = []; desc = []; lvk = k in amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
             for i in range(4):
                 s = float(np.max(np.abs(r[i + 1][0] - r[i][0]))); t = abs(r[i + 1][1] - r[i][1]); at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
@@ -1487,6 +1519,34 @@ def _perceptual():
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import perceptual as PM
     return PM
 
+def clip_real_di(cc, seconds=9.0):
+    """the real DI clip_character's loudness window is also read on: clip_character.real_di {path, start_s} or, by default, the
+    puzzle lead (Clay's published DI) from the studio's web-recordings or a repo's tests/reference/signals, 9 s from 18 s; None
+    if no file is found"""
+    import soundfile as sf
+    rd = cc.get("real_di", {}); cands = [rd["path"]] if rd.get("path") else ["~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav",
+                                                                          "tests/reference/signals/the-puzzle-remains-lead.flac"]
+    for p in cands:
+        p = os.path.expanduser(p)
+        if os.path.exists(p):
+            x, fs = sf.read(p, dtype="float64"); x = x if x.ndim == 1 else x[:, 0]
+            if fs != SR: continue
+            st = int(rd.get("start_s", 18 if "web-recordings" in p else 0) * SR); return x[st:st + int(seconds * SR)]
+    return None
+
+def clip_weight(cc, pdl_pre):
+    """(2026-11-29, approved by the coordinator) how much of the character-Clip texture rule applies, continuously, from the
+    distortion Clip has to convert: Clip 0's pdl at the preamp (clip_character.preamp_knobs laid over the context: the power
+    section kept linear, e.g. Hanwell Master 1; without them the whole amp's, as before). 0 at exempt_pdl_db - exempt_width_db / 2
+    and below (clean: nothing to convert), 1 at exempt_pdl_db + exempt_width_db / 2 and above, linear in dB between
+    (defaults -10.5 and 6: -13.5 to -7.5 dB). The rules scale with it: the difference R must be under 1 - w (1 - audible_r), and
+    each texture descriptor's JND is w times its own, so at w = 0 nothing is asked and at w = 1 the full rule holds."""
+    t, wd = cc.get("exempt_pdl_db", -10.5), cc.get("exempt_width_db", 6.0)
+    return float(np.clip((pdl_pre - (t - wd / 2)) / wd, 0.0, 1.0))
+
+def clip_preamp_kn(cc, kn):
+    return dict(kn, **cc.get("preamp_knobs", {}))
+
 def t_clip_character(amp, R, pool, quick, di):
     """(2026-11-28, Clay's Clip spec) at each clip_character context, Clip 0 -> 10: loudness within max_lu, apparent
     (perceived) distortion within a window of one unit of the gain knob there, and, unless the context is clean, an audible
@@ -1508,10 +1568,15 @@ def t_clip_character(amp, R, pool, quick, di):
         if lo < 0: lo, hi = 0.0, 1.0
         if hi > 10: lo, hi = 9.0, 10.0
         return lo, hi
-    jobs = [("c", ci, v) for ci in range(len(ctxs)) for v in steps] + [("g", ci, w) for ci in range(len(ctxs)) for w in (0, 1)]
+    jobs = [("c", ci, v) for ci in range(len(ctxs)) for v in steps] + [("g", ci, w) for ci in range(len(ctxs)) for w in (0, 1)] + [("p", ci, 0) for ci in range(len(ctxs))]
+    # (2026-11-29) the loudness window also on a real DI (the puzzle phrase): a synthetic DI's dynamics can compress a Clip
+    # loudness change away (Hanwell Clip 10 at Gain 9 / Master 4: -1.0 LU on the synthetic DI, -2.3 on the puzzle); the worse counts
+    real = clip_real_di(cc)
+    if real is not None: jobs += [("d", ci, v) for ci in range(len(ctxs)) for v in steps]
     def rend(j):
         kind, ci, v = j; nm, ck, g = ctxs[ci]
-        kn = dict(ck, **{knob: v}) if kind == "c" else dict(ck, **{knob: steps[0], g: gain_pair(ck, g)[v]})
+        if kind == "d": return j, (PM.lufs(amp.render(real, dict(ck, **{knob: v}))),)
+        kn = dict(ck, **{knob: v}) if kind == "c" else clip_preamp_kn(cc, dict(ck, **{knob: steps[0]})) if kind == "p" else dict(ck, **{knob: steps[0], g: gain_pair(ck, g)[v]})
         y = amp.render(clip, kn); yl = amp.render(clip * alin, kn) / alin
         if kind != "c": return j, (y, yl)
         return j, (y, yl, amp.render(sine(196, lvl), kn), amp.render(ch, kn))
@@ -1520,7 +1585,7 @@ def t_clip_character(amp, R, pool, quick, di):
     from concurrent.futures import ProcessPoolExecutor
     i5 = steps.index(5)
     with ProcessPoolExecutor(max(1, getattr(pool, "_max_workers", os.cpu_count()))) as pp:
-        fut = {j: (pp.submit(PM.clip_metrics, *rendered[j]) if j[0] == "c" else pp.submit(PM.pdl_of, rendered[j][0], rendered[j][1])) for j in jobs}
+        fut = {j: (pp.submit(PM.clip_metrics, *rendered[j]) if j[0] == "c" else pp.submit(PM.pdl_of, rendered[j][0], rendered[j][1])) for j in jobs if j[0] != "d"}
         dif = {(ci, a, b): pp.submit(PM.difference_R, rendered[("c", ci, steps[a])][0], rendered[("c", ci, steps[b])][0])
                for ci in range(len(ctxs)) for a, b in ((0, i5), (i5, len(steps) - 1), (0, len(steps) - 1))}
         res = {j: f.result() for j, f in fut.items()}; dres = {k: f.result() for k, f in dif.items()}
@@ -1530,22 +1595,26 @@ def t_clip_character(amp, R, pool, quick, di):
         win = max(cc.get("window_units", 1.0) * unit, cc.get("pdl_floor_db", 1.0))
         dp = [x["pdl"] - r0["pdl"] for x in r]; wd = max(dp, key=abs)
         dl = [x["lufs"] - r0["lufs"] for x in r]; wl = max(dl, key=abs)
-        ex_t = cc.get("exempt_pdl_db", -10.5); exempt = r0["pdl"] < ex_t
+        dlr = [rendered[("d", ci, v)][0] - rendered[("d", ci, steps[0])][0] for v in steps] if real is not None else None
+        if dlr is not None and abs(max(dlr, key=abs)) > abs(wl): wl = max(dlr, key=abs)
+        ex_t = cc.get("exempt_pdl_db", -10.5); ppre = res[("p", ci, 0)]; wgt = clip_weight(cc, ppre); exempt = wgt <= 0.0
+        aud_w = 1 - wgt * (1 - aud)
         d05, d510, d010 = dres[(ci, 0, i5)], dres[(ci, i5, len(steps) - 1)], dres[(ci, 0, len(steps) - 1)]
         dd = {"spread": r10["spread"] - r0["spread"], "crest": r10["crest"] - r0["crest"], "rough": r10["rough"] / max(r0["rough"], 1e-3) - 1,
               "attack": r10["attack"] - r0["attack"], "sharp": r10["sharp"] / r0["sharp"] - 1}
-        moved = [k for k in dd if abs(dd[k]) >= mins[k]]
+        moved = [k for k in dd if abs(dd[k]) >= wgt * mins[k]]
         bad = []
         if abs(wl) > cc.get("max_lu", 1.0): bad.append(f"loudness moves {wl:+.1f} LU (max {cc.get('max_lu', 1.0)})")
         if abs(wd) > win: bad.append(f"apparent distortion moves {wd:+.1f} dB pdl, more than one {g} unit here ({win:.1f} dB)")
         if not exempt:
-            if d05 > aud: bad.append(f"Clip 0 -> 5 not audible (difference R {d05:.4f}, audible under {aud})")
-            if d510 > aud: bad.append(f"Clip 5 -> 10 not audible (difference R {d510:.4f}, audible under {aud})")
-            if len(moved) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches its JND")
+            if d05 > aud_w: bad.append(f"Clip 0 -> 5 not audible (difference R {d05:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})")
+            if d510 > aud_w: bad.append(f"Clip 5 -> 10 not audible (difference R {d510:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})")
+            if len(moved) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {wgt:.2f} of its JND")
         fmt = {"spread": "{:+.1f} dB", "crest": "{:+.2f} dB", "rough": "{:+.0%}", "attack": "{:+.1f} dB", "sharp": "{:+.0%}"}
         detail = (f"pdl {' / '.join('%.1f' % x['pdl'] for x in r)} dB at {knob} {'/'.join(f'{v:g}' for v in steps)} (window +/-{win:.1f}: one {g} unit "
                   f"{lo:g}->{hi:g} moves {unit:.1f}); LUFS {' / '.join(f'{x:+.1f}' for x in dl)}; "
-                  + (f"clean (Clip 0 pdl under {ex_t:g} dB): texture exempt; " if exempt else "")
+                  + (f"LUFS on the puzzle DI {' / '.join(f'{x:+.1f}' for x in dlr)}; " if dlr is not None else "real-DI loudness not measured (no clip_character.real_di file); ")
+                  + f"preamp Clip 0 pdl {ppre:.1f} dB -> texture-rule weight {wgt:.2f}" + (" (clean: exempt); " if exempt else "; ")
                   + f"difference R 0->5 {d05:.4f}, 5->10 {d510:.4f}, 0->10 {d010:.4f} (audible under {aud}); "
                   + "texture 0 -> 10: " + ", ".join(f"{k} " + fmt[k].format(dd[k]) + (" *" if k in moved else "") for k in dd)
                   + f" (* = past its JND: spread {mins['spread']} dB, crest {mins['crest']} dB, roughness {mins['rough']:.0%}, attack {mins['attack']} dB, sharpness {mins['sharp']:.0%}); "
@@ -2103,6 +2172,12 @@ def selftest_round3(verbose=True):
     clipr = lambda v: np.clip(v * 30, -1, 1)
     _, off_triv = ess_analysis(clipr(np.concatenate([xs, np.zeros(sr // 2)])), xs, L, sr)
     _, off_os = ess_analysis(up(np.concatenate([xs, np.zeros(sr // 2)]), clipr), xs, L, sr)
+    # 5. (2026-11-29) the reference speaker's cone excursion: a 1 V DC step settles at the static BL Cms / (zout + Re) (0.226 mm at
+    # voltage drive), and the excursion peaks near Fs for a sine sweep's band
+    st_ = np.concatenate([np.zeros(sr // 2), np.ones(2 * sr)]); xe = cone_excursion(st_, sr, 0.0); want = SPK_TS["bl"] * SPK_TS["cms"] / SPK_TS["re"]
+    xs = {f: float(np.max(np.abs(cone_excursion(np.sin(2 * np.pi * f * np.arange(2 * sr) / sr), sr, 0.0)[sr:]))) for f in (40, 86, 200, 1000)}
+    chk("cone excursion model", abs(xe[-1] - want) / want < 0.01 and xs[40] > xs[200] > xs[1000],
+        f"1 V DC settles at {xe[-1] * 1000:.3f} mm (static BL Cms / Re {want * 1000:.3f}); 1 V peak sine: " + ", ".join(f"{f} Hz {v * 1000:.3f} mm" for f, v in xs.items()))
     chk("sweep off-diagonal ranks aliasing", off_triv > off_os + 10, f"hard clipper sampled at 48 kHz {off_triv:.1f} dB, 8x oversampled {off_os:.1f} dB, cubic {off_poly:.1f} dB")
     return fails
 
@@ -2118,6 +2193,7 @@ DEEP_ONLY = set()   # checks only the deep tier runs (t_spice_null)
 SPICE_DI = "~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav"
 
 SPICE_LIVE_DB = 30.0   # a band is judged only where the netlist's output is within this of its loudest band
+SPICE_PREROLL_S = 0.2   # silence before every signal, on both sides, not analysed (start-up transients)
 SPICE_TARGET_DB = {"clean": -30.0, "hot": -20.0}   # the agreement aimed at (the gate is max_band_db, tightened toward these)
 SPICE_TOP_HZ = 16000.0 # ... and up to this centre (16 kHz, whose band ends at 17.8 kHz): above it the engines' own anti-aliasing
                        # filters (Butter8 at 18-19 kHz, intentional, absent from a netlist) dominate the 20 kHz band's residual
@@ -2180,6 +2256,10 @@ def t_spice_null(amp, R, pool, quick):
     def run(j):
         si, (n, kn) = j; x = sigs[si][1]; full = {**amp.s.get("fixed", {}), **amp.s["base"], **kn}
         f5 = int(0.005 * fs); w5 = np.ones(len(x)); w5[:f5] = np.linspace(0, 1, f5); w5[-f5:] = np.linspace(1, 0, f5)   # the same fades spice_null gives its input
+        # (2026-11-29, Rindu's builder) SPICE_PREROLL_S of silence first, on both sides: each simulator starts from its own DC
+        # operating point, and a signal entering at t = 0 puts both start-up transients into the analysed window (Rindu
+        # Glass 10: -1 to -24 dB per band without it, -36 to -81 dB with it); the analysis starts after it
+        x = np.concatenate([np.zeros(int(SPICE_PREROLL_S * fs)), x * w5]); w5 = np.ones(len(x))
         try:
             ys = SN.render(sp["kind"], sp.get("repo", "."), full, x, fs, sp.get("dt_us", 1.3))
         except Exception as e:   # a netlist that does not generate or run is a FAIL, not a crash
@@ -2190,7 +2270,7 @@ def t_spice_null(amp, R, pool, quick):
         nm = f"{n}, {sigs[si][0]}"
         if ye is None: R.check("spice_null", nm, False, f"the netlist did not run: {ys}"); continue
         if not (np.all(np.isfinite(ys)) and np.all(np.isfinite(ye))): R.check("spice_null", nm, False, "NaN/Inf"); continue
-        skip = int(0.2 * fs); a, b = ys[skip:] - ys[skip:].mean(), ye[skip:] - ye[skip:].mean()
+        skip = int(SPICE_PREROLL_S * fs); a, b = ys[skip:] - ys[skip:].mean(), ye[skip:] - ye[skip:].mean()
         L = 1 << int(np.ceil(np.log2(2 * len(a)))); A = np.fft.rfft(a, L); B = np.fft.rfft(b, L); w = np.fft.rfftfreq(L) * 2 * np.pi
         xc = np.fft.irfft(B * np.conj(A), L); lags = np.r_[0:65, -64:0]; k = lags[np.argmax(np.abs(xc[lags]))]
         best = None
@@ -2239,6 +2319,124 @@ TESTS["spice_null"] = t_spice_null
 DEEP_ONLY.add("spice_null")
 
 
+# ---------------------------------------------------------------- speaker DC (2026-11-29)
+LIMITS.update({"spk_dc_steady_v": 0.050, "spk_dc_overshoot": 0.50, "spk_dc_overshoot_floor_v": 0.010, "spk_xmax_share": 0.5})
+SPK_DC_RANDOM = {"quick": 12, "full": 60, "deep": 300}
+
+# The reference speaker for the cone-excursion rule: a real 12" guitar driver with a published Thiele/Small set and Xmax. Celestion
+# publishes only Fs and Re for its G12 guitar speakers (G12M Greenback: Fs 75 Hz, Re 6.7 ohm), so the set is Eminence's published
+# spec sheet for the Legend V128, 8 ohm, a 12" "classic British rock guitar tone" driver (G12-class: Fs 89 vs the Greenback's 75
+# Hz, both 1.75" coils): Fs 89 Hz, Re 6.37 ohm, Le 0.64 mH, Qms 11.98, Qes 0.83, Qts 0.77, Vas 39.4 l, Cms 0.10 mm/N, BL 11.5 T m,
+# Mms 30 g (incl. air load), Sd 519.5 cm^2, Vd 42 cc, Xmax 0.8 mm (Maximum Linear Excursion). Self-consistent within 3 %:
+# 1/(2 pi sqrt(Mms Cms)) = 91.9 Hz, 2 pi Fs Mms Re / BL^2 = 0.81, Sd Xmax = 41.6 cc. Free air (open back) by default; a closed box
+# adds its air spring rho c^2 Sd^2 / Vb (spec speaker_model.box {"type": "closed", "vb_l": litres}).
+SPK_TS = dict(fs=89.0, re=6.37, le=0.64e-3, qms=11.98, mms=0.030, cms=0.10e-3, bl=11.5, sd=519.5e-4, xmax=0.8e-3)
+
+def cone_excursion(v, sr, zout, ts=SPK_TS, box=None):
+    """cone displacement (m) of the reference speaker driven by voltage v (V) behind zout ohm: (zout + Re + j w Le) I + j w BL X
+    = V, (Kms + Kbox - w^2 Mms + j w Rms) X = BL I, Rms = 2 pi Fs Mms / Qms, Kbox = rho c^2 Sd^2 / Vb for a closed box (0 open
+    back); solved in the frequency domain, zero-padded (no wrap-around)"""
+    n = len(v); N = 1 << int(np.ceil(np.log2(2 * n))); w = 2 * np.pi * np.fft.rfftfreq(N, 1 / sr)
+    rms_ = 2 * np.pi * ts["fs"] * ts["mms"] / ts["qms"]; kms = 1 / ts["cms"]
+    if box and box.get("type") == "closed": kms += 1.18 * 343.0 ** 2 * ts["sd"] ** 2 / (box["vb_l"] * 1e-3)
+    ze = zout + ts["re"] + 1j * w * ts.get("le", 0.0)
+    H = ts["bl"] / (ze * (kms - w ** 2 * ts["mms"] + 1j * w * rms_) + 1j * w * ts["bl"] ** 2)
+    return np.fft.irfft(np.fft.rfft(v, N) * H, N)[:n]
+
+def t_speaker_dc(amp, R, pool, quick):
+    """(2026-11-29) speaker DC and what the cone does after playing, cab off (the speaker signal), each channel, in volts (spec
+    speaker_v_per_fs: speaker volts per 1.0 of cab-off output; without it the held rule runs against -60 dBFS and the excursion
+    rule cannot run, WARN [not covered]). Signal: 1 s of idle, a hard 1 s burst (an E5 power chord at 0.5, picked, 10 ms
+    fade), 3 s of recovery. Three rules, physical rather than generic (revised twice with the coordinator: the UH-20 showed
+    that a post-playing low-frequency step is a faithful property of asymmetric clipping into coupling caps, its engine
+    matching its netlist, so a level-against-peak rule judged physics, not design):
+      held DC (safety)   the 100 ms moving mean under spk_dc_steady_v (50 mV) at idle (0.5-0.95 s) and settled (the last 0.5 s)
+      cone excursion     the speaker voltage through the reference 12" guitar speaker (SPK_TS, cone_excursion: Eminence Legend
+                         V128's published set) behind the amp's output impedance (spec speaker_model.zout_ohm: Hanwell and Rindu
+                         about 70 ohm, current drive; UH-20 its netlist's voltage-driven LM3886) in the amp's intended cab (spec
+                         speaker_model.box; default open back): the peak excursion from 50 ms after the burst on (the notes'
+                         own motion rung out: behind 70 ohm the driver's total Q is about 5, a 20 ms ring time) under
+                         spk_xmax_share (50 %) of the speaker's published Xmax (0.8 mm): a safety limit. (Not "after under
+                         during": below Fs excursion per volt is flat and above it falls as (Fs/f)^2, so a 2-10 Hz release step
+                         of a few volts out-moves 20 V notes in any asymmetric-clipping amp, real ones included)
+      damping            a test for an underdamped or unstable slow mode, not for size (the cone limit covers size): the
+                         post-playing 100 ms mean's successive half-cycles (its largest |value| between zero crossings, from
+                         its largest on) may not exceed spk_dc_overshoot (50 %) of the half-cycle before (over
+                         spk_dc_overshoot_floor_v, 10 mV), and the excursion's sub-20 Hz content may not grow from one 0.5 s
+                         window to the next nor sustain (the last window over a tenth of the first while above 1 % of the
+                         playing's peak excursion). The ordinary step response of cascaded AC couplings overshoots through zero
+                         once and dies (two first-order high-passes: a single lobe of e^-2 = 14 %); a free decay with half-
+                         cycles at 50 % of each other is a mode of Q about 2.3
+    At the hot corners, presets and alias corners, and at the fuzz check's random settings (effects off; quick 12, full 60,
+    deep 300)."""
+    from scipy.signal import butter, sosfiltfilt
+    tier = TIER["name"]; k = amp.s.get("speaker_v_per_fs"); zout = amp.s.get("speaker_model", {}).get("zout_ohm"); box = amp.s.get("speaker_model", {}).get("box")
+    box_s = f"closed box {box['vb_l']:g} l" if box and box.get("type") == "closed" else "open back"
+    print("speaker DC: held DC, cone excursion after playing against during it, and ringing (cab off)")
+    if not k: R.check("speaker_dc", "volts", False, "[not covered] spec speaker_v_per_fs is not set: held DC judged against -60 dBFS, the excursion rule not run", warn_only=True)
+    if zout is None: R.check("speaker_dc", "output impedance", False, "[not covered] spec speaker_model.zout_ohm is not set: the excursion model assumes voltage drive (0.05 ohm)", warn_only=True); zout = 0.05
+    fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
+    sets = [(n, kn) for n, kn in hot_corners(amp)] + [(c["name"], c["knobs"]) for c in amp.s.get("alias_corners", [])]
+    sets += [(f"random {i}", dict(kn, **fx_off)) for i, kn in enumerate([kn for kn in random_settings(amp, 6 * SPK_DC_RANDOM[tier], seed=97) if not muted(amp, kn)][:SPK_DC_RANDOM[tier]])]
+    rng = np.random.default_rng(5); burst = sum(pluck(SR / n, 1.0, .5, rng) for n in (582, 388, 291)); burst[-SR // 100:] *= np.linspace(1, 0, SR // 100)
+    x = np.concatenate([np.zeros(SR), burst, np.zeros(3 * SR)]); b0, b_end = SR, 2 * SR
+    lim_s = LIMITS["spk_dc_steady_v"] if k else 10 ** (-60 / 20); ovl = LIMITS["spk_dc_overshoot"]; flo = LIMITS["spk_dc_overshoot_floor_v"] if k else 10 ** (-70 / 20)
+    lp = butter(4, 20.0, "lp", fs=SR, output="sos")
+    def run(c):
+        n, kn = c; y = amp.render(x, dict(kn, **fx_off), cab=False, keep_channels=True)
+        out = []
+        for ch in range(y.shape[1]):
+            if not np.all(np.isfinite(y[:, ch])): out.append(None); continue
+            v = y[:, ch] * (k or 1.0); w = SR // 10; c_ = np.concatenate([[0.0], np.cumsum(v)]); st_ = np.arange(0, len(v) - w, SR // 100)
+            mean = (c_[st_ + w] - c_[st_]) / w; t0 = st_ / SR
+            idle = float(np.max(np.abs(mean[(t0 >= 0.5) & (t0 + 0.1 <= 0.95)]))); tail = float(np.max(np.abs(mean[t0 >= len(v) / SR - 0.6])))
+            rec = mean[t0 >= b_end / SR + 0.05]; i1 = int(np.argmax(np.abs(rec))); e1 = float(rec[i1])
+            # the post-playing LF motion's half-cycles: the largest |value| between successive zero crossings, from its largest one on
+            seg = rec[i1:]; sg = np.sign(seg); cuts = np.flatnonzero(np.diff(sg) != 0) + 1
+            halves = [float(np.max(np.abs(p))) for p in np.split(seg, cuts) if len(p)]
+            o = dict(idle=idle, tail=tail, e1=e1, halves=halves)
+            if k:
+                xe = cone_excursion(v, SR, zout, box=box); o["x_play"] = float(np.max(np.abs(xe[b0:b_end]))); a0 = b_end + SR // 20
+                o["x_after"] = float(np.max(np.abs(xe[a0:]))); o["t_after"] = float(np.argmax(np.abs(xe[a0:])) / SR) + 0.05   # from 50 ms on: the playing's own motion rung out
+                xl = sosfiltfilt(lp, xe)[b_end + SR // 10:]; win = SR // 2; rw = [float(np.sqrt(np.mean(xl[i:i + win] ** 2))) for i in range(0, len(xl) - win + 1, win)]
+                o["lf"] = rw
+            out.append(o)
+        return c, out
+    fmt = (lambda v: f"{v * 1000:.1f} mV" if abs(v) < 1 else f"{v:.2f} V") if k else (lambda v: f"{20 * np.log10(abs(v) + 1e-12):.0f} dBFS")
+    mm = lambda v: f"{v * 1000:.2f} mm"
+    bad_rand = []; nr = sum(1 for n, _ in sets if n.startswith("random"))
+    for (n, kn), out in pool.map(run, sets):
+        bad = []; det = []
+        for ch, o in enumerate(out):
+            if o is None: bad.append(f"ch{ch + 1} NaN/Inf"); continue
+            if o["idle"] > lim_s: bad.append(f"ch{ch + 1} held DC {fmt(o['idle'])} at idle")
+            if o["tail"] > lim_s: bad.append(f"ch{ch + 1} held DC {fmt(o['tail'])} settled")
+            hv = o["halves"]; under = [(i, hv[i] / hv[i - 1]) for i in range(1, len(hv)) if hv[i] > flo and hv[i] > ovl * hv[i - 1]]
+            if under:
+                i_, r_ = max(under, key=lambda t: t[1])
+                bad.append(f"ch{ch + 1} an underdamped LF mode after the playing: half-cycle {i_ + 1} is {100 * r_:.0f} % of the one before ({fmt(hv[i_])} after {fmt(hv[i_ - 1])}; limit {100 * ovl:.0f} %)")
+            if "x_play" in o:
+                if o["x_after"] > LIMITS["spk_xmax_share"] * SPK_TS["xmax"]: bad.append(f"ch{ch + 1} the cone moves {mm(o['x_after'])} {o['t_after']:.2f} s after the playing, over {100 * LIMITS['spk_xmax_share']:.0f} % of the reference speaker's {mm(SPK_TS['xmax'])} Xmax")
+                rw = o["lf"]; big = o["x_play"] * 0.01
+                grow = [i for i in range(1, len(rw)) if rw[i] > rw[i - 1] * 10 ** (1 / 20) and rw[i] > big]
+                if grow: bad.append(f"ch{ch + 1} sub-20 Hz cone motion grows after the playing ({', '.join(mm(r) for r in rw)} rms per 0.5 s)")
+                elif rw and rw[-1] > 0.1 * rw[0] and rw[-1] > big: bad.append(f"ch{ch + 1} sub-20 Hz cone motion sustains ({', '.join(mm(r) for r in rw)} rms per 0.5 s)")
+            if ch == 0:
+                hv = o["halves"]
+                det.append(f"held DC idle {fmt(o['idle'])}, settled {fmt(o['tail'])} (limit {fmt(lim_s)}); post-playing LF half-cycles {' / '.join(fmt(h) for h in hv[:4])}"
+                           + (f" (ratios {', '.join(f'{100 * hv[i] / hv[i - 1]:.0f}' for i in range(1, min(len(hv), 4)))} %, limit {100 * ovl:.0f} % over {fmt(flo)})" if len(hv) > 1 else " (no zero crossing)")
+                           + (f"; cone {mm(o['x_after'])} after the playing (limit {mm(LIMITS['spk_xmax_share'] * SPK_TS['xmax'])}, half the reference Xmax; {mm(o['x_play'])} during it), zout {zout:g} ohm, {box_s}" if "x_play" in o else ""))
+        if n.startswith("random"):
+            if bad: bad_rand.append((n, bad, kn))
+            continue
+        R.check("speaker_dc", n, not bad, ("; ".join(bad) + " | " if bad else "") + "; ".join(det))
+    for n, b, kn in bad_rand[:10]:
+        R.check("speaker_dc", n, False, "; ".join(b) + "  [" + " ".join(f"{a_}={v}" for a_, v in kn.items()) + "]")
+    R.check("speaker_dc", f"{nr} random settings", not bad_rand, f"{len(bad_rand)} of {nr} over a limit" if bad_rand else "all within the limits")
+
+TESTS["speaker_dc"] = t_speaker_dc
+
+
 def main():
     if "--selftest" in sys.argv:
         f = _P().selftest() + selftest_round3()
@@ -2246,7 +2444,13 @@ def main():
             import peaq
         except ImportError:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import peaq
-        f += peaq.selftest(); print(f"amp_sanity selftest: {f} failed"); sys.exit(f)
+        f += peaq.selftest()
+        try:
+            import spice_null
+        except ImportError:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import spice_null
+        f += spice_null.selftest()   # (2026-11-29) every adapter builds its netlist, without ngspice
+        print(f"amp_sanity selftest: {f} failed"); sys.exit(f)
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true", help="the same as --tier quick")
     ap.add_argument("--tier", choices=("quick", "full", "deep"), default=None, help="quick (CI), full (before a demo or release: the default), deep (adds ngspice and the largest grids)")
     ap.add_argument("--cli32", help="the same engine built at 32x oversampling (spec cli_32x): the ground truth for convergence and standard")
