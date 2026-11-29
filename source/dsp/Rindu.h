@@ -185,6 +185,38 @@ inline double softSat(double x) {   // tanh's Pade form, clamped where it reache
     if (x > 3) return 1; if (x < -3) return -1;
     const double x2 = x * x; return x * (27 + x2) / (27 + 9 * x2);
 }
+// softSat with first-order antiderivative antialiasing (Parker, Zavalishin & Le Bivic, "Reducing the aliasing of nonlinear
+// waveshaping using continuous-time convolution", DAFx 2016): the output is the curve's mean along the last step,
+// (F(x1) - F(x0)) / (x1 - x0), with F its antiderivative. In closed form, softSat = x/9 + (8/3) x / (x^2 + 3), so
+// F = x^2/18 + (4/3) ln(1 + x^2/3) inside the clamp and |x| - 3 + F(3) beyond it. Inside, the difference is taken without
+// cancellation: (x1 + x0)/18 + (4/3) q ln(1 + z)/z, with q = (x1 + x0)/(3 + x0^2) and z = (x1 - x0) q, so a small step needs
+// no fallback. Small-signal it is (x0 + x1)/2, a half-sample delay and a two-point average.
+inline double softSatF(double x) {
+    const double a = std::abs(x); if (a >= 3) return a - 3 + (0.5 + 4.0 / 3 * std::log(4.0));
+    const double x2 = x * x; return x2 / 18 + 4.0 / 3 * std::log1p(x2 / 3);
+}
+struct SoftSatAdaa {
+    double x0 = 0;
+    void reset() { x0 = 0; }
+    inline double tick(double x1) {
+        const double a = x0; x0 = x1;
+        if (std::abs(a) < 3 && std::abs(x1) < 3) {
+            const double s = a + x1, q = s / (3 + a * a), z = (x1 - a) * q;
+            const double L = std::abs(z) < 1e-5 ? 1 - z * (0.5 - z / 3) : std::log1p(z) / z;   // ln(1 + z)/z, its series near 0
+            return s / 18 + 4.0 / 3 * q * L;
+        }
+        const double d = x1 - a;
+        return std::abs(d) < 1e-9 ? softSat(0.5 * (a + x1)) : (softSatF(x1) - softSatF(a)) / d;
+    }
+};
+// white noise, seeded (Marsaglia's xorshift32, "Xorshift RNGs", J. Stat. Software 2003): integer arithmetic, so every
+// platform draws the same sequence; uniform on [-1, 1), variance 1/3
+struct Noise {
+    unsigned s = 1;
+    void seed(unsigned v) { s = v ? v : 1; }
+    inline unsigned bits() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
+    inline double next() { return bits() * (2.0 / 4294967296.0) - 1.0; }
+};
 
 // ---------------------------------------------------------------- the air: chorus, echo, reverb (all at the base rate)
 // A bucket-brigade line as built (hardware/README.md, "The chorus"): pre-emphasis -> compressor (2:1) -> anti-alias filter
@@ -257,38 +289,67 @@ struct Chorus {
 // the Age knob carries continuously toward tape: the loop low-pass falls from 6 to 2.4 kHz, the digital line's gentle sine
 // modulation gives way to wow and flutter, the heads' bass bump rises, and the repeats saturate as tape does. DSP chip in
 // hardware; this is its program.
+// (2.2, the air) Tape's wow and flutter are not pure tones: a capstan's eccentricity gives a periodic part, and the tape's
+// slip and the transport's friction a random part spread over a band (the speed fluctuations a flutter meter weights, IEC
+// 60386; by the usual split, wow below about 4 Hz and flutter above). So Age brings in seeded, band-limited noise in the
+// tape's speed: wow mostly in 0.5-3 Hz and flutter mostly in 5-10 Hz (white noise through a band-pass and a low-pass each),
+// at 0.2% and 0.1% rms at Age 10 and the same at every host rate, integrated into the heads' delay, beside one slow sine
+// (0.45 Hz) for the capstan. Age 0 has no noise at all, only the slow sines it always had. The saturation in the loop is
+// antialiased (SoftSatAdaa); its two-point average is taken out of the loop's low-pass, whose bilinear zero at Nyquist it
+// replaces, so the loop's small-signal response is the same as before.
 struct Echo {
-    DelayLine l, r; Biquad lpl, lpr, hpl, hpr, bpl, bpr, opl, opr; Rotor dig, wow1, wow2, flut; double fs = 48000;
-    double tgt = 12000, t = 12000, aT = 0.0001, k = 0.3, drive = 0.3, rdrive = 1 / 0.3, dDig = 0, dWow1 = 0, dWow2 = 0, dFlut = 0;
-    double sDig = 0, sWow1 = 0, sWow2 = 0, sFlut = 0, aM = 0.001;   // the modulation depths, gliding (an Age move would jump the heads)
+    DelayLine l, r; Biquad lpl, lpr, hpl, hpr, bpl, bpr, opl, opr, wbp, wlp, fbp, flp2; Rotor dig, wow; SoftSatAdaa satL, satR; Noise nz;
+    double fs = 48000;
+    double tgt = 12000, t = 12000, aT = 0.0001, k = 0.3, drive = 0.3, rdrive = 1 / 0.3;
+    double dDig = 0, dWow = 0, dWowN = 0, dFlN = 0;   // the modulation depths: the sines' in samples, the noises' as rms speed
+    double sDig = 0, sWow = 0, sWowN = 0, sFlN = 0, aM = 0.001;   // the same, gliding (an Age move would jump the heads)
+    double dN = 0, leak = 1, gW = 1, gF = 1;   // the noises' delay (their speed, integrated), its leak, the speeds' unit-rms scales
+    double hw = 0, hf = 0; int nh = 48, kh = 0;   // the noises, drawn every millisecond (nh samples) and held
     void prepare(double s) {
         fs = s; l.init((int)(1.6 * fs) + 64); r.init((int)(2.4 * fs) + 64);
-        dig.set(0.7, fs); wow1.set(0.45, fs); wow2.set(0.71, fs); flut.set(6.3, fs); aT = 1 - std::exp(-1 / (0.12 * fs));
+        dig.set(0.7, fs); wow.set(0.45, fs); aT = 1 - std::exp(-1 / (0.12 * fs));
         aM = 1 - std::exp(-1 / (0.12 * fs));
+        // the speed's two bands: band-passes (wow 1.3 Hz, Q 1.2; flutter 7.5 Hz, Q 2.5), each under a 2-pole low-pass (2.5 and
+        // 10 Hz), so 95% of the wow's power lies in 0.5-3 Hz and 82% of the flutter's in 5-10 Hz
+        auto bp = [&](Biquad& b, double f, double q) { const double w = 2 * kPi * f; b.secondOrder(0, w / q, 0, w * w, w / q, 1, Biquad::prewarp(f, fs)); };
+        bp(wbp, 1.3, 1.2); wlp.lp2(2.5, 0.7071, fs); bp(fbp, 7.5, 2.5); flp2.lp2(10, 0.7071, fs);
+        // the noise is drawn once a millisecond and held, so every host rate draws the same sequence at the same times (drawn
+        // every sample, each rate had its own wow, and the echoes' tone differed between rates by 2 dB in a third octave).
+        // Unit rms from uniform noise (variance 1/3): the filters' impulse responses' energy worked out at 48 kHz for a fresh
+        // draw every sample, and a draw held for nh samples has nh times the power in a band this far below 1 kHz
+        nh = std::max(1, (int)std::lround(fs / 1000)); const double hold = std::sqrt(48000.0 * nh / fs);
+        gW = 256.785 / hold; gF = 161.482 / hold;
+        leak = std::exp(-2 * kPi * 0.05 / fs);   // the integral forgets below 0.05 Hz (no drift)
     }
-    void snap() { sDig = dDig; sWow1 = dWow1; sWow2 = dWow2; sFlut = dFlut; }
+    void snap() { sDig = dDig; sWow = dWow; sWowN = dWowN; sFlN = dFlN; }
     void reset() { l.reset(); r.reset(); for (auto* b : {&lpl, &lpr, &hpl, &hpr, &bpl, &bpr, &opl, &opr}) b->reset();
-        dig.reset(0); wow1.reset(0.25); wow2.reset(0.6); flut.reset(0.1); t = tgt; snap(); }
+        for (auto* b : {&wbp, &wlp, &fbp, &flp2}) b->reset();
+        dig.reset(0); wow.reset(0.25); nz.seed(0x6A09E667u); dN = 0; hw = hf = 0; kh = 0; satL.reset(); satR.reset(); t = tgt; snap(); }
     void set(double ms, double repeats, double age) {
         const double a = clampd(age / 10, 0, 1);
         tgt = clampd(ms, 20, 1000) * 1e-3 * fs;
         const double flp = 6000 * std::pow(0.4, a), fhp = 90 + 50 * a, bump = 2.5 * a;
-        lpl.lp1(flp, fs); lpr.lp1(flp, fs); hpl.hp1(fhp, fs); hpr.hp1(fhp, fs);
+        // the 6 dB/octave low-pass without its zero at Nyquist: the saturator's two-point average supplies it
+        lpl.lp1(flp, fs); lpl.set(lpl.b0 + lpl.b1, 0, 0, lpl.a1, 0); lpr.set(lpl.b0, 0, 0, lpl.a1, 0);
+        hpl.hp1(fhp, fs); hpr.hp1(fhp, fs);
         bpl.peak(110, bump, 1.2, fs); bpr.peak(110, bump, 1.2, fs);
         const double fo = 11000 * std::pow(0.5, a); opl.lp2(fo, 0.707, fs); opr.lp2(fo, 0.707, fs);
         k = 0.93 * clampd(repeats / 10, 0, 1) / std::pow(10.0, bump / 20);   // the loop's peak gain stays under 1
         drive = 0.3 + 2.7 * a; rdrive = 1 / drive;                            // tape saturates; digital stays clean
-        dDig = 0.35e-3 * fs * (1 - a); dWow1 = (0.10 + 0.85 * a) * 1e-3 * fs; dWow2 = 0.45 * a * 1e-3 * fs; dFlut = 0.05 * a * 1e-3 * fs;
+        dDig = 0.35e-3 * fs * (1 - a); dWow = (0.10 + 0.35 * a) * 1e-3 * fs; dWowN = 0.0020 * a; dFlN = 0.0010 * a;
     }
     inline void tick(double inL, double inR, double& oL, double& oR) {
-        dig.step(); wow1.step(); wow2.step(); flut.step();
+        dig.step(); wow.step();
+        if (kh == 0) { hw = nz.next(); hf = nz.next(); } if (++kh == nh) kh = 0;
+        const double vw = gW * wlp.process(wbp.process(hw)), vf = gF * flp2.process(fbp.process(hf));
         t += aT * (tgt - t);   // a new time glides (the tape speeds up or slows down)
-        sDig += aM * (dDig - sDig); sWow1 += aM * (dWow1 - sWow1); sWow2 += aM * (dWow2 - sWow2); sFlut += aM * (dFlut - sFlut);
-        const double mod = sDig * dig.s + sWow1 * wow1.s + sWow2 * wow2.s + sFlut * flut.s;
+        sDig += aM * (dDig - sDig); sWow += aM * (dWow - sWow); sWowN += aM * (dWowN - sWowN); sFlN += aM * (dFlN - sFlN);
+        dN = leak * dN + sWowN * vw + sFlN * vf;   // a speed off by a fraction s moves the heads s samples a sample
+        const double mod = sDig * dig.s + sWow * wow.s + dN;
         const double yl = l.tap(t + mod + 2), yr = r.tap(1.5 * t - mod + 2);
         const double fl = bpl.process(hpl.process(lpl.process(yr))), fr = bpr.process(hpr.process(lpr.process(yl)));   // ping-pong
-        l.push(inL + k * rdrive * softSat(drive * fl));
-        r.push(inR + k * rdrive * softSat(drive * fr));
+        l.push(inL + k * rdrive * satL.tick(drive * fl));
+        r.push(inR + k * rdrive * satR.tick(drive * fr));
         oL = opl.process(yl); oR = opr.process(yr);
     }
 };
