@@ -139,7 +139,11 @@ constexpr double VT = 0.025852;   // kT/q at 27 C
 // 60 mV a decade, as a real JFET does, where level 1's square law stopped dead at Vto (its curvature jumping from 2 Beta to 0:
 // harmonics falling only as 1/k^3, which folded back audibly at the hottest settings). Its gate junction is the vendor card's,
 // unchanged (diffusion + recombination, the depletion capacitances); the 1-ohm drain/source resistances are left out.
+// The exact model is the reference (rootstock::dsp::ParkerSkellern, matched to ngspice); the engine runs Rootstock's fast path,
+// FastParkerSkellern (tables built exactly once, about 60 kB, within 4.5e-7 of the exact current), as one shared instance
+// outside every engine object (the browser player copies engines).
 inline const rootstock::dsp::ParkerSkellern kJ201Channel{rootstock::dsp::j201::kSmooth};
+inline const rootstock::dsp::FastParkerSkellern<rootstock::dsp::j201::Smooth> kJ201Fast{};
 struct J201 {
     static constexpr double Beta = 1.304e-3, Vto = -0.5961, Lambda = 2.8e-3, Is = 114.5e-15, N = 1, Isr = 1.091e-12, Nr = 2, M = 0.3876, Pb = 0.5;
     // drain current (both signs of vds, as SPICE: the drain and source swap below 0)
@@ -149,10 +153,10 @@ struct J201 {
         if (vds >= vov) { const double q = Beta * vov * vov; gm = 2 * Beta * vov * cl; gds = q * Lambda; return q * cl; }
         const double q = Beta * vds * (2 * vov - vds); gm = 2 * Beta * vds * cl; gds = 2 * Beta * (vov - vds) * cl + q * Lambda; return q * cl; }
 #else
-    static inline double id(double vgs, double vds) { return kJ201Channel.id(vgs, vds); }
+    static inline double id(double vgs, double vds) { return kJ201Fast.id(vgs, vds); }
     // the same drain current with its exact partial derivatives (gm = d id / d vgs, gds = d id / d vds), for Newton
     static inline double idd(double vgs, double vds, double& gm, double& gds) {
-        const rootstock::dsp::JfetEval e = kJ201Channel.eval(vgs, vds); gm = e.gm; gds = e.gds; return e.id;
+        const rootstock::dsp::JfetEval e = kJ201Fast.eval(vgs, vds); gm = e.gm; gds = e.gds; return e.id;
     }
 #endif
     static constexpr double Cgd0 = 4.06e-12, Cgs0 = 3.002e-12, Fc = 0.5;

@@ -53,12 +53,8 @@ def pluck(f0=196.0, peak=0.5, seconds=0.75):
         q = (p + 1) % L; v = buf[p]; buf[p] = 0.49993 * (buf[p] + buf[q]); p = q; y[i] = v
     return 1.6 * peak * y, [(s0, n, 0)]
 
-def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0):
-    d = tempfile.mkdtemp()
-    u, spans = pluck() if mode == "pluck" else bursts()
-    tv = np.arange(len(u)) / FS
-    np.savetxt(os.path.join(d, "in.pwl"), np.c_[tv, u], fmt="%.9e")
-    u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
+def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, tend=1.0):
+    """the netlist (rindu.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt)"""
     va = clamp(lawVolume(clamp(volume / 10, 0, 1)), 0.001, 0.999)
     tt_ = clamp(np.exp(np.log(0.005) * (1 - law11(TREBLELAW, treble / 10))), 0.001, 0.999)
     rbass = 7.5e3 * np.exp(5.743 * (law11(BASSLAW, bass / 10) - 1))   # Rindu.h bassLaw, bodyLaw
@@ -79,11 +75,20 @@ def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip
     nU, nD = 0.12 / 0.025852, 0.13 / 0.025852; isU, isD = 1e-3 / np.exp(2.15 / 0.12), 1e-3 / np.exp(2.75 / 0.13)
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u)/FS:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb, KMIX=KMIX, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
                      RGLASS=rglass, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** 0.6 if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
-    open(os.path.join(d, "r.cir"), "w").write(net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}"))
+    return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
+
+def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0):
+    d = tempfile.mkdtemp()
+    u, spans = pluck() if mode == "pluck" else bursts()
+    tv = np.arange(len(u)) / FS
+    np.savetxt(os.path.join(d, "in.pwl"), np.c_[tv, u], fmt="%.9e")
+    u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
+    net = build_net(volume, treble, bass, body, cut, master, clip, glass, sag, len(u) / FS)
+    open(os.path.join(d, "r.cir"), "w").write(net)
     subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=6000, cwd=d)
     sp = np.loadtxt(os.path.join(d, "sp.txt")); sv = sp[:, 1::2]
     exe = os.path.join(H, "plugin_nodes"); subprocess.run([exe, os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(x) for x in (volume, treble, bass, body, cut, master, clip, glass, sag)], check=True)

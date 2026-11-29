@@ -706,23 +706,28 @@ struct CoupledGate {
         for (int i = 0; i <= n; ++i) { const double u = vopen + i * kTh, g = jk::gateClampFast(u, rth, 0, vopen); double di; jk::J201::igd(g, di); y[i] = g; m[i] = gr / (gr + di) * kTh; }
         ct.resize(n);
         for (int i = 0; i < n; ++i) ct[i] = {y[i], m[i], 3 * (y[i + 1] - y[i]) - 2 * m[i] - m[i + 1], 2 * (y[i] - y[i + 1]) + m[i] + m[i + 1]};
-        // the junction's voltage above the source as one curve of u: u itself below the opening voltage (a volt of it, then
-        // extended at slope 1), the exact solve above, to the table's end
-        std::vector<double> cv((size_t)n + 1 + 256);
-        for (int i = 0; i < 256; ++i) cv[(size_t)i] = vopen - (256 - i) * kTh;
-        for (int i = 0; i <= n; ++i) cv[(size_t)(256 + i)] = y[(size_t)i];
-        gc.build(cv.data(), (int)cv.size(), vopen - 1, vopen + n * kTh, rsd::TabulatedCurve::Ends::Extend);
+        // what the conducting junction takes off u (u less the junction's voltage above the source): 0 below the opening
+        // voltage (a volt of zeros, then held), the exact solve's above, to the table's end
+        std::vector<double> cv((size_t)n + 1 + 256, 0.0);
+        for (int i = 0; i <= n; ++i) cv[(size_t)(256 + i)] = (vopen + i * kTh) - y[(size_t)i];
+        gc.build(cv.data(), (int)cv.size(), vopen - 1, vopen + n * kTh, rsd::TabulatedCurve::Ends::Hold);
         gEnd = vopen + n * kTh;
     }
-    rsd::TabulatedCurve gc; double gEnd = 0;   // the junction's curve (for tickAdaa) and where its table ends
-    // (2.2, second pass) tickTable with antiderivative antialiasing of the junction: the gate's voltage above its source is a
-    // memoryless function of u (u itself below the opening voltage, the table above it), so it is taken as its mean over the
-    // last step (Adaa). The power pair's gates (beyond the table: the exact solve, and the state starts again)
+    rsd::TabulatedCurve gc; double gEnd = 0;   // the junction's conduction (for tickAdaa) and where its table ends
+    // (2.2) tickTable with antiderivative antialiasing of the junction: the gate's voltage above its source is a memoryless
+    // function of u, u itself less what the conducting junction takes off it (0 below the opening voltage). Only that
+    // conduction is antialiased, as its mean over the last step (Adaa): u passes as it is, so a gate that is not conducting has
+    // no half-sample lag (these gates sit inside the Glass loop, where an averaged u was a lag in the loop: Glass 10 0.8 dB
+    // brighter at 20 kHz than the netlist). The power pair's gates (beyond the table: the exact solve, and the state starts again)
     Adaa ad;
     inline double tickAdaa(double vin, double vsrc) {
         const double veq = vin - vc - h * ic, vth = veq * aG + Vb * aB, u = vth - vsrc;
         if (u >= gEnd) { ad.reset(); const double vg = jk::gateClampFast(vth, rth, vsrc, vopen); const double c = (veq - vg) * rreq; vc += h * (c + ic); ic = c; return vg; }
-        const double G = ad.one(gc, u);
+#if RND_GATE_FULL_ADAA   // (experiment: the whole curve averaged, u's half-sample lag included)
+        const double up = ad.on ? ad.a.previousInput() : u, G = 0.5 * (u + up) - ad.one(gc, u);
+#else
+        const double G = u - ad.one(gc, u);
+#endif
         const double vg = vsrc + G, c = (veq - vg) * rreq;
         vc += h * (c + ic); ic = c;
         return vg;
@@ -987,6 +992,7 @@ public:
         guardL.prepare(fs, 1e3, 64, 0.02); guardR.prepare(fs, 1e3, 64, 0.02);
         mixHP.hp1(3, FSI);
         padOpen = jk::J201::openBelow(kPadR);
+        { jk::CSStage a = v1; a.prepare(FSI); padC = a.inputCapacitance(); padLP.lp(1 / (2 * kPi * kPadR * padC), FSI); }
         aClipI = 1 - std::exp(-1 / (0.005 * FSI)); clipIn.hp(1 / (2 * kPi * (39e3 + 4.7e3) * 1e-6), FSI);
         clipLeds.set(kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
         limiter.set(2 * pp.Rd + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT);
@@ -1019,7 +1025,7 @@ public:
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
         // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
         for (auto* g : {&ga, &gb}) { g->reset(); g->vc = -g->Vb; g->ad.reset(); }
-        stack.reset(); spk.reset(); vol.reset(); fbN.reset(); fbP.reset();
+        stack.reset(); spk.reset(); vol.reset(); fbN.reset(); fbP.reset(); padLP.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
         vfb = 0; hP1 = hP2 = 0; gFb = fbOn ? 1 : 0; vSag = 24; iSense = 0; sagRun = sagOn;
         chorus.reset(); echo.reset(); reverb.reset(); pedal.reset();
@@ -1161,6 +1167,7 @@ private:
     OnePole clipIn; double aClipI = 0.001;
     static inline const double ledIsU = 1e-3 / std::exp(2.15 / 0.12), ledIsD = 1e-3 / std::exp(2.75 / 0.13);   // 1 mA at 2.15 V up, 2.75 V down
     // the fast path's precomputed pieces: the gate clamps' opening tests, the LED string and the limiter at their resistances
+    OnePole padLP; double padC = 40e-12;   // V1's input capacitance against the pad (its Miller pole)
     double padOpen = 1, volOpen = 1, volRZi = 0; jk::DiodeString clipLeds, limiter;
     // (2.2, speed) the tables of V1, the Top Boost stage and the limiter (built once per inner rate, shared), and Glass as one pole
     const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; Biquad fbP;
@@ -1277,11 +1284,14 @@ private:
 
     inline double amp(double vin) {
         // input pad into V1 (its gate conducts only if pushed past its source)
+        // the pad's 82k into V1's input capacitance (its Cgs, and its Cgd times the stage's gain: Miller, at its operating point,
+        // about 40 pF): a pole near 50 kHz, 0.65 dB down at 20 kHz, as the netlist's J201 junctions have it (hardware/verify/ac_check.py)
+        const double vpad = padLP.process(vin * kPad);
 #if RND_REFERENCE
-        const double g1 = jk::gateClamp(vin * kPad, kPadR, v1.vs);
+        const double g1 = jk::gateClamp(vpad, kPadR, v1.vs);
         const double d1 = v1.tick(g1, 0, 0) - v1.vd0;                    // drain into the buffer's high-impedance input
 #else
-        const double g1 = jk::gateClampFast(vin * kPad, kPadR, v1.vs, padOpen);
+        const double g1 = jk::gateClampFast(vpad, kPadR, v1.vs, padOpen);
         const double d1 = stageV1(g1) - v1.vd0;
 #endif
         RND_LAP(V1);
@@ -1428,20 +1438,27 @@ private:
         return vf;
     }
 
+    // the op-amps' output swing, +/-16.5 V, rounded within 20 mV as the netlist's clamp is (u - k ln(1 + e^((u - 16.5)/k)) + k
+    // ln(1 + e^((-u - 16.5)/k)), k = 20 mV): below 16 V it is u to under 1e-12 V, so nothing is computed there
+    static inline double swing(double u) {
+        constexpr double k = 0.02;
+        if (std::abs(u) < 16.0) return u;
+        return u - k * std::log1p(std::exp((u - kSwing) / k)) + k * std::log1p(std::exp((-u - kSwing) / k));
+    }
     // Clip: the drive stage (rail-limited), 4.7k, the LED strings (node K), the makeup. Returns the stack's input.
     inline double clipStage(double f) {
         sClipG += aClipI * (clipG - sClipG); sClipM += aClipI * (clipM - sClipM);
         if (!clipOn && std::abs(sClipG - 1) < 1e-6 && std::abs(sClipM * kClipDiv - 1) < 1e-6 && std::abs(sClipB - 1) < 1e-6) {
             clipRun = false; sClipG = 1; sClipM = 1 / kClipDiv; sClipB = 1; return f;   // back at unity: out of the path
         }
-        const double out = clampd(sClipG * kClipDiv * clipIn.process(f), -kSwing, kSwing);
+        const double out = swing(sClipG * kClipDiv * clipIn.process(f));
         if (probe) probe[10] = out;
 #if RND_REFERENCE
         const double i = jk::diodeString(out, kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
 #else
         double i; if (!tLed->adaa(out, adLed, i)) i = clipLeds(out);   // (2.2: tabulated, with antiderivative antialiasing)
 #endif
-        return clampd(sClipM * (out - i * kClipRs), -kSwing, kSwing);
+        return swing(sClipM * (out - i * kClipRs));
     }
 
     inline double cab(double x) { if (!p.cabOn) return x; return cab6.process(cab5.process(cab4.process(cab3.process(cab2.process(cab1.process(cab0.process(x))))))); }
