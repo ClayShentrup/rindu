@@ -966,7 +966,7 @@ public:
         fs = sampleRate; FSI = fs * OS;
         ovs.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard); OS = ovs.os; FSI = fs * OS;
         FSL = FSI * LOS; lup.prepare(LOS); ldn.prepare(LOS);
-        aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); fbStep = 1 / (0.010 * FSL); chStep = 1 / (0.020 * fs);
+        aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); fbStep = 1 / (0.010 * FSL); aFbC = 1 - std::exp(-1 / (0.0005 * FSL)); chStep = 1 / (0.020 * fs);
         swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
         tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3;
@@ -1156,7 +1156,7 @@ private:
     OnePole padLP; double padC = 40e-12;   // V1's input capacitance against the pad (its Miller pole)
     double padOpen = 1, volOpen = 1, volRZi = 0; jk::DiodeString clipLeds, limiter;
     // (2.2, speed) the tables of V1, the Top Boost stage and the limiter (built once per inner rate, shared), and Glass as one pole
-    const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; Biquad fbP;
+    const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; Biquad fbP, fbT; double aFbC = 0.01;   // fbT: the pickoff's target coefficients
     Adaa adV1, adTB, adLim, adLed;   // their antialiasing state (adLed: the Clip LEDs)
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
     bool sagOn = false, sagRun = false; double gSag = 0, gSagClamp = 0, vSag = 24, iSense = 0, aSense = 0;
@@ -1409,6 +1409,9 @@ private:
 #if RND_REFERENCE
         fbN.process(vs);
 #else
+        // its coefficients follow the knob's per sample (a rebuild every millisecond while Glass glides stepped them: an HF
+        // burst at Glass 10 -> 0); the state carries on
+        fbP.b0 += aFbC * (fbT.b0 - fbP.b0); fbP.b1 += aFbC * (fbT.b1 - fbP.b1); fbP.a1 += aFbC * (fbT.a1 - fbP.a1);
         fbP.process(vs);   // the same network as one pole (the same trapezoidal rule)
 #endif
         RND_LAP(FB);
@@ -1562,7 +1565,7 @@ private:
             // dB from 2.2.0's loop gain.
             fbN.clear(); fbN.rs = glassR(gl); fbN.R(0, -1, kGlR); fbN.C(0, -1, kGlC); fbN.out = 0; fbN.build(FSL);
             { const double rs = fbN.rs, k = kGlR / (rs + kGlR), tau = rs * kGlR / (rs + kGlR) * kGlC, lag = kGateLag / FSL;
-              fbP.firstOrder(k, k * lag, 1, tau, 2 * FSL); }
+              fbT.firstOrder(k, k * lag, 1, tau, 2 * FSL); if (force) { fbP.b0 = fbT.b0; fbP.b1 = fbT.b1; fbP.a1 = fbT.a1; } }
             setCab(kCab);
         }
         // Sag: the pot divides the rectified sense voltage; 0 switches the converter out (and the rail is stiff again once
