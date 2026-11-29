@@ -25,9 +25,6 @@
 #ifndef RND_REFERENCE
 #define RND_REFERENCE 0
 #endif
-#ifndef RND_GLT   // (experiment: Glass's law constant)
-#define RND_GLT 3
-#endif
 #ifndef RND_ECHO_TAB
 #define RND_ECHO_TAB 0
 #endif
@@ -1201,7 +1198,10 @@ private:
     // [Volume unit][Clip unit], column 0 at the switch (Clip 0.05): gang B in dB (<= 0), the OPA2134's gain in dB (>= 0), and
     // the makeup in dB re the inverse of the divider and the drive
 #include "RinduClipTables.h"
-    static constexpr double kGlR = 100, kGlC = 470e-9, kGlS = 1470, kGlT = RND_GLT * 1.07;   // Glass: pickoff, series, law
+    static constexpr double kGlR = 100, kGlC = 470e-9, kGlS = 1470, kGlT = 5 * 1.07;   // Glass: pickoff, series, law
+    // (2.2, third pass: the law's constant 5 x 1.07, was 3 x 1.07; the tone check's quarters of Glass's travel were 2.5, 2.0, 1.5
+    // and 1.1 dB of a 7.1 dB move, its last quarter at the floor; now 2.2, 2.0, 1.7, 1.3. Glass 10 is the same, the default 0.16
+    // dB louder)
     static double glassR(double gl) {   // the series resistance for Glass gl (0..1): 20 log10(1 + kGlT tau) even in gl
         const double tau = (std::pow(1 + kGlT, gl) - 1) / kGlT;   // the loop gain re Glass 10's
         return clampd((kGlS + kGlR) / std::max(tau, 1e-6) - kGlR, kGlS, kGlS + 100e3);
@@ -1446,7 +1446,9 @@ private:
     static inline double swing(double u) {
         constexpr double k = 0.02;
         if (std::abs(u) < 16.0) return u;
-        return u - k * std::log1p(std::exp((u - kSwing) / k)) + k * std::log1p(std::exp((-u - kSwing) / k));
+        // (softplus without overflow: z + ln(1 + e^-z) for z > 0; the drive can sit hundreds of volts past the swing)
+        auto sp = [](double z) { return z > 0 ? z + std::log1p(std::exp(-z)) : std::log1p(std::exp(z)); };
+        return u - k * sp((u - kSwing) / k) + k * sp((-u - kSwing) / k);
     }
     // Clip: the drive stage (rail-limited), 4.7k, the LED strings (node K), the makeup. Returns the stack's input.
     inline double clipStage(double f) {
