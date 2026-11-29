@@ -6,8 +6,13 @@ get it". Volume sets how much distortion there is; Clip moves it from the JFET s
 controller sets three digital pots from Clip and Volume (Rindu.h, CLIP):
   gang B  the stage gain, a divider ahead of the Volume network: by B(V) x w(c) dB, the rule below (not solved)
   gang A  the LED drive (OPA2134 gain): solved so the apparent distortion (perceptual.pdl_db of Rnonlin, the amp-sanity
-          clip_character measure: the guitar DI, cab on, against the amp's own small-signal response) equals Clip 0's
-  makeup  solved so the loudness (BS.1770, the same render) equals Clip 0's
+          clip_character measure, cab on, against the amp's own small-signal response) on the puzzle phrase (clip_character's
+          real_di: Clay's puzzle lead, 9 s from 18 s) sits DELTA x c / 10 dB from Clip 0's: DELTA = -0.17 dB is the metric's
+          reading where Clay heard Clip 10 as distorted as Clip 0 (Hanwell, gain 6 / Master 4, a hold of -4 dB; the lead's
+          calibration, 2026-11-29). (Before: equal to Clip 0's on the synthetic guitar DI, which Clay heard as more distorted.)
+  makeup  solved so the mean loudness change (BS.1770) over Clay's four DIs (clip_character loudness_dis: the
+          web-recordings, each one's loudest 20 s) is nil; each DI's change is reported (the suite holds the mean within 0.3 LU,
+          each within 1 LU). (Before: the synthetic DI's.)
 at each Volume unit 0..10 and Clip unit 1..10, at the sanity spec's base setting (tests/sanity/rindu.json). Column 0 (Clip
 just switched in) is unity: no attenuation, the drive at its minimum (x1: the LEDs untouched), no makeup.
 
@@ -36,6 +41,7 @@ import perceptual as PM
 V0, B_MAX, W_EXP = 1.0, 24.0, 1.0
 RAMP0, RAMP1, RAMP_EXP = 3.0, 5.0, 1.6
 G_MAX = 20 * np.log10(400)            # Rindu.h kClipGmax
+DELTA = -0.17                          # dB of pdl at Clip 10 against Clip 0 (above)
 PDL_TOL = 0.12                         # dB of pdl: tight, so the LEDs come in where the tables say (a loose tolerance left them out
                                        # until a quarter of the travel, then all at once)
 SR = 48000
@@ -52,7 +58,24 @@ def ramp(v):   # (2.2, the coordinator's rulings (d), 2026-11-29) gang B eases i
 L_V0 = 0.06 * 10 ** (4.6392 * (V0 - 3) / 20)
 def b_db(v, c): return -ramp(v) * min(B_MAX, max(0.0, 20 * np.log10(law(v / 10) / L_V0))) * (c / 10) ** W_EXP
 
-CLIPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]   # every column solved (interpolating across the LEDs' onset made a bump)
+CLIPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+def _header_tables():   # the drive and makeup tables in the header, the solve's starting point
+    import re
+    try: src = open(os.path.join(ROOT, "source/dsp/RinduClipTables.h")).read()
+    except OSError: return None
+    def t(n): return np.array([float(x) for x in re.findall(r"-?[0-9]+\.[0-9]+", src[src.index(n):].split(";")[0])]).reshape(11, 11)
+    return t("kClipDriveDb"), t("kClipMakeupDb")
+START = _header_tables()   # every column solved (interpolating across the LEDs' onset made a bump)
+
+LOUD_S = 8.0   # each DI's loudest LOUD_S seconds in the solve (the suite judges the loudest 20 s; 8 s keeps the solve to hours)
+_LDIS = None
+def loud(amp, kn):
+    """BS.1770 loudness of each of Clay's four DIs (clip_character loudness_dis: each one's loudest LOUD_S seconds) at this setting"""
+    global _LDIS
+    if _LDIS is None: _LDIS = [x for _, x in A.clip_loudness_dis({"loudness_dis": {"seconds": LOUD_S}})[0]]
+    return np.array([PM.lufs(amp.render(x, kn)) for x in _LDIS])
+def puzzle():
+    return A.clip_real_di({})   # the puzzle phrase: Clay's puzzle lead, 9 s from 18 s
 
 def edge_row(amp, di):
     """the rows with no conversion (ramp 0, Volume <= RAMP0): gang B at unity and the LEDs' drive rising along the travel to
@@ -61,12 +84,13 @@ def edge_row(amp, di):
     the LEDs arrived within one step of Volume at Clip 10 (3 -> 4: 4.1 dB of shape), the drive jumping from x1 to Volume 4's.
     At lower Volumes the same drive is further from them"""
     base = {"volume": RAMP0}; yl = amp.render(di * 0.01, base) / 0.01
-    y0 = amp.render(di, base); P0 = PM.pdl_db(PM.rnonlin(yl, y0)); L0 = PM.lufs(y0); tgt = P0 + PDL_TOL
+    y0 = amp.render(di, base); P0 = PM.pdl_db(PM.rnonlin(yl, y0)); L0 = loud(amp, base); tgt = P0 + PDL_TOL
     def at(g, m):
         for k in range(4):
-            y = amp.render(di, dict(base, clip=10, cal_b=0.0, cal_g=g, cal_m=m)); l = PM.lufs(y)
-            if abs(l - L0) < 0.1: break
-            m += L0 - l
+            l = loud(amp, dict(base, clip=10, cal_b=0.0, cal_g=g, cal_m=m))
+            if abs(np.mean(l - L0)) < 0.1: break
+            m += float(np.mean(L0 - l))
+        y = amp.render(di, dict(base, clip=10, cal_b=0.0, cal_g=g, cal_m=m))
         return y, m, PM.pdl_db(PM.rnonlin(yl, y))
     lo, hi, m = 0.0, G_MAX, 0.0
     for it in range(14):
@@ -75,45 +99,49 @@ def edge_row(amp, di):
         else: lo = g
         if hi - lo < 0.1: break
     g = lo; y, m, p = at(g, m)
-    print(f"edge rows (Volume <= {RAMP0:g}): the LEDs' drive {g:.1f} dB at Clip 10, makeup {m:+.1f} dB: pdl {p:.2f} (Clip 0 {P0:.2f}), LUFS {PM.lufs(y):.2f} ({L0:.2f})", flush=True)
-    return [(0.0, g * c / 10, m * c / 10, P0 + (p - P0) * c / 10, L0) for c in range(11)]
+    dl = loud(amp, dict(base, clip=10, cal_b=0.0, cal_g=g, cal_m=m)) - L0
+    print(f"edge rows (Volume <= {RAMP0:g}): the LEDs' drive {g:.1f} dB at Clip 10, makeup {m:+.1f} dB: pdl {p:.2f} (Clip 0 {P0:.2f}), loudness on the four DIs {' '.join(f'{x:+.2f}' for x in dl)} (mean {np.mean(dl):+.2f})", flush=True)
+    return [(0.0, g * c / 10, m * c / 10, P0 + (p - P0) * c / 10, float(np.mean(dl)) * c / 10) for c in range(11)]
 
 def row(args):
     v, cli = args; PM._calibrate()
     spec = json.load(open(os.path.join(ROOT, "tests/sanity/rindu.json"))); amp = A.Amp(spec, cli)
-    di = A.guitar_di()[:int(9 * SR)]; base = {"volume": v}
+    di = puzzle(); base = {"volume": v}
     if ramp(v) == 0: return v, edge_row(amp, di)
     yl = amp.render(di * 0.01, base) / 0.01
-    y0 = amp.render(di, base); P0 = PM.pdl_db(PM.rnonlin(yl, y0)); L0 = PM.lufs(y0)
-    out = {0: (0.0, 0.0, 0.0, P0, L0)}; g, m = 0.0, 0.0; cprev = 0
+    y0 = amp.render(di, base); P0 = PM.pdl_db(PM.rnonlin(yl, y0)); L0 = loud(amp, base)
+    out = {0: (0.0, 0.0, 0.0, P0, 0.0)}; g, m = 0.0, 0.0; cprev = 0
     for c in CLIPS:
-        b = b_db(v, c)
-        if b == 0: out[c] = (0.0, 0.0, 0.0, P0, L0); continue
-        def at(g, m):   # the render at (b, g, m), the makeup moved by secant until the loudness is within 0.15 LU
+        b = b_db(v, c); tgt = P0 + DELTA * c / 10
+        if b == 0: out[c] = (0.0, 0.0, 0.0, P0, 0.0); continue
+        def at(g, m):   # the render at (b, g, m), the makeup moved by secant until the four DIs' mean loudness is within 0.08 LU
             pts = []
             for k in range(5):
-                y = amp.render(di, dict(base, clip=c, cal_b=b, cal_g=g, cal_m=m)); l = PM.lufs(y); pts.append((m, l))
-                if abs(l - L0) < 0.15: break
+                l = float(np.mean(loud(amp, dict(base, clip=c, cal_b=b, cal_g=g, cal_m=m)) - L0)); pts.append((m, l))
+                if abs(l) < 0.08: break
                 sl = 0.8 if len(pts) < 2 or abs(pts[-1][0] - pts[-2][0]) < 1e-6 else (pts[-1][1] - pts[-2][1]) / (pts[-1][0] - pts[-2][0])
-                m += (L0 - l) / min(max(sl, 0.2), 1.2)
+                m -= l / min(max(sl, 0.2), 1.2)
+            y = amp.render(di, dict(base, clip=c, cal_b=b, cal_g=g, cal_m=m))
             return y, m, PM.pdl_db(PM.rnonlin(yl, y))
         lo, hi = 0.0, G_MAX; pts = []
         g = min(max(g + b_db(v, cprev) - b, lo), hi); m = m - b + b_db(v, cprev)   # start: the last drive and makeup, plus what gang B took off since
+        if START is not None and int(v) == v: g, m = START[0][int(v)][c], START[1][int(v)][c]   # or the tables in the header (the last calibration)
         cprev = c
         for it in range(12):
             y, m, p = at(g, m); pts.append((g, p))
-            if abs(p - P0) < PDL_TOL: break
-            if p > P0: hi = g
+            if abs(p - tgt) < 0.08: break
+            if p > tgt: hi = g
             else: lo = g
             # secant on the two latest points, kept inside the bracket; else bisection
             ng = 0.5 * (lo + hi)
             if len(pts) >= 2 and abs(pts[-1][1] - pts[-2][1]) > 1e-3:
-                s = pts[-1][0] - (pts[-1][1] - P0) * (pts[-1][0] - pts[-2][0]) / (pts[-1][1] - pts[-2][1])
+                s = pts[-1][0] - (pts[-1][1] - tgt) * (pts[-1][0] - pts[-2][0]) / (pts[-1][1] - pts[-2][1])
                 if lo < s < hi: ng = s
             if hi - lo < 0.05: break
             g = ng
-        out[c] = (b, g, m, p, PM.lufs(y))
-        print(f"volume {v:g} clip {c}: B {b:+.1f} dB, drive {g:.1f} dB, makeup {m:+.1f} dB: pdl {p:.2f} (target {P0:.2f}), LUFS {PM.lufs(y):.2f} ({L0:.2f})", flush=True)
+        dl = loud(amp, dict(base, clip=c, cal_b=b, cal_g=g, cal_m=m)) - L0
+        out[c] = (b, g, m, p, float(np.mean(dl)))
+        print(f"volume {v:g} clip {c}: B {b:+.1f} dB, drive {g:.1f} dB, makeup {m:+.1f} dB: pdl {p:.2f} (target {tgt:.2f}), loudness on the four DIs {' '.join(f'{x:+.2f}' for x in dl)} (mean {np.mean(dl):+.2f})", flush=True)
     # every column: gang B by the rule, the drive and makeup interpolated between the solved columns
     full = []
     for c in range(11):
@@ -136,7 +164,7 @@ def main():
         json.dump({str(k): v for k, v in res.items()}, open(a.out + ".json", "w"), indent=1)
     if len(vs) != 11: print("(not all eleven Volumes: no header written)"); return
     def tab(k): return "{" + ",\n        ".join("{" + ", ".join(f"{res[float(v)][c][k]:.2f}" for c in range(11)) + "}" for v in range(11)) + "}"
-    open(a.out, "w").write(f"""// Clip's controller tables, written by tools/clip_calibrate.py (do not edit by hand; V0 {V0}, B_MAX {B_MAX}, W_EXP {W_EXP}, ramp {RAMP0:g}-{RAMP1:g}).
+    open(a.out, "w").write(f"""// Clip's controller tables, written by tools/clip_calibrate.py (do not edit by hand; V0 {V0}, B_MAX {B_MAX}, W_EXP {W_EXP}, ramp {RAMP0:g}-{RAMP1:g}; pdl {DELTA:+g} dB at Clip 10 on the puzzle phrase, loudness on the four DIs).
 // Included inside rnd::Engine. [Volume unit 0..10][Clip unit 0..10], column 0 at the switch (Clip 0.05), in dB: gang B (the
 // stage gain, <= 0), the LED drive (the OPA2134's gain, >= 0), the makeup (over the inverse of the divider and the drive).
 // SPDX-License-Identifier: AGPL-3.0-or-later

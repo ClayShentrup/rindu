@@ -1408,11 +1408,11 @@ private:
     // along it each number of the knob sits). The audible change along the path (Rnonlin of the difference, as the sanity
     // suite's clip_character check measures it) bunches where the LEDs come in, at a column that depends on Volume: so the
     // knob's half way sits, per Volume unit, at the column where the change from Clip 0 and the change to Clip 10 are as
-    // audible as each other (measured on the suite's guitar DI with the 2.2 tables, V0 1.0: column 2.0 at Volume 4 (its row 0.67
-    // of the rule, by the ramp), 1.5 at 5, 1.7 at 6, 2.6 at 7, 4.3 at 8, 6.0 at 9, 4.3 at 10; up to Volume 3 the tables are zero
-    // and the law is Volume 4's), and
+    // audible as each other (measured on the suite's guitar DI with the ear-calibrated 2.2 tables (pdl -0.17 dB at Clip 10 on
+    // the puzzle phrase): column 1.1 at Volume 4 (its row 0.67 of the rule, by the ramp), 1.3 at 5, 2.1 at 6, 3.5 at 7, 4.8 at
+    // 8, 5.6 at 9, 4.1 at 10; up to Volume 3 the law is Volume 4's: scratchpad r23/tools/u5.py), and
     // the law is the power curve through it: u = 10 (c / 10)^q, q = log2(10 / u5).
-    static constexpr double kClipU5[11] = {2.0, 2.0, 2.0, 2.0, 2.0, 1.5, 1.7, 2.6, 4.3, 6.0, 4.3};
+    static constexpr double kClipU5[11] = {1.1, 1.1, 1.1, 1.1, 1.1, 1.3, 2.1, 3.5, 4.8, 5.6, 4.1};
     static double clipColumn(double vol, double clip) {
         const double x = clampd(vol, 0, 10); const int i = std::min(9, (int)x); const double u5 = kClipU5[i] + (x - i) * (kClipU5[i + 1] - kClipU5[i]);
         return 10 * std::pow(clampd(clip, 0, 10) / 10, std::log2(10 / u5));
