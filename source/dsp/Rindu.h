@@ -354,74 +354,171 @@ struct Echo {
     }
 };
 
-// Reverb: an 8-line feedback delay network (a Hadamard mix), long lines (61-138 ms), each slowly moved by its own phase of two
-// LFOs so the tail swirls instead of ringing, high frequencies dying faster than the lows (one-pole absorbent filters, Jot's
-// design; their decay is held under 5 s however long the tail), stereo in (the left input feeds the even lines through its own
-// diffusers, the right the odd) and stereo out. (2.2: the lines are read with cubic interpolation; linear dulled the highs on
-// every pass, more at 48 kHz than at 96, so a 96 kHz tail was 1 dB brighter at 10-14 kHz.) Shimmer crossfades two of the lines toward an octave-up reading of
-// themselves (two heads sweeping a 50 ms window, crossfaded so their gains sum to one), so octaves gather in the tail while the
-// loop's gain stays below one. DSP chip in hardware; this is its program.
+// (2.2, the air) The shimmer's octave-up heads: a delay-line pitch shifter with overlapping windowed grains (Lent, "An
+// efficient method for pitch shifting digitally sampled sounds", Computer Music J. 13(4), 1989; Dutilleux, De Poli & Zolzer,
+// "Time-segment processing", in Zolzer (ed.), DAFX, 2002).
+// Three heads read a line at twice its speed, a third of a 60 ms grain apart, each under a sin^2 window; the three windows
+// sum to one at every sample, so the output is a convex mix of the line's past samples and the loop it sits in keeps its
+// gain below one. Two fixed heads (2.1-2.2) always sat 25 ms apart, a comb (notches every 80 Hz, 30 dB deep in white
+// noise); here each grain starts a random 0-25 ms deeper (seeded), so the heads' spacings change every grain and the comb
+// averages away. For uncorrelated content the three gains' squares also sum to a constant (1/2), so the octave doesn't
+// flutter at the grain rate as a two-head crossfade does. Reads are at whole samples: at twice the speed an exact octave.
+struct OctaveUp {
+    static constexpr int NH = 3;
+    int G = 2880, Q = 960, J = 1200, n = 0, n0 = 0, j[NH] = {}; unsigned sd = 1; Rotor ph; Noise rng;
+    void prepare(double fs, int idx) {
+        G = 3 * (int)std::round(0.02 * fs); Q = G / 3; J = std::max(1, (int)std::round(0.025 * fs));
+        ph.set(fs / (2.0 * G), fs);   // pi n / G: head 0's window is sin^2 of it
+        n0 = (idx * G / 7) % G; sd = 0x9E3779B9u ^ (0x85EBCA6Bu * (unsigned)(idx + 1));
+    }
+    int reach() const { return G + J + 4; }   // the furthest a head reads behind the line's own delay
+    inline int draw() { return 2 + (int)(J * (rng.bits() * (1.0 / 4294967296.0))); }   // the same share of J at every rate
+    void reset() { rng.seed(sd); n = n0; ph.reset(0.5 * n0 / G); for (int k = 0; k < NH; ++k) j[k] = draw(); }
+    // b: a line's buffer (mask + 1 long), wr: where its next sample goes, base: the line's own delay. Head k is k thirds of a
+    // grain on, so with s, c the sine and cosine of pi n / G its window (2/3) sin^2(pi n / G + k pi / 3) is (2/3) s^2 and
+    // (2/3) (c sqrt(3)/2 +- s/2)^2: one rotor for all three, and they sum to s^2 + c^2 = 1
+    inline double read(const float* b, int mask, int wr, int base) const {
+        const double s = ph.s, c = ph.c, h = 0.86602540378443865 * c, u = h + 0.5 * s, v = h - 0.5 * s;
+        const double wk[NH] = {(2.0 / 3) * s * s, (2.0 / 3) * u * u, (2.0 / 3) * v * v};
+        double y = 0;
+        for (int k = 0; k < NH; ++k) { int m = n + k * Q; if (m >= G) m -= G; y += wk[k] * b[(wr - (base + G - m + j[k])) & mask]; }
+        return y;
+    }
+    inline void step() {   // a head whose window has reached zero starts its next grain at a new depth
+        if (++n == G) { n = 0; ph.reset(0); } else ph.step();
+        for (int k = 0; k < NH; ++k) { int m = n + k * Q; if (m >= G) m -= G; if (m == 0) j[k] = draw(); }
+    }
+};
+
+// Reverb: a 16-line feedback delay network, stereo in (the left input feeds half the lines through its own diffusers, the
+// right the other half) and stereo out, high frequencies dying faster than the lows (one-pole absorbent filters, Jot's design;
+// their decay is held under 5 s however long the tail). DSP chip in hardware; this is its program.
+// (2.2, the air) Density. Jot's rule of thumb for a tail that sounds dense rather than metallic wants the network's total
+// delay at least about 0.15 T60 (Jot & Chaigne, "Digital delay networks for designing artificial reverberators", AES 90th
+// Convention, 1991; the modal density of a feedback delay network is its total delay): 3.75 s for Decay's 25 s. The 2.1-2.2
+// network (eight lines, 774 ms) met it only to T60 = 5 s and hid the ringing behind each line's pitch-wobbling delay
+// modulation. Now: sixteen lines, 70 to 450 ms, each with a Schroeder allpass diffuser at its input (10 to 66 ms, gain 0.6;
+// allpasses inside the loop as in Gardner, "Reverberation algorithms", in Kahrs & Brandenburg (eds.), Applications of DSP
+// to Audio and Acoustics, 1998, and Dattorro, "Effect design part 1", JAES 45(9), 1997), 3.80 s in all; the lengths are
+// primes at 48 kHz. Long lines build echo density slowly, so the output also taps the lines inside (at 0.381 and 0.703 of
+// their length, never earlier than 56 ms, Dattorro's output taps), and each side's input diffuser has six allpasses (4.7
+// to 28.9 ms; four, to 15.1 ms, before): Abel & Huang's normal echo density ("A simple, robust measure of reverberation echo
+// density", AES 121st Convention, 2006) of the impulse response at Decay 10 reaches 0.9 by 0.21 s (0.26 s before).
+// Time variance is in the feedback matrix, not the lines (Schlecht & Habets, "Time-varying feedback matrices in feedback
+// delay networks and their application in artificial reverberation", JASA 138(3), 2015; and "Practical considerations of
+// time-varying feedback delay networks", AES 138th Convention, 2015): the matrix is a Hadamard (scaled to be orthogonal)
+// times eight 2x2 rotations whose angles follow four slow LFOs, the real form of their modulated eigenvalue phases. It is
+// orthogonal at every sample (each rotation by the Cayley form, cos and sin from tan(angle/2) exactly on the unit circle), so
+// the modes drift by a fraction of their spacing and nothing rings, while the lines are read at fixed whole samples: no
+// Doppler, so a held note's tail keeps its pitch. Shimmer crossfades four of the lines toward an octave-up reading of
+// themselves (OctaveUp; at 10, all the way), so octaves gather in the tail while the loop's gain stays below one.
 struct Reverb {
-    static constexpr int NL = 8;
-    DelayLine line[NL], preL, preR, ap[8]; double len[NL] = {}, g[NL] = {}, bd[NL] = {}, zd[NL] = {}, apd[8] = {};
-    Biquad hpL, hpR; Rotor m1, m2, win; double fs = 48000, depth = 0, shim = 0, wph = 0, wlen = 2400, norm = 0.5;
+    static constexpr int NL = 16, NS = 4;   // lines; the first NS carry the shimmer
+    static constexpr double kLine[NL] = {70.021, 79.604, 90.146, 101.604, 114.979, 130.354, 147.479, 166.854, 188.896, 213.896,
+                                         242.021, 273.979, 310.229, 351.479, 397.521, 450.021};   // ms
+    static constexpr double kAp[NL] = {9.979, 13.354, 9.521, 16.396, 17.104, 14.229, 25.604, 21.229, 23.979, 37.146, 26.729,
+                                       40.229, 50.229, 37.021, 65.896, 63.896};                  // ms, the lines' own allpasses
+    // the in-line allpasses' gain; the input into each line; tan(half the rotations' depth: +-0.93 rad); the output taps' gain
+    static constexpr double kApG = 0.6, kIn = 0.70710678, kTilt = 0.5, kTap = 0.7;
+    // the lines and their allpasses, each a bank of equal power-of-two buffers sharing one write index (one index and mask
+    // for all sixteen, not sixteen DelayLines), laid out a cache line (16 floats) more than their length apart: at a
+    // power-of-two stride all sixteen writes of a sample fell in one cache set, and the reverb took over twice as long
+    std::vector<float> lb, ab; int lmask = 0, amask = 0, wr = 0; size_t ls = 0, as = 0;
+    DelayLine preL, preR, ap[12]; int dl[NL] = {}, da[NL] = {}, apd[12] = {}, pre = 1;
+    double rc[NL / 2] = {}, rs[NL / 2] = {}; int kr = 0;   // the rotations' cos and sin, worked out every kCtl samples
+    static constexpr int kCtl = 16;
+    int nt[2] = {}, tl[2][NL] = {}, td[2][NL] = {}; double ts[2][NL] = {};   // the output taps inside the lines, each side's: line, delay, sign
+    double g[NL] = {}, bd[NL] = {}, zd[NL] = {};
+    OctaveUp oct[NS]; Rotor lfo[4]; Biquad hpL, hpR; double fs = 48000, shim = 0, norm = 0.5;
     double sShim = 0, sNorm = 0.5, aG = 0.001;   // shimmer and the output scale, gliding (a Decay or Shimmer move jumped the tail)
     void snap() { sShim = shim; sNorm = norm; }
-    static constexpr double kBase[NL] = {61.3, 68.9, 79.7, 89.9, 101.3, 111.7, 123.1, 137.9};
+    // the side a line belongs to: 0 1 1 0 0 1 1 0 ..., so each side has lines of every length (alternate lines gave the left
+    // the shorter of each pair, and a mono input came out 1 dB louder on the left); each rotated pair is one line of each
+    static constexpr int side(int i) { return (i ^ (i >> 1)) & 1; }
     void prepare(double s) {
-        fs = s; wlen = 0.05 * fs;
-        for (int i = 0; i < NL; ++i) { len[i] = kBase[i] * 1e-3 * fs; line[i].init((int)(len[i] + 0.002 * fs + wlen) + 8); }
-        preL.init((int)(0.03 * fs) + 4); preR.init((int)(0.03 * fs) + 4);
-        const double a[8] = {4.7, 6.1, 9.7, 13.9, 5.3, 7.3, 10.9, 15.1};
-        for (int i = 0; i < 8; ++i) { apd[i] = std::round(a[i] * 1e-3 * fs); ap[i].init((int)apd[i] + 4); }
-        hpL.hp1(120, fs); hpR.hp1(120, fs); m1.set(0.11, fs); m2.set(0.23, fs); win.set(fs / wlen, fs); aG = 1 - std::exp(-1 / (0.1 * fs));
-        depth = 0.6e-3 * fs;
+        fs = s;
+        for (int i = 0; i < NS; ++i) oct[i].prepare(fs, i);
+        int ln = 0, an = 0;
+        for (int i = 0; i < NL; ++i) {
+            dl[i] = std::max(2, (int)std::lround(kLine[i] * 1e-3 * fs)); da[i] = std::max(1, (int)std::lround(kAp[i] * 1e-3 * fs));
+            ln = std::max(ln, dl[i] + (i < NS ? oct[i].reach() : 0) + 4); an = std::max(an, da[i] + 4);
+        }
+        int n = 1; while (n < ln) n <<= 1; lmask = n - 1; ls = (size_t)n + 16; lb.assign(ls * NL, 0.f);
+        n = 1; while (n < an) n <<= 1; amask = n - 1; as = (size_t)n + 16; ab.assign(as * NL, 0.f);
+        nt[0] = nt[1] = 0;
+        for (int i = 2; i < NL; ++i) for (const double f : {0.381, 0.703})   // as many taps on each side
+            if (f > 0.5 || i >= 6) { const int c = side(i), k = nt[c]++; tl[c][k] = i; td[c][k] = (int)(f * dl[i]); ts[c][k] = f < 0.5 ? kTap : -kTap; }
+        pre = (int)(0.028 * fs); preL.init(pre + 4); preR.init(pre + 4);
+        const double a[12] = {4.7, 6.1, 9.7, 13.9, 19.7, 26.3, 5.3, 7.3, 10.9, 15.1, 21.1, 28.9};
+        for (int i = 0; i < 12; ++i) { apd[i] = (int)std::round(a[i] * 1e-3 * fs); ap[i].init(apd[i] + 4); }
+        hpL.hp1(120, fs); hpR.hp1(120, fs); aG = 1 - std::exp(-1 / (0.1 * fs));
+        const double hz[4] = {0.1005, 0.1635, 0.2355, 0.3495}; for (int i = 0; i < 4; ++i) lfo[i].set(hz[i] * kCtl, fs);
     }
     void reset() {
-        for (auto& x : line) x.reset(); preL.reset(); preR.reset(); for (auto& x : ap) x.reset(); hpL.reset(); hpR.reset();
-        for (double& z : zd) z = 0; m1.reset(0); m2.reset(0.37); win.reset(0); wph = 0; snap();
+        std::fill(lb.begin(), lb.end(), 0.f); std::fill(ab.begin(), ab.end(), 0.f); wr = 0; kr = 0;
+        preL.reset(); preR.reset(); for (auto& x : ap) x.reset();
+        hpL.reset(); hpR.reset(); for (double& z : zd) z = 0; for (auto& o : oct) o.reset();
+        const double ph[4] = {0, 0.21, 0.47, 0.71}; for (int i = 0; i < 4; ++i) lfo[i].reset(ph[i]);
+        snap();
     }
     void set(double decayKnob, double shimmerKnob) {
         const double T60 = 1.6 * std::pow(25 / 1.6, clampd(decayKnob / 10, 0, 1));   // 1.6 .. 25 s
         const double alpha = std::min(0.55, 5.0 / T60);                               // high-frequency decay / low-frequency decay
         for (int i = 0; i < NL; ++i) {
-            g[i] = std::pow(10.0, -3 * (len[i] / fs) / T60);
-            // Jot's one-pole sets the decay at Nyquist; worked out at 48 kHz and its pole moved to the host's rate, so the
-            // highs die at the same rate in Hz at every host rate (as computed at the host's own Nyquist, a 96 kHz tail was
-            // 3 dB brighter at 8 kHz)
-            bd[i] = std::pow(std::log(10.0) / 4 * std::log10(g[i]) * (1 - 1 / (alpha * alpha)), 48000.0 / fs);
+            g[i] = std::pow(10.0, -3 * ((dl[i] + da[i]) / fs) / T60);                 // a pass: the line and its allpass
+            // Jot's one-pole, g (1 - b) / (1 - b z^-1), sets the decay at Nyquist: its gain there, g (1 - b) / (1 + b), is
+            // g^(1/alpha), so b = (1 - r) / (1 + r) with r = g^(1/alpha - 1). (2.2, the air: exactly; Jot's linearised
+            // b = ln(10)/4 log10(g) (1 - 1/alpha^2) holds only for a small loss a pass, and the long lines at Decay 0 lose
+            // 30 dB a pass, where it put the pole outside the unit circle.) Worked out at 48 kHz and its pole moved to the
+            // host's rate, so the highs die at the same rate in Hz at every host rate (as computed at the host's own Nyquist,
+            // a 96 kHz tail was 3 dB brighter at 8 kHz)
+            const double r = std::pow(g[i], 1 / alpha - 1);
+            bd[i] = std::pow((1 - r) / (1 + r), 48000.0 / fs);
         }
-        shim = 0.35 * clampd(shimmerKnob / 10, 0, 1);
+        shim = clampd(shimmerKnob / 10, 0, 1);   // at 10 the shimmer lines hold only their octave-up reading
         // a long tail isn't much louder than a short one; the octaves take energy from the tail (the highs fade first), so
-        // the output makes some of it up
-        norm = 0.5 * std::pow(T60 / 3.0, -0.3) * (1 + 1.5 * shim);
+        // the output makes some of it up. (2.2, the air: level-matched to the 8-line network on a guitar DI, within 0.3 dB at
+        // every Decay; the in-line taps make a short tail relatively louder, hence the 1/T60^2 term)
+        norm = 0.599 * std::pow(T60 / 3.0, -0.3) * std::pow(10.0, -0.3663 / (T60 * T60)) * (1 + 0.1 * shim);
     }
     inline void tick(double inL, double inR, double& oL, double& oR) {
         preL.push(hpL.process(inL)); preR.push(hpR.process(inR));
-        double vl = preL.tapInt((int)(0.028 * fs)), vr = preR.tapInt((int)(0.028 * fs));
-        for (int i = 0; i < 4; ++i) { const double dd = ap[i].tapInt((int)apd[i]), u = vl + 0.65 * dd; ap[i].push(u); vl = dd - 0.65 * u; }
-        for (int i = 4; i < 8; ++i) { const double dd = ap[i].tapInt((int)apd[i]), u = vr + 0.65 * dd; ap[i].push(u); vr = dd - 0.65 * u; }
-        m1.step(); m2.step();
-        const double md[NL] = {m1.s, -m1.s, m1.c, -m1.c, m2.s, -m2.s, m2.c, -m2.c};
+        double vl = preL.tapInt(pre), vr = preR.tapInt(pre);
+        for (int i = 0; i < 6; ++i) { const double dd = ap[i].tapInt(apd[i]), u = vl + 0.65 * dd; ap[i].push(u); vl = dd - 0.65 * u; }
+        for (int i = 6; i < 12; ++i) { const double dd = ap[i].tapInt(apd[i]), u = vr + 0.65 * dd; ap[i].push(u); vr = dd - 0.65 * u; }
+        vl *= kIn; vr *= kIn;
+        const size_t LN = ls, AN = as;
         double y[NL];
-        for (int i = 0; i < NL; ++i) y[i] = line[i].tap(len[i] + depth * (1 + md[i]));
+        for (int i = 0; i < NL; ++i) y[i] = lb[i * LN + ((wr - dl[i]) & lmask)];
         sShim += aG * (shim - sShim); sNorm += aG * (norm - sNorm); if (shim == 0 && sShim < 1e-7) sShim = 0;
-        if (sShim > 0) {   // octave-up heads on lines 0 and 1: delay sweeps from the window's length to 0 (read at twice the speed)
-            win.step(); wph += 1 / wlen; if (wph >= 1) { wph -= 1; win.reset(0); }
-            double p2 = wph + 0.5; if (p2 >= 1) p2 -= 1;
-            const double w1 = 0.5 - 0.5 * win.c;   // sin^2(pi phase): zero where head 1 jumps; head 2 has the rest
-            for (int i = 0; i < 2; ++i) {
-                const double up = w1 * line[i].tap(len[i] + wlen * (1 - wph)) + (1 - w1) * line[i].tap(len[i] + wlen * (1 - p2));
-                y[i] = (1 - sShim) * y[i] + sShim * up;
+        if (sShim > 0)
+            for (int i = 0; i < NS; ++i) { y[i] = (1 - sShim) * y[i] + sShim * oct[i].read(&lb[i * LN], lmask, wr, dl[i]); oct[i].step(); }
+        for (int i = 0; i < NL; ++i) { zd[i] = g[i] * (1 - bd[i]) * y[i] + bd[i] * zd[i]; y[i] = zd[i]; }
+        double sl = (y[0] + y[3]) + (y[4] + y[7]) + (y[8] + y[11]) + (y[12] + y[15]);   // side(i) = 0
+        double sr = (y[1] + y[2]) + (y[5] + y[6]) + (y[9] + y[10]) + (y[13] + y[14]);   // side(i) = 1
+        for (int k = 0; k < nt[0]; ++k) sl += ts[0][k] * lb[tl[0][k] * LN + ((wr - td[0][k]) & lmask)];
+        for (int k = 0; k < nt[1]; ++k) sr += ts[1][k] * lb[tl[1][k] * LN + ((wr - td[1][k]) & lmask)];
+        oL = sNorm * sl; oR = sNorm * sr;
+        // the time-varying part of the matrix: line pairs (2k, 2k + 1) rotated by angles that follow the LFOs (the angles move
+        // by under 0.001 rad in kCtl samples, so they are worked out at that rate; the matrix is orthogonal at every sample)
+        if (kr == 0) {
+            for (auto& o : lfo) o.step();
+            for (int k = 0; k < NL / 2; ++k) {
+                const double t = kTilt * (k & 1 ? lfo[k >> 1].c : lfo[k >> 1].s), r = 1 / (1 + t * t); rc[k] = (1 - t * t) * r; rs[k] = 2 * t * r;
             }
         }
-        for (int i = 0; i < NL; ++i) { zd[i] = g[i] * (1 - bd[i]) * y[i] + bd[i] * zd[i]; y[i] = zd[i]; }
-        double h[NL]; for (int i = 0; i < NL; ++i) h[i] = y[i];
-        for (int s = 1; s < NL; s <<= 1)
+        if (++kr == kCtl) kr = 0;
+        for (int k = 0; k < NL / 2; ++k) {
+            const double a = y[2 * k], b = y[2 * k + 1]; y[2 * k] = rc[k] * a - rs[k] * b; y[2 * k + 1] = rs[k] * a + rc[k] * b;
+        }
+        for (int s = 1; s < NL; s <<= 1)   // the Hadamard, as a fast Walsh-Hadamard transform
             for (int i = 0; i < NL; i += 2 * s)
-                for (int j = i; j < i + s; ++j) { const double a = h[j], b = h[j + s]; h[j] = a + b; h[j + s] = a - b; }
-        for (int i = 0; i < NL; ++i) line[i].push(h[i] * 0.35355339 + (i & 1 ? vr : vl));
-        oL = sNorm * (y[0] + y[2] + y[4] + y[6]); oR = sNorm * (y[1] + y[3] + y[5] + y[7]);
+                for (int j = i; j < i + s; ++j) { const double a = y[j], b = y[j + s]; y[j] = a + b; y[j + s] = a - b; }
+        for (int i = 0; i < NL; ++i) {   // into each line through its allpass
+            float* a = &ab[i * AN]; const double x = 0.25 * y[i] + (side(i) ? vr : vl), dd = a[(wr - da[i]) & amask], u = x + kApG * dd;
+            a[wr & amask] = (float)u; lb[i * LN + (wr & lmask)] = (float)(dd - kApG * u);
+        }
+        wr = (wr + 1) & 0x3fffffff;
     }
 };
 
