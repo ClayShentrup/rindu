@@ -1204,9 +1204,10 @@ private:
     // along it each number of the knob sits). The audible change along the path (Rnonlin of the difference, as the sanity
     // suite's clip_character check measures it) bunches where the LEDs come in, at a column that depends on Volume: so the
     // knob's half way sits, per Volume unit, at the column where the change from Clip 0 and the change to Clip 10 are as
-    // audible as each other (measured on the suite's guitar DI: column 1.6 at Volume 5, 2.8 at 7, 3.4 at 8, 3.0 at 10), and
+    // audible as each other (measured on the suite's guitar DI with the 2.2 tables, V0 1.0: column 1.8 at Volume 4, 1.5 at 5, 1.7
+    // at 6, 2.6 at 7, 4.3 at 8, 6.0 at 9, 4.3 at 10), and
     // the law is the power curve through it: u = 10 (c / 10)^q, q = log2(10 / u5).
-    static constexpr double kClipU5[11] = {1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 2.2, 2.8, 3.4, 3.2, 3.0};
+    static constexpr double kClipU5[11] = {1.8, 1.8, 1.8, 1.8, 1.8, 1.5, 1.7, 2.6, 4.3, 6.0, 4.3};
     static double clipColumn(double vol, double clip) {
         const double x = clampd(vol, 0, 10); const int i = std::min(9, (int)x); const double u5 = kClipU5[i] + (x - i) * (kClipU5[i + 1] - kClipU5[i]);
         return 10 * std::pow(clampd(clip, 0, 10) / 10, std::log2(10 / u5));

@@ -28,7 +28,7 @@ sys.path.insert(0, H)
 import amp_sanity as A
 import perceptual as PM
 
-V0, B_MAX, W_EXP = 1.5, 24.0, 1.0
+V0, B_MAX, W_EXP = 1.0, 24.0, 1.0
 G_MAX = 20 * np.log10(400)            # Rindu.h kClipGmax
 PDL_TOL = 0.12                         # dB of pdl: tight, so the LEDs come in where the tables say (a loose tolerance left them out
                                        # until a quarter of the travel, then all at once)
