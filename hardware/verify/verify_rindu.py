@@ -15,7 +15,7 @@ KLM = 0.15 * 0.28 / 0.18   # the LM3886's gain relative to v2.0 (Rindu.h kLM)
 KMIX = 0.18                # the stack -> phase inverter divider (Rindu.h kMix)
 def clamp(x, a, b): return max(a, min(b, x))
 def expLaw(x, b): return (b ** x - 1) / (b - 1)
-def lawVolume(x): return expLaw(x, 31.049) if x >= 0.3 else 0.06 * 10 ** (4.6392 * (10 * x - 3) / 20)   # Rindu.h (2.2: below 3, the slope at 3 carried on)
+def lawVolume(x): return expLaw(x, 31.049) if x >= 0.3 else 0.06 * 10 ** ((4.6392 * (10 * x - 3) + 0.173 * (10 * x - 3) ** 2) / 20)   # Rindu.h (2.2: below 3, the slope at 3 carried on)
 def taperMaster(x): return 0.1 + 1.8 * (x - 0.5) if x >= 0.7 else 0.46 * 10 ** (2.0 * (x - 0.7)) * min(1.0, x / 0.1)   # Rindu.h
 def law11(t, x):   # Rindu.h law11: eleven points joined by a monotone cubic
     k = clamp(x, 0, 1) * 10; i = min(9, int(k)); u = k - i

@@ -110,7 +110,16 @@ inline double taperA(double x) { static const rsd::AudioTaper t(0.5, 0.1); retur
 // bottom two numbers moved the level 5-6 dB a number and the spectrum's lowest band 15 dB in half a number. Volume 0 is
 // 0.012 (38 dB under Volume 10), not silent; Master fades to off. A digital pot (or a 47k log pot with 560R under it).
 constexpr double kVolDbPerUnit = 4.6392;   // d/dx of 20 log10((31.049^x - 1) / 30.049) at x = 0.3, per tenth
-inline double lawVolume(double x) { static const rsd::AudioTaper t = expTaper(31.049); return x >= 0.3 ? t(x) : 0.06 * std::pow(10.0, kVolDbPerUnit * (10 * x - 3) / 20); }
+// (2.2, third pass) below 3 the slope eases off toward 0, smoothly: 20 log of the law is 4.64 u + 0.173 u^2 dB (u = 10 x - 3, so
+// u from -3 to 0), its slope 4.64 dB per number at 3 (the exponential law's own, so the join has no kink) and 3.6 at 0. With
+// the straight 4.64, Volume's first number moved the loudness 4.1 dB at Master 10 where the rest of the knob, squeezed by the
+// power section, moves about 1.6 (the cliffs check: 2.6 times its median). Volume 0 is 1.6 dB louder than it was
+constexpr double kVolCurve = 0.173;
+inline double lawVolume(double x) {
+    static const rsd::AudioTaper t = expTaper(31.049);
+    if (x >= 0.3) return t(x);
+    const double u = 10 * x - 3; return 0.06 * std::pow(10.0, (kVolDbPerUnit * u + kVolCurve * u * u) / 20);
+}
 // Master's law (v2.1): the 10% log law from 7 up; below 7, an even fall per number down to a fade at 0 (5 dB in 2.1, 4 dB
 // since 2.2: Master 1 with Volume low was 30 dB under the default, near silent). The 10% law's kink at 5 made one step of the
 // knob almost 9 dB once the power stage no longer saturated everything; a custom-taper (or digital) pot
@@ -1176,7 +1185,9 @@ private:
     // The three laws are measured tables per Volume and Clip unit (tools/clip_calibrate.py, against the master suite's
     // perceptual clip_character measure): at every Volume the perceived saturation and compression and the loudness stay
     // where Clip 0 has them, while the LEDs' share of the distortion rises to all of it at Clip 10. Where the amp is clean
-    // (low Volume) there is little distortion to move, so Clip is subtle there, by design. The op-amps run on +/-18 V
+    // there is little distortion to move: Clip does nothing up to Volume 3 and comes in by Volume 5 (gang B's rule eased in:
+    // 0.67 of it at Volume 4; with the whole rule at Volume 3 the LEDs arrived within one step of the knob; up to
+    // Volume 3 the LEDs' drive sits at the edge of their audibility, so they come in smoothly along Volume too). The op-amps run on +/-18 V
     // (16.5 V of swing). A switch on the Clip pot bypasses the LED stage and sets gang B to unity at 0.
     // (2.0 and 2.1: the LEDs clamped the node they sat on; the first 2.2 designs were a fixed 2-23x drive and then a
     // gain-tracking overdrive that added distortion at every Volume; this design supersedes both.)
@@ -1204,10 +1215,11 @@ private:
     // along it each number of the knob sits). The audible change along the path (Rnonlin of the difference, as the sanity
     // suite's clip_character check measures it) bunches where the LEDs come in, at a column that depends on Volume: so the
     // knob's half way sits, per Volume unit, at the column where the change from Clip 0 and the change to Clip 10 are as
-    // audible as each other (measured on the suite's guitar DI with the 2.2 tables, V0 1.0: column 1.8 at Volume 4, 1.5 at 5, 1.7
-    // at 6, 2.6 at 7, 4.3 at 8, 6.0 at 9, 4.3 at 10), and
+    // audible as each other (measured on the suite's guitar DI with the 2.2 tables, V0 1.0: column 2.0 at Volume 4 (its row 0.67
+    // of the rule, by the ramp), 1.5 at 5, 1.7 at 6, 2.6 at 7, 4.3 at 8, 6.0 at 9, 4.3 at 10; up to Volume 3 the tables are zero
+    // and the law is Volume 4's), and
     // the law is the power curve through it: u = 10 (c / 10)^q, q = log2(10 / u5).
-    static constexpr double kClipU5[11] = {1.8, 1.8, 1.8, 1.8, 1.8, 1.5, 1.7, 2.6, 4.3, 6.0, 4.3};
+    static constexpr double kClipU5[11] = {2.0, 2.0, 2.0, 2.0, 2.0, 1.5, 1.7, 2.6, 4.3, 6.0, 4.3};
     static double clipColumn(double vol, double clip) {
         const double x = clampd(vol, 0, 10); const int i = std::min(9, (int)x); const double u5 = kClipU5[i] + (x - i) * (kClipU5[i + 1] - kClipU5[i]);
         return 10 * std::pow(clampd(clip, 0, 10) / 10, std::log2(10 / u5));
