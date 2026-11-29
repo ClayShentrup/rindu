@@ -7,7 +7,17 @@ RinduProcessor::RinduProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts(*this, nullptr, "Rindu", createLayout()) {}
+      apvts(*this, nullptr, "Rindu", createLayout()) {
+    const std::pair<const char*, double rnd::Params::*> ids[] = {
+        {"volume", &rnd::Params::volume}, {"treble", &rnd::Params::treble}, {"bass", &rnd::Params::bass}, {"body", &rnd::Params::body},
+        {"cut", &rnd::Params::cut}, {"master", &rnd::Params::master}, {"glass", &rnd::Params::glass}, {"clip", &rnd::Params::clip},
+        {"drive", &rnd::Params::drive}, {"fuzz", &rnd::Params::fuzz}, {"level", &rnd::Params::level},
+        {"chorus", &rnd::Params::chorus}, {"rate", &rnd::Params::rate}, {"chfb", &rnd::Params::chorusFb},
+        {"echo", &rnd::Params::delayMix}, {"time", &rnd::Params::delayMs}, {"repeats", &rnd::Params::feedback}, {"age", &rnd::Params::age},
+        {"hall", &rnd::Params::hallMix}, {"decay", &rnd::Params::decay}, {"shimmer", &rnd::Params::shimmer}, {"swell", &rnd::Params::swell},
+        {"sag", &rnd::Params::sag}, {"output", &rnd::Params::trimDb}, {"involts", &rnd::Params::inputVolts}};
+    for (const auto& [id, f] : ids) { raw.push_back(apvts.getRawParameterValue(id)); field.push_back(f); jassert(raw.back() != nullptr); }
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout() {
     using namespace juce;
@@ -45,15 +55,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout
 }
 
 rnd::Params RinduProcessor::readParams() const {
-    auto v = [&](const char* id) { return (double)apvts.getRawParameterValue(id)->load(); };
     rnd::Params p;
-    p.volume = v("volume"); p.treble = v("treble"); p.bass = v("bass"); p.body = v("body");
-    p.cut = v("cut"); p.master = v("master"); p.glass = v("glass"); p.clip = v("clip");
-    p.drive = v("drive"); p.fuzz = v("fuzz"); p.level = v("level");
-    p.chorus = v("chorus"); p.rate = v("rate"); p.chorusFb = v("chfb");
-    p.delayMix = v("echo"); p.delayMs = v("time"); p.feedback = v("repeats"); p.age = v("age");
-    p.hallMix = v("hall"); p.decay = v("decay"); p.shimmer = v("shimmer"); p.swell = v("swell"); p.sag = v("sag");
-    p.trimDb = v("output"); p.inputVolts = v("involts");
+    for (size_t i = 0; i < raw.size(); ++i) p.*field[i] = (double)raw[i]->load();
     return p;
 }
 

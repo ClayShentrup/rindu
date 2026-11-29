@@ -12,8 +12,10 @@ VDD dd 0 DC 24
 VB4 b4 0 DC 4
 AIN %vd([in 0]) insrc
 .model insrc filesource (file="__PWL__" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)
-* input pad and V1 (22k / 100R || 470u)
-EPAD g1 0 in 0 __KPAD__
+* input pad (0.168, Thevenin 82k) and V1 (22k / 100R || 470u)
+EPAD g1p 0 in 0 __KPAD__
+* the pad's Thevenin resistance (82k), so V1's gate conducts into it as in the plug-in (Rindu.h kPadR)
+RPAD g1p g1 82k
 J1 d1 g1 s1 J201
 RD1 dd d1 22k
 RS1 s1 0 100

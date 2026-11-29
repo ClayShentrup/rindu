@@ -174,10 +174,6 @@ struct DelayLine {
         const double c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
         return ((c3 * f + c2) * f + c1) * f + y1;
     }
-    inline double tapLin(double d) const {   // the same, linear interpolation (the reverb's slowly moving lines)
-        const double p = (double)(w + (int)b.size()) - d; const int i = (int)p; const double f = p - i;
-        const double y0 = b[i & mask]; return y0 + f * (b[(i + 1) & mask] - y0);
-    }
     inline double tapInt(int d) const { return b[(w - d) & mask]; }
 };
 
@@ -303,7 +299,8 @@ struct Echo {
 // Reverb: an 8-line feedback delay network (a Hadamard mix), long lines (61-138 ms), each slowly moved by its own phase of two
 // LFOs so the tail swirls instead of ringing, high frequencies dying faster than the lows (one-pole absorbent filters, Jot's
 // design; their decay is held under 5 s however long the tail), stereo in (the left input feeds the even lines through its own
-// diffusers, the right the odd) and stereo out. Shimmer crossfades two of the lines toward an octave-up reading of
+// diffusers, the right the odd) and stereo out. (2.2: the lines are read with cubic interpolation; linear dulled the highs on
+// every pass, more at 48 kHz than at 96, so a 96 kHz tail was 1 dB brighter at 10-14 kHz.) Shimmer crossfades two of the lines toward an octave-up reading of
 // themselves (two heads sweeping a 50 ms window, crossfaded so their gains sum to one), so octaves gather in the tail while the
 // loop's gain stays below one. DSP chip in hardware; this is its program.
 struct Reverb {
@@ -349,14 +346,14 @@ struct Reverb {
         m1.step(); m2.step();
         const double md[NL] = {m1.s, -m1.s, m1.c, -m1.c, m2.s, -m2.s, m2.c, -m2.c};
         double y[NL];
-        for (int i = 0; i < NL; ++i) y[i] = line[i].tapLin(len[i] + depth * (1 + md[i]));
+        for (int i = 0; i < NL; ++i) y[i] = line[i].tap(len[i] + depth * (1 + md[i]));
         sShim += aG * (shim - sShim); sNorm += aG * (norm - sNorm); if (shim == 0 && sShim < 1e-7) sShim = 0;
         if (sShim > 0) {   // octave-up heads on lines 0 and 1: delay sweeps from the window's length to 0 (read at twice the speed)
             win.step(); wph += 1 / wlen; if (wph >= 1) { wph -= 1; win.reset(0); }
             double p2 = wph + 0.5; if (p2 >= 1) p2 -= 1;
             const double w1 = 0.5 - 0.5 * win.c;   // sin^2(pi phase): zero where head 1 jumps; head 2 has the rest
             for (int i = 0; i < 2; ++i) {
-                const double up = w1 * line[i].tapLin(len[i] + wlen * (1 - wph)) + (1 - w1) * line[i].tapLin(len[i] + wlen * (1 - p2));
+                const double up = w1 * line[i].tap(len[i] + wlen * (1 - wph)) + (1 - w1) * line[i].tap(len[i] + wlen * (1 - p2));
                 y[i] = (1 - sShim) * y[i] + sShim * up;
             }
         }
@@ -374,8 +371,9 @@ struct Reverb {
 struct Params {
     double volume = 3, treble = 5, bass = 2, body = 3, cut = 2, master = 7, glass = 2, clip = 0;
     double drive = 0, fuzz = 0, level = 5; // the pedal in front: 0..10 (drive 0 = out), overdrive..fuzz blend, its output
-    double chorus = 0, rate = 4, chorusFb = 0;          // chorus amount 0..10 (0 = off), rate 0..10, feedback 0..10
-    double delayMix = 0, delayMs = 250, feedback = 4, age = 3;   // echo 0..10, ms, repeats 0..10, age 0 (digital) .. 10 (tape)
+    // (the effects' levels default to off here, the renderer's and the tests' convention; every other default is the plug-in's)
+    double chorus = 0, rate = 3, chorusFb = 0;          // chorus amount 0..10 (0 = off), rate 0..10, feedback 0..10
+    double delayMix = 0, delayMs = 380, feedback = 4, age = 3;   // echo 0..10, ms, repeats 0..10, age 0 (digital) .. 10 (tape)
     double hallMix = 0, decay = 5, shimmer = 0;         // reverb 0..10, decay 0..10 (1.6 s .. 25 s), shimmer 0..10
     double swell = 0;                      // 0 off .. 10 (1.6 s)
     double sag = 0;                        // 0 (stiff supply, switched out) .. 10
@@ -608,8 +606,8 @@ struct StringTable {
 //   input:  100n -> J201 follower (gate 1M to 4.5 V, source 10k) -> 1u -> Drive (100k, 6% log law, over 13.7k to ground, wiper)
 //   first stage: wiper -> 10k -> 1n -> gate (1M to ground) -> J201 stage (15k drain, 470R source), its drain into two J201
 //                followers (10k each), one for each of the two stages that follow, so neither loads the other
-//     overdrive: 10k -> 3.3n -> gate (1M) -> the same stage + follower again -> 1k + Drive's second gang (10k lin) + 4.7n
-//                (34 kHz at the bottom of Drive, 3.1 kHz at the top) -> J201 follower -> 1u
+//     overdrive: 10k -> 3.3n -> gate (1M) -> the same stage + follower again -> 820R + Drive's second gang (10k lin) + 4.7n
+//                (21 kHz at the bottom of Drive, 2.9 kHz at the top) -> J201 follower -> 1u
 //     fuzz:      10k -> 1n -> gate (1M) -> J201 stage (15k drain, source grounded) + follower -> 10k + 6.8n (2.2 kHz)
 //                -> J201 follower -> 1u
 //   Fuzz: a 100k lin pot from the overdrive's output to the fuzz's, its wiper into a J201 follower: the blend.
@@ -617,7 +615,7 @@ struct StringTable {
 // The overdrive is two gentle stages in a row (about x10 each): square-law JFET bending, mostly even harmonics, and a 160 Hz
 // coupling into the first that keeps the low strings from swamping the stages. The fuzz stage has its source grounded and its
 // drain starved (2 V at rest on 9 V): it swings far up and hardly down, so it squares the wave unevenly, and a hard chord drives
-// its gate into conduction, which charges its 10n coupling capacitor and shifts its bias, so it sags and sputters while a soft
+// its gate into conduction, which charges its 1n coupling capacitor and shifts its bias, so it sags and sputters while a soft
 // note stays round. Gate stoppers and small coupling capacitors keep that from blocking.
 struct Pedal {
     static constexpr double kVdd = 9.0, kBias = 4.5;
@@ -653,11 +651,11 @@ struct Pedal {
     // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
     void restOd() { double vs; odB.reset(); odB.vc = od().rest; od()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od().rest; odDC.x1 = outF()(od().rest, vs); odDC.y1 = 0; }
     void restFz() { double vs; fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
-    // (2.2, second pass) the overdrive's low-pass after its second stage: 1k plus a second gang of the Drive pot (10k lin) into
-    // 4.7n, with the follower's 800R: 34 kHz at the bottom of the knob, 3.1 kHz at the top (where it was). With the fixed
-    // 3.1 kHz the pedal at its lowest took the Top Boost's chime off and sat 1-2.4 dB under bypass, more at the chimey
+    // (2.2, second pass) the overdrive's low-pass after its second stage: 820R plus a second gang of the Drive pot (10k lin)
+    // into 4.7n, with the follower's 800R: 21 kHz at the bottom of the knob, 2.9 kHz at the top (3.1 kHz before). With the
+    // fixed 3.1 kHz the pedal at its lowest took the Top Boost's chime off and sat 1-2.4 dB under bypass, more at the chimey
     // settings; overdrives darken as their gain comes up anyway
-    static double odR(double x) { return 800 + 1e3 + 9e3 * clampd(x, 0, 1); }
+    static double odR(double x) { return 800 + 820 + 10e3 * clampd(x, 0, 1); }
     void set(double driveKnob, double fuzzKnob, double levelKnob) {
         // Drive: input -> 100k (a smooth law, 0.06 at half way: (245^x - 1) / 244) -> 13.7k -> ground, the wiper between; its
         // divide and its source resistance. With 8.2k and a 10% law the pedal at its lowest was 3 dB under bypass; 13.7k (and the
@@ -710,7 +708,7 @@ public:
         OS = kFixedOS > 0 ? kFixedOS : std::max(1, (int)std::ceil(kInnerMin / sampleRate - 1e-9));
         fs = sampleRate; FSI = fs * OS;
         aaup.set(std::min(19000.0, 0.45 * fs), FSI); aadn.set(std::min(19000.0, 0.45 * fs), FSI);   // (under the host's Nyquist at 22.05 or 32 kHz)
-        aSm = 1 - std::exp(-1 / (0.005 * fs));
+        aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); chStep = 1 / (0.020 * fs);
         swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
         tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3;
@@ -724,6 +722,7 @@ public:
         clipLeds.set(kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
         limiter.set(2 * pp.Rd + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT);
         buildTables();
+        p = tgt; gliding = false; glideStep = std::max(1, (int)std::lround(0.001 * fs));
         reset(); update(p, true);
     }
     // the tables, per inner rate (the capacitors' companions depend on it), built once and shared by every engine
@@ -747,16 +746,27 @@ public:
     void reset() {
         aaup.reset(); aadn.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias);
-        sClipG = clipG; sClipM = clipM; sClipB = clipB; clipIn.reset(); clipLeds.reset(); limiter.reset();
-        for (auto* g : {&ga, &gb}) g->reset();
+        sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
+        // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
+        // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
+        for (auto* g : {&ga, &gb}) { g->reset(); g->vc = -g->Vb; }
         stack.reset(); spk.reset(); vol.reset(); fbN.reset(); fbP.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
         vfb = 0; vSag = 24; iSense = 0; sagRun = sagOn;
         chorus.reset(); echo.reset(); reverb.reset(); pedal.reset();
         swEnvF = swEnvS = 0; swGain = 1; swArmed = true; swClosing = false;
     }
-    void setParams(const Params& np) { if (!(np == p)) update(np, false); }
-    const Params& params() const { return p; }
+    // (2.2) the knobs whose change rebuilds a network (Volume, the stack, Cut, Glass, Clip's controller, the reverb's Decay) glide
+    // to a new setting: about 15 ms, a rebuild every millisecond on the way (a stepped knob or a preset change ticked, up to
+    // -29 dB re the note for a Volume jump); every other knob applies at once (each smooths itself)
+    void setParams(const Params& np) {
+        if (np == tgt) return;
+        tgt = np; Params q = np; q.volume = p.volume; q.treble = p.treble; q.bass = p.bass; q.body = p.body; q.cut = p.cut;
+        q.glass = p.glass; q.clip = p.clip; q.decay = p.decay;
+        if (!(q == p)) update(q, false);
+        gliding = !(q == np); glideN = 0;
+    }
+    const Params& params() const { return tgt; }
 
     // mono in, stereo out
     void process(const float* in, float* outL, float* outR, int n) {
@@ -764,13 +774,20 @@ public:
     }
 
     inline void tick(double x, double& oL, double& oR) {
+        if (gliding && ++glideN >= glideStep) { glideN = 0; glide(); }
         const double xin = x * p.inputVolts;
         masS += aSm * (masA - masS);
         double ydec = 0;
         for (int k = 0; k < OS; ++k) {
             double u = aaup.process(k == 0 ? xin * OS : 0.0);
             RND_LAP(UP);
-            if (pedalOn) u = pedal.tick(u);   // the pedal in front, at the amp's inner rate (it clips)
+            // the pedal in front, at the amp's inner rate (it clips); switched by a relay with a 10 ms JFET crossfade around it (a
+            // bare relay clicked: the pedal's output differs from the dry signal in phase and shape)
+            if (pedalOn || pedM > 0) {
+                pedM = pedalOn ? std::min(1.0, pedM + pedStep) : std::max(0.0, pedM - pedStep);
+                const double y = pedal.tick(u);
+                u = pedM >= 1 ? y : u + (y - u) * pedM * pedM * (3 - 2 * pedM);
+            }
             RND_LAP(PEDAL);
             const double ya = amp(u);
             const double y = aadn.process(ya);
@@ -803,7 +820,11 @@ public:
         }
         // the air, in stereo from here: chorus -> echo -> reverb, each adding to the dry
         double L = a, R = a;
-        if (chorusOn) chorus.tick(a, a, L, R);
+        if (chorusOn || chM > 0) {   // switched in and out over 20 ms (at once, it clicked)
+            chM = chorusOn ? std::min(1.0, chM + chStep) : std::max(0.0, chM - chStep);
+            double cl, cr; chorus.tick(a, a, cl, cr);
+            const double w = chM * chM * (3 - 2 * chM); L = a + w * (cl - a); R = a + w * (cr - a);
+        }
         // the mixes and the output level glide (5 ms): a mix turned to 0 fades the effect's tail out, then it stops running
         sEcho += aSm * (echoMix - sEcho); sRev += aSm * (revMix - sRev); sOut += aSm * (gOut - sOut);
         if (echoMix == 0 && sEcho < 1e-4) sEcho = 0;
@@ -857,7 +878,7 @@ private:
     jk::CSStage v1; jk::GainFollower tb; JPair pi, pp; CoupledGate ga, gb;
     jk::Network<3> vol; jk::Network<7> stack; jk::Network<3> spk; jk::Network<2> fbN;
     Biquad cutA, cutB, mixHP, otHP, otLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
-    double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, masS = 0.5; bool fbOn = false, clipOn = false;   // masS: Master, gliding (5 ms)
+    double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, masS = 0.5; bool fbOn = false, clipOn = false, clipRun = false;   // masS: Master, gliding (5 ms)
     // the Clip stage: its input coupling (1u into 39k + 4.7k), the drive stage's dt / 2 Cf, its coefficients at the pot's
     // setting, the feedback capacitor's voltage and the last inverting-input voltage
     OnePole clipIn; double aClipI = 0.001;
@@ -908,6 +929,16 @@ private:
     // effects
     Chorus chorus; Echo echo; Reverb reverb; Pedal pedal;
     bool chorusOn = false, swellOn = false, pedalOn = false; double echoMix = 0, revMix = 0, sEcho = 0, sRev = 0, sOut = 1, aSm = 0.004;
+    double pedM = 0, pedStep = 1, chM = 0, chStep = 1;   // the pedal's and the chorus's switch crossfades (0 out .. 1 in)
+    Params tgt; bool gliding = false; int glideN = 0, glideStep = 48;   // the knobs' target (setParams) and the glide toward it
+    void glide() {
+        Params q = p; bool more = false;
+        auto g = [&](double& v, double t) { const double d = t - v; if (std::abs(d) < 0.004) v = t; else { v += 0.064 * d; more = true; } };   // 15 ms
+        g(q.volume, tgt.volume); g(q.treble, tgt.treble); g(q.bass, tgt.bass); g(q.body, tgt.body); g(q.cut, tgt.cut);
+        g(q.glass, tgt.glass); g(q.clip, tgt.clip); g(q.decay, tgt.decay);
+        if (!(q == p)) update(q, false);
+        gliding = more;
+    }
     double swA = 0.3, swR = 0.002, swS = 0.0005, swOff = 0.001;
     double swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0, swClose = 0.01; bool swArmed = true, swClosing = false;
 
@@ -999,7 +1030,7 @@ private:
         RND_LAP(TB);
         // Clip: the LED string pulls the node toward its knee
         double x = f;
-        if (clipOn) x = clipStage(f);
+        if (clipRun) x = clipStage(f);
         if (probe) { probe[0] = v1.vd; probe[1] = tb.vf; probe[2] = x; }
         RND_LAP(CLIP);
         // tone stack (Body is its mid resistor), Master, then the phase inverter with the Glass feedback at its second gate
@@ -1094,6 +1125,9 @@ private:
     // Clip: the drive stage (rail-limited), 4.7k, the LED strings (node K), the makeup. Returns the stack's input.
     inline double clipStage(double f) {
         sClipG += aClipI * (clipG - sClipG); sClipM += aClipI * (clipM - sClipM);
+        if (!clipOn && std::abs(sClipG - 1) < 1e-6 && std::abs(sClipM * kClipDiv - 1) < 1e-6 && std::abs(sClipB - 1) < 1e-6) {
+            clipRun = false; sClipG = 1; sClipM = 1 / kClipDiv; sClipB = 1; return f;   // back at unity: out of the path
+        }
         const double out = clampd(sClipG * kClipDiv * clipIn.process(f), -kSwing, kSwing);
         if (probe) probe[10] = out;
 #if RND_REFERENCE
@@ -1148,17 +1182,20 @@ private:
             vol.out = 2; vol.inj = 2; vol.build(FSI);
             volOpen = jk::J201::openBelow(vol.Zi); volRZi = 1 / vol.Zi;
             // Clip: gang B, the LED drive and the makeup at this Volume and Clip (the controller's tables)
-            const bool wasClip = clipOn; clipOn = p.clip >= 0.05;
+            clipOn = p.clip >= 0.05;
             {   // the controller: the three laws at this Volume and Clip (p.calOn: given directly, for tools/clip_calibrate.py)
                 const double cu = p.clip;
                 const double bDb = p.calOn ? p.calB : table11(kClipAttenDb, p.volume, cu), gDb = p.calOn ? p.calG : table11(kClipDriveDb, p.volume, cu);
                 const double mDb = p.calOn ? p.calM : table11(kClipMakeupDb, p.volume, cu);
                 clipB = clipOn ? std::pow(10.0, std::min(0.0, bDb) / 20) : 1.0;
-                clipG = clampd(std::pow(10.0, gDb / 20), 1, kClipGmax);
-                clipM = std::pow(10.0, mDb / 20) / (kClipDiv * clipG);
+                clipG = clipOn ? clampd(std::pow(10.0, gDb / 20), 1, kClipGmax) : 1.0;
+                clipM = (clipOn ? std::pow(10.0, mDb / 20) : 1.0) / (kClipDiv * clipG);
             }
-            if ((clipOn && !wasClip) || force) { sClipG = clipG; sClipM = clipM; clipIn.reset(); clipLeds.reset(); }
-            if (force) sClipB = clipB;
+            // switched in, the stage starts transparent (gang B at unity, the drive at x1, the makeup its inverse: the LEDs
+            // untouched) and glides to the tables; switched out, it glides back there and only then leaves the path (at once,
+            // it clicked, gang B still on its way back from as much as -24 dB)
+            if (clipOn && !clipRun) { sClipB = 1; sClipG = 1; sClipM = 1 / kClipDiv; clipIn.reset(); clipLeds.reset(); clipRun = true; }
+            if (force) { sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; }
             // Top Boost stack, scaled (2.2): buffer -> 100R -> 500p -> treble 100k log; treble end B -> 124k -> node W; end B ->
             // 220n -> M -> 220n -> W; M -> 10k -> in; load 40k; W -> Bass (a 7.5k rheostat, custom law: 24R at 0, 500R at 2,
             // 7.5k at 10) -> Body (a 2.5k rheostat, custom law: 32R at 0, 330R at 3, 2.3k at 10) -> ground. Bass and Body are
@@ -1223,11 +1260,11 @@ private:
         if (force) echo.t = echo.tgt;   // (prepare: at the host's rate from the start, no glide)
         revMix = p.hallMix >= 0.05 ? p.hallMix / 10 * 0.9 : 0; reverb.set(p.decay, p.shimmer);
         if (!force) {
-            if (pedalOn && !wasPedal) pedal.reset();
-            if (chorusOn && !wasChorus) chorus.reset();
+            if (pedalOn && !wasPedal && pedM == 0) pedal.reset();
+            if (chorusOn && !wasChorus && chM == 0) chorus.reset();
             if (echoMix > 0 && !wasEcho) echo.reset();
             if (revMix > 0 && !wasRev) reverb.reset();
-        } else { echo.snap(); reverb.snap(); sEcho = echoMix; sRev = revMix; sOut = std::pow(10.0, p.trimDb / 20); masS = clampd(taperMaster(p.master / 10), 0.001, 1);
+        } else { pedM = pedalOn ? 1 : 0; chM = chorusOn ? 1 : 0; echo.snap(); reverb.snap(); sEcho = echoMix; sRev = revMix; sOut = std::pow(10.0, p.trimDb / 20); masS = clampd(taperMaster(p.master / 10), 0.001, 1);
         }
         swellOn = p.swell > 0.05;
         swStep = swellOn ? 1.0 / (0.16 * p.swell * fs) : 1; swClose = 1.0 / (0.002 * fs);

@@ -42,5 +42,8 @@ private:
     int program = 0;
     double meter = 0, meterCoef = 0.001;
     rnd::Params readParams() const;
+    // the parameters' values, looked up once (getRawParameterValue by name builds a juce::String, which allocates: not on the
+    // audio thread)
+    std::vector<std::atomic<float>*> raw; std::vector<double rnd::Params::*> field;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RinduProcessor)
 };

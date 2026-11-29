@@ -1,4 +1,5 @@
-// rindu_cli in.wav out.wav [key=value ...]   (mono or stereo in -> stereo float32 out)
+// rindu_cli in.wav out.wav [key=value ...]   (mono or stereo in, channel 1 as the plug-in takes it -> stereo float32 out;
+//                                            stereo_in=1: a mono file holding interleaved L, R samples)
 // rindu_cli --probe [key=value ...]          (stepped sines: level and THD per input level)
 // rindu_cli --presets                        (the factory presets as JSON: [{"name", "knobs"}], for the sanity suite)
 // A knob can also move during the render: key@seconds=value (e.g. clip@1.5=8) sets it at that time, as a host would at a
@@ -12,7 +13,10 @@
 #include <vector>
 #include <map>
 
-static bool readWav(const char* path, std::vector<float>& mono, int& sr) {
+// The guitar is channel 1, as in the plug-in (2.2: a stereo file was averaged, so a guitar on one side came in 6 dB low).
+// 16/24/32-bit PCM and 32/64-bit float; anything else is an error, not silence. interleaved: a mono file whose samples are
+// L, R, L, R... (the sanity suite's stereo-input check), read as two channels.
+static bool readWav(const char* path, std::vector<float>& mono, int& sr, bool interleaved) {
     FILE* f = std::fopen(path, "rb"); if (!f) return false;
     char id[4]; uint32_t sz; std::fread(id, 1, 4, f); std::fread(&sz, 4, 1, f); std::fread(id, 1, 4, f);
     int ch = 0, bits = 0, fmt = 0; std::vector<uint8_t> data;
@@ -25,19 +29,18 @@ static bool readWav(const char* path, std::vector<float>& mono, int& sr) {
         else std::fseek(f, sz + (sz & 1), SEEK_CUR);
     }
     std::fclose(f);
-    const int bps = bits / 8; if (!ch || !bps) return false;
-    const size_t n = data.size() / (bps * ch); mono.assign(n, 0.f);
+    const bool ok = (fmt == 1 && (bits == 16 || bits == 24 || bits == 32)) || (fmt == 3 && (bits == 32 || bits == 64));
+    if (!ok || ch < 1) { std::fprintf(stderr, "%s: unsupported WAV (format %d, %d bits, %d channels)\n", path, fmt, bits, ch); return false; }
+    const int bps = bits / 8; const int stride = interleaved && ch == 1 ? 2 : ch;
+    const size_t n = data.size() / ((size_t)bps * stride); mono.assign(n, 0.f);
     for (size_t i = 0; i < n; ++i) {
-        double s = 0;
-        for (int c = 0; c < ch; ++c) {
-            const uint8_t* p = &data[(i * ch + c) * bps]; double v = 0;
-            if (fmt == 3 && bits == 32) { float x; std::memcpy(&x, p, 4); v = x; }
-            else if (bits == 16) v = (int16_t)(p[0] | p[1] << 8) / 32768.0;
-            else if (bits == 24) { int32_t x = (p[0] << 8 | p[1] << 16 | p[2] << 24) >> 8; v = x / 8388608.0; }
-            else if (bits == 32) { int32_t x; std::memcpy(&x, p, 4); v = x / 2147483648.0; }
-            s += v;
-        }
-        mono[i] = (float)(s / ch);
+        const uint8_t* q = &data[i * stride * bps]; double v = 0;   // channel 1
+        if (fmt == 3 && bits == 32) { float x; std::memcpy(&x, q, 4); v = x; }
+        else if (fmt == 3) { double x; std::memcpy(&x, q, 8); v = x; }
+        else if (bits == 16) v = (int16_t)(q[0] | q[1] << 8) / 32768.0;
+        else if (bits == 24) { int32_t x = (q[0] << 8 | q[1] << 16 | q[2] << 24) >> 8; v = x / 8388608.0; }
+        else { int32_t x; std::memcpy(&x, q, 4); v = x / 2147483648.0; }
+        mono[i] = (float)v;
     }
     return true;
 }
@@ -81,14 +84,16 @@ int main(int argc, char** argv) {
     }
     if (argc < 3) { std::fprintf(stderr, "usage: rindu_cli in.wav out.wav [key=value...]\n"); return 1; }
     std::vector<float> x; int sr = 48000;
-    if (!readWav(argv[1], x, sr)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
+    bool interleaved = false;
+    for (int i = 3; i < argc; ++i) if (!std::strcmp(argv[i], "stereo_in=1")) interleaved = true;
+    if (!readWav(argv[1], x, sr, interleaved)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
     // key@seconds=value: knob moves during the render, applied at 64-sample block boundaries as a host would
     std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed;
     for (int i = 3; i < argc; ++i) {
         std::string a = argv[i]; const auto at = a.find('@'), eq = a.find('=');
         if (at != std::string::npos && eq != std::string::npos && at < eq)
             moves.push_back({(size_t)(std::atof(a.substr(at + 1, eq - at - 1).c_str()) * sr) / 64 * 64, a.substr(0, at) + a.substr(eq)});
-        else fixed.push_back(argv[i]);
+        else if (a != "stereo_in=1" && a != "stereo_in=0") fixed.push_back(argv[i]);
     }
     std::vector<char*> av = {argv[0], argv[1], argv[2]}; av.insert(av.end(), fixed.begin(), fixed.end());
     rnd::Params p = parse((int)av.size(), av.data(), 3);

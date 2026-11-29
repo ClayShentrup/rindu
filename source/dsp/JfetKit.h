@@ -15,7 +15,7 @@ struct Network {
     // The state survives a rebuild (a pot moving), matched part by part, so turning a knob does not discharge the capacitors.
     struct El { int a, b, type; double val, g = 0, s = 0; };   // type 0 R, 1 C, 2 L; s: history current
     static constexpr int KMAX = 6;
-    std::vector<El> el, old;
+    std::vector<El> el, old; std::vector<char> used;
     double rs = 1;
     int out = N - 1, K = 0, ri[KMAX] = {};
     double A[KMAX * KMAX] = {}, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {};
@@ -35,7 +35,7 @@ struct Network {
         };
         if (rs > 0) stamp(0, -1, 1 / rs);
         K = 0;
-        std::vector<bool> used(old.size(), false);
+        used.assign(old.size(), 0);   // (a member: its capacity is kept, so a rebuild on the audio thread doesn't allocate)
         for (size_t n = 0; n < el.size(); ++n) {
             auto& e = el[n];
             e.g = e.type == 0 ? 1 / e.val : (e.type == 1 ? 2 * e.val * fs : 1 / (2 * e.val * fs));

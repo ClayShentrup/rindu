@@ -111,8 +111,9 @@ def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip
             for name, v in (("ngspice", vs_), ("plug-in", vp_)):
                 w = v[s0:s1]; drop = 24 - w.min(); k63 = int(np.argmax(24 - w >= 0.63 * drop)) if drop > 1e-3 else 0
                 if mode == "bursts":
-                    rec = v[s1:s1 + int(0.05 * FS)]; d0 = 24 - v[s1]; kr = int(np.argmax(24 - rec <= 0.37 * d0)) if d0 > 1e-3 else 0
-                    print(f"      {db:4d} dBFS {name}: droop {drop:5.2f} V, 63% of it after {1000 * k63 / FS:5.1f} ms; back to 37% of it {1000 * kr / FS:5.1f} ms after the note")
+                    rec = v[s1:s1 + int(0.05 * FS)]; d0 = 24 - v[s1]; back = 24 - rec <= 0.37 * d0
+                    kr = (f"{1000 * int(np.argmax(back)) / FS:5.1f} ms" if back.any() else "> 50 ms") if d0 > 1e-3 else "  0.0 ms"
+                    print(f"      {db:4d} dBFS {name}: droop {drop:5.2f} V, 63% of it after {1000 * k63 / FS:5.1f} ms; back to 37% of it {kr} after the note")
                 else:
                     print(f"      pluck {name}: droop {drop:5.2f} V, 63% of it after {1000 * k63 / FS:5.1f} ms; rail 0.1 / 0.3 / 0.5 s after the pluck: " + " / ".join(f"{v[s0 + int(T * FS)]:.2f}" for T in (0.1, 0.3, 0.5)) + " V")
 if __name__ == "__main__":

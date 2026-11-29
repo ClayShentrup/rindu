@@ -27,7 +27,7 @@ JFA vdd da fa J201
 RFA fa 0 10k
 JFA2 vdd da fa2 J201
 RFA2 fa2 0 10k
-* overdrive: 10k -> 3.3n -> gate B (1M) -> the same stage again -> 1k + Drive's second gang (10k lin, RLO2) + 4.7n
+* overdrive: 10k -> 3.3n -> gate B (1M) -> the same stage again -> 820R + Drive's second gang (10k lin, RLO2) + 4.7n
 RSB fa xb 10k
 CB xb gb 3.3n
 RGB gb 0 1Meg
@@ -36,7 +36,7 @@ RDB2 vdd db 15k
 RSSB sb 0 470
 JFB vdd db fb J201
 RFB fb 0 10k
-RLO fb lo {1k+__RLO2__}
+RLO fb lo {820+__RLO2__}
 CLO lo 0 4.7n
 * fuzz: 10k -> 1n -> gate F (1M) -> J201, 15k drain, source grounded -> follower -> 10k + 6.8n
 RSF fa2 xf 10k

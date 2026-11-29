@@ -28,7 +28,7 @@ sys.path.insert(0, H)
 import amp_sanity as A
 import perceptual as PM
 
-V0, B_MAX, W_EXP = 1.5, 24.0, 1.5
+V0, B_MAX, W_EXP = 1.5, 24.0, 1.0
 G_MAX = 20 * np.log10(400)            # Rindu.h kClipGmax
 PDL_TOL = 0.12                         # dB of pdl: tight, so the LEDs come in where the tables say (a loose tolerance left them out
                                        # until a quarter of the travel, then all at once)
@@ -37,7 +37,7 @@ SR = 48000
 def law(x): return (31.049 ** x - 1) / 30.049 if x >= 0.3 else 0.06 * 10 ** (4.6392 * (10 * x - 3) / 20)   # Rindu.h lawVolume
 def b_db(v, c): return -min(B_MAX, max(0.0, 20 * np.log10(law(v / 10) / law(V0 / 10)))) * (c / 10) ** W_EXP
 
-CLIPS = [2, 4, 6, 8, 10]   # the columns solved; the others are interpolated (gang B is the rule at every column)
+CLIPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]   # every column solved (interpolating across the LEDs' onset made a bump)
 
 def row(args):
     v, cli = args; PM._calibrate()

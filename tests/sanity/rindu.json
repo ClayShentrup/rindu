@@ -525,5 +525,97 @@
     }
    }
   ]
- }
+ },
+ "stereo_input": {
+  "arg": "stereo_in=1"
+ },
+ "switches": [
+  {
+   "knob": "drive",
+   "from": 0,
+   "to": 3
+  },
+  {
+   "knob": "drive",
+   "from": 3,
+   "to": 0
+  },
+  {
+   "knob": "chorus",
+   "from": 0,
+   "to": 3
+  },
+  {
+   "knob": "chorus",
+   "from": 3,
+   "to": 0
+  },
+  {
+   "knob": "clip",
+   "from": 0,
+   "to": 10
+  },
+  {
+   "knob": "clip",
+   "from": 10,
+   "to": 0
+  },
+  {
+   "knob": "echo",
+   "from": 0,
+   "to": 3
+  },
+  {
+   "knob": "echo",
+   "from": 3,
+   "to": 0
+  },
+  {
+   "knob": "reverb",
+   "from": 0,
+   "to": 4
+  },
+  {
+   "knob": "reverb",
+   "from": 4,
+   "to": 0
+  },
+  {
+   "knob": "sag",
+   "from": 0,
+   "to": 5
+  },
+  {
+   "knob": "sag",
+   "from": 5,
+   "to": 0
+  },
+  {
+   "knob": "volume",
+   "from": 3,
+   "to": 5
+  },
+  {
+   "knob": "bass",
+   "from": 2,
+   "to": 6
+  },
+  {
+   "knob": "glass",
+   "from": 10,
+   "to": 0
+  }
+ ],
+ "quarter_knobs": [
+  "volume",
+  "treble",
+  "bass",
+  "body",
+  "cut",
+  "master",
+  "glass",
+  "clip",
+  "sag",
+  "drive"
+ ]
 }

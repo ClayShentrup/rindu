@@ -2,7 +2,7 @@
 //   node tools/web_parity.mjs --cli build/rindu_cli --wasm docs/play/rindu.wasm --in guitar.wav [--bench] [--limit -100]
 // Renders the input through both at each setting in web/parity.json (unset knobs at the plug-in's defaults, from
 // docs/play/amp.js), and fails if any output sample, left or right, differs by more than --limit dB relative to that
-// output's peak. The input can be any mono or stereo WAV (averaged to mono, as the plug-in does); CI uses a built-in
+// output's peak. The input can be any mono or stereo WAV (channel 1, as the plug-in takes it); CI uses a built-in
 // recording, decoded. The native renderer (tools/rindu_cli) writes stereo float32 with a 6 s tail after the input (the
 // echoes and the hall ring on), so the WebAssembly engine is fed the same length with silence after the input.
 // --bench also reports the realtime CPU fraction of the WebAssembly engine here (seconds of processing per second of
@@ -33,7 +33,7 @@ const { loadAmp } = await import(pathToFileURL(join(root, 'docs/play/player/wasm
 const settings = JSON.parse(readFileSync(join(root, 'web/parity.json'), 'utf8')).settings.filter(s => !only || s.name.includes(only));
 for (const s of settings) for (const k of Object.keys(s.knobs)) if (!amp.params.some(p => p.key === k)) { console.error(`web/parity.json: no parameter ${k}`); process.exit(2); }
 
-// WAV reading as the native renderer does it: channels averaged in double, then rounded to float
+// WAV reading as the native renderer does it: channel 1 (as the plug-in takes it), rounded to float
 function readWav(path) {
   const b = readFileSync(path); let o = 12, ch = 0, bits = 0, fmt = 0, sr = 0, data = null;
   while (o + 8 <= b.length) {
@@ -54,7 +54,7 @@ function readWav(path) {
         : bits === 24 ? data.readIntLE(p, 3) / 8388608 : data.readInt32LE(p) / 2147483648;
       chans[c][i] = v; s += v;
     }
-    mono[i] = s / ch;
+    mono[i] = chans[0][i];   // channel 1, as the plug-in and the native renderer take it
   }
   return { x: mono, chans, sr };
 }
