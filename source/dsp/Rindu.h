@@ -1008,7 +1008,7 @@ public:
         fs = sampleRate; FSI = fs * OS;
         ovs.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard); OS = ovs.os; FSI = fs * OS;
         FSL = FSI * LOS; lup.prepare(LOS); ldn.prepare(LOS);
-        aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); fbStep = 1 / (0.010 * FSL); aFbC = 1 - std::exp(-1 / (0.0005 * FSL)); chStep = 1 / (0.020 * fs);
+        aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); aGlRs = 1 - std::exp(-1 / (0.02 * FSI)); fbStep = 1 / (0.010 * FSL); aFbC = 1 - std::exp(-1 / (0.0005 * FSL)); chStep = 1 / (0.020 * fs);
         swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
         tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3;
@@ -1022,6 +1022,8 @@ public:
         { jk::CSStage a = v1; a.prepare(FSI); padC = a.inputCapacitance(); padLP.lp(1 / (2 * kPi * kPadR * padC), FSI); }
         aClipI = 1 - std::exp(-1 / (0.005 * FSI)); clipIn.hp(1 / (2 * kPi * (39e3 + 4.7e3) * 1e-6), FSI);
         clipLeds.set(kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
+        clip2 = !RND_REFERENCE && rsd::detail::stagesFor(OS) >= 0 && rsd::detail::stagesFor(OS) < rsd::kHalfbandMaxStages;
+        if (clip2) { const auto& hs = rsd::halfband::standard.stage[rsd::detail::stagesFor(OS)]; cUp.setDesign(hs); cDn.setDesign(hs); }
         limiter.set(2 * pp.Rd + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT);
         buildTables();
         p = tgt; gliding = false; glideStep = std::max(1, (int)std::lround(0.00025 * fs));
@@ -1030,20 +1032,21 @@ public:
     // the tables, per inner rate (the capacitors' companions depend on it), built once and shared by every engine
     void buildTables() {
 #if !RND_REFERENCE
-        struct Set { double fsi; BypassTable v1[kGlN], tb; StringTable lim, led; };
+        struct Set { double fsi; BypassTable v1[kGlN], tb; StringTable lim, led; double v1d0[kGlN]; };
         static std::vector<std::unique_ptr<Set>> sets; static std::mutex mu; std::lock_guard<std::mutex> lock(mu);
         Set* st = nullptr; for (auto& x : sets) if (x->fsi == FSI) st = x.get();
         if (!st) {
             auto ns = std::make_unique<Set>(); ns->fsi = FSI;
             for (int k = 0; k < kGlN; ++k) {   // V1 at each of Glass's degeneration nodes (k = 0: Glass 0, the source fully bypassed)
               jk::CSStage a = v1; a.Rs1 = glRs1Node(k); a.prepare(FSI); const double v0 = a.jc * a.rgc;   // its capacitor at rest
+              ns->v1d0[k] = a.vd0;
               ns->v1[k].build(-6.0, 1.0, v0, [&](double u, double& I, double& F) { a.jc = v0 / a.rgc; a.tickFast(u + v0); I = a.id; F = a.vd; }); }
             { jk::GainFollower g = tb; g.prepare(FSI); const double v0 = g.a.jc * g.a.rgc;
               ns->tb.build(-14.0, 3.0, v0, [&](double u, double& I, double& F) { g.a.jc = v0 / g.a.rgc; g.tickFast(u + v0); I = g.a.id; F = g.vf; }); }
             ns->lim.build(limiter); ns->led.build(clipLeds, 17.0);   // (17 V: past the op-amp's 16.5 V swing)
             sets.push_back(std::move(ns)); st = sets.back().get();
         }
-        tV1 = st->v1; tTB = &st->tb; tLim = &st->lim; tLed = &st->led;
+        tV1 = st->v1; tV1d0 = st->v1d0; tTB = &st->tb; tLim = &st->lim; tLed = &st->led;
 #endif
     }
     // (2.2) 50 ms of silence run through at prepare, so the engine starts where it settles: the resting state reset() sets
@@ -1061,7 +1064,7 @@ public:
         stack.reset(); spk.reset(); vol.reset(); fbN.reset(); fbP.reset(); padLP.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
         vfb = 0; hP1 = hP2 = 0; gFb = fbOn ? 1 : 0; vSag = 24; iSense = 0; sagRun = sagOn;
-        chorus.reset(); echo.reset(); reverb.reset(); pedal.reset();
+        chorus.reset(); echo.reset(); reverb.reset(); pedal.reset(); cUp.reset(); cDn.reset();
         swEnvF = swEnvS = 0; swGain = 1; swArmed = true; swClosing = false;
     }
     // (2.2) the knobs whose change rebuilds a network (Volume, the stack, Cut, Glass, Clip's controller, the reverb's Decay) glide
@@ -1204,7 +1207,16 @@ private:
     OnePole padLP; double padC = 40e-12;   // V1's input capacitance against the pad (its Miller pole)
     double padOpen = 1, volOpen = 1, volRZi = 0; jk::DiodeString clipLeds, limiter;
     // (2.2, speed) the tables of V1, the Top Boost stage and the limiter (built once per inner rate, shared), and Glass as one pole
-    int glJ = 0; double glW = 0, glMk = 1;   // V1's Glass nodes (the lower one, the fraction to the next) and the makeup
+    // (2.2) the Clip stage at twice the inner rate (the standard cascade's next half-band each way): at the inner rate a
+    // fuzzed pedal's square edges into the LEDs folded and intermodulated down to 100-180 Hz (alias_music against the 32x
+    // build, up to +6.2 dB over the masked threshold at Drive 5, Clip 10, Fuzz 7)
+    bool clip2 = false; rsd::HalfbandFilter cUp, cDn;
+    int glJ = 0; double glW = 0, glMk = 1, glRsS = 0, glRsT = 0, aGlRs = 0.001; const double* tV1d0 = nullptr;
+    // V1's source resistance follows Glass per sample (a 20 ms glide: stepped at each rebuild it left an HF burst at -12 dB re the
+    // note on a Glass jump), its node and the drain's resting voltage with it (a DC servo at the buffer: the bias moves with the
+    // degeneration, and its step thumped)
+    inline void setRs1(double rs) { const double x = rs / kGlRs1 * (kGlN - 1); glJ = std::min(kGlN - 2, (int)x); glW = x - glJ; if (glW < 1e-12) glW = 0; v1.Rs1 = rs; v1.constants(); }
+    inline void glideRs1() { glRsS += aGlRs * (glRsT - glRsS); if (std::abs(glRsS - glRsT) < 1e-6) glRsS = glRsT; setRs1(glRsS); }   // V1's Glass nodes (the lower one, the fraction to the next) and the makeup
     const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; Biquad fbP, fbT; double aFbC = 0.01;   // fbT: the pickoff's target coefficients
     Adaa adV1, adTB, adLim, adLed;   // their antialiasing state (adLed: the Clip LEDs)
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
@@ -1357,7 +1369,8 @@ private:
         const double d1 = v1.tick(g1, 0, 0) - v1.vd0;                    // drain into the buffer's high-impedance input
 #else
         const double g1 = jk::gateClampFast(vpad, kPadR, v1.vs, padOpen);
-        const double d1 = stageV1(g1) - v1.vd0;
+        if (glRsS != glRsT) glideRs1();
+        const double d1 = stageV1(g1) - (glW > 0 ? tV1d0[glJ] + glW * (tV1d0[glJ + 1] - tV1d0[glJ]) : (glJ == 0 ? v1.vd0 : tV1d0[glJ]));
 #endif
         RND_LAP(V1);
         // Volume, then the Top Boost stage and its follower; the wiper drives the gate (conducting when overdriven)
@@ -1380,7 +1393,7 @@ private:
         RND_LAP(TB);
         // Clip: the LED string pulls the node toward its knee
         double x = f;
-        if (clipRun) x = clipStage(f);
+        x = clipRun ? clipStage(f) : clipBypass(f);
         if (probe) { probe[0] = v1.vd; probe[1] = tb.vf; probe[2] = x; }
         RND_LAP(CLIP);
         // tone stack (Body is its mid resistor), Master, then the phase inverter with the Glass feedback at its second gate
@@ -1525,9 +1538,17 @@ private:
     inline double clipStage(double f) {
         sClipG += aClipI * (clipG - sClipG); sClipM += aClipI * (clipM - sClipM);
         if (!clipOn && std::abs(sClipG - 1) < 1e-6 && std::abs(sClipM * kClipDiv - 1) < 1e-6 && std::abs(sClipB - 1) < 1e-6) {
-            clipRun = false; sClipG = 1; sClipM = 1 / kClipDiv; sClipB = 1; return f;   // back at unity: out of the path
+            clipRun = false; sClipG = 1; sClipM = 1 / kClipDiv; sClipB = 1; return clipBypass(f);   // back at unity: out of the path
         }
-        const double out = swing(sClipG * kClipDiv * clipIn.process(f));
+        const double fi = clipIn.process(f);
+        if (!clip2) return clipNl(fi);
+        double a2, b2; cUp.up(fi, a2, b2); const double ya = clipNl(a2), yb = clipNl(b2); return cDn.down(ya, yb);
+    }
+    // Clip switched out: the same two half-bands, so the path's delay (a few inner samples) does not jump at the switch
+    inline double clipBypass(double f) { if (!clip2) return f; double a2, b2; cUp.up(f, a2, b2); return cDn.down(a2, b2); }
+    // the drive stage, the LEDs and the makeup (memoryless but for the LEDs' antialiasing)
+    inline double clipNl(double x) {
+        const double out = swing(sClipG * kClipDiv * x);
         if (probe) probe[10] = out;
 #if RND_REFERENCE
         const double i = jk::diodeString(out, kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
@@ -1634,8 +1655,8 @@ private:
             // Glass: speaker -> 1.47k + 100k (a digital pot on the law below) -> node -> 100R || 470n; at full, half the feedback
             // that would make it ring (the valve-era 91k + 1M into 4.7k || 10n, scaled: the same divider at full and the same pole)
             const double gl = clampd(p.glass / 10, 0, 1);
-            { const double rs = glRs1(gl), x = rs / kGlRs1 * (kGlN - 1); glJ = std::min(kGlN - 2, (int)x); glW = x - glJ; if (glW < 1e-12) glW = 0;
-              v1.Rs1 = rs; if (force) { v1.prepare(FSI); adV1.reset(); } else v1.constants(); glMk = std::pow(10.0, law11(kGlMakeDb, gl) / 20); }
+            { glRsT = glRs1(gl); if (force) { glRsS = glRsT; setRs1(glRsS); v1.prepare(FSI); adV1.reset(); }
+              glMk = std::pow(10.0, law11(kGlMakeDb, gl) / 20); }
             fbOn = gl > 0.01;
             // (2.2, second pass) the law: what the feedback does, 20 log10(1 + 3 T) with T the loop gain re Glass 10's (about 1.07),
             // rises evenly with the knob (the speaker's resonance, where the current drive raises the loop gain about three times,
