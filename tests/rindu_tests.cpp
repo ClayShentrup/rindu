@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
         }
         check(stiff, "sag 0: the rail stays exactly 24 V (the circuit is out)", "%.0f (limit %.0f)", stiff ? 1.0 : 0.0, 1);
         check(lo[1] < 22 && lo[2] < lo[1], "sag 5 and 10 droop the rail under a hard note", "%.2f V at sag 10 (limit below sag 5's)", lo[2], lo[1]);
-        check(lo[2] > 24 - 4.53e3 * 1.2 / 1000 - 1e-6, "the rail never falls below its floor (18.6 V)", "%.3f V (limit %.3f)", lo[2], 24 - 4.53e3 * 1.2 / 1000);
+        check(lo[2] > 24 - 4.53e3 * 1.4 / 1000 - 1e-6, "the rail never falls below its floor (17.7 V)", "%.3f V (limit %.3f)", lo[2], 24 - 4.53e3 * 1.4 / 1000);
         check(back[2] > 23.9, "the rail recovers within 0.5 s of the note (to 0.1 V)", "%.3f V (limit %.2f)", back[2], 23.9);
         check(settled[1] < settled[0] && settled[2] < settled[1], "more sag, more give: the held note settles lower", "%.2f dB at sag 10 vs sag 0 (limit < 0)", settled[2] - settled[0], 0);
         Engine e; e.prepare(FS); Params p = P({{"volume", 7}, {"master", 9}, {"sag", 6}}); e.setParams(p);
@@ -291,7 +291,7 @@ int main(int argc, char** argv) {
         // the rail's equation: a steady sense current settles the hold capacitor at its divider (2.2k charging, 47k bleeding) and
         // the rail at 24 V - R2 x the sink current
         Engine q; q.prepare(FS); q.setParams(P({{"sag", 5}})); for (int i = 0; i < 400000; ++i) q.sagStep(0.25);
-        const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), want = 24 - q.kSagR2 * std::min(q.sagLaw(0.5) * env, q.kSagVmax * 0.5) / q.kSagRE;   // (the clamp: its second gang, 0.5)
+        const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), want = 24 - q.kSagR2 * std::min(q.sagLaw(0.5) * env, q.kSagVmax * std::pow(0.5, 0.6)) / q.kSagRE;   // (the clamp: its second gang, 0.5^0.6)
         check(std::abs(q.vSag - want) < 1e-6, "sag rail: steady state matches its equation", "%.2g V (limit %.0g)", std::abs(q.vSag - want), 1e-6);
         // the droop is fast and the recovery slow (30-150 ms): a step of load current on, then off
         {

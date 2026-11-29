@@ -14,9 +14,6 @@
 #include <memory>
 #include <mutex>
 #include "JfetKit.h"
-#ifdef RND_EXPERIMENT
-#include <cstdlib>
-#endif
 
 // RND_REFERENCE=1 builds the reference engine: 8x oversampling and every original numerical path, the engine the committed
 // reference set (tests/reference/) was rendered from. tools/reference_check.py holds the normal build to it.
@@ -498,6 +495,15 @@ struct CoupledGate {
     }
 };
 
+// (2.2, second pass) first-order antiderivative antialiasing (Parker, Zavalishin & Le Bivic, DAFx 2016) for the tabulated
+// memoryless stages: each table also holds its output's running integral (the cubic of each cell integrated exactly), and a
+// stage's output is the integral's difference across the last step over the step (the mean of the curve along the step), so
+// what a hard-clipping stage makes above half the inner rate folds back about 10 dB less. Its state: the last input and the
+// integrals there. A step under 1e-6 V takes the curve at the step's middle instead (the difference would lose precision).
+struct Adaa { double u = 0, P0 = 0, P1 = 0; bool on = false; void reset() { on = false; } };
+inline double cellInt(const double* k, double t) { return t * (k[0] + t * (k[1] / 2 + t * (k[2] / 3 + t * k[3] / 4))); }
+inline double cellInt(const float* k, double t) { return t * (k[0] + t * ((double)k[1] / 2 + t * ((double)k[2] / 3 + t * (double)k[3] / 4))); }
+
 // ---------------------------------------------------------------- the pedal in front (Drive, Fuzz, Level)
 // A J201 common-source stage with its source resistor unbypassed, DC-coupled into a J201 source follower, is memoryless: its
 // output is a fixed function of its gate voltage. So each such stage is tabulated once from the exact solve (JfetKit's
@@ -511,6 +517,7 @@ struct StageTable {
     // float coefficients (each cell's own polynomial, so their rounding stays near 1e-7 of the swing), to keep the tables small
     std::vector<std::array<float, 4>> cy, cs;
     double rest = 0;                      // the output at the resting gate voltage (0, or the middle of a follower's range)
+    std::vector<double> iy;               // the output's integral at each cell's start (for Adaa)
     // vdd, rd, rs: the gain stage (rs unbypassed; 0 = the source grounded); rf: the follower's source resistor; the gate-voltage
     // range [lo, hi]. Follower only (rd < 0): the table is the follower's source voltage against its gate.
     StageTable(double vdd, double rd, double rs, double rf, double vlo, double vhi) : lo(vlo), hi(vhi), NC((int)std::lround((vhi - vlo) * rh)), src(rd >= 0 && rs > 0) {
@@ -536,6 +543,20 @@ struct StageTable {
         cy.resize(NC); if (src) cs.resize(NC);
         for (int i = 0; i < NC; ++i) { cy[i] = herm(y[i], y[i + 1], m[i], m[i + 1]); if (src) cs[i] = herm(s[i], s[i + 1], ms[i], ms[i + 1]); }
         double vs; rest = (*this)(rd < 0 ? 0.5 * (lo + hi) : 0, vs);
+        iy.assign((size_t)NC + 1, 0.0); for (int i = 0; i < NC; ++i) iy[(size_t)i + 1] = iy[(size_t)i] + h * cellInt(cy[(size_t)i].data(), 1.0);
+    }
+    // the output with antiderivative antialiasing (vs as operator() gives it, at v itself: the gate-conduction tests use it)
+    inline double adaa(double v, Adaa& a, double& vs) const {
+        double p = (v - lo) * rh; if (p < 0) p = 0; if (p > NC - 1e-9) p = NC - 1e-9;
+        const int i = (int)p; const double t = p - i; const auto& k = cy[(size_t)i];
+        if (src) { const auto& q = cs[(size_t)i]; vs = ((q[3] * t + q[2]) * t + q[1]) * t + q[0]; } else vs = 0;
+        const double y = ((k[3] * t + k[2]) * t + k[1]) * t + k[0];
+        // beyond the table the output is held at its end (the integral grows linearly there)
+        const double vc = lo + p * h, P = iy[(size_t)i] + h * cellInt(k.data(), t) + (v - vc) * y;
+        const double du = v - a.u, Pp = a.P0; const bool was = a.on; a.u = v; a.P0 = P; a.on = true;
+        if (!was) return y;
+        if (std::abs(du) < 1e-6) { double z; return (*this)(v - 0.5 * du, z); }
+        return (P - Pp) / du;
     }
     // cubic Hermite: from the cell's coefficients, 3 multiply-adds each (beyond the range: held at its ends)
     inline double operator()(double v, double& vs) const {
@@ -567,6 +588,7 @@ struct BypassTable {
     static constexpr double h = 1.0 / 1024, rh = 1024;
     double lo = -6, hi = 3, voff0 = 0; int NC = 0;
     std::vector<std::array<double, 4>> ti, tf;   // the current; the follower's source (GainFollower) or the drain (CSStage)
+    std::vector<double> ii, iff;                 // their integrals at each cell's start (for Adaa)
     template <class Solve> void build(double vlo, double vhi, double v0, Solve&& solve) {   // solve(u, I&, out&)
         lo = vlo; hi = vhi; voff0 = v0; NC = (int)std::lround((hi - lo) * rh);
         std::vector<double> I(NC + 1), F(NC + 1), dI(NC + 1), dF(NC + 1);
@@ -578,6 +600,17 @@ struct BypassTable {
         auto herm = [](double y0, double y1, double m0, double m1) { return std::array<double, 4>{y0, m0, 3 * (y1 - y0) - 2 * m0 - m1, 2 * (y0 - y1) + m0 + m1}; };
         ti.resize(NC); tf.resize(NC);
         for (int k = 0; k < NC; ++k) { ti[k] = herm(I[k], I[k + 1], dI[k], dI[k + 1]); tf[k] = herm(F[k], F[k + 1], dF[k], dF[k + 1]); }
+        ii.assign((size_t)NC + 1, 0.0); iff.assign((size_t)NC + 1, 0.0);
+        for (int k = 0; k < NC; ++k) { ii[(size_t)k + 1] = ii[(size_t)k] + h * cellInt(ti[(size_t)k].data(), 1.0); iff[(size_t)k + 1] = iff[(size_t)k] + h * cellInt(tf[(size_t)k].data(), 1.0); }
+    }
+    // both outputs with antiderivative antialiasing; false outside the table (the caller solves exactly and resets a)
+    inline bool adaa(double u, Adaa& a, double& I, double& F) const {
+        const double p = (u - lo) * rh; if (!(p >= 0) || p >= NC) { a.reset(); return false; }
+        const int k = (int)p; const double t = p - k; const auto& x = ti[(size_t)k]; const auto& y = tf[(size_t)k];
+        const double PI = ii[(size_t)k] + h * cellInt(x.data(), t), PF = iff[(size_t)k] + h * cellInt(y.data(), t);
+        const double du = u - a.u, pI = a.P0, pF = a.P1; const bool was = a.on; a.u = u; a.P0 = PI; a.P1 = PF; a.on = true;
+        if (was && std::abs(du) >= 1e-6) { I = (PI - pI) / du; F = (PF - pF) / du; return true; }
+        return (*this)(was ? u - 0.5 * du : u, I, F);
     }
     inline bool operator()(double u, double& I, double& F) const {
         const double p = (u - lo) * rh; if (!(p >= 0) || p >= NC) return false;
@@ -594,6 +627,15 @@ struct StringTable {
         for (int k = 0; k <= NC; ++k) { const double v = -lim + k * h, e = 1e-6; jk::DiodeString a = d, b = d, z = d; y[k] = z(v); m[k] = (b(v + e) - a(v - e)) / (2 * e) * h; }
         c.resize(NC);
         for (int k = 0; k < NC; ++k) c[k] = {y[k], m[k], 3 * (y[k + 1] - y[k]) - 2 * m[k] - m[k + 1], 2 * (y[k] - y[k + 1]) + m[k] + m[k + 1]};
+        ic.assign((size_t)NC + 1, 0.0); for (int k = 0; k < NC; ++k) ic[(size_t)k + 1] = ic[(size_t)k] + h * cellInt(c[(size_t)k].data(), 1.0);
+    }
+    std::vector<double> ic;
+    inline bool adaa(double v, Adaa& a, double& i) const {   // the current with antiderivative antialiasing
+        const double p = (v + lim) * rh; if (!(p >= 0) || p >= NC) { a.reset(); return false; }
+        const int k = (int)p; const double t = p - k; const double P = ic[(size_t)k] + h * cellInt(c[(size_t)k].data(), t);
+        const double du = v - a.u, Pp = a.P0; const bool was = a.on; a.u = v; a.P0 = P; a.on = true;
+        if (was && std::abs(du) >= 1e-6) { i = (P - Pp) / du; return true; }
+        return (*this)(was ? v - 0.5 * du : v, i);
     }
     inline bool operator()(double v, double& i) const {
         const double p = (v + lim) * rh; if (!(p >= 0) || p >= NC) return false;
@@ -628,6 +670,7 @@ struct Pedal {
     double aT = 0.1, blendT = 0, levelT = 0.1, kS = 2.6e-4;   // the knobs' targets; a, blend and level glide to them (10 ms)
     bool odRun = false, fzRun = false;
     const StageTable *tBuf = &buf(), *tOd = &od(), *tFz = &fz(), *tOut = &outF();   // (no static-guard check per call)
+    Adaa aOd1, aOd2, aFz, aOo, aFo;   // the stages' antialiasing state (the input buffer stays clean: none)
     double* probe = nullptr;   // verification: the nodes hardware/verify/verify_drive.py compares
     void prepare(double s) {
         fs = s;
@@ -645,12 +688,12 @@ struct Pedal {
     void reset() {
         for (auto* b : {&inHP, &odLP, &fzLP, &odDC, &fzDC}) b->reset();
         // the coupling capacitors charged to their resting voltages
-        gA.reset();
+        gA.reset(); for (auto* q : {&aOd1, &aOd2, &aFz, &aOo, &aFo}) q->reset();
         double vs; od()(0, vs); sA = vs; a = aT; blend = blendT; level = levelT; restOd(); restFz(); odRun = fzRun = false;
     }
     // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
-    void restOd() { double vs; odB.reset(); odB.vc = od().rest; od()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od().rest; odDC.x1 = outF()(od().rest, vs); odDC.y1 = 0; }
-    void restFz() { double vs; fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
+    void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); odB.vc = od().rest; od()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od().rest; odDC.x1 = outF()(od().rest, vs); odDC.y1 = 0; }
+    void restFz() { double vs; aFz.reset(); aFo.reset(); fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
     // (2.2, second pass) the overdrive's low-pass after its second stage: 820R plus a second gang of the Drive pot (10k lin)
     // into 4.7n, with the follower's 800R: 21 kHz at the bottom of the knob, 2.9 kHz at the top (3.1 kHz before). With the
     // fixed 3.1 kHz the pedal at its lowest took the Top Boost's chime off and sat 1-2.4 dB under bypass, more at the chimey
@@ -671,14 +714,14 @@ struct Pedal {
         double vs;
         a += kS * (aT - a); blend += kS * (blendT - blend); level += kS * (levelT - level);
         const double b = inHP.process((*tBuf)(kBias + x, vs) - bufRest);
-        const double g1 = gA.tickTable(a * b, sA), y1 = (*tOd)(g1, sA);
+        const double g1 = gA.tickTable(a * b, sA), y1 = tOd->adaa(g1, aOd1, sA);
         double o = 0, f = 0, lo = 0, lf = 0, g2o = 0, g2f = 0;
         double z;
         // a path whose share of the blend is nil (Fuzz at 0 or 10) is not computed: its followers keep it from loading the other
         const bool useOd = blend < 0.995 || blendT < 0.995, useFz = blend > 0.005 || blendT > 0.005;
         if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
-        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process((*tOd)(g2o, sB)); o = odDC.process((*tOut)(lo, z)); }
-        if (useFz) { g2f = fzB.tickTable(y1, sF); lf = fzLP.process((*tFz)(g2f, sF)); f = fzDC.process((*tOut)(lf, z)); }
+        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd->adaa(g2o, aOd2, sB)); o = odDC.process(tOut->adaa(lo, aOo, z)); }
+        if (useFz) { g2f = fzB.tickTable(y1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOut->adaa(lf, aFo, z)); }
         const double out = level * ((1 - blend) * o + blend * f);
         if (probe) { probe[0] = y1; probe[1] = lo; probe[2] = lf; probe[3] = out; probe[4] = g1; probe[5] = g2o; probe[6] = g2f; }
         return out;
@@ -745,7 +788,7 @@ public:
     }
     void reset() {
         aaup.reset(); aadn.reset();
-        v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias);
+        v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset();
         sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
         // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
@@ -887,6 +930,7 @@ private:
     double padOpen = 1, volOpen = 1, volRZi = 0; jk::DiodeString clipLeds, limiter;
     // (2.2, speed) the tables of V1, the Top Boost stage and the limiter (built once per inner rate, shared), and Glass as one pole
     const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; Biquad fbP;
+    Adaa adV1, adTB, adLim;   // their antialiasing state
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
     bool sagOn = false, sagRun = false; double gSag = 0, gSagClamp = 0, vSag = 24, iSense = 0, aSense = 0;
     double* probe = nullptr;   // verification: the engine writes its internal nodes here (11 of them: [10] the Clip drive)
@@ -920,6 +964,17 @@ private:
     }
     static double bassLaw(double x) { return 7.5e3 * std::exp(5.743 * (law11(kBassLaw, x) - 1)); }
     static double bodyLaw(double y) { return std::exp(3.4587 + 4.2709 * std::pow(y, 0.4962)); }
+    // The knob's law over the tables' columns (the path they solve is the same at every knob setting; the law sets where
+    // along it each number of the knob sits). The audible change along the path (Rnonlin of the difference, as the sanity
+    // suite's clip_character check measures it) bunches where the LEDs come in, at a column that depends on Volume: so the
+    // knob's half way sits, per Volume unit, at the column where the change from Clip 0 and the change to Clip 10 are as
+    // audible as each other (measured on the suite's guitar DI: column 1.6 at Volume 5, 2.8 at 7, 3.4 at 8, 3.0 at 10), and
+    // the law is the power curve through it: u = 10 (c / 10)^q, q = log2(10 / u5).
+    static constexpr double kClipU5[11] = {1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 2.2, 2.8, 3.4, 3.2, 3.0};
+    static double clipColumn(double vol, double clip) {
+        const double x = clampd(vol, 0, 10); const int i = std::min(9, (int)x); const double u5 = kClipU5[i] + (x - i) * (kClipU5[i + 1] - kClipU5[i]);
+        return 10 * std::pow(clampd(clip, 0, 10) / 10, std::log2(10 / u5));
+    }
     static double table11(const double (&t)[11][11], double vol, double clip) {
         const double x = clampd(vol, 0, 10), y = clampd(clip, 0, 10); const int i = std::min(9, (int)x), j = std::min(9, (int)y);
         const double u = x - i, w = y - j;
@@ -949,8 +1004,8 @@ private:
     // the adjust node is just R2 || 1u (4.5 ms). The current drive's 0.1R sense resistor -> a precision full-wave rectifier
     // x50 (5 V per amp of the power amp's output current) -> an ideal diode (TL072) into 1u through 2.2k (the droop: 2.2 ms),
     // bled by 100k (the recovery: 0.1 s) -> the Sag pot (100k lin, a divider) -> a V-to-I converter (TL072 + BC550, 1k
-    // emitter; its input clamped at 1.2 V by an LM385-1.2) that sinks current from the adjust node. So the rail droops by
-    // 4.53k x the sink current, at most 5.4 V: the load current times an emulated source resistance (23 ohm at Sag 10, at the
+    // emitter; its input clamped by the Sag pot's second gang, at most 1.4 V) that sinks current from the adjust node. So the rail droops by
+    // 4.53k x the sink current, at most 6.3 V (2.2.0: 5.4 V): the load current times an emulated source resistance (23 ohm at Sag 10, at the
     // peak of the current), as a valve amp's supply sags under its output stage. It droops within milliseconds of
     // a hard attack, stays down while the playing loads it and recovers as the notes decay. Nothing else moves it: no
     // term for overdrive, no slower stage.
@@ -959,34 +1014,19 @@ private:
     // (so the gates follow the bias at once). As the rail sinks, the pair's tail current sinks faster than the rail, so its
     // swing shrinks: hard picking breaks up earlier and squeezes, soft picking barely draws on the supply and stays as it
     // was. Sag 0 switches the converter off; once the rail is back at 24 V the circuit is out (the bias exactly 4 V).
-    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagVmax = 1.2, kSagRect = 5.0, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 1000;
+    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagVmax = 1.4, kSagRect = 5.0, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 1000;
     static constexpr double kBiasS = 95e3 / (100e3 + 95e3), kBiasN = 100e3 / (100e3 + 95e3) * 15;   // rail x 95k / 195k - 15 V x 100k / 195k   // rail x 95k / 195k - 15 V x 100k / 195k
     // the Sag pot's wiper (100k lin, a divider), as a fraction of the top
     // (2.2, second pass: 1 - (1 - x)^2, a digital pot on that law: with the straight law Sag 5 gave a third to a half of
     // Sag 10's extra breakup, so the first half of the travel did little)
-    // and its second gang (linear) sets the converter's clamp, from the LM385-1.2: the most droop, 5.4 V at Sag 10 and in
-    // proportion below, so the top of the knob still deepens the droop of hard picking (one clamp for every setting left
-    // the last third of the travel with nothing to do)
+    // and its second gang (on the law x^0.6) sets the converter's clamp, 0 to 1.4 V from an LM4040-2.5 through a divider: the
+    // most droop, 6.3 V at Sag 10 and less below, so the top of the knob still deepens the droop of hard picking (one
+    // 5.4 V clamp for every setting left the last half of the travel with nothing to do once the bias fault was fixed)
     static double sagLaw(double x) { const double u = 1 - clampd(x, 0, 1); return 1 - u * u; }
     inline void sagStep(double iOut) {
-#ifdef RND_EXPERIMENT
-        static const double rct = std::getenv("RND_SAG_RECT") ? std::atof(std::getenv("RND_SAG_RECT")) : kSagRect;
-        const double dt = 1 / FSI, v = rct * std::abs(iOut);
-#else
         const double dt = 1 / FSI, v = kSagRect * std::abs(iOut);
-#endif
-#ifdef RND_EXPERIMENT
-        static const double rax = std::getenv("RND_SAG_RA") ? std::atof(std::getenv("RND_SAG_RA")) : kSagRA;
-        iSense += dt / kSagCE * ((v > iSense ? (v - iSense) / rax : 0.0) - iSense / kSagRR);
-#else
         iSense += dt / kSagCE * ((v > iSense ? (v - iSense) / kSagRA : 0.0) - iSense / kSagRR);   // iSense: the hold capacitor's voltage
-#endif
-#ifdef RND_EXPERIMENT
-        static const double vmx = std::getenv("RND_SAG_VMAX") ? std::atof(std::getenv("RND_SAG_VMAX")) : kSagVmax;
-        const double isink = std::min(gSag * iSense, vmx * gSagClamp) / kSagRE;
-#else
         const double isink = std::min(gSag * iSense, kSagVmax * gSagClamp) / kSagRE;
-#endif
         vSag += dt / kSagC * ((24.0 - vSag) / kSagR2 - isink);
         if (!sagOn && 24.0 - vSag < 1e-7) { sagRun = false; vSag = 24; iSense = 0; ga.Vb = gb.Vb = kPpBias; pp.Vp = 24; }
     }
@@ -1075,7 +1115,7 @@ private:
 #if RND_REFERENCE
         const double vl = vo - jk::diodeString(vo, rth + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT) * rth;
 #else
-        double il; if (!(*tLim)(vo, il)) il = limiter(vo);
+        double il; if (!tLim->adaa(vo, adLim, il)) il = limiter(vo);
         const double vl = vo - il * rth;
 #endif
         const double vprim = kPP * vl;
@@ -1109,14 +1149,14 @@ private:
     // V1 and the Top Boost stage from their tables (BypassTable), the bypass capacitor advanced as tickFast does
     inline double stageV1(double vg) {
         jk::CSStage& a = v1; const double voff = a.jc * a.rgc; double I, vd;
-        if (!(*tV1)(vg - voff, I, vd)) return a.tickFast(vg);
+        if (!tV1->adaa(vg - voff, adV1, I, vd)) return a.tickFast(vg);
         a.pid = a.id; a.id = I; a.vs = a.reffc * I + voff; a.vd = vd;
         a.vc = (I + a.jc) * a.rgc; const double ic = a.gc * a.vc - a.jc; a.jc = a.gc * a.vc + ic;
         return vd;
     }
     inline double stageTB(double vg) {
         jk::CSStage& a = tb.a; const double voff = a.jc * a.rgc; double I, vf;
-        if (!(*tTB)(vg - voff, I, vf)) return tb.tickFast(vg);
+        if (!tTB->adaa(vg - voff, adTB, I, vf)) return tb.tickFast(vg);
         tb.pId = a.id; tb.pVf = tb.vf; a.id = I; a.vs = a.reffc * I + voff; tb.vf = vf; a.vd = 0;
         a.vc = (I + a.jc) * a.rgc; const double ic = a.gc * a.vc - a.jc; a.jc = a.gc * a.vc + ic;
         return vf;
@@ -1184,7 +1224,7 @@ private:
             // Clip: gang B, the LED drive and the makeup at this Volume and Clip (the controller's tables)
             clipOn = p.clip >= 0.05;
             {   // the controller: the three laws at this Volume and Clip (p.calOn: given directly, for tools/clip_calibrate.py)
-                const double cu = p.clip;
+                const double cu = clipColumn(p.volume, p.clip);
                 const double bDb = p.calOn ? p.calB : table11(kClipAttenDb, p.volume, cu), gDb = p.calOn ? p.calG : table11(kClipDriveDb, p.volume, cu);
                 const double mDb = p.calOn ? p.calM : table11(kClipMakeupDb, p.volume, cu);
                 clipB = clipOn ? std::pow(10.0, std::min(0.0, bDb) / 20) : 1.0;
@@ -1248,10 +1288,7 @@ private:
         }
         // Sag: the pot divides the rectified sense voltage; 0 switches the converter out (and the rail is stiff again once
         // it has recovered)
-        sagOn = p.sag >= 0.05; gSag = sagOn ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0; gSagClamp = sagOn ? clampd(p.sag / 10, 0, 1) : 0; if (sagOn) sagRun = true;
-#ifdef RND_EXPERIMENT
-        if (sagOn && std::getenv("RND_SAG_P1")) { const double x = clampd(p.sag / 10, 0, 1); gSag = 1 - std::pow(1 - x, std::atof(std::getenv("RND_SAG_P1"))); gSagClamp = std::pow(x, std::atof(std::getenv("RND_SAG_P2"))); }
-#endif
+        sagOn = p.sag >= 0.05; gSag = sagOn ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0; gSagClamp = sagOn ? std::pow(clampd(p.sag / 10, 0, 1), 0.6) : 0; if (sagOn) sagRun = true;
         // an effect switched in starts from rest (no stale tail from the last time it was on)
         const bool wasPedal = pedalOn, wasChorus = chorusOn, wasEcho = echoMix > 0 || sEcho > 0, wasRev = revMix > 0 || sRev > 0;
         pedalOn = p.drive >= 0.05; pedal.set(p.drive, p.fuzz, p.level);   // Drive 0: the relay takes the pedal out

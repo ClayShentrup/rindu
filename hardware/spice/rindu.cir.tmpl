@@ -1,7 +1,7 @@
 * Rindu: the whole amp to the speaker, as built (J201 vendor model, ideal op-amp buffers, LED and junction diodes; the LM3886
 * is a behavioural block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
 * Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBASS, RBODY, CLIPIN (the Clip stage's lines), MAS,
-* RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off), GCLAMP (its second gang: the converter's clamp, a fraction of 1.2 V); input is a file read by
+* RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off), GCLAMP (its second gang: the converter's clamp, a fraction of 1.4 V); input is a file read by
 * the XSPICE filesource.
 .include j201.lib
 .model LEDU D(IS=__ISU__ N=__NU__ RS=1 CJO=10p)
@@ -106,12 +106,12 @@ RBB m15 b4n 95k
 BB4S b4s 0 V=V(b4n)
 * sense (v2.2): the power amp's output current, precision-rectified x50 (5 V per amp); an ideal diode into 1u through 2.2k
 * (the droop), bled by 100k (the recovery); the Sag pot's wiper (GSAG of it) into a V-to-I converter (1k emitter, input
-* clamped at 1.2 V)
+* clamped by the Sag pot's second gang, at most 1.4 V)
 BREC rec 0 V=5*__KAMPA__*abs(I(VSNS))*V(railf)
 BCHG 0 env I=max(V(rec)-V(env),0)/2.2k
 CENV env 0 1u
 RENV env 0 100k
-BSINK adj 0 I=min(__GSAG__*V(env),1.2*__GCLAMP__)/1000
+BSINK adj 0 I=min(__GSAG__*V(env),1.4*__GCLAMP__)/1000
 * power pair (4.7k drains, 1k per side, 6.8k tail) with the limiter across its drains: 4 junctions each way through 4.7k
 J6 qd1 ga qs1 J201
 J7 qd2 gb qs2 J201

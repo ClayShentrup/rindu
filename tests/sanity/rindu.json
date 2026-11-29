@@ -614,8 +614,13 @@
   "cut",
   "master",
   "glass",
-  "clip",
   "sag",
   "drive"
- ]
+ ],
+ "level_knobs": [
+  "volume",
+  "master",
+  "sag"
+ ],
+ "_quarter_knobs_note": "Clip is judged by clip_character (both halves of its travel audible, a texture descriptor past its JND, the distortion and loudness held) and left out of quarters: by Clay's spec it holds the amount of distortion, so where the amp is clean (base, and the Master, Sag and Clip contexts at Volume 3) it has little to change, by design"
 }

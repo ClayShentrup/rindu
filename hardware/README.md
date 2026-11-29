@@ -26,8 +26,8 @@ The signal runs from left to right. The valve stage that each JFET stage replace
     - **The rail**: the power pair's own 24 V, an LM317 from the +35 V rail, R1 249R (output to adjust) and R2 4.53k ‖ 1u (adjust to ground). R1 carries a fixed 5 mA, so the adjust node is R2 ‖ 1u (4.5 ms).
     - **The sense**: the current drive's 0.1 Ω sense resistor, a precision full-wave rectifier (TL072, ×50: 5 V per amp of the power amp's output current).
     - **Droop and recovery**: an ideal diode (TL072) into 1 µF through 2.2k (the droop, 2.2 ms), bled by 100k (the recovery, 0.1 s).
-    - **The Sag pot**: a divider on the law 1 − (1 − x)² (a digital pot, or a custom taper): with a straight law, Sag 5 gave only a third to a half of Sag 10's extra breakup.
-    - **The sink**: a V-to-I converter (TL072 and BC550, 1k emitter resistor; its input clamped at 1.2 V by an LM385-1.2) pulls current from the adjust node, so the rail droops by 4.53k × that current: the load current through an emulated source resistance of about 23 Ω at Sag 10 (at the current's peaks), at most 5.4 V, so it never falls below 18.6 V.
+    - **The Sag pot**: a dual-gang digital pot: one gang a divider on the law 1 − (1 − x)² (with a straight law, Sag 5 gave only a third to a half of Sag 10's extra breakup), the other the converter's clamp (below).
+    - **The sink**: a V-to-I converter (TL072 and BC550, 1k emitter resistor; its input clamped by the Sag pot's second gang, on the law x^0.6, from 0 to 1.4 V off an LM4040-2.5 through a divider) pulls current from the adjust node, so the rail droops by 4.53k × that current: the load current through an emulated source resistance of about 23 Ω at Sag 10 (at the current's peaks), at most 6.3 V at Sag 10 and less below it, so it never falls below 17.7 V. (2.2.0 had one 5.4 V clamp at every setting: once the bias fault that made every note swell in was fixed, the last half of the knob had nothing left to do.)
     - **The bias**: the rail feeds the pair's drains and its bias, 100k from the rail and 95k from −15 V into a TL072 follower: 4.0 V at 24 V, falling 0.49 V per volt of droop. That bias is where the gate leaks return and the reference of the two TL072 stages that drive the gates, so the gates follow it at once. As the rail sinks, the pair's tail current sinks faster than the rail, so its swing shrinks: hard picking breaks up earlier and squeezes, while soft picking barely draws on the supply and stays as it was.
     - **At 0** the converter is off and the rail is a stiff 24 V, as in 2.1. There is no term for overdrive and no slower stage: in 2.1 the rail recovered in 4.5 ms and its bias was rail ÷ 6, so it mostly turned the level down.
 
@@ -101,7 +101,7 @@ Digital in hardware too: they run on the head's DSP (a Daisy Seed), and the plug
 | LM3886 | 2 | one per speaker |
 | LM317 | 1 | the power pair's rail (Sag) |
 | BC550 | 1 | the Sag converter |
-| LM385-1.2 | 1 | the Sag converter's limit |
+| LM4040-2.5 | 1 | the Sag converter's limit (through the Sag pot's second gang) |
 | Pots | 9 | Volume 47k (custom law), Treble 100k (custom law), Bass 7.5k rheostat (custom law), Body 2.5k rheostat (custom law), Clip 100k lin (with a switch at 0; it is read by the controller, which sets the three digital pots), Master 100k custom law, Cut 100k, Glass 100k (custom law), Sag 100k on the law 1 − (1 − x)² |
 | 78L09 | 1 | the pedal's 9 V rail |
 | Relay (DPDT signal relay) | 1 | the pedal in or out (out at Drive 0) |

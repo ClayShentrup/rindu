@@ -29,8 +29,12 @@ ATTEN, DRIVE, MAKEUP = (_table(n).reshape(11, 11) for n in ("kClipAttenDb", "kCl
 def _t11(t, volume, clip):   # Rindu.h table11: bilinear over [Volume unit][Clip unit]
     x, y = clamp(volume, 0, 10), clamp(clip, 0, 10); i, j = min(9, int(x)), min(9, int(y)); u, w = x - i, y - j
     return (1 - u) * ((1 - w) * t[i, j] + w * t[i, j + 1]) + u * ((1 - w) * t[i + 1, j] + w * t[i + 1, j + 1])
+U5 = _table("kClipU5")
+def clip_column(volume, clip):   # Rindu.h clipColumn: the knob's law over the tables' columns
+    x = clamp(volume, 0, 10); i = min(9, int(x)); u5 = U5[i] + (x - i) * (U5[i + 1] - U5[i])
+    return 10 * (clamp(clip, 0, 10) / 10) ** np.log2(10 / u5)
 def clip_gains(volume, clip):   # Rindu.h update(): gang B (the stage gain), the LED drive's gain and the makeup's
-    div = 4.7e3 / (39e3 + 4.7e3)
+    div = 4.7e3 / (39e3 + 4.7e3); clip = clip_column(volume, clip)
     b = 10 ** (min(0.0, _t11(ATTEN, volume, clip)) / 20); g = clamp(10 ** (_t11(DRIVE, volume, clip) / 20), 1, 400)
     return b, g, 10 ** (_t11(MAKEUP, volume, clip) / 20) / (div * g)
 
@@ -77,7 +81,7 @@ def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{len(u)/FS:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb, KMIX=KMIX, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
-                     RGLASS=rglass, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
+                     RGLASS=rglass, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** 0.6 if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
     open(os.path.join(d, "r.cir"), "w").write(net.replace(".include j201.lib", f".include {os.path.join(SP, 'j201.lib')}"))
     subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=6000, cwd=d)
