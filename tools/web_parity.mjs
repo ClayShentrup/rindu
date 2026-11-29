@@ -86,7 +86,7 @@ let metaBad = 0;
     const w = amp.presets[i];
     if (!w || w.name !== q.name) { console.log(`FAIL presets: #${i + 1} is "${w ? w.name : '-'}" on the page, "${q.name}" in the plug-in`); metaBad++; return; }
     for (const [ck, v] of Object.entries(q.knobs)) {
-      const p = amp.params.find(r => r.cli === ck);
+      const p = amp.params.find(r => r.cli === ck) || amp.params.find(r => r.key === ck);
       if (!p || Math.abs((w.values[p.key] ?? NaN) - v) > 1e-6) { console.log(`FAIL presets: ${q.name} ${p ? p.key : ck} is ${p ? w.values[p.key] : '-'} on the page, ${v} in the plug-in`); metaBad++; }
     }
   });

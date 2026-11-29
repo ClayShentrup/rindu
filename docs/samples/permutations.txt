@@ -2,25 +2,25 @@
 02 Clean, bright glass - volume 4, treble 7.2, bass 1.2, body 7, cut 0, master 5, glass 9 - no effects|volume=4 treble=7.2 bass=1.2 body=7 cut=0 master=5 glass=9 clip=0
 03 Clean, ember - volume 4, treble 3.6, bass 2.9, body 9, cut 2.7, master 9 - no effects|volume=4 treble=3.6 bass=2.9 body=9 cut=2.7 master=9 glass=3 clip=0
 04 Clean, clip 5 - volume 4, treble 5, body 5 - no effects|volume=4 treble=5 bass=2 body=5 cut=2 master=7 glass=2 clip=5
-05 Edge of breakup, chime pushed - volume 6, treble 5, body 4, master 8, glass 1 - no effects|volume=6 treble=5 bass=2 body=4 cut=2 master=8 glass=1 clip=0
-06 Edge of breakup, dark ember - volume 5, treble 1.9, bass 4.2, body 9, cut 5.8, master 9 - no effects|volume=5 treble=1.9 bass=4.2 body=9 cut=5.8 master=9 glass=3 clip=0
-07 Crunch, torn chime, sag 0 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=0|group=torn
-08 Crunch, torn chime, sag 3 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=3|group=torn
+05 Clean, chime pushed - volume 6, treble 5, body 4, master 8, glass 1 - no effects|volume=6 treble=5 bass=2 body=4 cut=2 master=8 glass=1 clip=0
+06 Clean, dark ember - volume 5, treble 1.9, bass 4.2, body 9, cut 5.8, master 9 - no effects|volume=5 treble=1.9 bass=4.2 body=9 cut=5.8 master=9 glass=3 clip=0
+07 Edge of breakup, torn chime, sag 0 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=0|group=torn
+08 Edge of breakup, torn chime, sag 3 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=3|group=torn
 09 Crunch, torn chime, sag 6 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=6|group=torn
 10 Crunch, torn chime, sag 10 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=10|group=torn
-11 Heavy crunch, ember pushed, sag 0 - volume 7, body 9, master 10 - no effects|volume=7 treble=3.6 bass=2.9 body=9 cut=2.7 master=10 glass=3 clip=0 sag=0|group=ember
-12 Heavy crunch, ember pushed, sag 5 - volume 7, body 9, master 10 - no effects|volume=7 treble=3.6 bass=2.9 body=9 cut=2.7 master=10 glass=3 clip=0 sag=5|group=ember
-13 Heavy crunch, ember pushed, sag 10 - volume 7, body 9, master 10 - no effects|volume=7 treble=3.6 bass=2.9 body=9 cut=2.7 master=10 glass=3 clip=0 sag=10|group=ember
+11 Crunch, ember pushed, sag 0 - volume 7, body 9, master 10 - no effects|volume=7 treble=3.6 bass=2.9 body=9 cut=2.7 master=10 glass=3 clip=0 sag=0|group=ember
+12 Crunch, ember pushed, sag 5 - volume 7, body 9, master 10 - no effects|volume=7 treble=3.6 bass=2.9 body=9 cut=2.7 master=10 glass=3 clip=0 sag=5|group=ember
+13 Crunch, ember pushed, sag 10 - volume 7, body 9, master 10 - no effects|volume=7 treble=3.6 bass=2.9 body=9 cut=2.7 master=10 glass=3 clip=0 sag=10|group=ember
 14 Clean, Kintsugi Station - the default - chorus 3, echo 3 at 380 ms, age 3, reverb 4|volume=3 treble=5 bass=2 body=3 cut=2 master=7 glass=2 clip=0 chorus=3 rate=3 chfb=0 echo=3 time=380 repeats=4 age=3 reverb=4 decay=5
 15 Clean, Dimension wash - glass 3 - chorus 4 at rate 2, echo 2 at 420 ms, reverb 6, decay 7|volume=3 treble=5 bass=2 body=3 cut=2 master=7 glass=3 clip=0 chorus=4 rate=2 chfb=0 echo=2 time=420 repeats=3 age=2 reverb=6 decay=7
 16 Clean, blue cascade - body 3 - chorus 5, feedback 2, echo 6 at 440 ms, repeats 6, age 2, reverb 6, decay 8, shimmer 2|volume=3 treble=5 bass=2 body=3 cut=2 master=7 glass=2 clip=0 chorus=5 rate=3 chfb=2 echo=6 time=440 repeats=6 age=2 reverb=6 decay=8 shimmer=2
 17 Clean, underwater glass - volume 4, body 6, master 6, glass 7 - chorus 8 at rate 2.5, feedback 6, echo 3 at 300 ms, reverb 4|volume=4 treble=5 bass=2 body=6 cut=1.1 master=6 glass=7 clip=0 chorus=8 rate=2.5 chfb=6 echo=3 time=300 repeats=4 age=4 reverb=4 decay=6
 18 Clean, tape echoes - volume 4, body 5 - echo 6 at 360 ms, repeats 6, age 9, reverb 3|volume=4 treble=3.6 bass=2.9 body=5 cut=2.7 master=7 glass=2 clip=0 chorus=2 rate=2 echo=6 time=360 repeats=6 age=9 reverb=3 decay=5
 19 Clean, swell and cathedral - volume 4, body 6, glass 6, clip 3 - swell 6, chorus 3, echo 5 at 520 ms, reverb 8, decay 9, shimmer 4|volume=4 treble=3.6 bass=2 body=6 cut=2 master=6 glass=6 clip=3 swell=6 chorus=3 rate=2 echo=5 time=520 repeats=6 age=3 reverb=8 decay=9 shimmer=4
-20 Edge of breakup, overdrive - drive 7 - no effects|volume=3 treble=5 bass=2 body=3 cut=2 master=7 glass=2 clip=0 drive=7 fuzz=0 level=5
+20 Edge of breakup, overdrive - drive 8.5, level 6 - no effects|volume=3 treble=5 bass=2 body=3 cut=2 master=7 glass=2 clip=0 drive=8.5 fuzz=0 level=6
 21 Edge of breakup, overdrive and fuzz - drive 6, fuzz 5 - no effects|volume=3 treble=5 bass=2 body=5 cut=2.7 master=7 glass=2 clip=0 drive=6 fuzz=5 level=5
 22 Crunch, fuzz - drive 6, fuzz 10 - no effects|volume=3 treble=5 bass=2 body=5 cut=2.7 master=7 glass=2 clip=0 drive=6 fuzz=10 level=5
 23 Edge of breakup, honey and fuzz - drive 6, fuzz 5, body 5 - chorus 3, echo 4 at 480 ms, age 6, reverb 5|volume=3 treble=5 bass=2 body=5 cut=2.7 master=7 glass=2 clip=0 drive=6 fuzz=5 level=5 chorus=3 rate=3 echo=4 time=480 repeats=5 age=6 reverb=5 decay=6
-24 Clean, clip 3 - volume 5, treble 5, body 4, glass 1 - no effects|volume=5 treble=5 bass=2 body=4 cut=2 master=7 glass=1 clip=3
-25 Edge of breakup, clip 6 - volume 5, treble 5, body 4, glass 1 - no effects|volume=5 treble=5 bass=2 body=4 cut=2 master=7 glass=1 clip=6
-26 Crunch, clip 10 - volume 5, treble 5, body 4, glass 1 - no effects|volume=5 treble=5 bass=2 body=4 cut=2 master=7 glass=1 clip=10
+24 Crunch, clip 0 - volume 9, treble 5, body 4, master 8, glass 1 - no effects|volume=9 treble=5 bass=2 body=4 cut=2 master=8 glass=1 clip=0|group=clip
+25 Crunch, clip 5 - volume 9, treble 5, body 4, master 8, glass 1 - no effects|volume=9 treble=5 bass=2 body=4 cut=2 master=8 glass=1 clip=5|group=clip
+26 Crunch, clip 10 - volume 9, treble 5, body 4, master 8, glass 1 - no effects|volume=9 treble=5 bass=2 body=4 cut=2 master=8 glass=1 clip=10|group=clip

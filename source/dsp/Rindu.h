@@ -444,6 +444,15 @@ struct JPair {
     void settle(double vb) { constants(); vt = vb + 0.4; i1 = i2 = 0.5 * vt / Rt; for (int k = 0; k < 6; ++k) solve(vb, vb); q1 = d1(); q2 = d2(); pvt = vt; pi1 = i1; pi2 = i2; }
 };
 
+// (2.2, second pass) first-order antiderivative antialiasing (Parker, Zavalishin & Le Bivic, DAFx 2016) for the tabulated
+// memoryless stages: each table also holds its output's running integral (the cubic of each cell integrated exactly), and a
+// stage's output is the integral's difference across the last step over the step (the mean of the curve along the step), so
+// what a hard-clipping stage makes above half the inner rate folds back about 10 dB less. Its state: the last input and the
+// integrals there. A step under 1e-6 V takes the curve at the step's middle instead (the difference would lose precision).
+struct Adaa { double u = 0, P0 = 0, P1 = 0; bool on = false; void reset() { on = false; } };
+inline double cellInt(const double* k, double t) { return t * (k[0] + t * (k[1] / 2 + t * (k[2] / 3 + t * k[3] / 4))); }
+inline double cellInt(const float* k, double t) { return t * (k[0] + t * ((double)k[1] / 2 + t * ((double)k[2] / 3 + t * (double)k[3] / 4))); }
+
 // a gate fed through a coupling capacitor from a low-impedance source (an op-amp output through Rs), leaked by Rg to a bias
 // voltage; the gate junction conducts once it is forward-biased against its own source (the J201 vendor diode)
 struct CoupledGate {
@@ -480,6 +489,32 @@ struct CoupledGate {
         for (int i = 0; i <= n; ++i) { const double u = vopen + i * kTh, g = jk::gateClampFast(u, rth, 0, vopen); double di; jk::J201::igd(g, di); y[i] = g; m[i] = gr / (gr + di) * kTh; }
         ct.resize(n);
         for (int i = 0; i < n; ++i) ct[i] = {y[i], m[i], 3 * (y[i + 1] - y[i]) - 2 * m[i] - m[i + 1], 2 * (y[i] - y[i + 1]) + m[i] + m[i + 1]};
+        cti.assign((size_t)n + 1, 0.0); for (int i = 0; i < n; ++i) cti[(size_t)i + 1] = cti[(size_t)i] + kTh * cellInt(ct[(size_t)i].data(), 1.0);
+    }
+    std::vector<double> cti;   // the junction voltage's integral at each cell's start, from vopen (for tickAdaa)
+    // (2.2, second pass) tickTable with antiderivative antialiasing of the junction: the gate's voltage above its source is a
+    // memoryless function of u (u itself below the opening voltage, the table above it), so it is taken as its mean over the
+    // last step (Adaa). The power pair's gates (beyond the table: the exact solve, and the state starts again)
+    Adaa ad;
+    inline double tickAdaa(double vin, double vsrc) {
+        const double veq = vin - vc - h * ic, vth = veq * aG + Vb * aB, u = vth - vsrc;
+        double P, g;
+        if (u < vopen) { P = 0.5 * u * u; g = u; }
+        else {
+            const double p = (u - vopen) * kTrh; const int i = (int)p;
+            if (i >= (int)ct.size()) { ad.reset(); const double vg = jk::gateClampFast(vth, rth, vsrc, vopen); const double c = (veq - vg) * rreq; vc += h * (c + ic); ic = c; return vg; }
+            const double t = p - i; const auto& k = ct[(size_t)i];
+            g = ((k[3] * t + k[2]) * t + k[1]) * t + k[0]; P = 0.5 * vopen * vopen + cti[(size_t)i] + kTh * cellInt(k.data(), t);
+        }
+        const double du = u - ad.u, Pp = ad.P0; const bool was = ad.on; ad.u = u; ad.P0 = P; ad.on = true;
+        double G = g;
+        if (was) {
+            if (std::abs(du) >= 1e-6) G = (P - Pp) / du;
+            else { const double um = u - 0.5 * du; G = um < vopen ? um : clampTable(um); }
+        }
+        const double vg = vsrc + G, c = (veq - vg) * rreq;
+        vc += h * (c + ic); ic = c;
+        return vg;
     }
     inline double clampTable(double u) const {   // the junction's voltage for u = vth - vsrc >= vopen
         const double p = (u - vopen) * kTrh; const int i = (int)p;
@@ -494,15 +529,6 @@ struct CoupledGate {
         return vg;
     }
 };
-
-// (2.2, second pass) first-order antiderivative antialiasing (Parker, Zavalishin & Le Bivic, DAFx 2016) for the tabulated
-// memoryless stages: each table also holds its output's running integral (the cubic of each cell integrated exactly), and a
-// stage's output is the integral's difference across the last step over the step (the mean of the curve along the step), so
-// what a hard-clipping stage makes above half the inner rate folds back about 10 dB less. Its state: the last input and the
-// integrals there. A step under 1e-6 V takes the curve at the step's middle instead (the difference would lose precision).
-struct Adaa { double u = 0, P0 = 0, P1 = 0; bool on = false; void reset() { on = false; } };
-inline double cellInt(const double* k, double t) { return t * (k[0] + t * (k[1] / 2 + t * (k[2] / 3 + t * k[3] / 4))); }
-inline double cellInt(const float* k, double t) { return t * (k[0] + t * ((double)k[1] / 2 + t * ((double)k[2] / 3 + t * (double)k[3] / 4))); }
 
 // ---------------------------------------------------------------- the pedal in front (Drive, Fuzz, Level)
 // A J201 common-source stage with its source resistor unbypassed, DC-coupled into a J201 source follower, is memoryless: its
@@ -621,8 +647,9 @@ struct BypassTable {
 // (2.2, speed) the limiter's current as a function of the voltage across it (a fixed series resistance: memoryless), the
 // exact string solve tabulated the same way, 1/256 V cells over +/-16 V; outside, the exact solve
 struct StringTable {
-    static constexpr double h = 1.0 / 256, rh = 256, lim = 16; int NC = 0; std::vector<std::array<double, 4>> c;
-    void build(jk::DiodeString d) {
+    static constexpr double h = 1.0 / 256, rh = 256; double lim = 16; int NC = 0; std::vector<std::array<double, 4>> c;
+    void build(jk::DiodeString d, double range = 16) {
+        lim = range;
         NC = (int)(2 * lim * rh); std::vector<double> y(NC + 1), m(NC + 1);
         for (int k = 0; k <= NC; ++k) { const double v = -lim + k * h, e = 1e-6; jk::DiodeString a = d, b = d, z = d; y[k] = z(v); m[k] = (b(v + e) - a(v - e)) / (2 * e) * h; }
         c.resize(NC);
@@ -757,7 +784,7 @@ public:
         tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3;
         pi.Vp = 24; pi.Rd = 47e3; pi.Rs = 47; pi.Rt = 47e3;
         pp.Vp = 24; pp.Rd = 4.7e3; pp.Rs = 1000; pp.Rt = 6.8e3;
-        for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSI); }
+        for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSI); g->buildTable(); }
         chorus.prepare(fs); echo.prepare(fs); reverb.prepare(fs); pedal.prepare(FSI);
         mixHP.hp1(3, FSI);
         padOpen = jk::J201::openBelow(kPadR);
@@ -771,7 +798,7 @@ public:
     // the tables, per inner rate (the capacitors' companions depend on it), built once and shared by every engine
     void buildTables() {
 #if !RND_REFERENCE
-        struct Set { double fsi; BypassTable v1, tb; StringTable lim; };
+        struct Set { double fsi; BypassTable v1, tb; StringTable lim, led; };
         static std::vector<std::unique_ptr<Set>> sets; static std::mutex mu; std::lock_guard<std::mutex> lock(mu);
         Set* st = nullptr; for (auto& x : sets) if (x->fsi == FSI) st = x.get();
         if (!st) {
@@ -780,19 +807,19 @@ public:
               ns->v1.build(-6.0, 1.0, v0, [&](double u, double& I, double& F) { a.jc = v0 / a.rgc; a.tickFast(u + v0); I = a.id; F = a.vd; }); }
             { jk::GainFollower g = tb; g.prepare(FSI); const double v0 = g.a.jc * g.a.rgc;
               ns->tb.build(-14.0, 3.0, v0, [&](double u, double& I, double& F) { g.a.jc = v0 / g.a.rgc; g.tickFast(u + v0); I = g.a.id; F = g.vf; }); }
-            ns->lim.build(limiter);
+            ns->lim.build(limiter); ns->led.build(clipLeds, 17.0);   // (17 V: past the op-amp's 16.5 V swing)
             sets.push_back(std::move(ns)); st = sets.back().get();
         }
-        tV1 = &st->v1; tTB = &st->tb; tLim = &st->lim;
+        tV1 = &st->v1; tTB = &st->tb; tLim = &st->lim; tLed = &st->led;
 #endif
     }
     void reset() {
         aaup.reset(); aadn.reset();
-        v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset();
+        v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
         sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
         // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
-        for (auto* g : {&ga, &gb}) { g->reset(); g->vc = -g->Vb; }
+        for (auto* g : {&ga, &gb}) { g->reset(); g->vc = -g->Vb; g->ad.reset(); }
         stack.reset(); spk.reset(); vol.reset(); fbN.reset(); fbP.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
         vfb = 0; vSag = 24; iSense = 0; sagRun = sagOn;
@@ -929,8 +956,8 @@ private:
     // the fast path's precomputed pieces: the gate clamps' opening tests, the LED string and the limiter at their resistances
     double padOpen = 1, volOpen = 1, volRZi = 0; jk::DiodeString clipLeds, limiter;
     // (2.2, speed) the tables of V1, the Top Boost stage and the limiter (built once per inner rate, shared), and Glass as one pole
-    const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; Biquad fbP;
-    Adaa adV1, adTB, adLim;   // their antialiasing state
+    const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; Biquad fbP;
+    Adaa adV1, adTB, adLim, adLed;   // their antialiasing state (adLed: the Clip LEDs)
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
     bool sagOn = false, sagRun = false; double gSag = 0, gSagClamp = 0, vSag = 24, iSense = 0, aSense = 0;
     double* probe = nullptr;   // verification: the engine writes its internal nodes here (11 of them: [10] the Clip drive)
@@ -1092,7 +1119,7 @@ private:
 #if RND_REFERENCE
         if (!sagRun) { gA = ga.tick(oa, pp.s1()); gB = gb.tick(ob, pp.s2()); }
 #else
-        if (!sagRun) { gA = ga.tickFast(oa, pp.s1()); gB = gb.tickFast(ob, pp.s2()); }
+        if (!sagRun) { gA = ga.tickAdaa(oa, pp.s1()); gB = gb.tickAdaa(ob, pp.s2()); }
 #endif
         else {   // on the sag rail: the bias (VS / 6) moves the leaks and the buffers' reference together
             const double vb = vSag * kBiasS - kBiasN, off = vb - kPpBias;
@@ -1100,7 +1127,7 @@ private:
 #if RND_REFERENCE
             gA = ga.tick(oa + off, pp.s1()); gB = gb.tick(ob + off, pp.s2());
 #else
-            gA = ga.tickFast(oa + off, pp.s1()); gB = gb.tickFast(ob + off, pp.s2());
+            gA = ga.tickAdaa(oa + off, pp.s1()); gB = gb.tickAdaa(ob + off, pp.s2());
 #endif
         }
         RND_LAP(GATES);
@@ -1173,7 +1200,7 @@ private:
 #if RND_REFERENCE
         const double i = jk::diodeString(out, kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
 #else
-        const double i = clipLeds(out);
+        double i; if (!tLed->adaa(out, adLed, i)) i = clipLeds(out);   // (2.2: tabulated, with antiderivative antialiasing)
 #endif
         return clampd(sClipM * (out - i * kClipRs), -kSwing, kSwing);
     }
@@ -1234,7 +1261,7 @@ private:
             // switched in, the stage starts transparent (gang B at unity, the drive at x1, the makeup its inverse: the LEDs
             // untouched) and glides to the tables; switched out, it glides back there and only then leaves the path (at once,
             // it clicked, gang B still on its way back from as much as -24 dB)
-            if (clipOn && !clipRun) { sClipB = 1; sClipG = 1; sClipM = 1 / kClipDiv; clipIn.reset(); clipLeds.reset(); clipRun = true; }
+            if (clipOn && !clipRun) { sClipB = 1; sClipG = 1; sClipM = 1 / kClipDiv; clipIn.reset(); clipLeds.reset(); adLed.reset(); clipRun = true; }
             if (force) { sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; }
             // Top Boost stack, scaled (2.2): buffer -> 100R -> 500p -> treble 100k log; treble end B -> 124k -> node W; end B ->
             // 220n -> M -> 220n -> W; M -> 10k -> in; load 40k; W -> Bass (a 7.5k rheostat, custom law: 24R at 0, 500R at 2,
