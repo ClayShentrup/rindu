@@ -34,7 +34,7 @@ struct Network {
     std::vector<El> el, old; std::vector<char> used;
     double rs = 1;
     int out = N - 1, K = 0, ri[KMAX] = {};
-    double A[KMAX * KMAX] = {}, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {};
+    double A[KMAX * KMAX] = {}, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {}, sp[KMAX] = {};   // sp: the state a sample before
     double P0[KMAX] = {}, PD = 0, rOut = 0;   // node-0 voltage = PD vs + P0.st (for the current drawn); Thevenin resistance at out
     // current injection at node 'inj' (into the node): its effect on the state, the output, node 0 and the node itself
     int inj = -1; double Ei[KMAX] = {}, Yi = 0, Pi = 0, Zi = 0, Vi_vs = 0, Qi[KMAX] = {};
@@ -96,7 +96,7 @@ struct Network {
         if (inj >= 0) { nodes(0, -2, V); Yi = V[out]; Pi = V[0]; Zi = V[inj]; for (int j = 0; j < K; ++j) Ei[j] = next(V, j, 0); }
         for (int k = 0; k < K; ++k) st[k] = el[(size_t)ri[k]].s;
     }
-    void reset() { for (auto& e : el) e.s = 0; for (auto& x : st) x = 0; }
+    void reset() { for (auto& e : el) e.s = 0; for (auto& x : st) x = 0; for (auto& x : sp) x = 0; }
     // start at the DC operating point for a source held at vsDC: capacitors charged (open), inductors carrying their current
     // (short); a capacitor's history current is then -g v, an inductor's +i
     void initDC(double vsDC, double iInjDC = 0) {
@@ -132,15 +132,25 @@ struct Network {
         double y = D * vs + Yi * i, ns[KMAX];
         for (int k = 0; k < K; ++k) y += Cv[k] * st[k];
         for (int j = 0; j < K; ++j) { double t = Bv[j] * vs + Ei[j] * i; for (int k = 0; k < K; ++k) t += A[j * KMAX + k] * st[k]; ns[j] = t; }
-        for (int j = 0; j < K; ++j) st[j] = ns[j];
+        for (int j = 0; j < K; ++j) { sp[j] = st[j]; st[j] = ns[j]; }
         return y;
     }
     inline double process(double vs) {
         double y = D * vs, ns[KMAX];
         for (int k = 0; k < K; ++k) y += Cv[k] * st[k];
         for (int j = 0; j < K; ++j) { double t = Bv[j] * vs; for (int k = 0; k < K; ++k) t += A[j * KMAX + k] * st[k]; ns[j] = t; }
-        for (int j = 0; j < K; ++j) st[j] = ns[j];
+        for (int j = 0; j < K; ++j) { sp[j] = st[j]; st[j] = ns[j]; }
         return y;
+    }
+    // (2.2) take the state of the same network built at another rate: each capacitor's and inductor's voltage and current at
+    // the last sample, from its two last history currents (a capacitor's history is -(g v + i), so v = -(s + s_prev) / 2g; an
+    // inductor's g v + i), carried into this network's history currents (its g = 2C fs or 1/(2L fs))
+    void takeState(const Network& o) {
+        for (int k = 0; k < K && k < o.K; ++k) {
+            const auto& e = el[(size_t)ri[k]]; const double go = o.el[(size_t)o.ri[k]].g, g = e.g;
+            if (e.type == 1) { const double v = -(o.st[k] + o.sp[k]) / (2 * go), i = -o.st[k] - go * v; st[k] = -(g * v + i); sp[k] = -(2 * g * v + st[k]); }
+            else { const double v = (o.st[k] - o.sp[k]) / (2 * go), i = o.st[k] - go * v; st[k] = g * v + i; sp[k] = st[k] - 2 * g * v; }
+        }
     }
 };
 

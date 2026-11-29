@@ -183,6 +183,20 @@ struct Biquad {
     }
 };
 
+// (2.2) a section that keeps its last two inputs and outputs, so a core at another rate can take its state (Engine::takeState):
+// the transposed direct form's z1 = b1 x[n] - a1 y[n] + b2 x[n-1] - a2 y[n-1] and z2 = b2 x[n] - a2 y[n], with the sample
+// before read at this rate's spacing along the other's last step (exact for a first-order section, which needs no x[n-1])
+struct TBiquad : Biquad {
+    double hx0 = 0, hx1 = 0, hy0 = 0, hy1 = 0;
+    void reset() { Biquad::reset(); hx0 = hx1 = hy0 = hy1 = 0; }
+    inline double process(double x) { const double y = Biquad::process(x); hx1 = hx0; hx0 = x; hy1 = hy0; hy0 = y; return y; }
+    void takeState(const TBiquad& o, double r) {   // r: this rate's sample period over o's
+        const double xp = o.hx0 + (o.hx1 - o.hx0) * r, yp = o.hy0 + (o.hy1 - o.hy0) * r;
+        hx0 = o.hx0; hy0 = o.hy0; hx1 = xp; hy1 = yp;
+        z2 = b2 * hx0 - a2 * hy0; z1 = b1 * hx0 - a1 * hy0 + b2 * xp - a2 * yp;
+    }
+};
+
 // (2.2, Rootstock) The oversampling filters: polyphase IIR half-bands (rootstock::dsp::Upsampler / Downsampler; Valenzuela &
 // Constantinides 1983), one elliptic half-band per factor of two, flat to 20 kHz at 44.1 kHz and 100 dB down on everything
 // that would fold onto 0-20 kHz (the reference engine: 130 dB). They replace an 8th-order Butterworth up and down, which
@@ -190,25 +204,32 @@ struct Biquad {
 // 44.1 kHz (the sanity suite's masked-aliasing gate: +15 dB over its threshold at the default settings). Rootstock goes to
 // 16x; the 32x reference build adds a fifth half-band, designed at run time to the reference attenuation.
 struct Oversampling {
-    rsd::Upsampler up; rsd::Downsampler dn; rsd::HalfbandFilter up5[1], dn5[1]; int os = 8; bool x32 = false;
-    void prepare(int factor, const rsd::HalfbandCascade& design) {
-        x32 = factor > rsd::kMaxOversampling; const int f = x32 ? rsd::kMaxOversampling : factor;
-        up.prepare(f, design); dn.prepare(f, design); os = x32 ? 2 * rsd::kMaxOversampling : up.factor();
-        if (x32) {   // the stage between 16x and 32x, as rsd::designHalfbandCascade would make it (normalised to 44.1 kHz)
+    rsd::Upsampler up; rsd::Downsampler dn; rsd::HalfbandFilter up5[1], dn5[1]; int os = 8, base = 8; bool x32 = false;
+    // split: the factor as Rootstock's cascade at half of it plus its own innermost stage (the same filters, so the same
+    // numbers), so that a core at twice another's rate can take that core's converter states (Engine::takeState)
+    void prepare(int factor, const rsd::HalfbandCascade& design, bool split = false) {
+        x32 = factor > rsd::kMaxOversampling || (split && factor >= 2 && factor <= rsd::kMaxOversampling);
+        base = !x32 ? factor : factor > rsd::kMaxOversampling ? rsd::kMaxOversampling : factor / 2;
+        up.prepare(base, design); dn.prepare(base, design); base = up.factor(); os = x32 ? 2 * base : base;
+        if (x32 && factor > rsd::kMaxOversampling) {   // the stage between 16x and 32x, as rsd::designHalfbandCascade would make it (normalised to 44.1 kHz)
             const double lo = 44100.0 * rsd::kMaxOversampling, tw = (lo - 2 * 20000.0) / (2 * lo);
             const rsd::HalfbandStage s = rsd::designHalfband(design.targetDb, tw); up5[0].setDesign(s); dn5[0].setDesign(s);
-        }
+        } else if (x32) { const auto& s = design.stage[rsd::detail::stagesFor(os) - 1]; up5[0].setDesign(s); dn5[0].setDesign(s); }
     }
     void reset() { up.reset(); dn.reset(); up5[0].reset(); dn5[0].reset(); }
+    // the converters of a core at half or twice this rate on the same cascade: the stages they share
+    void takeState(const Oversampling& o) {
+        if (x32 != o.x32 && up.factor() == o.up.factor()) { up = o.up; dn = o.dn; up5[0].reset(); dn5[0].reset(); }
+    }
     inline void upsample(double x, double* out) {
         if (!x32) { up.process(x, out); return; }
         double t[rsd::kMaxOversampling]; up.process(x, t);
-        for (int i = 0; i < rsd::kMaxOversampling; ++i) up5[0].up(t[i], out[2 * i], out[2 * i + 1]);
+        for (int i = 0; i < base; ++i) up5[0].up(t[i], out[2 * i], out[2 * i + 1]);
     }
     inline double downsample(const double* in) {
         if (!x32) return dn.process(in);
         double t[rsd::kMaxOversampling];
-        for (int i = 0; i < rsd::kMaxOversampling; ++i) t[i] = dn5[0].down(in[2 * i], in[2 * i + 1]);
+        for (int i = 0; i < base; ++i) t[i] = dn5[0].down(in[2 * i], in[2 * i + 1]);
         return dn.process(t);
     }
 };
@@ -1001,12 +1022,26 @@ struct Pedal {
 //      so the rails are never reached (v2.1)
 //   SAG: the pair's 24 V rail is an LM317 whose adjust node a V-to-I converter pulls down with the power amp's current
 //   GLASS: speaker -> 9.1k + 100k rev-audio -> 470R || 100n -> the phase inverter's second gate (global feedback)
+class Engine;
+// (2.2) the pedal's own core (see Engine::xfadeInner): an engine owned by pointer and copied whole with its owner (the web
+// player's snapshots copy the engine by construction)
+struct CorePtr {
+    std::unique_ptr<Engine> p;
+    CorePtr() = default; CorePtr(const CorePtr& o); CorePtr& operator=(const CorePtr& o); ~CorePtr();
+    CorePtr(CorePtr&&) noexcept = default; CorePtr& operator=(CorePtr&&) noexcept = default;
+    Engine* operator->() const { return p.get(); }
+    explicit operator bool() const { return (bool)p; }
+};
 class Engine {
 public:
-    void prepare(double sampleRate) {
-        OS = std::min(kMaxOS, kFixedOS > 0 ? kFixedOS : rsd::supportedFactor(std::max(1, (int)std::ceil(kInnerMin / sampleRate - 1e-9))));
+    void prepare(double sampleRate) { prepareAt(sampleRate, 0, false); }
+    // (2.2) os > 0 fixes the factor (the pedal's core: twice the amp's); a sub-engine is the inner rate alone (the pedal and
+    // the amp, up to the output converter): its owner runs the cab's base-rate filters and the air
+    void prepareAt(double sampleRate, int os, bool asSub) {
+        sub = asSub;
+        OS = std::min(kMaxOS, os > 0 ? os : kFixedOS > 0 ? kFixedOS : rsd::supportedFactor(std::max(1, (int)std::ceil(kInnerMin / sampleRate - 1e-9))));
         fs = sampleRate; FSI = fs * OS;
-        ovs.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard); OS = ovs.os; FSI = fs * OS;
+        ovs.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard, sub); OS = ovs.os; FSI = fs * OS;
         FSL = FSI * LOS; lup.prepare(LOS); ldn.prepare(LOS);
         aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); aGlRs = 1 - std::exp(-1 / (0.02 * FSI)); fbStep = 1 / (0.010 * FSL); aFbC = 1 - std::exp(-1 / (0.0005 * FSL)); chStep = 1 / (0.020 * fs);
         swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
@@ -1015,19 +1050,34 @@ public:
         pi.Vp = 24; pi.Rd = 47e3; pi.Rs = 47; pi.Rt = 47e3;
         pp.Vp = 24; pp.Rd = 4.7e3; pp.Rs = 1000; pp.Rt = 6.8e3;
         for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSL); g->buildTable(); }
-        chorus.prepare(fs); echo.prepare(fs); reverb.prepare(fs); pedal.prepare(FSI);
-        guardL.prepare(fs, 1e3, 64, 0.02); guardR.prepare(fs, 1e3, 64, 0.02);
+        if (!sub) { chorus.prepare(fs); echo.prepare(fs); reverb.prepare(fs); guardL.prepare(fs, 1e3, 64, 0.02); guardR.prepare(fs, 1e3, 64, 0.02); }
+        pedal.prepare(FSI);
         mixHP.hp1(3, FSI);
         padOpen = jk::J201::openBelow(kPadR);
         { jk::CSStage a = v1; a.prepare(FSI); padC = a.inputCapacitance(); padLP.lp(1 / (2 * kPi * kPadR * padC), FSI); }
         aClipI = 1 - std::exp(-1 / (0.005 * FSI)); clipIn.hp(1 / (2 * kPi * (39e3 + 4.7e3) * 1e-6), FSI);
         clipLeds.set(kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
-        clip2 = !RND_REFERENCE && rsd::detail::stagesFor(OS) >= 0 && rsd::detail::stagesFor(OS) < rsd::kHalfbandMaxStages;
-        if (clip2) { const auto& hs = rsd::halfband::standard.stage[rsd::detail::stagesFor(OS)]; cUp.setDesign(hs); cDn.setDesign(hs); }
+        // the Clip stage at twice the inner rate: the standard cascade's next half-band, or past Rootstock's 16x the same
+        // stage designed at run time (as Oversampling's fifth) for the pedal's core at 16x
+        clip2 = !RND_REFERENCE && OS < kMaxOS && rsd::detail::stagesFor(OS) >= 0;
+        if (clip2) {
+            const int st = rsd::detail::stagesFor(OS);
+            if (st < rsd::kHalfbandMaxStages) { const auto& hs = rsd::halfband::standard.stage[st]; cUp.setDesign(hs); cDn.setDesign(hs); }
+            else { const double lo = 44100.0 * OS, tw = (lo - 2 * 20000.0) / (2 * lo);
+                   const rsd::HalfbandStage hs = rsd::designHalfband(rsd::halfband::standard.targetDb, tw); cUp.setDesign(hs); cDn.setDesign(hs); }
+        }
         limiter.set(2 * pp.Rd + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT);
         buildTables();
         p = tgt; gliding = false; glideStep = std::max(1, (int)std::lround(0.00025 * fs));
-        reset(); update(p, true); settle();
+        xStep = 1 / (kXfadeS * fs);
+        // the pedal's core at twice the amp's rate, where the factor allows it (the fixed-factor builds, the 32x and the
+        // reference engines, run the pedal in their one core)
+        if (!sub && kFixedOS == 0 && 2 * OS <= kMaxOS) {
+            if (!pc) pc.p = std::make_unique<Engine>();
+            pc->tgt = tgt; pc->prepareAt(fs, 2 * OS, true);
+        } else pc.p.reset();
+        if (sub) { update(p, true); resetInner(); return; }
+        reset(); update(p, true); if (pc) { pc->probe = probe; xw = pedalOn ? 1 : 0; } settle();
     }
     // the tables, per inner rate (the capacitors' companions depend on it), built once and shared by every engine
     void buildTables() {
@@ -1055,6 +1105,14 @@ public:
     // (tools/web_parity.mjs, the strict check: -130 dB re the peak in the first 5 ms, nowhere after)
     void settle() { const int n = (int)std::lround(0.05 * fs); for (int i = 0; i < n; ++i) { double l, r; tick(0.0, l, r); } }
     void reset() {
+        resetInner();
+        for (auto* b : {&cab0, &cab1, &cab2, &cab4}) b->reset();
+        chorus.reset(); echo.reset(); reverb.reset();
+        swEnvF = swEnvS = 0; swGain = 1; swArmed = true; swClosing = false;
+        if (pc) { pc->resetInner(); xw = pedalOn ? 1 : 0; }
+    }
+    // the inner rate's states (the pedal, the amp, the cab's inner-rate filters) at rest
+    void resetInner() {
         ovs.reset(); lup.reset(); ldn.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
         sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
@@ -1062,10 +1120,15 @@ public:
         // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
         for (auto* g : {&ga, &gb}) { g->reset(); g->vc = -g->Vb; g->ad.reset(); }
         stack.reset(); spk.reset(); vol.reset(); fbN.reset(); fbP.reset(); padLP.reset();
-        for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
+        for (auto* b : {&cab3, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
         vfb = 0; hP1 = hP2 = 0; gFb = fbOn ? 1 : 0; vSag = 24; iSense = 0; sagRun = sagOn;
-        chorus.reset(); echo.reset(); reverb.reset(); pedal.reset(); cUp.reset(); cDn.reset();
-        swEnvF = swEnvS = 0; swGain = 1; swArmed = true; swClosing = false;
+        pedal.reset(); cUp.reset(); cDn.reset();
+    }
+    // a core switched in (see xfadeInner) starts at rest, at its settings: what glided while it was idle is where it went
+    void wakeInner() {
+        if (glRsS != glRsT) { glRsS = glRsT; setRs1(glRsS); }
+        fbP.b0 = fbT.b0; fbP.b1 = fbT.b1; fbP.a1 = fbT.a1; masS = masA;
+        resetInner(); pedM = 0;   // (the pedal's relay closes from open, as when the pedal is switched in)
     }
     // (2.2) the knobs whose change rebuilds a network (Volume, the stack, Cut, Glass, Clip's controller, the reverb's Decay) glide
     // to a new setting: about 15 ms, a rebuild every millisecond on the way (a stepped knob or a preset change ticked, up to
@@ -1076,6 +1139,7 @@ public:
         q.glass = p.glass; q.clip = p.clip; q.decay = p.decay;
         if (!(q == p)) update(q, false);
         gliding = !(q == np); glideN = 0;
+        if (pc && xw > 0) pc->setParams(np);   // (an idle core takes the settings when it is switched in)
     }
     const Params& params() const { return tgt; }
 
@@ -1089,25 +1153,7 @@ public:
         // single state (rootstock::dsp::sanitize); one such sample left every state in the amp NaN, and the output with it
         x = rsd::sanitize(x, 1e4);
         if (gliding && ++glideN >= glideStep) { glideN = 0; glide(); }
-        const double xin = x * p.inputVolts;
-        masS += aSm * (masA - masS);
-        double hi[kMaxOS];
-        ovs.upsample(xin, hi);
-        RND_LAP(UP);
-        for (int k = 0; k < OS; ++k) {
-            double u = hi[k];
-            // the pedal in front, at the amp's inner rate (it clips); switched by a relay with a 10 ms JFET crossfade around it (a
-            // bare relay clicked: the pedal's output differs from the dry signal in phase and shape)
-            if (pedalOn || pedM > 0) {
-                pedM = pedalOn ? std::min(1.0, pedM + pedStep) : std::max(0.0, pedM - pedStep);
-                const double y = pedal.tick(u);
-                u = pedM >= 1 ? y : u + (y - u) * pedM * pedM * (3 - 2 * pedM);
-            }
-            RND_LAP(PEDAL);
-            hi[k] = amp(u);
-        }
-        const double ydec = ovs.downsample(hi);
-        RND_LAP(DOWN);
+        const double ydec = pc ? xfadeInner(x) : inner(x);
 #if RND_REFERENCE
         double a = ydec * gAmp;
 #else
@@ -1155,6 +1201,84 @@ public:
     int divergenceResets() const { return guardL.resets() + guardR.resets(); }
 
 private:
+    // the inner rate: the pedal and the amp, between the converters (returns the base-rate sample before the cab's base-rate
+    // filters)
+    inline double inner(double x) {
+        const double xin = x * p.inputVolts;
+        masS += aSm * (masA - masS);
+        double hb[kMaxOS];
+        ovs.upsample(xin, hb);
+        RND_LAP(UP);
+        const bool ped = !pc && (pedalOn || pedM > 0);   // (with a pedal's core, this one never runs the pedal)
+        for (int k = 0; k < OS; ++k) {
+            double u = hb[k];
+            // the pedal in front, at the amp's inner rate (it clips); switched by a relay with a 10 ms JFET crossfade around it (a
+            // bare relay clicked: the pedal's output differs from the dry signal in phase and shape)
+            if (ped) {
+                pedM = pedalOn ? std::min(1.0, pedM + pedStep) : std::max(0.0, pedM - pedStep);
+                const double y = pedal.tick(u);
+                u = pedM >= 1 ? y : u + (y - u) * pedM * pedM * (3 - 2 * pedM);
+            }
+            RND_LAP(PEDAL);
+            hb[k] = amp(u);
+        }
+        const double y = ovs.downsample(hb);
+        RND_LAP(DOWN);
+        return y;
+    }
+    // a sub-engine's sample: its own glide, then its inner rate
+    inline double subTick(double x) { if (gliding && ++glideN >= glideStep) { glideN = 0; glide(); } return inner(x); }
+    // (2.2) THE PEDAL'S CORE. A pedal's hard edges (the fuzz's squared notes, the overdrive's clipping, into the amp and its
+    // Clip LEDs) fold back into the audio band at the amp's inner rate (8x at 44.1 and 48 kHz): against the 32x engine, up to
+    // +3.8 dB over the masked threshold on real playing (the sanity suite's alias_music, Drive 10, Clip 10, Fuzz 7), where the
+    // amp alone sits 16 dB under it. So with the pedal engaged the pedal and the amp run at twice the rate (16x at 44.1 and
+    // 48 kHz; the cost doubles only while the pedal is in), in a second core, pc. When the pedal is switched, both cores
+    // run for kXfadeS through a crossfade: the core coming in starts at rest, takes the settings, and is faded in while the
+    // other is faded out; then the old one stops. Both carry the same signal (the pedal's own relay crossfade runs inside the
+    // pedal's core), so the fade is complementary in amplitude (an equal-power law, for uncorrelated signals, would bump
+    // them 3 dB half way).
+    static constexpr double kXfadeS = 0.015;
+    inline double xfadeInner(double x) {
+        if (pedalOn) { if (xw < 1) { if (xw == 0) wakePc(); xw = std::min(1.0, xw + xStep); } }
+        else if (xw > 0) { if (xw == 1) { wakeInner(); takeState(*pc.p); } xw = std::max(0.0, xw - xStep); }
+        if (xw >= 1) return pc->subTick(x);
+        if (xw <= 0) return inner(x);
+        const double g = xw * xw * (3 - 2 * xw), a = inner(x), b = pc->subTick(x);
+        return a + g * (b - a);
+    }
+    void wakePc() {
+        Engine& c = *pc.p;
+        c.tgt = tgt; if (!(c.p == p)) c.update(p, false);
+        c.gliding = gliding; c.glideN = glideN; c.probe = probe;
+        c.wakeInner(); c.takeState(*this);
+    }
+    // the core coming in takes the running core's circuit state: the two simulate the same circuit, so its capacitors'
+    // voltages and currents, its inductor's, its supply rail and its junctions' operating points carry over, re-expressed at
+    // this core's rate (without, the core coming in from rest differed from the running one by up to -15 dB re the note for
+    // 60 ms at hot settings: the supply, the coupling capacitors and V1's bypass recharging). What does not carry over (the
+    // fast filters' discrete states, the antialiasing's last inputs, the converters' innermost stage) starts at rest and
+    // settles within a fraction of a millisecond, under the crossfade
+    void takeState(const Engine& o) {
+        ovs.takeState(o.ovs);
+        padLP.x1 = o.padLP.x1; padLP.y1 = o.padLP.y1;
+        auto cs = [](jk::CSStage& a, const jk::CSStage& b) {   // a bypassed stage: its capacitor's voltage and current, its operating point
+            const double ic = b.jc - b.gc * b.vc; a.vc = b.vc; a.jc = a.gc * b.vc + ic; a.id = b.id; a.pid = b.pid; a.vd = b.vd; a.vs = b.vs;
+        };
+        cs(v1, o.v1); cs(tb.a, o.tb.a); tb.vf = o.tb.vf; tb.pId = o.tb.pId; tb.pVd = o.tb.pVd; tb.pVf = o.tb.pVf;
+        vol.takeState(o.vol); stack.takeState(o.stack); spk.takeState(o.spk);
+        sClipG = o.sClipG; sClipM = o.sClipM; sClipB = o.sClipB; clipRun = o.clipRun; clipIn.x1 = o.clipIn.x1; clipIn.y1 = o.clipIn.y1;
+        clipLeds = o.clipLeds; limiter = o.limiter;
+        if (glRsS != o.glRsS) { glRsS = o.glRsS; setRs1(glRsS); }
+        masS = o.masS; gFb = o.gFb; vfb = o.vfb;
+        { const double r = o.FSI / FSI;   // the filters at the inner rate, from their last inputs and outputs
+          for (auto [a, b] : {std::pair{&cutA, &o.cutA}, {&cutB, &o.cutB}, {&mixHP, &o.mixHP}, {&otHP, &o.otHP}, {&otLP, &o.otLP},
+                              {&cab3, &o.cab3}, {&cab5, &o.cab5}, {&cab6, &o.cab6}, {&fbP, &o.fbP}}) a->takeState(*b, r);
+          hP1 = o.hP1; hP2 = o.hP1 + (o.hP2 - o.hP1) * r; }
+        adV1 = o.adV1; adTB = o.adTB; adLim = o.adLim; adLed = o.adLed; ga.ad = o.ga.ad; gb.ad = o.gb.ad;   // (their last inputs)
+        pi.vt = o.pi.vt; pi.i1 = o.pi.i1; pi.i2 = o.pi.i2; pp.vt = o.pp.vt; pp.i1 = o.pp.i1; pp.i2 = o.pp.i2;
+        ga.vc = o.ga.vc; ga.ic = o.ga.ic; gb.vc = o.gb.vc; gb.ic = o.gb.ic;
+        vSag = o.vSag; iSense = o.iSense; sagRun = o.sagRun; ga.Vb = o.ga.Vb; gb.Vb = o.gb.Vb; pp.Vp = o.pp.Vp;
+    }
     // Oversampling. The reference engine runs 8x at every host rate (32x with -DRND_OS=32). The normal build picks the
     // smallest power of two (the half-band cascade's factors) that keeps the inner rate at 352.8 kHz (8 x 44.1 kHz) or above:
     // 8x at 44.1 and 48 kHz, 4x at 88.2 and 96, 2x at 176.4 and 192, 16x at 22.05 and 32 kHz, so a high host rate no longer
@@ -1196,7 +1320,7 @@ private:
     Oversampling ovs;
     jk::CSStage v1; jk::GainFollower tb; JPair pi, pp; CoupledGate ga, gb;
     jk::Network<3> vol; jk::Network<7> stack; jk::Network<3> spk; jk::Network<2> fbN;
-    Biquad cutA, cutB, mixHP, otHP, otLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
+    Biquad cab0, cab1, cab2, cab4; TBiquad cutA, cutB, mixHP, otHP, otLP, cab3, cab5, cab6;   // (TBiquad: the inner rate's, for takeState)
     double hP1 = 0, hP2 = 0, gFb = 0, fbStep = 1;   // the LM3886 coupling's last two outputs (the Glass loop's prediction); Glass's switch
     double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, masS = 0.5; bool fbOn = false, clipOn = false, clipRun = false;   // masS: Master, gliding (5 ms)
     // the Clip stage: its input coupling (1u into 39k + 4.7k), the drive stage's dt / 2 Cf, its coefficients at the pot's
@@ -1217,7 +1341,7 @@ private:
     // degeneration, and its step thumped)
     inline void setRs1(double rs) { const double x = rs / kGlRs1 * (kGlN - 1); glJ = std::min(kGlN - 2, (int)x); glW = x - glJ; if (glW < 1e-12) glW = 0; v1.Rs1 = rs; v1.constants(); }
     inline void glideRs1() { glRsS += aGlRs * (glRsT - glRsS); if (std::abs(glRsS - glRsT) < 1e-6) glRsS = glRsT; setRs1(glRsS); }   // V1's Glass nodes (the lower one, the fraction to the next) and the makeup
-    const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; Biquad fbP, fbT; double aFbC = 0.01;   // fbT: the pickoff's target coefficients
+    const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; TBiquad fbP; Biquad fbT; double aFbC = 0.01;   // fbT: the pickoff's target coefficients
     Adaa adV1, adTB, adLim, adLed;   // their antialiasing state (adLed: the Clip LEDs)
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
     bool sagOn = false, sagRun = false; double gSag = 0, gSagClamp = 0, vSag = 24, iSense = 0, aSense = 0;
@@ -1674,13 +1798,21 @@ private:
         sagOn = p.sag >= 0.05; gSag = sagOn ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0; gSagClamp = sagOn ? std::pow(clampd(p.sag / 10, 0, 1), 0.6) : 0; if (sagOn) sagRun = true;
         // an effect switched in starts from rest (no stale tail from the last time it was on)
         const bool wasPedal = pedalOn, wasChorus = chorusOn, wasEcho = echoMix > 0 || sEcho > 0, wasRev = revMix > 0 || sRev > 0;
-        pedalOn = p.drive >= 0.05; pedal.set(p.drive, p.fuzz, p.level);   // Drive 0: the relay takes the pedal out
+        // Drive 0: the relay takes the pedal out. While it crossfades out, the pedal keeps the setting it had (the relay
+        // switches; it does not turn the pots): set to Drive 0 at once, its overdrive's low-pass jumped from 3 to 21 kHz
+        // inside the crossfade, an HF burst of -45 dB re a chord switching it out from Drive 6
+        pedalOn = p.drive >= 0.05; if (pedalOn) pedal.set(p.drive, p.fuzz, p.level);
+        if (sub) {   // (a pedal's core: the inner rate alone, no air)
+            if (!force) { if (pedalOn && !wasPedal && pedM == 0) pedal.reset(); }
+            else { pedM = pedalOn ? 1 : 0; masS = clampd(taperMaster(p.master / 10), 0.001, 1); }
+            return;
+        }
         chorusOn = p.chorus >= 0.05; chorus.set(p.chorus, p.rate, p.chorusFb);
         echoMix = p.delayMix >= 0.05 ? p.delayMix / 10 * 0.8 : 0; echo.set(p.delayMs, p.feedback, p.age);
         if (force) echo.t = echo.tgt;   // (prepare: at the host's rate from the start, no glide)
         revMix = p.hallMix >= 0.05 ? p.hallMix / 10 * 0.9 : 0; reverb.set(p.decay, p.shimmer);
         if (!force) {
-            if (pedalOn && !wasPedal && pedM == 0) pedal.reset();
+            if (pedalOn && !wasPedal && pedM == 0 && !pc) pedal.reset();
             if (chorusOn && !wasChorus && chM == 0) chorus.reset();
             if (echoMix > 0 && !wasEcho) echo.reset();
             if (revMix > 0 && !wasRev) reverb.reset();
@@ -1692,6 +1824,12 @@ private:
         gAmp = kOut / kLM;
     }
     double kOut = 0.001508 * 0.9226 * 3.96 * 1.02684 * 1.47;   // level-matched to v2.0 (and so to the valve design) at the centre setting; x1.0268 (+0.23 dB) for the v2.2 cab; x1.47 (+3.3 dB) for the v2.2 power section (kMix, kLM): the default within 0.5 dB on both DIs
+    // the pedal's core (xfadeInner): pc, the crossfade's position (0: this core, 1: the pedal's) and step; sub: this engine is a
+    // pedal's core
+    CorePtr pc; bool sub = false; double xw = 0, xStep = 1;
 };
+inline CorePtr::CorePtr(const CorePtr& o) : p(o.p ? std::make_unique<Engine>(*o.p) : nullptr) {}
+inline CorePtr& CorePtr::operator=(const CorePtr& o) { if (this != &o) p = o.p ? std::make_unique<Engine>(*o.p) : nullptr; return *this; }
+inline CorePtr::~CorePtr() = default;
 
 } // namespace rnd

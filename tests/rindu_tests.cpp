@@ -339,7 +339,8 @@ int main(int argc, char** argv) {
         // its stage tables against the exact solve (JfetKit's GainFollower, a follower's own equation), across their range
         double e = 0;
         for (int which = 0; which < 2; ++which) {
-            jk::GainFollower gf; gf.a.Vdd = 9; gf.a.Rd = 15e3; gf.a.Rs1 = 0; gf.a.Rs2 = which ? 1e-6 : 470; gf.a.Cs = 0; gf.Rf = 10e3; gf.prepare(384000);
+            jk::GainFollower gf; gf.a.Vdd = 9; gf.a.Rd = which ? 33e3 : 15e3; gf.a.Rs1 = 0;   // (the fuzz stage's drain 33k since 2.2)
+            gf.a.Rs2 = which ? 1e-6 : 470; gf.a.Cs = 0; gf.Rf = 10e3; gf.prepare(384000);
             const StageTable& t = which ? Pedal::fz() : Pedal::od(); double vs;
             for (double v = 0; v > -13.9; v -= 0.01) gf.tick(v, 0, 0);
             for (double v = -13.9; v < 2.9; v += 0.000731) { for (int k = 0; k < 3; ++k) gf.tick(v, 0, 0); e = std::max(e, std::abs(t(v, vs) - gf.vf)); }
