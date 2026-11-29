@@ -25,12 +25,6 @@
 #ifndef RND_REFERENCE
 #define RND_REFERENCE 0
 #endif
-#ifndef RND_ECHO_TAB
-#define RND_ECHO_TAB 0
-#endif
-#ifndef RND_LOOP_ADAA
-#define RND_LOOP_ADAA 1
-#endif
 
 
 // ---------------------------------------------------------------- profiling (tools/rindu_bench built with -DRND_PROFILE=1)
@@ -243,17 +237,7 @@ struct SoftSatCurve {
     static double F(double x) { return softSatF(x); }
     static double df(double x) { if (std::abs(x) >= 3) return 0; const double a = 9 - x * x, b = 3 + x * x; return a * a / (9 * b * b); }
 };
-#if RND_ECHO_TAB
-// softSat sampled every 1/1024 on [-3, 3] (held at +-1 beyond, where it clamps), for Rootstock's tabulated ADAA: no logarithm per
-// sample; the linear interpolant is within 1e-7 of the curve
-inline const rsd::TabulatedCurve& softSatTable() {
-    static const rsd::TabulatedCurve t = [] { rsd::TabulatedCurve c; c.sample([](double x) { return softSat(x); }, 6145, -3.0, 3.0); return c; }();
-    return t;
-}
-struct SoftSatAdaa : rsd::TabulatedAdaa1 { SoftSatAdaa() : rsd::TabulatedAdaa1(&softSatTable()) {} };
-#else
 using SoftSatAdaa = rsd::Adaa1<SoftSatCurve>;
-#endif
 // white noise, seeded (Marsaglia's xorshift32, "Xorshift RNGs", J. Stat. Software 2003): integer arithmetic, so every
 // platform draws the same sequence; uniform on [-1, 1), variance 1/3
 struct Noise {
@@ -715,19 +699,16 @@ struct CoupledGate {
     }
     rsd::TabulatedCurve gc; double gEnd = 0;   // the junction's conduction (for tickAdaa) and where its table ends
     // (2.2) tickTable with antiderivative antialiasing of the junction: the gate's voltage above its source is a memoryless
-    // function of u, u itself less what the conducting junction takes off it (0 below the opening voltage). Only that
-    // conduction is antialiased, as its mean over the last step (Adaa): u passes as it is, so a gate that is not conducting has
-    // no half-sample lag (these gates sit inside the Glass loop, where an averaged u was a lag in the loop: Glass 10 0.8 dB
-    // brighter at 20 kHz than the netlist). The power pair's gates (beyond the table: the exact solve, and the state starts again)
+    // function of u, u itself less what the conducting junction takes off it (0 below the opening voltage), taken as its mean
+    // over the last step (Adaa): u's mean is (u + its last value) / 2, the conduction's from its table. (Averaging only the
+    // conduction left the loop without its lag but let 7.5 dB more of the phase inverter's aliasing through at Volume 10; the
+    // lag is answered at the Glass pickoff instead.) The power pair's gates (beyond the table: the exact solve, and the state
+    // starts again)
     Adaa ad;
     inline double tickAdaa(double vin, double vsrc) {
         const double veq = vin - vc - h * ic, vth = veq * aG + Vb * aB, u = vth - vsrc;
         if (u >= gEnd) { ad.reset(); const double vg = jk::gateClampFast(vth, rth, vsrc, vopen); const double c = (veq - vg) * rreq; vc += h * (c + ic); ic = c; return vg; }
-#if RND_GATE_FULL_ADAA   // (experiment: the whole curve averaged, u's half-sample lag included)
         const double up = ad.on ? ad.a.previousInput() : u, G = 0.5 * (u + up) - ad.one(gc, u);
-#else
-        const double G = u - ad.one(gc, u);
-#endif
         const double vg = vsrc + G, c = (veq - vg) * rreq;
         vc += h * (c + ic); ic = c;
         return vg;
@@ -1199,6 +1180,12 @@ private:
     // the makeup in dB re the inverse of the divider and the drive
 #include "RinduClipTables.h"
     static constexpr double kGlR = 100, kGlC = 470e-9, kGlS = 1470, kGlT = 5 * 1.07;   // Glass: pickoff, series, law
+    // (2.2) the antialiased gates of the power pair, inside the Glass loop, lag it by a fraction of an inner sample (their
+    // two-point average, as the coupling network passes it on); the pickoff's one pole gets a lead of that time,
+    // k (1 + s T) / (1 + s tau), so the loop's phase is the circuit's: T = 0.3 inner samples, measured against the netlist
+    // (hardware/verify/ac_check.py: Glass 10 at 20 kHz +0.82 dB with none, -0.41 dB with half a sample, +0.06 dB with 0.3; the
+    // other settings within 0.15 dB). The lead falls with the rate, so a faster engine converges on the circuit
+    static constexpr double kGateLag = 0.3;
     // (2.2, third pass: the law's constant 5 x 1.07, was 3 x 1.07; the tone check's quarters of Glass's travel were 2.5, 2.0, 1.5
     // and 1.1 dB of a 7.1 dB move, its last quarter at the floor; now 2.2, 2.0, 1.7, 1.3. Glass 10 is the same, the default 0.16
     // dB louder)
@@ -1357,11 +1344,7 @@ private:
 #if RND_REFERENCE
         if (!sagRun) { gA = ga.tick(oa, pp.s1()); gB = gb.tick(ob, pp.s2()); }
 #else
-#if RND_LOOP_ADAA
         if (!sagRun) { gA = ga.tickAdaa(oa, pp.s1()); gB = gb.tickAdaa(ob, pp.s2()); }
-#else
-        if (!sagRun) { gA = ga.tickTable(oa, pp.s1()); gB = gb.tickTable(ob, pp.s2()); }
-#endif
 #endif
         else {   // on the sag rail: the bias (VS / 6) moves the leaks and the buffers' reference together
             const double vb = vSag * kBiasS - kBiasN, off = vb - kPpBias;
@@ -1369,11 +1352,7 @@ private:
 #if RND_REFERENCE
             gA = ga.tick(oa + off, pp.s1()); gB = gb.tick(ob + off, pp.s2());
 #else
-#if RND_LOOP_ADAA
             gA = ga.tickAdaa(oa + off, pp.s1()); gB = gb.tickAdaa(ob + off, pp.s2());
-#else
-            gA = ga.tickTable(oa + off, pp.s1()); gB = gb.tickTable(ob + off, pp.s2());
-#endif
 #endif
         }
         RND_LAP(GATES);
@@ -1388,11 +1367,7 @@ private:
 #if RND_REFERENCE
         const double vl = vo - jk::diodeString(vo, rth + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT) * rth;
 #else
-#if RND_LOOP_ADAA
         double il; if (!tLim->adaa(vo, adLim, il)) il = limiter(vo);
-#else
-        double il; if (!(*tLim)(vo, il)) il = limiter(vo);
-#endif
         const double vl = vo - il * rth;
 #endif
         const double vprim = kPP * vl;
@@ -1571,7 +1546,8 @@ private:
             // pickoff is 100R || 470n (for 470R || 100n) so the law's 101k at Glass 0.4 fits the 100k pot. The default (2) is 0.2
             // dB from 2.2.0's loop gain.
             fbN.clear(); fbN.rs = glassR(gl); fbN.R(0, -1, kGlR); fbN.C(0, -1, kGlC); fbN.out = 0; fbN.build(FSI);
-            { const double rs = fbN.rs, k = kGlR / (rs + kGlR), tau = rs * kGlR / (rs + kGlR) * kGlC; fbP.firstOrder(k, 0, 1, tau, 2 * FSI); }
+            { const double rs = fbN.rs, k = kGlR / (rs + kGlR), tau = rs * kGlR / (rs + kGlR) * kGlC, lag = kGateLag / FSI;
+              fbP.firstOrder(k, k * lag, 1, tau, 2 * FSI); }
             setCab(kCab);
         }
         // Sag: the pot divides the rectified sense voltage; 0 switches the converter out (and the rail is stiff again once

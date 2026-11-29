@@ -148,18 +148,11 @@ inline const rootstock::dsp::FastParkerSkellern<rootstock::dsp::j201::Measured> 
 struct J201 {
     static constexpr double Beta = 1.304e-3, Vto = -0.5961, Lambda = 2.8e-3, Is = 114.5e-15, N = 1, Isr = 1.091e-12, Nr = 2, M = 0.3876, Pb = 0.5;
     // drain current (both signs of vds, as SPICE: the drain and source swap below 0)
-#if RND_J201_LEVEL1   // (measurement only: the 2.1 level-1 channel)
-    static double id(double vgs, double vds) { const double vov = vgs - Vto; if (vov <= 0 || vds <= 0) return 0; const double cl = 1 + Lambda * vds; return vds >= vov ? Beta * vov * vov * cl : Beta * vds * (2 * vov - vds) * cl; }
-    static inline double idd(double vgs, double vds, double& gm, double& gds) { const double vov = vgs - Vto; if (vov <= 0 || vds <= 0) { gm = gds = 0; return 0; } const double cl = 1 + Lambda * vds;
-        if (vds >= vov) { const double q = Beta * vov * vov; gm = 2 * Beta * vov * cl; gds = q * Lambda; return q * cl; }
-        const double q = Beta * vds * (2 * vov - vds); gm = 2 * Beta * vds * cl; gds = 2 * Beta * (vov - vds) * cl + q * Lambda; return q * cl; }
-#else
     static inline double id(double vgs, double vds) { return kJ201Fast.id(vgs, vds); }
     // the same drain current with its exact partial derivatives (gm = d id / d vgs, gds = d id / d vds), for Newton
     static inline double idd(double vgs, double vds, double& gm, double& gds) {
         const rootstock::dsp::JfetEval e = kJ201Fast.eval(vgs, vds); gm = e.gm; gds = e.gds; return e.id;
     }
-#endif
     static constexpr double Cgd0 = 4.06e-12, Cgs0 = 3.002e-12, Fc = 0.5;
     // junction depletion capacitance at reverse bias v (SPICE form, linear above Fc*Pb)
     static double cj(double c0, double v) {
