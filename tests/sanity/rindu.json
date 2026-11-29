@@ -649,7 +649,9 @@
      "glass": 10
     }
    }
-  ]
+  ],
+  "max_band_db": -9.0,
+  "_max_band_db_note": "2026-11-28 (QA owner): Rindu 8158c01 (rindu.cir.tmpl with j201_ps.lib, the J201X) against its 32x build: worst judged band -12 dB (volume 7 / master 9, DI phrase, 5 kHz; multitone -20 to -25), plus a 3 dB margin. Re-derive when the netlist or the engine's circuit changes, never loosen to pass."
  },
  "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28, QA owner",
  "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",

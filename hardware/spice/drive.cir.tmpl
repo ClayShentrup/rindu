@@ -10,7 +10,7 @@ AIN %vd([in 0]) insrc
 * input follower: 100n -> gate (1M to 4.5 V) -> J201, source 10k
 CIN in g0 100n
 RG0 g0 b45 1Meg
-XJ0 vdd g0 s0 J201X
+XJ0 vdd g0 s0 J201MX
 RS0 s0 0 10k
 * Drive: 1u -> 100k log pot over 13.7k to ground; the wiper -> 10k stopper -> 1n -> gate A (1M to ground)
 CDR s0 dtop 1u
@@ -20,21 +20,21 @@ RSA dw xa 10k
 CA xa ga 1n
 RGA ga 0 1Meg
 * first stage: J201, 15k drain, 470R source, its drain into two J201 followers (10k), one for each stage that follows
-XJA da ga sa J201X
+XJA da ga sa J201MX
 RDA vdd da 15k
 RSSA sa 0 470
-XJFA vdd da fa J201X
+XJFA vdd da fa J201MX
 RFA fa 0 10k
-XJFA2 vdd da fa2 J201X
+XJFA2 vdd da fa2 J201MX
 RFA2 fa2 0 10k
 * overdrive: 10k -> 3.3n -> gate B (1M) -> the same stage again -> 820R + Drive's second gang (10k lin, RLO2) + 4.7n
 RSB fa xb 10k
 CB xb gb 3.3n
 RGB gb 0 1Meg
-XJB db gb sb J201X
+XJB db gb sb J201MX
 RDB2 vdd db 15k
 RSSB sb 0 470
-XJFB vdd db fb J201X
+XJFB vdd db fb J201MX
 RFB fb 0 10k
 RLO fb lo {820+__RLO2__}
 CLO lo 0 4.7n
@@ -42,16 +42,16 @@ CLO lo 0 4.7n
 RSF fa2 xf 10k
 CF xf gf 1n
 RGF gf 0 1Meg
-XJF df gf 0 J201X
+XJF df gf 0 J201MX
 RDF vdd df 15k
-XJFF vdd df ff J201X
+XJFF vdd df ff J201MX
 RFF ff 0 10k
 RLF ff lf 10k
 CLF lf 0 6.8n
 * each tone filter into a J201 follower, 1u into the blend pot (each side's DC removed), the Fuzz pot's blend, the Level pot
-XJOO vdd lo oo J201X
+XJOO vdd lo oo J201MX
 ROO oo 0 10k
-XJOF vdd lf of J201X
+XJOF vdd lf of J201MX
 ROF of 0 10k
 CDO oo lod 1u
 RDO lod 0 100k

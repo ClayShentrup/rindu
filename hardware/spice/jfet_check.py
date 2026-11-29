@@ -1,4 +1,4 @@
-"""jfet_check: the engine's J201 (jfet_check.cpp, built from source/dsp/JfetKit.h) against ngspice's J201X (j201_ps.lib): the
+"""jfet_check: the engine's J201 (jfet_check.cpp, built from source/dsp/JfetKit.h) against ngspice's J201MX (j201_ps.lib): the
 channel (J201X's level-2 card without its 1-ohm resistors and gate diodes, which the engine models apart) on a grid of
 Vgs and Vds, and V1's DC transfer (24 V, 22k / 100R bypassed). Run in hardware/spice.
 SPDX-License-Identifier: AGPL-3.0-or-later"""
@@ -6,7 +6,7 @@ import subprocess, os, re, tempfile, numpy as np
 H = os.path.dirname(os.path.abspath(__file__))
 # the channel alone: J201X's inner level-2 card (no 1-ohm Rd/Rs, no gate diodes), as a top-level model
 lib = open(os.path.join(H, "j201_ps.lib")).read()
-CARD = re.search(r"^\.model J201XC NJF\(.*?\)\s*$", lib, re.M | re.S).group(0).replace("J201XC", "J201CH")
+CARD = re.search(r"^\.model J201MXC NJF\(.*?\)\s*$", lib, re.M | re.S).group(0).replace("J201MXC", "J201CH")
 subprocess.run(["clang++", "-std=c++20", "-O2", "jfet_check.cpp", "-o", "jfet_check"], cwd=H, check=True)
 op = subprocess.run(["./jfet_check"], cwd=H, capture_output=True, text=True, check=True).stdout; vs = float(op.split()[2])
 c = np.loadtxt(os.path.join(H, "jfet_cpp_id.txt")); worst = wabs = 0; IDSS = 0.4763e-3

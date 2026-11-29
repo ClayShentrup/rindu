@@ -11,9 +11,9 @@ FR = np.array([1000, 2000, 5000, 8000, 10000, 12500, 16000, 20000, 25000, 31500,
 def spice(knobs, caps=True):
     net = vr.build_net(**knobs)
     net = re.sub(r"^AIN .*$", "VIN in 0 DC 0 AC 1", net, flags=re.M); net = re.sub(r"^\.model insrc .*$", "", net, flags=re.M)
-    if not caps:   # the same J201X without its junction capacitances (the channel and the gate diodes kept)
-        net = net + "\n.subckt J201N d g s\nRd d di 1\nRs s si 1\nJ1 di g si J201NC\nDgs g si J201NGS\nDgd g di J201NGD\n.model J201NC NJF(level=2 Beta=1.304m Vto=-0.5961 Lambda=2.8m Vst=0.051704 Mvst=0 P=2 Q=2 Z=0.01 Xi=1000 Vbi=0.5 Is=1e-30 N=1 Cgs=0 Cgd=0)\n.model J201NGS D(Is=114.5f N=1 Isr=1.091p Nr=2)\n.model J201NGD D(Is=114.5f N=1 Isr=1.091p Nr=2)\n.ends J201N\n"
-        net = re.sub(r"J201X$", "J201N", net, flags=re.M)
+    if not caps:   # the same J201MX without its junction capacitances (the channel and the gate diodes kept)
+        net = net + "\n.subckt J201N d g s\nRd d di 1\nRs s si 1\nJ1 di g si J201NC\nDgs g si J201NGS\nDgd g di J201NGD\n.model J201NC NJF(level=2 Beta=1.304m Vto=-0.5961 Lambda=2.8m Vst=0.051704 Mvst=0 P=2 Q=2 Z=8 Xi=1000 Vbi=0.5 Is=1e-30 N=1 Cgs=0 Cgd=0)\n.model J201NGS D(Is=114.5f N=1 Isr=1.091p Nr=2)\n.model J201NGD D(Is=114.5f N=1 Isr=1.091p Nr=2)\n.ends J201N\n"
+        net = re.sub(r"J201MX$", "J201N", net, flags=re.M)
     net = re.sub(r"^\.tran .*$", "", net, flags=re.M)
     a = net.index(".control"); b = net.index(".endc") + 5
     d = tempfile.mkdtemp(); o = os.path.join(d, "ac.txt")

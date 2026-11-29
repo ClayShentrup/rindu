@@ -4,9 +4,9 @@ middle's slope weighted. Pure Python on the J201 model the plugin runs (since 2.
 the winner is then checked in ngspice."""
 import numpy as np, itertools, json, sys
 Is, VT = 114.5e-15, 0.025852
-# the J201's channel: the smooth-cutoff card (j201_ps.py, the numpy twin of j201_ps.lib and of rootstock::dsp::j201::kSmooth,
+# the J201's channel: the measured-knee card (j201_ps.py's ids_measured, the numpy twin of j201_ps.lib's J201MX and of rootstock::dsp::j201::kMeasured,
 # which the plug-in runs); until 2.2 the vendor level-1 square law
-from j201_ps import ids as _ids
+from j201_ps import ids_measured as _ids
 def jid(vgs, vds): return float(_ids(vgs, vds))
 def pair(x, Rd, Rs, Rt, vb, Vp=24.0):
     # balanced drive x (g1 = vb + x/2, g2 = vb - x/2): solve the tail by bisection, each side by bisection

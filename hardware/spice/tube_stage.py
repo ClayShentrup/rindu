@@ -1,11 +1,11 @@
 # DC transfer of a tube stage (grid swing -> plate swing around the bias point) and the JFET stage that matches its shape
 import subprocess, numpy as np, os, tempfile, sys
-# the J201 card: the smooth-cutoff Parker-Skellern J201X (j201_ps.lib, what the plug-in runs since 2.2); set_model("level1") for the
+# the J201 card: the measured-knee Parker-Skellern J201MX (j201_ps.lib, what the plug-in runs since 2.2); set_model("level1") for the
 # vendor level-1 card the fits were first made with
-LIB, J, MOD = "j201_ps.lib", "XJ", "J201X"
+LIB, J, MOD = "j201_ps.lib", "XJ", "J201MX"
 def set_model(m):
     global LIB, J, MOD
-    LIB, J, MOD = ("j201.lib", "J", "J201") if m == "level1" else ("j201_ps.lib", "XJ", "J201X")
+    LIB, J, MOD = ("j201.lib", "J", "J201") if m == "level1" else ("j201_ps.lib", "XJ", "J201MX")
 def run(net):
     d=tempfile.mkdtemp(); f=os.path.join(d,"c.cir"); o=os.path.join(d,"o.txt")
     open(f,"w").write(net.replace("OUTFILE",o)); subprocess.run(["ngspice","-b",f],capture_output=True)

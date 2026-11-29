@@ -25,6 +25,9 @@
 #ifndef RND_REFERENCE
 #define RND_REFERENCE 0
 #endif
+#ifndef RND_GLT   // (experiment: Glass's law constant)
+#define RND_GLT 3
+#endif
 #ifndef RND_ECHO_TAB
 #define RND_ECHO_TAB 0
 #endif
@@ -1198,7 +1201,7 @@ private:
     // [Volume unit][Clip unit], column 0 at the switch (Clip 0.05): gang B in dB (<= 0), the OPA2134's gain in dB (>= 0), and
     // the makeup in dB re the inverse of the divider and the drive
 #include "RinduClipTables.h"
-    static constexpr double kGlR = 100, kGlC = 470e-9, kGlS = 1470, kGlT = 3 * 1.07;   // Glass: pickoff, series, law
+    static constexpr double kGlR = 100, kGlC = 470e-9, kGlS = 1470, kGlT = RND_GLT * 1.07;   // Glass: pickoff, series, law
     static double glassR(double gl) {   // the series resistance for Glass gl (0..1): 20 log10(1 + kGlT tau) even in gl
         const double tau = (std::pow(1 + kGlT, gl) - 1) / kGlT;   // the loop gain re Glass 10's
         return clampd((kGlS + kGlR) / std::max(tau, 1e-6) - kGlR, kGlS, kGlS + 100e3);

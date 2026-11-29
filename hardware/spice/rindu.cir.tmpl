@@ -1,4 +1,4 @@
-* Rindu: the whole amp to the speaker, as built (J201 (the smooth-cutoff Parker-Skellern card, j201_ps.lib's J201X: the vendor model's channel above threshold and its gate junctions), ideal op-amp buffers, LED and junction diodes; the LM3886
+* Rindu: the whole amp to the speaker, as built (J201 (the smooth-cutoff Parker-Skellern card, j201_ps.lib's J201MX, the measured knee: the vendor model's channel above threshold, its gate junctions), ideal op-amp buffers, LED and junction diodes; the LM3886
 * is a behavioural block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
 * Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBASS, RBODY, CLIPIN (the Clip stage's lines), MAS,
 * RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off), GCLAMP (its second gang: the converter's clamp, a fraction of 1.4 V); input is a file read by
@@ -16,7 +16,7 @@ AIN %vd([in 0]) insrc
 EPAD g1p 0 in 0 __KPAD__
 * the pad's Thevenin resistance (82k), so V1's gate conducts into it as in the plug-in (Rindu.h kPadR)
 RPAD g1p g1 82k
-XJ1 d1 g1 s1 J201X
+XJ1 d1 g1 s1 J201MX
 RD1 dd d1 22k
 RS1 s1 0 100
 CS1 s1 0 470u
@@ -31,11 +31,11 @@ RVT v1 vw {47k*(1-__VA__)+1}
 CVT v1 vw 1n
 RVB vw 0 {47k*__VA__+1}
 * Top Boost stage (82k / 3.3k || 10u) DC-coupled into its follower (100k)
-XJ2 d2 vw s2 J201X
+XJ2 d2 vw s2 J201MX
 RD2 dd d2 82k
 RS2 s2 0 3.3k
 CS2 s2 0 10u
-XJ3 dd d2 f J201X
+XJ3 dd d2 f J201MX
 RF f 0 100k
 * Clip (v2.2), substituted by verify_rindu.py: CLIPIN is the stage (Clip above 0) or a plain buffer (Clip 0: the pot's switch
 * bypasses the stage; the TL072 buffer drives the stack). The stage: TL072 buffer -> 1u -> 39k / 4.7k -> the drive (OPA2134, its
@@ -63,8 +63,8 @@ RMX gpi b4 100k
 * phase inverter: J201 pair, 47k drains, 47R per side, 47k tail; second gate at 4 V less the Glass feedback (x kFbA)
 VB4G b4g 0 DC 4
 EG2 g2 b4g gfb 0 -__KFB__
-XJ4 pd1 gpi ps1 J201X
-XJ5 pd2 g2 ps2 J201X
+XJ4 pd1 gpi ps1 J201MX
+XJ5 pd2 g2 ps2 J201MX
 RPD1 dd pd1 47k
 RPD2 dd pd2 47k
 RPS1 ps1 pt 47
@@ -113,8 +113,8 @@ CENV env 0 1u
 RENV env 0 100k
 BSINK adj 0 I=min(__GSAG__*V(env),1.4*__GCLAMP__)/1000
 * power pair (4.7k drains, 1k per side, 6.8k tail) with the limiter across its drains: 4 junctions each way through 4.7k
-XJ6 qd1 ga qs1 J201X
-XJ7 qd2 gb qs2 J201X
+XJ6 qd1 ga qs1 J201MX
+XJ7 qd2 gb qs2 J201MX
 RQD1 vsg qd1 4.7k
 RQD2 vsg qd2 4.7k
 RQS1 qs1 qt 1k

@@ -11,8 +11,8 @@ VB b 0 {vb}
 VX x 0 0
 E1 g1 b x 0 0.5
 E2 g2 b x 0 -0.5
-XJ1 d1 g1 s1 J201X
-XJ2 d2 g2 s2 J201X
+XJ1 d1 g1 s1 J201MX
+XJ2 d2 g2 s2 J201MX
 RD1 dd d1 {rd}
 RD2 dd d2 {rd}
 RS1 s1 t {rs}

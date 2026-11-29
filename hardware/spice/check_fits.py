@@ -43,7 +43,7 @@ def level1_jid(vgs, vds):
     return 1.304e-3 * vov * vov * cl if vds >= vov else 1.304e-3 * vds * (2 * vov - vds) * cl
 
 rows = []
-for model in ("level1", "smooth"):
+for model in ("level1", "measured"):
     ts.set_model(model); ml.set_model(model); m3.jid = level1_jid if model == "level1" else (lambda a, b: float(m3._ids(a, b)))
     v1 = stage_err(220e3, 3000, 290, True, 22e3, 100); tb = stage_err(100e3, 1500, 290, True, 82e3, 3300); pi = ltp_err(); pe, ps = pp_err()
     rows.append((model, v1, tb, pi, pe, ps))

@@ -133,17 +133,18 @@ struct Network {
 
 constexpr double VT = 0.025852;   // kT/q at 27 C
 
-// The J201. Its channel (2.2): Rootstock's Parker-Skellern model with the smooth-cutoff card (rootstock::dsp::j201::kSmooth,
-// ngspice NJF level 2: hardware/spice/j201_ps.lib, J201X): the vendor level-1 card's Beta, Vto and Lambda, so above threshold
-// it is the level-1 J201 to 0.11% of the current from a quarter of IDSS up, but its current turns off smoothly below Vto, at
-// 60 mV a decade, as a real JFET does, where level 1's square law stopped dead at Vto (its curvature jumping from 2 Beta to 0:
-// harmonics falling only as 1/k^3, which folded back audibly at the hottest settings). Its gate junction is the vendor card's,
+// The J201. Its channel (2.2): Rootstock's Parker-Skellern model with the measured-knee card (rootstock::dsp::j201::kMeasured,
+// ngspice NJF level 2: hardware/spice/j201_ps.lib, J201MX): the vendor level-1 card's Beta, Vto and Lambda, so the bias points
+// and small-signal gains are level 1's, but its current turns off smoothly below Vto, at 60 mV a decade, as a real JFET does
+// (level 1's square law stopped dead at Vto, its curvature jumping from 2 Beta to 0: harmonics falling only as 1/k^3, which
+// folded back audibly at the hottest settings), and its triode knee is the J201's own (Z = 8, fitted to the Vishay datasheet's
+// measured output curves: 92% of saturation at Vds = Vgt, where level 1's knee was a corner). Its gate junction is the vendor card's,
 // unchanged (diffusion + recombination, the depletion capacitances); the 1-ohm drain/source resistances are left out.
 // The exact model is the reference (rootstock::dsp::ParkerSkellern, matched to ngspice); the engine runs Rootstock's fast path,
 // FastParkerSkellern (tables built exactly once, about 60 kB, within 4.5e-7 of the exact current), as one shared instance
 // outside every engine object (the browser player copies engines).
-inline const rootstock::dsp::ParkerSkellern kJ201Channel{rootstock::dsp::j201::kSmooth};
-inline const rootstock::dsp::FastParkerSkellern<rootstock::dsp::j201::Smooth> kJ201Fast{};
+inline const rootstock::dsp::ParkerSkellern kJ201Channel{rootstock::dsp::j201::kMeasured};
+inline const rootstock::dsp::FastParkerSkellern<rootstock::dsp::j201::Measured> kJ201Fast{};
 struct J201 {
     static constexpr double Beta = 1.304e-3, Vto = -0.5961, Lambda = 2.8e-3, Is = 114.5e-15, N = 1, Isr = 1.091e-12, Nr = 2, M = 0.3876, Pb = 0.5;
     // drain current (both signs of vds, as SPICE: the drain and source swap below 0)
@@ -276,7 +277,8 @@ template <int n> inline bool gaussStep(const double* Jm, const double* r, double
 // Accepting a Newton step without evaluating the residual after it. After a full (unlimited) step the residual of an equation
 // id(v) - (linear terms) = 0 is exactly the Taylor remainder of id along the step dv (the linear parts cancel), and id's
 // gradient is Lipschitz: the smooth J201's Hessian has a spectral norm of at most 3.26 Beta wherever vgs <= 0.5 V and
-// 0 < vds <= 30 V (Rootstock's bound for the Parker-Skellern card, docs/techniques/smooth-jfet-cutoff.md; level 1's was
+// 0 < vds <= 30 V (Rootstock's bound for the Parker-Skellern card with level 1's sharp knee, docs/techniques/smooth-jfet-cutoff.md;
+// the measured card's knee, spread over volts, curves less; level 1's was
 // (1 + sqrt 5) Beta = 3.24 Beta, in triode). Taken as |residual| <= 3.26 Beta |dv|^2 (twice the Taylor bound's margin), that is
 // under 4.3e-16 A, inside the 1e-15 A that newton()'s tol = 1e-11 (on residuals scaled by 1e4) asks for, whenever
 // |dv|^2 < 1e-13 V^2. jfetInBound is that region (a gate above 0.5 V conducts hard; the solves then check the residual). For a gate junction between -50 and 0 V, ig'' < 3e-9 A/V^2 (diffusion

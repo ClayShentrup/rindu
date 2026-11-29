@@ -2,7 +2,8 @@
 """spice_null: each amp's own netlist (its repo's hardware/ generator) run by ngspice on a guitar DI, for amp_sanity's deep tier
 (t_spice_null). One function per amp builds the netlist the repo's verify scripts build, with the input replaced by the DI as a
 piecewise-linear source in guitar volts (band-limited, at 8x the host rate) (the plug-in's 1.6 V at 0 dBFS) and the transient at a fine fixed step, and returns the
-speaker voltage resampled to the host rate. Read-only use of the repo: nothing there is written.
+speaker voltage resampled to the host rate. Read-only use of the repo: nothing there is written. A generator the studio venv's Python cannot parse is run in a newer
+python3 (_netlist_text).
 
     render(kind, repo, knobs, x, fs, dt_us=1.3)   kind "hanwell" | "uh20" | "rindu"; x the DI at fs in dBFS units (full scale 1)
 
@@ -10,7 +11,7 @@ The netlists are the builders'. What each adapter takes from its repo:
   hanwell  hardware/netlist.py cir(k, source, analysis, probes): the source "PWL(...)", probe v(spk)
   uh20     hardware/spice/rhythm.py netlist(amp, kn, out): its VIN line replaced by the PWL source, its .tran by ours; the
            fourth probe (v(out)) is the speaker
-  rindu    hardware/spice/rindu.cir.tmpl with the substitutions hardware/verify/verify_rindu.py run() makes (its laws imported
+  rindu    hardware/spice/rindu.cir.tmpl with the substitutions hardware/verify/verify_rindu.py run() makes (every relative .include made absolute) (its laws imported
            from that module, which reads them from Rindu.h), the DI through the template's own filesource; v(spx) the speaker (the only probe written)
 """
 import os, re, sys, subprocess, tempfile, importlib.util
@@ -21,6 +22,45 @@ INVOLTS = 1.6
 def _load(path, name):
     spec = importlib.util.spec_from_file_location(name, path); m = importlib.util.module_from_spec(spec)
     sys.path.insert(0, os.path.dirname(path)); spec.loader.exec_module(m); return m
+
+def _newer_python():
+    """the newest python3.x on PATH or in Homebrew: a netlist generator written for Python 3.12+ (PEP 701 f-strings) cannot be
+    parsed by the studio venv's 3.10, which is the one with numpy and scipy"""
+    import shutil, glob
+    cands = [p for p in glob.glob("/opt/homebrew/bin/python3.1[2-9]") + [shutil.which(f"python3.{v}") or "" for v in range(12, 20)] if p and os.access(p, os.X_OK)]
+    return sorted(set(cands), key=lambda p: [int(x) for x in os.path.basename(p)[6:].split(".") if x.isdigit()] or [0])[-1] if cands else None
+
+_GEN = r"""
+import sys, json, types, importlib.util, os
+try:
+    import numpy
+except ImportError:
+    sys.modules["numpy"] = types.ModuleType("numpy")   # the generator's text needs no numpy (only its own run() does)
+path, func, args, out = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4]
+sys.path.insert(0, os.path.dirname(path)); spec = importlib.util.spec_from_file_location("gen", path); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+open(out, "w").write(getattr(m, func)(*args))
+"""
+
+def _netlist_text(path, func, args, d):
+    """the generator's netlist text: in this interpreter, or, if it cannot parse the generator (SyntaxError), in a newer
+    python3 (numpy stubbed when that interpreter has none)"""
+    try:
+        return getattr(_load(path, "gen_" + func), func)(*args)
+    except SyntaxError as e:
+        py = _newer_python()
+        if not py: raise RuntimeError(f"{path} needs a newer Python than {sys.version.split()[0]} ({e}) and none is installed")
+        g = os.path.join(d, "gen.py"); open(g, "w").write(_GEN); o = os.path.join(d, "gen.cir")
+        r = subprocess.run([py, g, path, func, __import__("json").dumps(args), o], capture_output=True, text=True)
+        if r.returncode: raise RuntimeError(f"{path} under {py}: {r.stderr[-1500:]}")
+        return open(o).read()
+
+def _abs_includes(net, base):
+    """every relative .include (and .lib) made absolute against the netlist generator's own folder: the netlist runs from a
+    temporary folder (j201.lib, j201_ps.lib, whatever a template includes)"""
+    def fix(m):
+        kw, q, p = m.group(1), m.group(2) or "", m.group(3)
+        return m.group(0) if os.path.isabs(p) else f"{kw} {q}{os.path.join(base, p)}{q}"
+    return re.sub(r'^(\.include|\.lib)\s+(["\']?)([^"\'\s]+)\2', fix, net, flags=re.M | re.I)
 
 def _pwl_inline(t, v):
     return "PWL(\n" + "\n".join(f"+ {a:.9e} {b:.9e}" for a, b in zip(t, v)) + "\n+ )"
@@ -53,18 +93,18 @@ def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
     repo = os.path.abspath(os.path.expanduser(repo)); x = np.asarray(x, float) * INVOLTS; n = len(x); T = n / fs
     xu = _upsample(x, fs); t = np.arange(len(xu)) / (UP * fs); x = xu; d = tempfile.mkdtemp(prefix="spicenull_"); dt = dt_us * 1e-6
     if kind == "hanwell":
-        nl = _load(os.path.join(repo, "hardware", "netlist.py"), "hanwell_netlist")
         k = {("jubilee" if a == "clip" else a): b for a, b in knobs.items()}
         out = os.path.join(d, "o.txt")
-        net = nl.cir(k, _pwl_inline(t, x), f".tran {dt:.4g} {T:.6f} 0 {dt:.4g}", ["v(spk)"]).replace("OUT", out)
+        net = _netlist_text(os.path.join(repo, "hardware", "netlist.py"), "cir", [k, _pwl_inline(t, x), f".tran {dt:.4g} {T:.6f} 0 {dt:.4g}", ["v(spk)"]], d).replace("OUT", out)
+        net = _abs_includes(net, os.path.join(repo, "hardware"))
         _ngspice(net, d, timeout); o = np.loadtxt(out); ts, ys = o[:, 0], o[:, 1]
     elif kind == "uh20":
-        rh = _load(os.path.join(repo, "hardware", "spice", "rhythm.py"), "uh20_rhythm")
         kn = dict(volume=5, treble=3, middle=7, bass=5, presence=5, jubilee=0, master=6.5, drive=0, sag=0)
         kn.update({("jubilee" if a == "clip" else a): b for a, b in knobs.items() if a not in ("bright", "shift", "output")})
-        out = os.path.join(d, "o.txt"); net = rh.netlist(0.1, kn, out)
+        out = os.path.join(d, "o.txt"); net = _netlist_text(os.path.join(repo, "hardware", "spice", "rhythm.py"), "netlist", [0.1, kn, out], d)
         net = re.sub(r"^(VIN|BIN) in 0 .*$", "VIN in 0 " + _pwl_inline(t, x).replace("\\", "\\\\"), net, count=1, flags=re.M)
         net = re.sub(r"^\.tran .*$", f".tran {dt:.4g} {T:.6f} 0 {dt:.4g}", net, count=1, flags=re.M)
+        net = _abs_includes(net, os.path.join(repo, "hardware", "spice"))
         _ngspice(net, d, timeout); o = np.loadtxt(out); ts, ys = o[:, 6], o[:, 7]
     elif kind == "rindu":
         vr = _load(os.path.join(repo, "hardware", "verify", "verify_rindu.py"), "rindu_verify"); SP = vr.SP
@@ -92,7 +132,7 @@ def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
                          MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb, KMIX=vr.KMIX, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
                          RGLASS=rglass, KFB=0.0756 / vr.KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=c(sag / 10, 0, 1) ** 0.6 if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
             net = net.replace(f"__{a}__", str(b))
-        net = net.replace(".include j201.lib", f".include {os.path.join(SP, 'j201.lib')}")
+        net = _abs_includes(net, SP)   # (j201.lib, j201_ps.lib: any relative include)
         # (only the speaker is written, and the run stops a sample short of the file's end: ngspice 47 crashed (SIGSEGV) at
         # the end of a 1 s run writing all eleven of the template's probes)
         net = re.sub(r"^\.tran .*$", f".tran {dt:.4g} {T - 2 / fs:.6f} 0 {dt:.4g}", net, count=1, flags=re.M)
