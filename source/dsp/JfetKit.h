@@ -8,6 +8,20 @@
 #include "../../extern/rootstock/include/rootstock/dsp/jfet.h"
 
 namespace jk {
+// (2.2) exp in plain arithmetic: Cody-Waite reduction by ln 2 and a degree-13 Taylor polynomial (|r| <= 0.35: error under
+// 2e-17 relative before rounding), scaled by ldexp. Every IEEE double machine without fused multiply-add computes it to the
+// same bit, where each platform's libm differs in the last bit; the native renderer and the WebAssembly engine must agree
+// (tools/web_parity.mjs, the strict check), and the gates' exponentials run on every sample a gate conducts
+inline double dexp(double x) {
+    if (!(x < 709.0)) return x != x ? x : HUGE_VAL;
+    if (x < -745.0) return 0.0;
+    const double k = std::nearbyint(x * 1.4426950408889634);
+    const double r = (x - k * 0.693147180369123816490) - k * 1.90821492927058770002e-10;
+    double p = 1.0 / 6227020800.0;
+    for (double c : {1.0 / 479001600.0, 1.0 / 39916800.0, 1.0 / 3628800.0, 1.0 / 362880.0, 1.0 / 40320.0, 1.0 / 5040.0, 1.0 / 720.0,
+                     1.0 / 120.0, 1.0 / 24.0, 1.0 / 6.0, 0.5, 1.0, 1.0}) p = p * r + c;
+    return std::ldexp(p, (int)k);
+}
 
 // ---------------------------------------------------------------- linear networks (state-space, solved once per knob move)
 template <int N>
@@ -191,7 +205,7 @@ struct J201 {
     }
     static inline double igd(double v, double& dv) {
         static_assert(N == 1 && Nr == 2, "igd squares the recombination exponential");
-        const double u = v / (Nr * VT), e2 = std::exp(std::min(u, 40.0)), e1 = u < 40 ? e2 * e2 : std::exp(80.0);
+        const double u = v / (Nr * VT), e2 = dexp(std::min(u, 40.0)), e1 = u < 40 ? e2 * e2 : dexp(80.0);
         double dfac; const double fac = J201::fac(v, dfac);
         dv = (u < 40 ? Is * e1 / VT + Isr * e2 / (Nr * VT) * fac : 0) + Isr * (e2 - 1) * dfac;
         return Is * (e1 - 1) + Isr * (e2 - 1) * fac;

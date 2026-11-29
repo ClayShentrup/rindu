@@ -1011,7 +1011,7 @@ public:
         limiter.set(2 * pp.Rd + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT);
         buildTables();
         p = tgt; gliding = false; glideStep = std::max(1, (int)std::lround(0.001 * fs));
-        reset(); update(p, true);
+        reset(); update(p, true); settle();
     }
     // the tables, per inner rate (the capacitors' companions depend on it), built once and shared by every engine
     void buildTables() {
@@ -1031,6 +1031,11 @@ public:
         tV1 = &st->v1; tTB = &st->tb; tLim = &st->lim; tLed = &st->led;
 #endif
     }
+    // (2.2) 50 ms of silence run through at prepare, so the engine starts where it settles: the resting state reset() sets
+    // (from tables and the junctions' exact solves) is a hair off the one the running stages settle to, and that start-up
+    // transient (under 1e-7) differs between the native renderer and the WebAssembly engine in their libms' last bits
+    // (tools/web_parity.mjs, the strict check: -130 dB re the peak in the first 5 ms, nowhere after)
+    void settle() { const int n = (int)std::lround(0.05 * fs); for (int i = 0; i < n; ++i) { double l, r; tick(0.0, l, r); } }
     void reset() {
         ovs.reset(); lup.reset(); ldn.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
@@ -1302,10 +1307,12 @@ private:
 #if RND_REFERENCE
     static inline double rail(double x, double lim) { return x / std::pow(1 + std::pow(std::abs(x) / lim, 8), 1.0 / 8); }
 #else
-    // the same law; while (x/lim)^8 is below half an ulp of 1 the divisor is exactly 1
+    // the same law; while (x/lim)^8 is below half an ulp of 1 the divisor is exactly 1. The eighth root as three square roots:
+    // IEEE 754 rounds sqrt exactly everywhere, where each libm's pow differs in its last bit (native against WebAssembly
+    // parity: the speaker's rail took 0.4% of the samples a few ulps apart, and Glass's loop carried them up to -106 dB)
     static inline double rail(double x, double lim) {
         const double r = x / lim, r2 = r * r, r4 = r2 * r2, u = r4 * r4;
-        return u < 1.1e-16 ? x : x / std::pow(1 + u, 1.0 / 8);
+        return u < 1.1e-16 ? x : x / std::sqrt(std::sqrt(std::sqrt(1 + u)));
     }
 #endif
 
