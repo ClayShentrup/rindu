@@ -842,6 +842,11 @@ struct BypassTable {
         const double p = (u - lo) * rh; if (!(p >= 0) || p >= NC) { a.reset(); return false; }
         a.two(cI, cF, u, I, F); return true;
     }
+    // the same with the previous input given (V1's Glass nodes share one: blending two tables needs no state per table)
+    inline bool adaaAt(double x1, double u, double& I, double& F) const {
+        const double p = (u - lo) * rh, p1 = (x1 - lo) * rh; if (!(p >= 0) || p >= NC || !(p1 >= 0) || p1 >= NC) return false;
+        I = cI.mean(x1, u); F = cF.mean(x1, u); return true;
+    }
     inline bool operator()(double u, double& I, double& F) const {
         const double p = (u - lo) * rh; if (!(p >= 0) || p >= NC) return false;
         const int k = (int)p; const double t = p - k; const auto& a = ti[(size_t)k]; const auto& b = tf[(size_t)k];
@@ -1048,7 +1053,7 @@ public:
     void settle() { const int n = (int)std::lround(0.05 * fs); for (int i = 0; i < n; ++i) { double l, r; tick(0.0, l, r); } }
     void reset() {
         ovs.reset(); lup.reset(); ldn.reset();
-        v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adV1b.reset(); adTB.reset(); adLim.reset(); adLed.reset();
+        v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
         sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
         // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
@@ -1201,7 +1206,7 @@ private:
     // (2.2, speed) the tables of V1, the Top Boost stage and the limiter (built once per inner rate, shared), and Glass as one pole
     int glJ = 0; double glW = 0, glMk = 1;   // V1's Glass nodes (the lower one, the fraction to the next) and the makeup
     const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; Biquad fbP, fbT; double aFbC = 0.01;   // fbT: the pickoff's target coefficients
-    Adaa adV1, adV1b, adTB, adLim, adLed;   // their antialiasing state (adLed: the Clip LEDs)
+    Adaa adV1, adTB, adLim, adLed;   // their antialiasing state (adLed: the Clip LEDs)
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
     bool sagOn = false, sagRun = false; double gSag = 0, gSagClamp = 0, vSag = 24, iSense = 0, aSense = 0;
     double* probe = nullptr;   // verification: the engine writes its internal nodes here (11 of them: [10] the Clip drive)
@@ -1485,10 +1490,14 @@ private:
     // V1 and the Top Boost stage from their tables (BypassTable), the bypass capacitor advanced as tickFast does
     inline double stageV1(double vg) {
         jk::CSStage& a = v1; const double voff = a.jc * a.rgc; double I, vd;
-        if (glW <= 0) { if (!tV1[glJ].adaa(vg - voff, adV1, I, vd)) { adV1b.reset(); return a.tickFast(vg); } }
-        else {   // between two of Glass's degeneration nodes: the two tables' (antialiased) outputs, blended
-            double I2, vd2;
-            if (!tV1[glJ].adaa(vg - voff, adV1, I, vd) || !tV1[glJ + 1].adaa(vg - voff, adV1b, I2, vd2)) { adV1.reset(); adV1b.reset(); return a.tickFast(vg); }
+        const double u = vg - voff;
+        if (glW <= 0) { if (!tV1[glJ].adaa(u, adV1, I, vd)) return a.tickFast(vg); }
+        else {   // between two of Glass's degeneration nodes: both tables' antialiased outputs over the same step, blended (the
+                 // antiderivative's state is the previous input alone, shared, so crossing a node is seamless)
+            if (!adV1.on) { adV1.a.reset(u); adV1.b.reset(u); adV1.on = true; }
+            const double x1 = adV1.a.previousInput(); double I2, vd2;
+            if (!tV1[glJ].adaaAt(x1, u, I, vd) || !tV1[glJ + 1].adaaAt(x1, u, I2, vd2)) { adV1.reset(); return a.tickFast(vg); }
+            adV1.a.reset(u); adV1.b.reset(u);
             I += glW * (I2 - I); vd += glW * (vd2 - vd);
         }
         a.pid = a.id; a.id = I; a.vs = a.reffc * I + voff; a.vd = vd;
@@ -1626,7 +1635,7 @@ private:
             // that would make it ring (the valve-era 91k + 1M into 4.7k || 10n, scaled: the same divider at full and the same pole)
             const double gl = clampd(p.glass / 10, 0, 1);
             { const double rs = glRs1(gl), x = rs / kGlRs1 * (kGlN - 1); glJ = std::min(kGlN - 2, (int)x); glW = x - glJ; if (glW < 1e-12) glW = 0;
-              v1.Rs1 = rs; v1.constants(); glMk = std::pow(10.0, law11(kGlMakeDb, gl) / 20); }
+              v1.Rs1 = rs; if (force) { v1.prepare(FSI); adV1.reset(); } else v1.constants(); glMk = std::pow(10.0, law11(kGlMakeDb, gl) / 20); }
             fbOn = gl > 0.01;
             // (2.2, second pass) the law: what the feedback does, 20 log10(1 + 3 T) with T the loop gain re Glass 10's (about 1.07),
             // rises evenly with the knob (the speaker's resonance, where the current drive raises the loop gain about three times,
