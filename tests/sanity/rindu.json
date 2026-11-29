@@ -655,5 +655,7 @@
  },
  "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28, QA owner",
  "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
- "_round3_note": "2026-11-28: round 3 vendored (amp_sanity, perceptual, peaq, spice_null; reference_check adapted). cli_32x is the same source at 32x oversampling (CMake target rindu_cli_ref32, -DRND_OS=32); the renderer takes block=N (block_arg); spice_null runs in the deep tier only"
+ "_round3_note": "2026-11-28: round 3 vendored (amp_sanity, perceptual, peaq, spice_null; reference_check adapted). cli_32x is the same source at 32x oversampling (CMake target rindu_cli_ref32, -DRND_OS=32); the renderer takes block=N (block_arg); spice_null runs in the deep tier only",
+ "speaker_v_per_fs": 87.68,
+ "_speaker_v_per_fs_note": "speaker volts per output full scale, cab off, Output 0 dB: 3.125 V per model unit / gAmp (Rindu.h: kOut / kLM = 0.03564). The LM3886's input is padded (v2.1) so its +/-32 V rails are never reached: the power pair's limiter sets the ceiling, about 8.7 V peak at all gain 10 (under 10 W into the 6.4-ohm voice coil)"
 }
