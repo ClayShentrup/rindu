@@ -32,16 +32,16 @@ def up(x):
     f = int(0.005 * SR); w = np.ones(len(x)); w[:f] = np.linspace(0, 1, f); w[-f:] = np.linspace(1, 0, f)
     return resample(x * w, len(x) * (FS // SR))
 
-def pedal(x):
+def pedal(x, fuzz=0):
     """the pedal's output (volts) at FS, for x in dBFS units at SR"""
     d = tempfile.mkdtemp(prefix="drivefloor_"); u = up(x * SN.INVOLTS); t = np.arange(len(u)) / FS
     np.savetxt(os.path.join(d, "in.pwl"), np.c_[t, u], fmt="%.9e")
-    return lambda drive: _pedal_run(d, drive, len(u))
+    return lambda drive: _pedal_run(d, drive, len(u), fuzz)
 
-def _pedal_run(d, drive, n):
+def _pedal_run(d, drive, n, fuzz=0):
     dd = tempfile.mkdtemp(prefix="drivefloor_", dir=d)
     os.symlink(os.path.join(d, "in.pwl"), os.path.join(dd, "in.pwl"))
-    net = VD.build_net(drive, 0, 5, (n - 2) / FS)
+    net = VD.build_net(drive, fuzz, 5, (n - 2) / FS)
     net = net.replace("wrdata sp.txt v(fa) v(lo) v(lf) v(out) v(ga) v(gb) v(gf)", "wrdata sp.txt v(out)")
     open(os.path.join(dd, "d.cir"), "w").write(net)
     subprocess.run(["ngspice", "-b", "d.cir"], capture_output=True, timeout=6 * 3600, cwd=dd)

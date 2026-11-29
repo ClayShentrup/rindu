@@ -109,18 +109,18 @@ inline double taperA(double x) { static const rsd::AudioTaper t(0.5, 0.1); retur
 // pass) the same law's slope at 3 carried on, an even 4.64 dB per number, so it no longer turns straight near 0: there its
 // bottom two numbers moved the level 5-6 dB a number and the spectrum's lowest band 15 dB in half a number. Volume 0 is
 // 0.012 (38 dB under Volume 10), not silent; Master fades to off. A digital pot (or a 47k log pot with 560R under it).
-constexpr double kVolDbPerUnit = 4.6392;   // d/dx of 20 log10((31.049^x - 1) / 30.049) at x = 0.3, per tenth
-// (2.2, third pass) below 3 the slope eases off toward 0, smoothly: 20 log of the law is 4.64 u + 0.173 u^2 dB (u = 10 x - 3, so
-// u from -3 to 0), its slope 4.64 dB per number at 3 (the exponential law's own, so the join has no kink) and 3.6 at 0. With
+constexpr double kVolDbPerUnit = 4.9629;   // (2.2 voicing) the slope at 3 of the law above it, read through kVolMap (4.6392 x 1.0698, its slope there), so the join is C1   // d/dx of 20 log10((31.049^x - 1) / 30.049) at x = 0.3, per tenth
+// (2.2, third pass) below 3 the slope eases off toward 0, smoothly: 20 log of the law is 4.96 u + 0.227 u^2 dB (u = 10 x - 3, so
+// u from -3 to 0), its slope 4.96 dB per number at 3 (the mapped law's own, so the join has no kink) and 3.6 at 0. With
 // the straight 4.64, Volume's first number moved the loudness 4.1 dB at Master 10 where the rest of the knob, squeezed by the
 // power section, moves about 1.6 (the cliffs check: 2.6 times its median). Volume 0 is 1.6 dB louder than it was
-constexpr double kVolCurve = 0.173;
+constexpr double kVolCurve = 0.2271;      // (2.2 voicing) so the slope is still 3.6 dB per number at 0
 // (2.2, voicing; the lead's ruling) above 3 the exponential law is read through this map (a monotone cubic; 3 and below as they
 // were, so the default chime is unchanged), so that at the default Master 7 the brief holds: clean up to about 5 (2.8% THD at
 // -18 dBFS), the edges tearing just past 6 (5%), Torn chime's tearing edge at 7-8 (8-13%), crunch at the top (17%). With the
 // plain law the edge came a number late (4.5% at 7, 9% at 8). Master sets how hard the power stage is hit: at Master 6 the top
 // is the edge of breakup (about 10%), at 8 and up it is hotter
-inline constexpr double kVolMap[11] = {0, 0.1, 0.2, 0.3, 0.43, 0.60, 0.69, 0.775, 0.86, 0.925, 1.0};
+inline constexpr double kVolMap[11] = {0, 0.1, 0.2, 0.3, 0.415, 0.555, 0.67, 0.77, 0.86, 0.925, 1.0};
 inline double lawVolume(double x) {
     static const rsd::AudioTaper t = expTaper(31.049);
     if (x >= 0.3) return t(law11(kVolMap, x));
@@ -894,7 +894,7 @@ struct Pedal {
     static const StageTable& fz() { static const StageTable t(kVdd, 33e3, 0, 10e3, -14.0, 3.0); return t; }   // (2.2: 33k, was 15k)
     static const StageTable& outF() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0); return t; }   // the output followers
     CoupledGate gA, gF, odB, fzB; OnePole inHP, odLP, fzLP, odDC, fzDC;
-    double sAF = 0, fs = 384000, a = 0.1, blend = 0, level = 0.1, sA = 0, sB = 0, sF = 0, bufRest = 0;
+    double sAF = 0, fzDiv = 0.18, fzDivT = 0.18, fzMake = 4, fzMakeT = 4, fs = 384000, a = 0.1, blend = 0, level = 0.1, sA = 0, sB = 0, sF = 0, bufRest = 0;
     double aT = 0.1, blendT = 0, levelT = 0.1, kS = 2.6e-4;   // the knobs' targets; a, blend and level glide to them (10 ms)
     bool odRun = false, fzRun = false;
     const StageTable *tBuf = &buf(), *tOd = &od(), *tFz = &fz(), *tOut = &outF();   // (no static-guard check per call)
@@ -906,9 +906,9 @@ struct Pedal {
         gA.C = 1e-9; gF.C = 1e-9; odB.C = 3.3e-9; fzB.C = 1e-9;
         odB.Rs = 10e3 + 800;   // the stopper and the follower's own output resistance
         fzB.Rs = 10e3;         // the stopper, driven by the TL072 inverter
-        gF.Rs = 10e3 + kFzDivR;   // the stopper and the fuzz divider's source resistance
+        gF.Rs = 10e3 + 82e3 * fzBottom(0) / (82e3 + fzBottom(0));   // the stopper and the fuzz divider's source resistance (set() moves it)
         for (auto* g : {&gA, &gF, &odB, &fzB}) g->build(fs);
-        odB.buildTable(); fzB.buildTable(); gF.buildTable();
+        odB.buildTable(); fzB.buildTable();   // (gF: its source resistance moves with Drive: the exact solve, as gA)
         inHP.hp(1.6, fs);                                    // 1u into the Drive pot
         odLP.lp(1 / (2 * kPi * odR(0.0) * 4.7e-9), fs); fzLP.lp(1 / (2 * kPi * 10.8e3 * 6.8e-9), fs);
         odDC.hp(1.6, fs); fzDC.hp(1.6, fs);                  // 1u into the 100k blend pot
@@ -919,7 +919,7 @@ struct Pedal {
         for (auto* b : {&inHP, &odLP, &fzLP, &odDC, &fzDC}) b->reset();
         // the coupling capacitors charged to their resting voltages
         gA.reset(); for (auto* q : {&aOd1, &aOd2, &aFz, &aOo, &aFo}) q->reset();
-        double vs; od()(0, vs); sA = vs; a = aT; blend = blendT; level = levelT; restOd(); restFz(); odRun = fzRun = false;
+        double vs; od()(0, vs); sA = vs; a = aT; blend = blendT; level = levelT; fzDiv = fzDivT; fzMake = fzMakeT; restOd(); restFz(); odRun = fzRun = false;
     }
     // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
     void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); odB.vc = od().rest; od()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od().rest; odDC.x1 = outF()(od().rest, vs); odDC.y1 = 0; }
@@ -940,7 +940,14 @@ struct Pedal {
     // harmonics partly cancelled and the middle of Fuzz was cleaner than either end, 17% at Drive 10 against 27 and 58); the
     // starved stage's drain 33k (15k reached only 14-25% at Fuzz 10, depending on Drive); the other TL072 half inverting it
     // back with x4 of makeup, level with the overdrive at Drive 6 (it was 8-15 dB under)
-    static constexpr double kFzDiv = 18e3 / (82e3 + 18e3), kFzDivR = 82e3 * 18e3 / (82e3 + 18e3), kFzMake = 4.0;
+    // (2.2 voicing, the lead's ruling (ii): a deliberate departure from the Royal Jelly split, so that Drive is clearly audible
+    // at every Fuzz) Drive gently drives the fuzz side too: a third gang (linear) under its divider, 18k + 22k x (x the knob,
+    // 0..1): 0.18 to 0.33 of the input follower (+5.2 dB), and a fourth (a digital pot on this law, in dB) in its makeup's
+    // feedback, so the fuzz's level follows the overdrive's at hard picking (-5.6 dB at the bottom of Drive, +1.6 at the top,
+    // re Drive 6). With the fuzz fixed, Drive did nothing at Fuzz 10, and at Fuzz 5 the overdrive, rising 7 dB with Drive,
+    // masked the fuzz: the blend's distortion fell from Drive 2.5 to 7.5
+    static constexpr double kFzMakeDb[11] = {-5.6, -5.4, -5.1, -4.6, -3.8, -2.6, 0, 1.1, 1.7, 1.8, 1.6};
+    static double fzBottom(double x) { return 11e3 + 8e3 * clampd(x, 0, 1); }
     void set(double driveKnob, double fuzzKnob, double levelKnob) {
         // Drive: input -> 100k (a smooth law, 0.06 at half way: (245^x - 1) / 244) -> 13.7k -> ground, the wiper between; its
         // divide and its source resistance. With 8.2k and a 10% law the pedal at its lowest was 3 dB under bypass; 13.7k (and the
@@ -950,11 +957,13 @@ struct Pedal {
         const double rt = 100e3 * (1 - t), rb = 13.7e3 + 100e3 * t;
         aT = rb / (rt + rb); gA.Rs = rt * rb / (rt + rb) + 10e3; gA.constants(); gA.ct.clear();   // (its source resistance moves with Drive: no table, the exact solve)
         odLP.lp(1 / (2 * kPi * odR(x) * 4.7e-9), fs);   // the overdrive's treble roll-off, on Drive's second gang
+        { const double rb2 = fzBottom(x); fzDivT = rb2 / (82e3 + rb2); gF.Rs = 10e3 + 82e3 * rb2 / (82e3 + rb2); gF.constants(); gF.ct.clear();
+          fzMakeT = 4.0 * std::pow(10.0, law11(kFzMakeDb, x) / 20); }
         blendT = clampd(fuzzKnob / 10, 0, 1); levelT = taperA(clampd(levelKnob / 10, 0, 1));
     }
     inline double tick(double x) {   // guitar volts in, volts to the amp's input
         double vs;
-        a += kS * (aT - a); blend += kS * (blendT - blend); level += kS * (levelT - level);
+        a += kS * (aT - a); blend += kS * (blendT - blend); level += kS * (levelT - level); fzDiv += kS * (fzDivT - fzDiv); fzMake += kS * (fzMakeT - fzMake);
         const double b = inHP.process((*tBuf)(kBias + x, vs) - bufRest);
         const double g1 = gA.tickTable(a * b, sA), y1 = tOd->adaa(g1, aOd1, sA);
         double o = 0, f = 0, lo = 0, lf = 0, g2o = 0, g2f = 0;
@@ -963,8 +972,8 @@ struct Pedal {
         const bool useOd = blend < 0.995 || blendT < 0.995, useFz = blend > 0.005 || blendT > 0.005;
         if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
         if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd->adaa(g2o, aOd2, sB)); o = odDC.process(tOut->adaa(lo, aOo, z)); }
-        if (useFz) { const double yf1 = tOd->adaa(gF.tickTable(kFzDiv * b, sAF), aF1, sAF); g2f = fzB.tickTable(2 * od().rest - yf1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOut->adaa(lf, aFo, z)); }
-        const double out = level * ((1 - blend) * o - blend * kFzMake * f);
+        if (useFz) { const double yf1 = tOd->adaa(gF.tickTable(fzDiv * b, sAF), aF1, sAF); g2f = fzB.tickTable(2 * od().rest - yf1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOut->adaa(lf, aFo, z)); }
+        const double out = level * ((1 - blend) * o - blend * fzMake * f);
         if (probe) { probe[0] = y1; probe[1] = lo; probe[2] = lf; probe[3] = out; probe[4] = g1; probe[5] = g2o; probe[6] = g2f; }
         return out;
     }
@@ -1010,25 +1019,26 @@ public:
         clipLeds.set(kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
         limiter.set(2 * pp.Rd + kLimR, jk::J201::Is, kLimN * jk::VT, jk::J201::Is, kLimN * jk::VT);
         buildTables();
-        p = tgt; gliding = false; glideStep = std::max(1, (int)std::lround(0.001 * fs));
+        p = tgt; gliding = false; glideStep = std::max(1, (int)std::lround(0.00025 * fs));
         reset(); update(p, true); settle();
     }
     // the tables, per inner rate (the capacitors' companions depend on it), built once and shared by every engine
     void buildTables() {
 #if !RND_REFERENCE
-        struct Set { double fsi; BypassTable v1, tb; StringTable lim, led; };
+        struct Set { double fsi; BypassTable v1[kGlN], tb; StringTable lim, led; };
         static std::vector<std::unique_ptr<Set>> sets; static std::mutex mu; std::lock_guard<std::mutex> lock(mu);
         Set* st = nullptr; for (auto& x : sets) if (x->fsi == FSI) st = x.get();
         if (!st) {
             auto ns = std::make_unique<Set>(); ns->fsi = FSI;
-            { jk::CSStage a = v1; a.prepare(FSI); const double v0 = a.jc * a.rgc;   // its capacitor at rest
-              ns->v1.build(-6.0, 1.0, v0, [&](double u, double& I, double& F) { a.jc = v0 / a.rgc; a.tickFast(u + v0); I = a.id; F = a.vd; }); }
+            for (int k = 0; k < kGlN; ++k) {   // V1 at each of Glass's degeneration nodes (k = 0: Glass 0, the source fully bypassed)
+              jk::CSStage a = v1; a.Rs1 = glRs1Node(k); a.prepare(FSI); const double v0 = a.jc * a.rgc;   // its capacitor at rest
+              ns->v1[k].build(-6.0, 1.0, v0, [&](double u, double& I, double& F) { a.jc = v0 / a.rgc; a.tickFast(u + v0); I = a.id; F = a.vd; }); }
             { jk::GainFollower g = tb; g.prepare(FSI); const double v0 = g.a.jc * g.a.rgc;
               ns->tb.build(-14.0, 3.0, v0, [&](double u, double& I, double& F) { g.a.jc = v0 / g.a.rgc; g.tickFast(u + v0); I = g.a.id; F = g.vf; }); }
             ns->lim.build(limiter); ns->led.build(clipLeds, 17.0);   // (17 V: past the op-amp's 16.5 V swing)
             sets.push_back(std::move(ns)); st = sets.back().get();
         }
-        tV1 = &st->v1; tTB = &st->tb; tLim = &st->lim; tLed = &st->led;
+        tV1 = st->v1; tTB = &st->tb; tLim = &st->lim; tLed = &st->led;
 #endif
     }
     // (2.2) 50 ms of silence run through at prepare, so the engine starts where it settles: the resting state reset() sets
@@ -1038,7 +1048,7 @@ public:
     void settle() { const int n = (int)std::lround(0.05 * fs); for (int i = 0; i < n; ++i) { double l, r; tick(0.0, l, r); } }
     void reset() {
         ovs.reset(); lup.reset(); ldn.reset();
-        v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
+        v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adV1b.reset(); adTB.reset(); adLim.reset(); adLed.reset();
         sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
         // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
@@ -1189,8 +1199,9 @@ private:
     OnePole padLP; double padC = 40e-12;   // V1's input capacitance against the pad (its Miller pole)
     double padOpen = 1, volOpen = 1, volRZi = 0; jk::DiodeString clipLeds, limiter;
     // (2.2, speed) the tables of V1, the Top Boost stage and the limiter (built once per inner rate, shared), and Glass as one pole
+    int glJ = 0; double glW = 0, glMk = 1;   // V1's Glass nodes (the lower one, the fraction to the next) and the makeup
     const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; Biquad fbP, fbT; double aFbC = 0.01;   // fbT: the pickoff's target coefficients
-    Adaa adV1, adTB, adLim, adLed;   // their antialiasing state (adLed: the Clip LEDs)
+    Adaa adV1, adV1b, adTB, adLim, adLed;   // their antialiasing state (adLed: the Clip LEDs)
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
     bool sagOn = false, sagRun = false; double gSag = 0, gSagClamp = 0, vSag = 24, iSense = 0, aSense = 0;
     double* probe = nullptr;   // verification: the engine writes its internal nodes here (11 of them: [10] the Clip drive)
@@ -1220,6 +1231,19 @@ private:
     // the makeup in dB re the inverse of the divider and the drive
 #include "RinduClipTables.h"
     static constexpr double kGlR = 100, kGlC = 470e-9, kGlS = 1470, kGlT = 5 * 1.07;   // Glass: pickoff, series, law
+    // (2.2 voicing, the lead's ruling: the glass voice is the JC-120's, measured on its own circuit) Glass's second gang
+    // un-bypasses V1's source, the JC-120's own mechanism (its 2SK117 input stage has an unbypassed 1K source resistor): a
+    // resistance kGlRs1 x gl between the source and the bypassed 100R || 470u, so V1 is degenerated progressively and its H2
+    // falls (none up to Glass 3: bit-identical there). Its third gang makes up the gain V1 loses, at the stack-to-phase-inverter divider
+    // (kMix), so Glass's loudness is its feedback law's alone. V1 is tabulated at kGlN nodes along Glass and blended between
+    // them. hardware/spice/rindu.cir.tmpl has the same resistor (__RS1__) and makeup (in EMX)
+    static constexpr int kGlN = 6;
+    static constexpr double kGlRs1 = 686, kGlRs1From = 0.3;
+    // the degeneration's law: none up to Glass 3 (the presets and settings at low Glass unchanged), then a smoothstep to the
+    // whole of it at 10 (648 ohm at 9, where the glass point is judged)
+    static double glRs1(double gl) { const double t = clampd((gl - kGlRs1From) / (1 - kGlRs1From), 0, 1); return kGlRs1 * t * t * (3 - 2 * t); }
+    static constexpr double kGlMakeDb[11] = {0, 0, 0, 0, 0.54, 2.12, 3.77, 5.23, 6.37, 7.08, 7.37};   // measured: V1's gain loss at 1 kHz, small signal
+    static double glRs1Node(int k) { return kGlRs1 * k / (kGlN - 1); }
     // (2.2) the antialiased gates of the power pair, inside the Glass loop, lag it by a fraction of an inner sample (their
     // two-point average, as the coupling network passes it on); the pickoff's one pole gets a lead of that time,
     // k (1 + s T) / (1 + s tau), so the loop's phase is the circuit's: T = 0.3 inner samples, measured against the netlist
@@ -1262,7 +1286,9 @@ private:
     Params tgt; bool gliding = false; int glideN = 0, glideStep = 48;   // the knobs' target (setParams) and the glide toward it
     void glide() {
         Params q = p; bool more = false;
-        auto g = [&](double& v, double t) { const double d = t - v; if (std::abs(d) < 0.004) v = t; else { v += 0.064 * d; more = true; } };   // 15 ms
+        auto g = [&](double& v, double t) { const double d = t - v; if (std::abs(d) < 0.001) v = t; else { v += 0.0164 * d; more = true; } };   // 15 ms, a rebuild every 0.25 ms
+        // ((2.2 voicing) every 1 ms, Volume's steeper law between 3 and 5 stepped its network by up to 1 dB a rebuild: a jump from 3
+        // to 5 left an HF burst at -44 dB re the note)
         g(q.volume, tgt.volume); g(q.treble, tgt.treble); g(q.bass, tgt.bass); g(q.body, tgt.body); g(q.cut, tgt.cut);
         g(q.glass, tgt.glass); g(q.clip, tgt.clip); g(q.decay, tgt.decay);
         if (!(q == p)) update(q, false);
@@ -1355,7 +1381,7 @@ private:
         // tone stack (Body is its mid resistor), Master, then the phase inverter with the Glass feedback at its second gate
         const double st = stack.process(x);
         if (probe) probe[3] = st;
-        const double vg = mixHP.process(st * masS * kMix);
+        const double vg = mixHP.process(st * masS * kMix * glMk);
         RND_LAP(STACK);
         // the loop (phase inverter -> power pair -> LM3886 -> speaker -> Glass) at LOS times the inner rate (RND_LOOP_OS,
         // prototype), its resamplers outside it, so the loop keeps no delay
@@ -1459,7 +1485,12 @@ private:
     // V1 and the Top Boost stage from their tables (BypassTable), the bypass capacitor advanced as tickFast does
     inline double stageV1(double vg) {
         jk::CSStage& a = v1; const double voff = a.jc * a.rgc; double I, vd;
-        if (!tV1->adaa(vg - voff, adV1, I, vd)) return a.tickFast(vg);
+        if (glW <= 0) { if (!tV1[glJ].adaa(vg - voff, adV1, I, vd)) { adV1b.reset(); return a.tickFast(vg); } }
+        else {   // between two of Glass's degeneration nodes: the two tables' (antialiased) outputs, blended
+            double I2, vd2;
+            if (!tV1[glJ].adaa(vg - voff, adV1, I, vd) || !tV1[glJ + 1].adaa(vg - voff, adV1b, I2, vd2)) { adV1.reset(); adV1b.reset(); return a.tickFast(vg); }
+            I += glW * (I2 - I); vd += glW * (vd2 - vd);
+        }
         a.pid = a.id; a.id = I; a.vs = a.reffc * I + voff; a.vd = vd;
         a.vc = (I + a.jc) * a.rgc; const double ic = a.gc * a.vc - a.jc; a.jc = a.gc * a.vc + ic;
         return vd;
@@ -1594,6 +1625,8 @@ private:
             // Glass: speaker -> 1.47k + 100k (a digital pot on the law below) -> node -> 100R || 470n; at full, half the feedback
             // that would make it ring (the valve-era 91k + 1M into 4.7k || 10n, scaled: the same divider at full and the same pole)
             const double gl = clampd(p.glass / 10, 0, 1);
+            { const double rs = glRs1(gl), x = rs / kGlRs1 * (kGlN - 1); glJ = std::min(kGlN - 2, (int)x); glW = x - glJ; if (glW < 1e-12) glW = 0;
+              v1.Rs1 = rs; v1.constants(); glMk = std::pow(10.0, law11(kGlMakeDb, gl) / 20); }
             fbOn = gl > 0.01;
             // (2.2, second pass) the law: what the feedback does, 20 log10(1 + 3 T) with T the loop gain re Glass 10's (about 1.07),
             // rises evenly with the knob (the speaker's resonance, where the current drive raises the loop gain about three times,

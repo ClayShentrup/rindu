@@ -57,6 +57,10 @@ Spec fields (all optional unless marked):
                             rise. From the knob at 0 to 10, distortion must rise by "min_distortion_db" (default 2) and
                             compression by "min_compression_db" (default 4), and neither may fall by more than 1 dB from
                             one of the "steps" (default 0, 2.5, 5, 7.5, 10) to the next (a knob that runs backwards midway).
+                            "compression_ref" {"steps", "db", "tol_db" (1.5), "source"} (usually in a context's _limits):
+                            compression must match those reference figures (the netlist's, same measure) within tol_db at
+                            each of its steps, in place of compression's min-rise and no-fall rules (a fuzz that expands
+                            by design); distortion keeps its rules. The row says the limit is reference-derived.
      measure "supply"       (a sag or supply-impedance knob) at each context, the knob at 0, 5 and 10: realistic sag, more
                             breakup when you dig in and some brown-out, never a swell. Soft-picking distortion (a 196 Hz
                             sine at "soft_level", default 0.03, cab off) must rise by "min_soft_distortion_db" (default 3)
@@ -90,7 +94,10 @@ Added 2026-11-28 (UH-20, for all three amps' Clip):
 Their spec fields: fx_context, stability_knobs, pedal, pump_fx, knob_ranges, fuzz_settings, mute_knobs, sustain_by_design,
 automation, presets_cli, fx_max, stereo_fx (each described where it is read, below).
 Round 3 (2026-11-28, the suite's owner, after an audit of the suite itself; block comment "round 3" below):
-  alias_masked    aliasing judged by audibility: each aliased line against the masked threshold of the amp's own harmonics
+  alias_music     (2026-11-29: THE aliasing gate) Clay's DIs through the engine and its 32x build at the hot corners and
+                  random settings: the engine's error against the 32x output's own masking threshold (worst 200 ms, any
+                  critical band, 96 dB SPL), 0 dB limit; calibrated on Clay's blind UH-20 verdict (perceptual.music_alias_nmr)
+  alias_masked    (a diagnostic since 2026-11-29: WARN) aliasing judged by audibility: each aliased line against the masked threshold of the amp's own harmonics
                   and the pickup's hiss (a published masking model, calibrated), over regions (every hot corner with its
                   knobs at 8, 9 and 10, the presets, the random settings), notes 880-2637 Hz at 0.1-0.5, cab on AND off, 44.1
                   AND 48 kHz; reported below the fundamental, to 5 kHz, 5-20 kHz, above 20 kHz (not counted). The raw-share
@@ -287,11 +294,34 @@ def hot_corners(amp):
 def t_touch(amp, R, pool, quick):
     print("touch: the amp cleans up with softer picking, and soft-picking distortion stays under the spec's ceiling")
     ceil = amp.s.get("soft_thd_max_db", -6.0)
-    jobs = [(n, k, f, a) for n, k in hot_corners(amp) for f in (110, 196) for a in (0.03, 0.2)]
+    # (2026-11-29) touch_contexts [{"name", "knobs"}]: extra touch rows, e.g. the settings aimed at a reference capture, where
+    # touch_min_cleanup puts that capture's floor (the UH-20's "drive=8" at Dusty Bite, "volume=7.5, master=7.5" at the JTM45 crunch)
+    rows = hot_corners(amp) + [(c["name"], c["knobs"]) for c in amp.s.get("touch_contexts", [])]
+    jobs = [(n, k, f, a) for n, k in rows for f in (110, 196) for a in (0.03, 0.2)]
     res = dict(pool.map(lambda j: ((j[0], j[2], j[3]), harmonic_shares(amp.render(sine(j[2], j[3]), j[1]), j[2])[0]), jobs))
-    for n, _ in hot_corners(amp):
+    # (2026-11-29, UH-20; approved) touch_min_cleanup {context: dB | {"floor_db"} | {"reference_cleanup_db", "margin_db" (0.5),
+    # "reference"}}: at a context aimed at a named reference capture, the clean-up floor is that capture's own clean-up in this
+    # measure, less a margin, in place of the general touch_db (3 dB). Context names as the rows print them (hot_corners: "base",
+    # "<knob>=10", preset names); "all gain 10" keeps its own touch_maxed_db rule. A name that matches no row is a FAIL.
+    tmc = amp.s.get("touch_min_cleanup", {}); names = [n for n, _ in rows]
+    def tfloor(v):
+        if isinstance(v, (int, float)): return float(v), ""
+        if "floor_db" in v and "reference_cleanup_db" not in v: return float(v["floor_db"]), (f"; {v['reason']}" if v.get("reason") else "")
+        fl = v["floor_db"] if "floor_db" in v else v["reference_cleanup_db"] - v.get("margin_db", 0.5)
+        src = (f"; reference-derived: {v.get('reference', '?')}" + (f", its clean-up {v['reference_cleanup_db']:.1f} dB less {v.get('margin_db', 0.5):g}"
+               if "reference_cleanup_db" in v else ""))
+        return float(fl), src
+    for k in tmc:
+        if k.startswith("_"): continue
+        if k not in names or k == "all gain 10":
+            R.check("touch", f"touch_min_cleanup {k!r}", False, f"names no touch row this floor can apply to (rows: {', '.join(n for n in names if n != 'all gain 10')})")
+    for n, _ in rows:
         soft = max(res[(n, f, 0.03)] for f in (110, 196)); clean = min(res[(n, f, 0.2)] - res[(n, f, 0.03)] for f in (110, 196))
         maxed = n == "all gain 10"
+        if not maxed and n in tmc:
+            fl, src = tfloor(tmc[n])
+            R.check("touch", n, clean >= fl and soft <= ceil, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil}), cleans up by {clean:.1f} dB "
+                    f"from hard to soft (min {fl:.1f}, touch_min_cleanup{src})"); continue
         # (round 2, UH-20 review 11) at all gain 10 the soft-picking ceiling and the 3 dB clean-up are waived, but the amp must
         # still clean up at least touch_maxed_db: FAIL. (round 3) touch_maxed_db is -3: soft may not distort more than hard by
         # over 3 dB, the touch_region rule, which holds over the whole hot region (no exception at all gain 10)
@@ -461,14 +491,26 @@ def t_range(amp, R, pool, quick, di):
         meas = sp.get("measure", "saturation"); ctxs = sp.get("contexts", [{}])
         if meas == "saturation":
             steps = sp.get("steps", [0, 2.5, 5, 7.5, 10]); f = 196; lvl = sp.get("level", 0.1); soft = sp.get("soft", 0.01)
-            jobs = [(i, v, a) for i in range(len(ctxs)) for v in steps for a in sorted({lvl, soft, 10 * soft})]
+            # (2026-11-29, Rindu: Drive at Fuzz 10) compression_ref {"steps", "db", "tol_db" (default 1.5), "source"}: compression
+            # judged against reference figures (the netlist's, measured the same way) at the reference's own steps, in place of
+            # the min-rise and no-fall rules; distortion keeps both. For a knob whose circuit expands by design (a starved,
+            # gated fuzz: soft notes sputter down while hard ones saturate, so compression is negative and deepens with Drive).
+            cref = sp.get("compression_ref"); csteps = list(cref.get("steps", [])) if cref else steps
+            jobs = [(i, v, a) for i in range(len(ctxs)) for v in sorted(set(steps) | set(csteps)) for a in sorted({lvl, soft, 10 * soft})]
             res = dict(pool.map(lambda j: ((j[0], j[1], j[2]), amp.render(sine(f, j[2]), dict(ctxs[j[0]], **{knob: j[1]}), cab=False)), jobs))
             for i, c in enumerate(ctxs):
                 dist = [harmonic_shares(res[(i, v, lvl)], f)[0] for v in steps]
-                comp = [20 - (fund_db(res[(i, v, 10 * soft)], f) - fund_db(res[(i, v, soft)], f)) for v in steps]
+                comp = [20 - (fund_db(res[(i, v, 10 * soft)], f) - fund_db(res[(i, v, soft)], f)) for v in csteps] if csteps else [0.0]
                 dd, dc = dist[-1] - dist[0], comp[-1] - comp[0]
-                back = [f"{nm} falls {a - b:.1f} dB from {knob} {steps[k]} to {steps[k + 1]}" for nm, xs in (("distortion", dist), ("compression", comp))
-                        for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0]
+                back = [f"{nm} falls {a - b:.1f} dB from {knob} {st[k]} to {st[k + 1]}" for nm, xs, st in (("distortion", dist, steps), ("compression", comp, csteps))
+                        for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0 and not (cref and nm == "compression")]
+                cmiss = []
+                if cref:
+                    cdb = cref.get("db"); ctol = cref.get("tol_db", 1.5)
+                    if not csteps or not isinstance(cdb, list) or len(cdb) != len(csteps) or any(not isinstance(x, (int, float)) for x in cdb):
+                        cmiss.append(f"compression_ref needs equal-length numeric steps and db (got steps {csteps}, db {cdb})")
+                    else:
+                        cmiss += [f"compression {x:.1f} dB at {knob} {v:g}, reference {t:g} +/- {ctol:g}" for v, x, t in zip(csteps, comp, cdb) if abs(x - t) > ctol]
                 # (round 2, Hanwell 6 / UH-20 6) the THD rise is at least min_distortion_db (now 3 by default), no 0.5 step takes
                 # more than max_step_share of it (default 0.3: a knob that does its work in one place), and, where the spec asks
                 # (max_level_change_db), the guitar DI's loudness stays within that across the travel (a level-held clipper)
@@ -482,10 +524,16 @@ def t_range(amp, R, pool, quick, di):
                 if "max_level_change_db" in sp:
                     lv = list(pool.map(lambda v: loud_level(amp.render(di[:int(9 * SR)], dict(c, **{knob: v}))), steps)); dlv = max(abs(x - lv[0]) for x in lv)
                     if dlv > sp["max_level_change_db"]: extra.append(f"loudness moves {dlv:.1f} dB across the travel (max {sp['max_level_change_db']})")
-                ok = dd >= sp.get("min_distortion_db", 3.0) and dc >= sp.get("min_compression_db", 4.0) and not back and not extra
+                if cref:
+                    ok = dd >= sp.get("min_distortion_db", 3.0) and not back and not extra and not cmiss
+                    ctxt = (f"compression {' / '.join(f'{x:.1f}' for x in comp)} dB at {knob} {'/'.join(f'{v:g}' for v in csteps)}, against the "
+                            f"reference-derived limit {' / '.join(f'{t:g}' if isinstance(t, (int, float)) else str(t) for t in (cref.get('db') or []))} +/- {cref.get('tol_db', 1.5):g} dB"
+                            + (f" ({cref['source']})" if cref.get("source") else "") + " (compression_ref: in place of the min-rise and no-fall rules)")
+                else:
+                    ok = dd >= sp.get("min_distortion_db", 3.0) and dc >= sp.get("min_compression_db", 4.0) and not back and not extra
+                    ctxt = f"compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min {sp.get('min_compression_db', 4.0):+.0f})"
                 R.check("range", f"{knob} ({ctxname(c)})", ok, f"distortion {dist[0]:.1f} -> {dist[-1]:.1f} dB re fundamental ({dd:+.1f}, min "
-                        f"{sp.get('min_distortion_db', 3.0):+.0f}), compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min "
-                        f"{sp.get('min_compression_db', 4.0):+.0f})" + ("; " + "; ".join(back + extra) if back or extra else ""))
+                        f"{sp.get('min_distortion_db', 3.0):+.0f}), " + ctxt + ("; " + "; ".join(cmiss + back + extra) if cmiss or back or extra else ""))
         elif meas == "supply":
             ch = held_chord(); sl = sp.get("soft_level", 0.03); steps = sp.get("steps", [0, 5, 10])
             jobs = [(i, v, w) for i in range(len(ctxs)) for v in steps for w in ("di", "chord", "soft")]
@@ -1828,9 +1876,10 @@ def t_alias_masked(amp, R, pool, quick):
         detail = "; ".join(f"{b}: {where(b)}" + (f", +/-0.5 Bark {A['cb'][b]:+.1f}, ANMR {A['nmr'][b]:+.1f} dB" if A['worst'][b][1] else "") for b in bands)
         ok = worst <= LIMITS["alias_audible_db"] and not A["nan"]
         lvl = f"diagnostic: inaudible up to about {PM.ALIAS_REF_SPL - worst:.0f} dB SPL playback (gate: {PM.ALIAS_REF_SPL:.0f} dB SPL for full scale, Clay's design level; the margin falls about 1 dB per dB); " if worst > -100 else ""
-        R.check("alias_masked", gn, ok, (f"audible aliasing at {len(A['aud'])} of {len(A['n'])} settings in the region; " if A["aud"] else f"inaudible at all {len(A['n'])} settings; ") + lvl
+        # (2026-11-29) a diagnostic now: alias_music, on real playing, is the gate (Clay heard nothing where this read +12 to +38 dB)
+        R.check("alias_masked", gn, ok, "[diagnostic: alias_music is the gate] " + (f"audible aliasing at {len(A['aud'])} of {len(A['n'])} settings in the region; " if A["aud"] else f"inaudible at all {len(A['n'])} settings; ") + lvl
                 + ("NaN/Inf in the output; " if A["nan"] else "") + f"worst margin over the masked threshold (limit {LIMITS['alias_audible_db']:+.0f} dB, above 20 kHz not counted): " + detail
-                + f"; diagnostics: without the hiss as a masker (a noiseless input) the worst line is {A['quiet']:+.1f} dB; raw exact share cab on {A['share'][True]:.1f} dB, cab off {A['share'][False]:.1f} dB")
+                + f"; diagnostics: without the hiss as a masker (a noiseless input) the worst line is {A['quiet']:+.1f} dB; raw exact share cab on {A['share'][True]:.1f} dB, cab off {A['share'][False]:.1f} dB", warn_only=True)
 
 def t_alias_raw_diag(amp, R, pool, quick):
     """the old raw-share aliasing checks (aliasing, aliasing_loud) as diagnostics: their numbers stay in the report as WARN
@@ -1839,7 +1888,7 @@ def t_alias_raw_diag(amp, R, pool, quick):
         def check(self, test, name, ok, detail, warn_only=False): self.rows.append({"test": test, "case": name, "status": "PASS" if ok else "FAIL", "detail": detail})
     LOCAL = _Quiet(); t_alias(amp, LOCAL, pool, quick); t_alias_loud(amp, LOCAL, pool, quick)
     for r in LOCAL.rows:
-        R.check(r["test"] + " (raw, diagnostic)", r["case"], r["status"] == "PASS", r["detail"] + " [diagnostic: alias_masked is the gate]", warn_only=True)
+        R.check(r["test"] + " (raw, diagnostic)", r["case"], r["status"] == "PASS", r["detail"] + " [diagnostic: alias_music is the gate]", warn_only=True)
 
 # ---------------------------------------------------------------- touch_region
 def t_touch_region(amp, R, pool, quick):
@@ -2228,6 +2277,93 @@ TESTS["aliasing"] = t_alias_raw_diag; TESTS.pop("aliasing_loud", None)
 DEEP_ONLY = set()   # checks only the deep tier runs (t_spice_null)
 
 
+# ---------------------------------------------------------------- alias_music (2026-11-29: the aliasing gate)
+# Aliasing judged on real playing: Clay's DIs (studio-tools/web-recordings: the puzzle lead, the Red Rocks riff, the Shape of the
+# Almost rhythm and chorus lead; spec alias_music.dis overrides) through the engine and through its 32x build at each setting,
+# and the engine's error (its output less the 32x output, gain and fractional delay taken out) against the masking threshold of
+# the 32x output itself, at 96 dB SPL for the loud frames: perceptual.music_alias_nmr (its block comment has the model and the
+# calibration). FAIL: any setting whose worst 200 ms NMR in any critical band is over alias_music_db (0 dB: the masked
+# threshold), or NaN/Inf. Why: Clay listened blind (2026-11-29, headphones) to the UH-20 b7ed1cc 8x engine against its 32x build
+# at Volume 10 + Master 10, Drive 10 and Volume 10 on the puzzle lead's highest passage and heard nothing; the pure-tone check
+# (alias_masked: a sustained 2637 Hz at -6 dBFS) put those corners 12-38 dB over. Here they read -26 to -27 dB. The pure-tone
+# check stays as a diagnostic (WARN).
+# Excerpts: from each DI the window with the most energy above 2 kHz (where aliasing starts), joined with 0.3 s gaps; the level
+# is set on the whole (the loudest playing at 96 dB SPL, the quieter DIs below it, as one amp setting plays them).
+# Settings and tiers: quick = the hot corners (hot_corners and the spec's alias_corners) and 4 random settings, 6 s per DI,
+# 48 kHz; full = the corners and 24 random settings, 15 s per DI, the corners at 44.1 kHz too, and the corners with the cab off
+# reported (WARN: a raw amp output is heard only through a cabinet or IR, which filters the error and its masker alike);
+# deep = every point of the hot region (each corner's hot knobs at 8, 9, 10) and 100 random settings, 30 s per DI, both rates.
+# Random settings have the effects off and skip muted ones (as alias_masked). Without a 32x build: WARN [not covered].
+ALIAS_MUSIC_DIS = ["~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav",
+                   "~/Documents/REAPER Media/studio-tools/web-recordings/red-rocks-riff.wav",
+                   "~/Documents/REAPER Media/studio-tools/web-recordings/shape-of-the-almost-rhythm.wav",
+                   "~/Documents/REAPER Media/studio-tools/web-recordings/shape-of-the-almost-chorus-lead.wav"]
+ALIAS_MUSIC_TIER = {"quick": dict(secs=6.0, random=4, rates=(48000,), grid=False, cab_off=False),
+                    "full": dict(secs=15.0, random=24, rates=(48000, 44100), grid=False, cab_off=True),
+                    "deep": dict(secs=30.0, random=100, rates=(48000, 44100), grid=True, cab_off=True)}
+LIMITS["alias_music_db"] = 0.0
+
+def alias_music_stimulus(amp, secs, sr=SR):
+    """(x, [(name, s0, s1)]) at sr: each DI's window of secs with the most energy above 2 kHz, 0.3 s gaps; None if no DI is here"""
+    import soundfile as sf
+    from scipy.signal import butter, sosfilt, resample_poly
+    paths = amp.s.get("alias_music", {}).get("dis", ALIAS_MUSIC_DIS); parts, segs, pos = [], [], 0; gap = np.zeros(int(0.3 * SR))
+    for p in paths:
+        p = os.path.expanduser(p)
+        if not os.path.exists(p): continue
+        x, fs = sf.read(p, dtype="float64"); x = x.mean(1) if x.ndim == 2 else x
+        if fs != SR: x = resample_poly(x, SR, fs)
+        n = min(len(x), int(secs * SR)); hp = sosfilt(butter(4, 2000, "hp", fs=SR, output="sos"), x)
+        c = np.concatenate([[0], np.cumsum(hp ** 2)]); hop = SR // 2; starts = np.arange(0, len(x) - n + 1, hop)
+        st = int(starts[np.argmax(c[starts + n] - c[starts])]) if len(starts) else 0
+        seg = x[st:st + n].copy(); f = int(0.01 * SR); seg[:f] *= np.linspace(0, 1, f); seg[-f:] *= np.linspace(1, 0, f)
+        nm = f"{os.path.splitext(os.path.basename(p))[0]} {st / SR:.1f}-{(st + n) / SR:.1f} s"
+        parts += [seg, gap]; segs.append((nm, pos, pos + n)); pos += n + len(gap)
+    if not parts: return None, []
+    x = np.concatenate(parts)
+    if sr != SR:
+        g = np.gcd(sr, SR); x = resample_poly(x, sr // g, SR // g); segs = [(nm, int(a * sr / SR), int(b * sr / SR)) for nm, a, b in segs]
+    return x, segs
+
+def t_alias_music(amp, R, pool, quick):
+    PM = _P(); tier = TIER["name"]; cfg = ALIAS_MUSIC_TIER[tier]; a32 = amp32(amp)
+    if a32 is None:
+        R.check("alias_music", "aliasing on real playing", False, "[not covered] no 32x build (spec cli_32x or --cli32): the aliasing gate cannot run", warn_only=True); return
+    stim = {sr: alias_music_stimulus(amp, cfg["secs"], sr) for sr in cfg["rates"]}
+    if stim[cfg["rates"][0]][0] is None:
+        R.check("alias_music", "aliasing on real playing", False, "[not covered] none of the DIs is on this machine (spec alias_music.dis)", warn_only=True); return
+    print(f"alias_music: the engine against its 32x build on real playing ({', '.join(s[0] for s in stim[cfg['rates'][0]][1])}), masked threshold at {PM.ALIAS_REF_SPL:.0f} dB SPL, tier {tier}")
+    corners = [(n, kn) for g, pts in hot_region(amp, "full" if cfg["grid"] else "quick") for n, kn in (pts if cfg["grid"] else pts[:1])]
+    fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
+    rs = [kn for kn in random_settings(amp, 6 * cfg["random"]) if not muted(amp, kn)][:cfg["random"]]
+    groups = [("hot corners" + (" and their regions" if cfg["grid"] else ""), corners, True),
+              (f"{len(rs)} random settings", [(" ".join(f"{k}={v}" for k, v in kn.items()), dict(kn, **fx_off)) for kn in rs], True)]
+    if cfg["cab_off"]: groups.append(("hot corners, cab off (diagnostic)", corners, False))
+    jobs = [(gi, pi, sr) for gi, (_, pts, _) in enumerate(groups) for pi in range(len(pts)) for sr in (cfg["rates"] if gi != 1 or tier == "deep" else cfg["rates"][:1])]
+    def run(j):
+        gi, pi, sr = j; kn = groups[gi][1][pi][1]; cab = groups[gi][2]; x, segs = stim[sr]
+        y = amp.render(x, kn, cab=cab, sr=sr); r = a32.render(x, kn, cab=cab, sr=sr)
+        if not (np.all(np.isfinite(y)) and np.all(np.isfinite(r))): return j, None
+        if np.sum(r ** 2) < 1e-20: return j, "silent"
+        return j, PM.music_alias_nmr(y, r, sr, segments=segs)
+    res = dict(pool.map(run, jobs))
+    for gi, (gn, pts, cab) in enumerate(groups):
+        rows = [(pts[pi][0], sr, m) for (g, pi, sr), m in res.items() if g == gi]
+        nan = [f"{n} ({sr / 1000:g} kHz)" for n, sr, m in rows if m is None]; good = [(n, sr, m) for n, sr, m in rows if isinstance(m, dict)]
+        if not good and not nan: continue
+        good.sort(key=lambda t: -t[2]["G"]); w = good[0] if good else None
+        lim = LIMITS["alias_music_db"]; over = [t for t in good if t[2]["G"] > lim]
+        ok = not over and not nan
+        detail = (f"NaN/Inf at {', '.join(nan)}; " if nan else "") + (f"over the masked threshold at {len(over)} of {len(good)}; " if over else f"under the masked threshold at all {len(good)}; ")
+        if w:
+            m = w[2]; detail += (f"worst {m['G']:+.1f} dB (limit {lim:+.0f}) at {m['f']:.0f} Hz, {w[0]} ({w[1] / 1000:g} kHz), {m['seg']} at {m['t']:.1f} s into the stimulus; "
+                                 f"diagnostic: inaudible up to about {PM.ALIAS_REF_SPL - m['G']:.0f} dB SPL for the loud frames; next: "
+                                 + ", ".join(f"{t[0]} ({t[1] / 1000:g} kHz) {t[2]['G']:+.1f}" for t in good[1:6])
+                                 + f"; per DI at the worst setting: " + ", ".join(f"{k.split(' ')[0]} {v:+.1f}" for k, v in m["per_seg"].items())
+                                 + f"; error re the 32x output {m['resid_db']:.1f} dB")
+        R.check("alias_music", gn, ok, detail, warn_only=not cab)
+TESTS["alias_music"] = t_alias_music
+
 # ---------------------------------------------------------------- spice_null (deep tier)
 SPICE_DI = "~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav"
 
@@ -2521,8 +2657,9 @@ def t_brief(amp, R, pool, quick):
     A point: {"name", "knobs" (on base; Clip as given, usually 0), "reference" or "ref", and one of
       "thd36" / "thd18": [lo, hi] %  (a single figure [x, x]; "clean" [0, x]), widened by tol_db each way
       "thd_db": {"-36": dB, "-18": dB} re the fundamental, within the point's tol_db (or the map's)
-      "thd_max_db": {"-36": dB, "-18": dB}: at most this
-      "mode": "at_least", "of": <another point's name>: at each level at least that point's measured figure (less 0.5 dB), e.g.
+      "thd_max_db": {"-36": dB, "-18": dB}: at most this;  "thd_min_db": the same, at least this
+      "mode": "at_least", "of": <another point's name>: at each level at least that point's measured figure, less at_least_tol_db (the point's
+              or the map's, default 0 dB; Hanwell 3), e.g.
               Hanwell's Master 8 points against its Master 4 ones (Master drives the power section: the same targets there would
               forbid what Master does; approved 2026-11-29)}: FAIL on a miss.
     Monotone: along the knob at each context, THD at -36 dBFS may not fall by more than max_dip_db from one value to the next
@@ -2540,6 +2677,11 @@ def t_brief(amp, R, pool, quick):
     byname = {p["name"]: i for i, p in enumerate(pts)}
     for i, p in enumerate(pts):
         bad = []; got = {d: res[(i, d)] for d in (-36, -18)}; tol = p.get("tol_db", tol0)
+        # (2026-11-29) a point with no target form the check knows is a FAIL, never a silent pass (the UH-20's thd_min_db
+        # point passed unjudged until this)
+        forms = ("thd36", "thd18", "thd_db", "thd_max_db", "thd_min_db")
+        if not any(k in p for k in forms) and p.get("mode") != "at_least":
+            bad.append(f"no target form the check knows (one of {', '.join(forms)} or mode at_least; got keys {sorted(k for k in p if k not in ('name', 'knobs'))})")
         for d in (-36, -18):
             g, gdb = got[d], _pct_db(got[d]); key = "thd36" if d == -36 else "thd18"
             if key in p:
@@ -2551,13 +2693,21 @@ def t_brief(amp, R, pool, quick):
             if str(d) in p.get("thd_max_db", {}):
                 t = p["thd_max_db"][str(d)]
                 if gdb > t: bad.append(f"{gdb:.1f} dB at {d} dBFS, at most {t:g} dB")
+            if str(d) in p.get("thd_min_db", {}):
+                t = p["thd_min_db"][str(d)]
+                if gdb < t: bad.append(f"{gdb:.1f} dB at {d} dBFS, at least {t:g} dB")
             if p.get("mode") == "at_least":
                 j = byname.get(p.get("of"))
                 if j is None: bad.append(f"no point named {p.get('of')!r} to be at least"); break
                 r_ = res[(j, d)]
                 # (only where the reference is over at_least_floor_pct, 1 %: under it a clean point's THD is bias and noise, and
                 # what Master does to it means nothing for the brief)
-                if r_ > gm.get("at_least_floor_pct", 1.0) and _pct_db(g) < _pct_db(r_) - 0.5: bad.append(f"{g:.1f}% at {d} dBFS, under the {r_:.1f}% of {p['of']}")
+                # at_least_tol_db (the point's, else the map's; default 0): how far under the reference's figure the point may sit
+                # (2026-11-29: Hanwell uses 3; its power section stays nearly linear through Master 8 and its H2 partly cancels the
+                # preamp's, so THD dips about 2 dB as Master rises: circuit behaviour, not lost distortion)
+                alt = p.get("at_least_tol_db", gm.get("at_least_tol_db", 0.0))
+                if r_ > gm.get("at_least_floor_pct", 1.0) and _pct_db(g) < _pct_db(r_) - alt:
+                    bad.append(f"{g:.1f}% at {d} dBFS ({_pct_db(g) - _pct_db(r_):+.1f} dB), under the {r_:.1f}% of {p['of']} less {alt:g} dB")
         R.check("brief", p["name"], not bad, ("; ".join(bad) + " | " if bad else "") + f"THD {got[-36]:.1f}% / {got[-18]:.1f}% ({_pct_db(got[-36]):.1f} / {_pct_db(got[-18]):.1f} dB) at -36 / -18 dBFS, {meas} ("
                 + (", ".join(f"{k} {v}" for k, v in p.get("knobs", {}).items()) or "base") + f"); reference: {p.get('reference', p.get('ref', '?'))}")
     mo = gm.get("monotone")

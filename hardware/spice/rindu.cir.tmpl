@@ -18,8 +18,10 @@ EPAD g1p 0 in 0 __KPAD__
 RPAD g1p g1 82k
 XJ1 d1 g1 s1 J201MX
 RD1 dd d1 22k
-RS1 s1 0 100
-CS1 s1 0 470u
+* (2.2 voicing) Glass's second gang: an unbypassed source resistance (0.001 ohm at Glass 0), above the bypassed 100R || 470u
+RS1D s1 s1b __RS1__
+RS1 s1b 0 100
+CS1 s1b 0 470u
 * buffer (x kVolBuf, AC; and x Clip's gang B, a digital-pot divider at its input: KVOL carries both) -> 5.1k -> 5n -> Volume
 * 47k log (1n across its top)
 CB1 d1 d1a 10u

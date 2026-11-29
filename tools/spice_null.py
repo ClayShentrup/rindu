@@ -11,8 +11,10 @@ The netlists are the builders'. What each adapter takes from its repo:
   hanwell  hardware/netlist.py cir(k, source, analysis, probes): the source "PWL(...)", probe v(spk)
   uh20     hardware/spice/rhythm.py netlist(amp, kn, out): its VIN line replaced by the PWL source, its .tran by ours; the
            fourth probe (v(out)) is the speaker
-  rindu    hardware/spice/rindu.cir.tmpl with the substitutions hardware/verify/verify_rindu.py run() makes (every relative .include made absolute) (its laws imported
-           from that module, which reads them from Rindu.h), the DI through the template's own filesource; v(spx) the speaker (the only probe written)
+  rindu    hardware/verify/verify_rindu.py build_net(**knobs, tend): the repo's own netlist builder, called, not copied
+           (every relative .include made absolute), the DI through the template's own filesource; v(spx) the speaker (the only
+           probe written). A repo without build_net() is an error.
+Any __PLACEHOLDER__ left in a generated netlist is an error (render) and a self-test FAIL.
 """
 import os, re, sys, subprocess, tempfile, importlib.util
 import numpy as np
@@ -86,7 +88,13 @@ def _resample(t, y, fs, n):
 class _Dry(Exception):
     def __init__(self, net): self.net = net
 
+PLACEHOLDER = re.compile(r"__[A-Za-z0-9_]+?__")
+
 def _ngspice(net, d, timeout, dry=False):
+    # (2026-11-29) a template slot no adapter filled is an error, in a real run as in the self-test: never a netlist with a
+    # literal __NAME__ in it (ngspice may read it as a node name and run a different circuit)
+    left = sorted(set(PLACEHOLDER.findall(net)))
+    if left and not _DRY[0]: raise RuntimeError(f"unfilled netlist placeholders {left[:8]}: the generator has a slot its builder did not fill")
     if _DRY[0]: raise _Dry(net)
     f = os.path.join(d, "c.cir"); open(f, "w").write(net)
     r = subprocess.run(["ngspice", "-b", f], capture_output=True, text=True, timeout=timeout, cwd=d)
@@ -112,34 +120,16 @@ def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
         net = _abs_includes(net, os.path.join(repo, "hardware", "spice"))
         _ngspice(net, d, timeout); o = np.loadtxt(out); ts, ys = o[:, 6], o[:, 7]
     elif kind == "rindu":
-        vr = _load(os.path.join(repo, "hardware", "verify", "verify_rindu.py"), "rindu_verify"); SP = vr.SP
-        k = dict(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0); k.update({a: b for a, b in knobs.items() if a in k})
+        # (2026-11-29) the repo's own verify_rindu.build_net(): no copy of its laws or substitutions here (two drifts: the
+        # Glass law, then RS1 and the Glass makeup). Only the knobs build_net takes are passed; the rest are its defaults.
+        import inspect
+        vr = _load(os.path.join(repo, "hardware", "verify", "verify_rindu.py"), "rindu_verify")
+        if not hasattr(vr, "build_net"): raise RuntimeError(f"{repo}/hardware/verify/verify_rindu.py has no build_net(): spice_null keeps no copy of it")
+        prm = inspect.signature(vr.build_net).parameters
         np.savetxt(os.path.join(d, "in.pwl"), np.c_[t, x], fmt="%.9e")
-        c = vr.clamp; volume, treble, bass, body, cut, master, clip, glass, sag = (k[a] for a in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag"))
-        # (mirrors verify_rindu.run's substitutions; keep in step with it)
-        va = c(vr.lawVolume(c(volume / 10, 0, 1)), 0.001, 0.999)   # verify_rindu's lawVolume, the repo's copy of Rindu.h's: 2026-11-29, below 0.3 0.06 * 10 ** ((4.6392 u + 0.173 u^2) / 20), u = 10 x - 3
-        tt_ = c(np.exp(np.log(0.005) * (1 - vr.law11(vr.TREBLELAW, treble / 10))), 0.001, 0.999)
-        rbass = 7.5e3 * np.exp(5.743 * (vr.law11(vr.BASSLAW, bass / 10) - 1)); rbody = np.exp(3.4587 + 4.2709 * c(body / 10, 0, 1) ** 0.4962)
-        sclamp = lambda u, kk=0.02: f"(({u})-{kk}*ln(1+exp((({u})-16.5)/{kk}))+{kk}*ln(1+exp((-({u})-16.5)/{kk})))"
-        cb = 1.0
-        if clip >= 0.05:
-            cb, g, m = vr.clip_gains(volume, clip)
-            clipin = "\n".join(["CCL fb clc 1u", "RCL1 clc cli 39k", "RCL2 cli 0 4.7k", f"BCLO clo 0 V={sclamp(f'{g:.9g}*V(cli)')}",
-                                "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM x 0 V={sclamp(f'{m:.9g}*V(clk)')}"])
-        else: clipin = "EBX x 0 fb 0 1"
-        mas = c(vr.taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * vr.law11(vr.CUTLAW, cut / 10))
-        gl = c(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35   # (2026-11-29) Rindu's Glass law, as Rindu.h glassR now; Glass 10 unchanged
-        rglass = c((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12
-        gsag = 1 - (1 - c(sag / 10, 0, 1)) ** 2 if sag >= 0.05 else 0
-        nU, nD = 0.12 / 0.025852, 0.13 / 0.025852; isU, isD = 1e-3 / np.exp(2.15 / 0.12), 1e-3 / np.exp(2.75 / 0.13)
-        spkn = (70 + 8.0) / 8.0 / 70 * vr.KLM
-        net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
-        for a, b in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{T:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
-                         MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb, KMIX=vr.KMIX, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
-                         RGLASS=rglass, KFB=0.0756 / vr.KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=c(sag / 10, 0, 1) ** 0.6 if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
-            net = net.replace(f"__{a}__", str(b))
-        net = _abs_includes(net, SP)   # (j201.lib, j201_ps.lib: any relative include)
-        # (only the speaker is written, and the run stops a sample short of the file's end: ngspice 47 crashed (SIGSEGV) at
+        net = vr.build_net(**{a: b for a, b in knobs.items() if a in prm and a != "tend"}, **({"tend": T} if "tend" in prm else {}))
+        net = _abs_includes(net, vr.SP)   # (j201.lib, j201_ps.lib: any relative include; the PWL and output files stay relative, in d)
+        # (only the speaker is written, and the run stops two samples short of the file's end: ngspice 47 crashed (SIGSEGV) at
         # the end of a 1 s run writing all eleven of the template's probes)
         net = re.sub(r"^\.tran .*$", f".tran {dt:.4g} {T - 2 / fs:.6f} 0 {dt:.4g}", net, count=1, flags=re.M)
         net = re.sub(r"^wrdata sp\.txt .*$", "wrdata sp.txt v(spx)", net, count=1, flags=re.M)
@@ -179,7 +169,7 @@ def selftest(verbose=True, knobs=None):
             net = netlist(kind, repo, dict(knobs or {}), x, fs)
             probs = [p for p, ok in ((".tran", ".tran" in net.lower()), ("input", "pwl" in net.lower() or "filesource" in net.lower()),
                                       ("wrdata", "wrdata" in net.lower())) if not ok]
-            left = _re.findall(r"__[A-Z0-9]+__|\{[a-z_]+\}", net)
+            left = PLACEHOLDER.findall(net) + _re.findall(r"\{[a-z_]+\}", net)   # any __PLACEHOLDER__ surviving fails
             if kind == "rindu":   # (2026-11-29) Rindu's Volume law: continuous in value and slope at 0.3, as Rindu.h's
                 vr = _load(os.path.join(repo, "hardware", "verify", "verify_rindu.py"), "rindu_verify"); e = 1e-4
                 lv = lambda u: np.log10(vr.lawVolume(u)); d1, d0 = (lv(0.3 + 2 * e) - lv(0.3 + e)) / e, (lv(0.3 - e) - lv(0.3 - 2 * e)) / e

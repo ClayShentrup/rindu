@@ -572,6 +572,115 @@ def alias_model_selftest(verbose=True):
                           f"(Valimaki, Pekonen & Nam 2012, Table VIII: aliasing-free up to {want} Hz; within 0.5 %)")
     return fails
 
+# ------------------------------------------------------------------ aliasing on real playing (2026-11-29)
+# The gate for aliasing, on realistic guitar stimuli (amp_sanity's alias_music). The error is the engine's output less the
+# 32x reference's (the same setting and input), aligned: the gain and fractional delay that best explain the engine (least
+# squares; only those two, see align_error: any other linear difference counts as error, the strict side). Both are cut
+# into 2048-sample Hann frames (hop 1024). In each frame the reference is the masker: its power in a critical band (1 Bark,
+# Zwicker & Terhardt's rate) around each of 98 centres 0.25 Bark apart, spread with the eq.-22 function of Valimaki, Pekonen &
+# Nam (2012) less the 10 dB tonal downshift (the largest masker counts, as in alias_audibility), floored at the ISO 389-7
+# threshold in quiet. The error's power in the same critical band over that threshold is the frame's noise-to-mask ratio
+# (NMR) in that band. Level: the reference's loudest tenth of frames (mean power) is played as a full-scale sine at 96 dB SPL
+# (ALIAS_REF_SPL, Clay's design level). Audibility is integrated over 200 ms (Zwicker & Fastl's temporal integration of
+# loudness: a moving mean of the NMR's power ratio over 9 frames, per band). The result is the worst such 200 ms NMR in any band.
+# Calibration (selftest and amp_sanity's CHANGELOG):
+#   (a) on steady tones, where the published line model applies, the two agree: a naive hard clipper against the same clipper
+#       at 32x reads within 2 dB of alias_audibility's worst line (itself within 0.5 % of Valimaki et al.'s Table VIII), and on
+#       the UH-20 (b7ed1cc) at its hot corners, 2637 Hz at 0.5 / 0.1 / 0.03, within 1.6 dB wherever either is over -15 dB;
+#   (b) Clay's blind verdict (2026-11-29, headphones): the UH-20 b7ed1cc 8x engine against its 32x build, at Volume 10 +
+#       Master 10, Drive 10 and Volume 10, on the puzzle lead's highest passage (55-77.5 s): "nothing clear enough that I can
+#       hear that's detectable as a problem". Those read -35.7, -29.3 and -29.5 dB here: inaudible, as he heard. The pure-tone
+#       stimulus read +12 to +38 dB at those corners: a sustained 2637 Hz at -6 dBFS is far harsher than playing (the passage's
+#       loud 100 ms frames sit near -16 dBFS rms, and its notes decay).
+MUSIC_N, MUSIC_HOP, MUSIC_WIN_S = 2048, 1024, 0.2
+MUSIC_ZC = np.arange(0.25, 24.6, 0.25)
+
+def align_error(y, r, maxlag=64):
+    """(error, delay in samples): y less g r(t - tau), the gain g and the fractional delay tau that best explain y (least
+    squares; the integer lag by cross-correlation within +/-maxlag, then tau refined within a sample, by FFT phase). Only a
+    delay and a gain are taken out: a general filter fitted from r would be ill-conditioned where r has no energy and can
+    manufacture components r hardly has (a 63-tap fit made a steady tone's aliases 10 dB louder), and any linear difference
+    left (the decimators' top octave) counts as error, which is the strict side"""
+    from scipy.optimize import minimize_scalar
+    y = np.asarray(y, float); r = np.asarray(r, float); n = min(len(y), len(r)); y, r = y[:n], r[:n]
+    Y = np.fft.rfft(y); Rr = np.fft.rfft(r); w = 2 * np.pi * np.fft.rfftfreq(n)
+    cc = np.fft.irfft(Y * np.conj(Rr), n); lags = np.r_[np.arange(0, maxlag + 1), np.arange(-maxlag, 0)]
+    lag = int(lags[np.argmax(cc[lags])])
+    def fit(tau):
+        Rd = Rr * np.exp(-1j * w * tau); g = np.real(np.vdot(Rd, Y)) / max(np.real(np.vdot(Rd, Rd)), 1e-300)
+        return np.sum(np.abs(Y - g * Rd) ** 2), g, Rd
+    tau = minimize_scalar(lambda t: fit(t)[0], bounds=(lag - 1, lag + 1), method="bounded", options={"xatol": 1e-4}).x
+    _, g, Rd = fit(tau); return np.fft.irfft(Y - g * Rd, n), float(tau)
+
+def _cb_powers(S, fr):
+    """per frame, the power in a critical band (+/-0.5 Bark) around each MUSIC_ZC centre (bins from 20 Hz)"""
+    z = bark_zt(fr); S = np.where(fr[None, :] >= 20, S, 0.0); c = np.concatenate([np.zeros((len(S), 1)), np.cumsum(S, 1)], 1)
+    lo = np.searchsorted(z, MUSIC_ZC - 0.5); hi = np.searchsorted(z, MUSIC_ZC + 0.5)
+    return c[:, hi] - c[:, lo]
+
+def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=None):
+    """masked audibility of the engine's error on real playing (block comment above). y the engine's output, r the 32x
+    reference's (same input and setting), mono. segments: [(name, s0, s1)] sample ranges judged separately (the level is set
+    on the whole). Returns {"G": worst 200 ms NMR dB, "f": its band centre Hz, "t": its time s, "seg": segment name,
+    "resid_db": the aligned error re the reference, "lag": samples, "per_seg": {name: G}}"""
+    spl = ALIAS_REF_SPL if spl is None else spl
+    if e is None: e, lag = align_error(y, r)
+    else: lag = 0.0
+    r = np.asarray(r, float)[:len(e)]; N, H = MUSIC_N, MUSIC_HOP; w = np.hanning(N); fr = np.fft.rfftfreq(N, 1 / sr)
+    nf = (len(r) - N) // H
+    if nf < 10: raise ValueError("music_alias_nmr needs at least ten frames")
+    def spec(x):
+        F = np.lib.stride_tricks.sliding_window_view(x, N)[::H][:nf] * w
+        return 2 * np.abs(np.fft.rfft(F, axis=1)) ** 2 / (N * np.sum(w ** 2))
+    R, E = spec(r), spec(e)
+    loud = np.mean(np.sort(R.sum(1))[-max(1, nf // 10):]); sc = 1.0 / max(loud, 1e-300)   # loud frames = a full-scale sine's power
+    Rb = 10 * np.log10(_cb_powers(R, fr) * sc + 1e-300) + spl; Eb = 10 * np.log10(_cb_powers(E, fr) * sc + 1e-300) + spl
+    fc = np.interp(MUSIC_ZC, bark_zt(fr), fr); dz = MUSIC_ZC[None, :] - MUSIC_ZC[:, None]
+    M = np.full(Rb.shape, -300.0)
+    for j in range(len(MUSIC_ZC)):
+        L = Rb[:, j:j + 1]; up = -27.0 + 0.37 * np.maximum(L - 40.0, 0.0)
+        M = np.maximum(M, L - downshift + np.where(dz[j][None, :] >= 0, up, -27.0) * np.abs(dz[j][None, :]))
+    M = np.maximum(M, tq_iso389_7(fc)[None, :])
+    lin = 10 ** ((Eb - M) / 10); k = max(1, int(round(MUSIC_WIN_S * sr / H)))
+    segs = segments or [("all", 0, len(r))]; out = {"resid_db": float(10 * np.log10(np.sum(e ** 2) / max(np.sum(r ** 2), 1e-300) + 1e-300)), "lag": lag, "per_seg": {}, "G": -300.0}
+    for nm, s0, s1 in segs:
+        f0, f1 = max(0, s0 // H), min(nf, max(0, (s1 - N) // H))
+        if f1 - f0 < k: continue
+        c = np.cumsum(np.vstack([np.zeros((1, lin.shape[1])), lin[f0:f1]]), 0); mov = (c[k:] - c[:-k]) / k
+        i, b = np.unravel_index(np.argmax(mov), mov.shape); G = float(10 * np.log10(mov[i, b] + 1e-300)); out["per_seg"][nm] = G
+        if G > out["G"]: out.update(G=G, f=float(fc[b]), t=float((f0 + i) * H / sr), seg=nm)
+    return out
+
+def _naive_vs_os_clip(f0, a, sr=48000, g=8.0, os_=32, secs=2.0):
+    """a hard clipper on a steady tone, sampled naively at sr and at os_ x (ideal FFT resampling there and back): (y, r)"""
+    from scipy.signal import resample
+    n = int(secs * sr); t = np.arange(n) / sr; x = a * np.sin(2 * np.pi * f0 * t)
+    y = np.clip(g * x, -1, 1) / g; xu = resample(x, n * os_); r = resample(np.clip(g * xu, -1, 1) / g, n)
+    return y, r
+
+def music_alias_selftest(verbose=True):
+    """(a) the music metric against the published-calibrated line model on steady tones (naive vs 32x hard clipper): within
+    2 dB wherever either is over -15 dB; (b) a copy of the reference with a fractional delay and a gain change reads no error
+    (under -30 dB): alignment is linear, not counted; (c) the same with white noise added at -20 dB re the reference rms reads
+    higher than (b) by over 20 dB. Returns the number of failures."""
+    fails = 0; sr = 48000
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    rows = []
+    for f0, a in ((2637, 0.5), (1760, 0.3), (1318, 0.2), (880, 0.2), (2637, 0.15)):
+        y, r = _naive_vs_os_clip(f0, a); m = music_alias_nmr(y[sr // 2:], r[sr // 2:], sr)
+        la = alias_audibility(y, f0, sr); lw = max(la[b]["line"] for b, _, _ in ALIAS_BANDS if b != "above 20 kHz")
+        rows.append((f0, a, lw, m["G"]))
+    ok = all(abs(lw - G) <= 2.0 for _, _, lw, G in rows if max(lw, G) > -15)
+    chk("music alias metric vs the line model (steady tones, hard clipper naive vs 32x)", ok, "; ".join(f"{f0} Hz at {a}: line {lw:+.1f}, music {G:+.1f} dB" for f0, a, lw, G in rows))
+    from scipy.signal import butter, sosfiltfilt
+    rng = np.random.default_rng(5); x = sosfiltfilt(butter(8, 16000, fs=sr, output="sos"), rng.normal(0, 0.1, 3 * sr))   # (guitar-like: little above 16 kHz)
+    xd = 0.93 * np.real(np.fft.irfft(np.fft.rfft(x) * np.exp(-2j * np.pi * np.fft.rfftfreq(len(x)) * 3.37), len(x)))
+    m0 = music_alias_nmr(xd, x, sr); m1 = music_alias_nmr(xd + rng.normal(0, 0.1 * np.std(x), len(x)), x, sr)
+    chk("alignment is not counted", m0["G"] < -30 and m1["G"] > m0["G"] + 20, f"16 kHz band-limited noise, 3.37-sample delay, gain 0.93: {m0['G']:+.1f} dB (resid {m0['resid_db']:.1f}); with white noise at -20 dB re it {m1['G']:+.1f} dB")
+    return fails
+
 # ------------------------------------------------------------------ validation
 def _guitarish(sr=48000, dur=4.0, seed=1):
     """a test phrase for the self-test: plucked-string-like decaying harmonic notes and a two-note chord"""
@@ -646,6 +755,8 @@ def selftest(verbose=True):
     chk("BS.1770", abs((lufs(2 * x) - lufs(x)) - 6.02) < 0.05, f"+6.02 dB reads {lufs(2 * x) - lufs(x):+.2f} LU")
     # 6 (2026-11-28) the masked-aliasing model's calibration points
     fails += alias_model_selftest(verbose)
+    # 7 (2026-11-29) the real-playing aliasing metric
+    fails += music_alias_selftest(verbose)
     return fails
 
 if __name__ == "__main__":
