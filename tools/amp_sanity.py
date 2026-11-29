@@ -1238,7 +1238,8 @@ def t_switches(amp, R, pool, quick):
     """(UH-20 review 1, Hanwell 2-3) every switch toggle and threshold crossing in the spec's switches, at every context: in
     silence the peak in the 50 ms after may not pass switch_silence_dbfs (a pop); while a clean A2 + E3 chord rings, the largest
     sample step in the 20 ms after may not pass click_ratio times the steady ones, and the energy above 4 kHz in 2 ms frames may
-    not rise hf_click_db over the steady HF while above hf_click_floor_db re the note (a click). Needs spec automation."""
+    not rise hf_click_db over the steady HF, both before the toggle and after it (0.1-0.5 s), while above hf_click_floor_db re
+    the note (a click). Needs spec automation."""
     sw = amp.s.get("switches", [])
     if not sw: return
     if not amp.s.get("automation"):
@@ -1259,9 +1260,12 @@ def t_switches(amp, R, pool, quick):
                 ratio = max(ratio, max_step(y[m:m + int(0.02 * SR)]) / max(max_step(y[m - SR // 2:m]), max_step(y[m + int(0.05 * SR):m + int(0.3 * SR)]), 1e-9))
             # steady: the loudest 2 ms of HF in the 0.4 s before the toggle (a distorted chord's HF swings from frame to frame;
             # a click is HF above anything the steady playing reaches); the toggle: the 20 ms after it
-            fr = hf_frames(y); i0 = m // int(0.002 * SR); steady = fr[i0 - 200:i0 - 2].max()
+            # (2026-11-29, Rindu) and against the steady HF after it too (the loudest 2 ms in 0.1-0.5 s after): a switch that
+            # raises the HF for good (a heavy pedal switched in: -41 dB in the first 20 ms against -29 dB steady after) is no
+            # burst; a burst is HF over BOTH steady levels by hf_click_db
+            fr = hf_frames(y); i0 = m // int(0.002 * SR); steady = fr[i0 - 200:i0 - 2].max(); after = fr[i0 + 50:i0 + 250].max()
             note = 10 * np.log10(np.mean(y[m - SR // 2:m] ** 2) + 1e-30); jump = fr[i0:i0 + 10].max()
-            if jump - steady > LIMITS["hf_click_db"]: hf = max(hf, jump - note)
+            if jump - steady > LIMITS["hf_click_db"] and jump - after > LIMITS["hf_click_db"]: hf = max(hf, jump - note)
         return j, pk, ratio, hf
     for (ci, si), pk, ratio, hf in pool.map(run, jobs):
         cn, s = cl[ci][0], sw[si]
@@ -1271,6 +1275,35 @@ def t_switches(amp, R, pool, quick):
         if hf > LIMITS["hf_click_floor_db"]: bad.append(f"an HF burst {hf:.0f} dB re the note")
         R.check("switches", f"{s['knob']} {s['from']} -> {s['to']} ({cn})", not bad, "; ".join(bad) if bad else
                 f"silence peak {pk:.0f} dBFS, step {ratio:.1f}x, no HF burst")
+
+def switches_selftest(verbose=True):
+    """(2026-11-29) the switch check's HF burst rule on mock amps: a switch that adds a permanent HF hiss (up 20 dB, no
+    transient) passes; the same with a 5 ms HF click at the toggle fails. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    from scipy.signal import butter, sosfilt
+    hp = sosfilt(butter(4, 6000, "hp", fs=SR, output="sos"), np.random.default_rng(7).normal(0, 1, int(2.0 * SR)))
+    class Mock:
+        def __init__(s, click): s.click = click; s.s = {"switches": [{"knob": "sw", "from": 0, "to": 1}], "automation": True, "gain_knobs": ["gain"],
+                                                         "contexts": [{"name": "base", "knobs": {}}]}
+        def render(s, x, kn, keep_channels=False, **k):
+            n = len(x); t0 = int(1.0 * SR); on = np.zeros(n); on[t0:] = 1.0 if kn.get("sw@1.0", kn.get("sw", 0)) else 0.0
+            env = np.convolve(np.abs(x), np.ones(480) / 480, "same")   # (HF made by the playing, as a pedal's: none in silence)
+            pre = 1e-3 * hp[:n] * env; post = 1e-2 * hp[:n] * env * on   # the HF 20 dB up for good after the toggle, no step
+            y = x + pre + post
+            if s.click: y[t0:t0 + int(0.005 * SR)] += 0.05 * hp[t0:t0 + int(0.005 * SR)]
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    import io, contextlib
+    for click, want in ((False, "PASS"), (True, "FAIL")):
+        Rp = Report()
+        with contextlib.redirect_stdout(io.StringIO()): t_switches(Mock(click), Rp, Pool(), True)
+        st = [r["status"] for r in Rp.rows]
+        chk(f"HF burst rule, {'a 5 ms click at the toggle' if click else 'a permanent HF rise, no transient'}", st == [want], f"{st} (want {want}): {Rp.rows[0]['detail'] if Rp.rows else ''}")
+    return fails
 
 def t_ghost(amp, R, pool, quick):
     """(Hanwell review 1) ghost buffers: each effect at 6 for 1 s of playing, then 0 for 3 s of silence, then 6 again: nothing
@@ -1756,15 +1789,27 @@ def clip_real_di(cc, seconds=9.0):
             st = int(rd.get("start_s", 18 if "web-recordings" in p else 0) * SR); return x[st:st + int(seconds * SR)]
     return None
 
+def loudness_dis_spec(cc):
+    """the loudness_dis settings, from clip_character.loudness_dis or the Hanwell builder's form clip_character.loudness
+    {"real_dis", "seconds", "mean_max_lu", "each_max_lu", "synthetic": "warn" | "fail"}; None without either"""
+    ld = cc.get("loudness_dis")
+    if ld: return {"dis": ld.get("dis", ALIAS_MUSIC_DIS), "seconds": ld.get("seconds", 20.0), "mean": float(ld.get("mean_tol_lu", 0.3)),
+                   "each": float(ld.get("each_tol_lu", 1.0)), "synthetic": ld.get("synthetic", "warn")}
+    lo = cc.get("loudness")
+    if isinstance(lo, dict) and ("real_dis" in lo or "dis" in lo):
+        return {"dis": lo.get("real_dis", lo.get("dis", ALIAS_MUSIC_DIS)), "seconds": lo.get("seconds", 20.0), "mean": float(lo.get("mean_max_lu", lo.get("mean_tol_lu", 0.3))),
+                "each": float(lo.get("each_max_lu", lo.get("each_tol_lu", 1.0))), "synthetic": lo.get("synthetic", "warn")}
+    return None
+
 def clip_loudness_dis(cc):
     """(2026-11-29, Hanwell; approved) clip_character.loudness_dis {"dis": [path | {"path", "start_s", "seconds"}] (default Clay's
     four web-recordings DIs, ALIAS_MUSIC_DIS), "seconds" (20: each DI's loudest window of that length unless start_s is given),
     "mean_tol_lu" (0.3), "each_tol_lu" (1.0)}: ([(name, x)], [missing paths]), or None without the field"""
-    ld = cc.get("loudness_dis")
+    ld = loudness_dis_spec(cc)
     if not ld: return None
     out, miss = [], []
-    for e in ld.get("dis", ALIAS_MUSIC_DIS):
-        e = {"path": e} if isinstance(e, str) else e; secs = float(e.get("seconds", ld.get("seconds", 20.0)))
+    for e in ld["dis"]:
+        e = {"path": e} if isinstance(e, str) else e; secs = float(e.get("seconds", ld["seconds"]))
         x, path = load_real_di(e["path"])
         if x is None: miss.append(e["path"]); continue
         n = min(len(x), int(secs * SR))
@@ -1855,14 +1900,15 @@ def t_clip_character(amp, R, pool, quick, di):
         moved = [k for k in dd if abs(dd[k]) >= wgt * mins[k]]
         bad = []; ltxt = ""
         if lds is not None:
-            ld = cc["loudness_dis"]; mt, et = float(ld.get("mean_tol_lu", 0.3)), float(ld.get("each_tol_lu", 1.0))
+            ld = loudness_dis_spec(cc); mt, et = ld["mean"], ld["each"]
             per = [[rendered[("L", ci, (k, v))][0] - rendered[("L", ci, (k, steps[0]))][0] for v in steps] for k in range(len(lds))]
             mean = [float(np.mean([p_[i] for p_ in per])) for i in range(len(steps))]; wm = max(mean, key=abs); we = max((x for p_ in per for x in p_), key=abs)
             if abs(wm) > mt + 1e-9: bad.append(f"loudness on the real DIs moves {wm:+.2f} LU on average (max {mt:g})")
             if abs(we) > et + 1e-9: bad.append(f"loudness on one real DI moves {we:+.2f} LU (max {et:g} each)")
             ltxt = (f"loudness on {len(lds)} real DIs (loudness_dis: mean within {mt:g}, each within {et:g} LU): mean {' / '.join(f'{x:+.2f}' for x in mean)}; "
                     + "; ".join(f"{lds[k][0]} {' / '.join(f'{x:+.1f}' for x in per[k])}" for k in range(len(lds))) + "; ")
-            if abs(wl) > cc.get("max_lu", 1.0):
+            if abs(wl) > cc.get("max_lu", 1.0) and ld["synthetic"] == "fail": bad.append(f"loudness moves {wl:+.1f} LU on the synthetic DI or the puzzle phrase (max {cc.get('max_lu', 1.0)}; synthetic: fail)")
+            elif abs(wl) > cc.get("max_lu", 1.0):
                 R.check("clip_character", f"{nm}: synthetic-DI loudness (diagnostic)", False, f"loudness moves {wl:+.1f} LU on the synthetic DI or the puzzle phrase (max {cc.get('max_lu', 1.0)}) [diagnostic: loudness_dis is the gate]", warn_only=True)
         elif abs(wl) > cc.get("max_lu", 1.0): bad.append(f"loudness moves {wl:+.1f} LU (max {cc.get('max_lu', 1.0)})")
         if abs(wd) > win: bad.append(f"apparent distortion moves {wd:+.1f} dB pdl, more than one {g} unit here ({win:.1f} dB)")
@@ -2572,33 +2618,73 @@ def t_pristine(amp, R, pool, quick):
                 import soundfile as sf
                 y, _ = sf.read(p); refc[tag] = PR.analyse(y.mean(1) if y.ndim > 1 else y, ps.get("sweep"))
         return refc[tag]
-    def resolve(v, meas, side):
-        """(value, text) of one bound; side +1 widens up (a max), -1 down (a min)"""
+    def vs_meas(k):
+        s_ = k[3:] if len(k) > 3 and k[0] == "P" and k[1].isdigit() and k[2] == "_" else k
+        PR.parse_key("x_max")   # (fills PR.MEASURES)
+        if s_ not in PR.MEASURES: raise KeyError(f"'vs' names no measure: {k!r}")
+        return s_
+    def bound(v, meas, side, r):
+        """(value, text) of one bound at one point (analysis r); side +1 widens up (a max), -1 down (a min). Forms: a number, a
+        reference tag, {"ref", "margin_db"}, or (2026-11-29, UH-20) {"vs": key, "log_x", "points": [[x, limit]] | {"refs": [tags],
+        "offset_db"}, "clamp_max" | "clamp_min", "clamp_below_x"}: a limit that depends on another measure at the same point"""
         if isinstance(v, (int, float)): return float(v), f"{v:g}"
+        if isinstance(v, dict) and "vs" in v:
+            vm = vs_meas(v["vs"]); x0 = float(r[vm]); lg = bool(v.get("log_x", False))
+            P_ = v["points"]
+            if isinstance(P_, dict):
+                rp = []
+                for tag in P_["refs"]:
+                    rr_ = ref(tag)
+                    if rr_ is None: raise KeyError(f"no reference render p_{tag}.wav in {refs_dir}")
+                    rp.append((float(rr_[vm]), float(rr_[meas]) + float(P_.get("offset_db", 0.0)), tag))
+                src = ", ".join(f"{t} ({a:.2f}, {b_:.1f})" for a, b_, t in rp); P2 = [(a, b_) for a, b_, _ in rp]
+            else:
+                P2 = [(float(a), float(b_)) for a, b_ in P_]; src = ", ".join(f"({a:g}, {b_:g})" for a, b_ in P2)
+            P2.sort(); xs = np.array([a for a, _ in P2]); ys = np.array([b_ for _, b_ in P2])
+            f = (lambda q: np.log(max(q, 1e-12))) if lg else (lambda q: q)
+            y = float(np.interp(f(x0), [f(a) for a in xs], ys)); cl = ""
+            if "clamp_below_x" in v and x0 <= float(v["clamp_below_x"]):
+                if side > 0 and "clamp_max" in v and y > v["clamp_max"]: y = float(v["clamp_max"]); cl = f", clamped to {v['clamp_max']:g} at {v['vs']} <= {v['clamp_below_x']:g}"
+                if side < 0 and "clamp_min" in v and y < v["clamp_min"]: y = float(v["clamp_min"]); cl = f", clamped to {v['clamp_min']:g} at {v['vs']} <= {v['clamp_below_x']:g}"
+            return y, f"{y:.1f} (at {vm} {x0:.2f} on the line through {src}{', log x' if lg else ''}{cl})"
         tag, m = (v, 0.0) if isinstance(v, str) else (v["ref"], float(v.get("margin_db", 0.0)))
-        r = ref(tag)
-        if r is None: raise KeyError(f"no reference render p_{tag}.wav in {refs_dir}")
-        return r[meas] + side * m, f"{r[meas] + side * m:.1f} ({tag} {r[meas]:.1f}{f' {side * m:+g}' if m else ''})"
-    def judge(vals, key, lim):
-        """(ok, text) for one key over [(where, analysis)]"""
+        r_ = ref(tag)
+        if r_ is None: raise KeyError(f"no reference render p_{tag}.wav in {refs_dir}")
+        return r_[meas] + side * m, f"{r_[meas] + side * m:.1f} ({tag} {r_[meas]:.1f}{f' {side * m:+g}' if m else ''})"
+    def bound_at(lim, lim_hi, hi, meas, side, r, kn):
+        """the bound at a point: the block's, or (limits_hi) interpolated along hi["knob"] (its full value: fixed, base and the
+        point's knobs) from the block's at hi["from"] to limits_hi's at hi["to"], flat past either end"""
+        b0, t0 = bound(lim, meas, side, r)
+        if lim_hi is None: return b0, t0
+        b1, t1 = bound(lim_hi, meas, side, r); kv = float({**amp.s.get("fixed", {}), **amp.s["base"], **kn}.get(hi["knob"], 0.0))
+        fr_ = float(np.clip((kv - hi["from"]) / (hi["to"] - hi["from"]), 0.0, 1.0)); b = b0 + fr_ * (b1 - b0)
+        return b, (t0 if fr_ == 0 else t1 if fr_ == 1 else f"{b:.1f} ({fr_:.2f} of the way from {t0} to {t1} at {hi['knob']} {kv:g})")
+    def judge(vals, key, lim, lim_hi=None, hi=None):
+        """(ok, text) for one key over [(where, analysis, knobs)]"""
         pk = PR.parse_key(key)
         if key.startswith("compression") and key.endswith("_db"):
             return False, f"{key!r} is ambiguous (compression is signed: 0 linear, negative compressed): write compression_<L>_between [most, least compressed]"
         if pk is None: return False, f"unknown limit key {key!r} (pristine.parse_key)"
-        meas, op = pk
+        meas, op = pk; bad = []; texts = []
         try:
-            if op == "between":
-                (lo, tl), (hi, th) = resolve(lim[0], meas, -1), resolve(lim[1], meas, +1)
-                if lo > hi: (lo, tl), (hi, th) = (hi, th), (lo, tl)
-                bad = [(w, r[meas]) for w, r in vals if not lo <= r[meas] <= hi]; ltxt = f"between {tl} and {th}"
-            else:
-                (b, tb) = resolve(lim, meas, +1 if op == "max" else -1)
-                bad = [(w, r[meas]) for w, r in vals if (r[meas] > b if op == "max" else r[meas] < b)]; ltxt = f"{'at most' if op == 'max' else 'at least'} {tb}"
+            for w, r, kn in vals:
+                if op == "between":
+                    (lo, tl), (hi_, th) = (bound_at(lim[0], lim_hi[0] if lim_hi else None, hi, meas, -1, r, kn),
+                                           bound_at(lim[1], lim_hi[1] if lim_hi else None, hi, meas, +1, r, kn))
+                    if lo > hi_: (lo, tl), (hi_, th) = (hi_, th), (lo, tl)
+                    ok_ = lo <= r[meas] <= hi_; t_ = f"between {tl} and {th}"
+                else:
+                    b, tb = bound_at(lim, lim_hi, hi, meas, +1 if op == "max" else -1, r, kn)
+                    ok_ = (r[meas] <= b + 1e-9) if op == "max" else (r[meas] >= b - 1e-9); t_ = f"{'at most' if op == 'max' else 'at least'} {tb}"
+                texts.append((w, t_))
+                if not ok_: bad.append((w, r[meas], t_))
         except KeyError as e:
-            return False, f"[reference missing] {e}"
-        ws = sorted(vals, key=lambda t: t[1][meas]); lo_, hi_ = ws[0], ws[-1]
-        span = f"{lo_[1][meas]:.1f} ({lo_[0]}) .. {hi_[1][meas]:.1f} ({hi_[0]})" if len(vals) > 1 else f"{vals[0][1][meas]:.1f}"
-        return not bad, (f"{len(bad)} of {len(vals)} outside: " + ", ".join(f"{w} {v:.1f}" for w, v in bad[:6]) + "; " if bad else "") + f"{meas} {span}, limit {ltxt}"
+            return False, f"[reference missing or malformed limit] {e}"
+        ws = sorted(vals, key=lambda t: t[1][meas]); lo_, hi2 = ws[0], ws[-1]
+        span = f"{lo_[1][meas]:.1f} ({lo_[0]}) .. {hi2[1][meas]:.1f} ({hi2[0]})" if len(vals) > 1 else f"{vals[0][1][meas]:.1f}"
+        same = len({t for _, t in texts}) == 1
+        ltxt = texts[0][1] if same else "per point (" + "; ".join(f"{w}: {t}" for w, t in texts[:4]) + ("; ..." if len(texts) > 4 else "") + ")"
+        return not bad, (f"{len(bad)} of {len(vals)} outside: " + ", ".join(f"{w} {v:.1f} ({t})" if not same else f"{w} {v:.1f}" for w, v, t in bad[:6]) + "; " if bad else "") + f"{meas} {span}, limit {ltxt}"
     jobs = []
     for bn, b in ps.items():
         if bn.startswith("_") or not isinstance(b, dict): continue
@@ -2618,21 +2704,78 @@ def t_pristine(amp, R, pool, quick):
         return k, (PR.analyse(y, ps.get("sweep")) if np.all(np.isfinite(y)) else None)
     res = dict(pool.map(run, keys.items()))
     for bn, b, pts, subs in jobs:
-        vals = [(w, res[json.dumps(kn, sort_keys=True)]) for w, kn in pts]
-        nan = [w for w, r in vals if r is None]; vals = [(w, r) for w, r in vals if r is not None]
+        vals = [(w, res[json.dumps(kn, sort_keys=True)], kn) for w, kn in pts]
+        nan = [w for w, r, _ in vals if r is None]; vals = [(w, r, kn) for w, r, kn in vals if r is not None]
         if nan: R.check("pristine", f"{bn}: output", False, f"NaN/Inf at {', '.join(nan)}")
         rtag = b.get("ref"); rr = ref(rtag) if rtag else None
+        where = 'grid ' + b['grid']['knob'] + ' ' + str(b['grid']['from']) + '-' + str(b['grid']['to']) if 'grid' in b else pts[0][0] if pts else '?'
+        # (2026-11-29, UH-20) limits_hi {"knob", "from", "to", "limits"}: each key's limit interpolated from the block's at "from"
+        # to limits_hi's at "to" along the knob's full value, flat past both; a limits_hi key the block lacks is a FAIL
+        hi = b.get("limits_hi"); hl = {}
+        if hi is not None:
+            if not (isinstance(hi, dict) and all(k in hi for k in ("knob", "from", "to", "limits")) and hi["to"] > hi["from"]):
+                R.check("pristine", f"{bn} ({where}): limits_hi", False, "malformed limits_hi: needs knob, from < to and limits"); hi = None
+            else:
+                hl = {k: v for k, v in hi["limits"].items() if not k.startswith("_")}
+                for k in hl:
+                    if k not in b.get("limits", {}): R.check("pristine", f"{bn} ({where}): limits_hi {k}", False, f"limits_hi key {k!r} has no limit in the block to interpolate from")
         for key, lim in b.get("limits", {}).items():
             if key.startswith("_") or not vals: continue
-            ok, t = judge(vals, key, lim); pk = PR.parse_key(key)
+            ok, t = judge(vals, key, lim, hl.get(key) if hi else None, hi); pk = PR.parse_key(key)
             if rr and pk: t += f"; {rtag} {rr[pk[0]]:.1f}"
-            R.check("pristine", f"{bn} ({'grid ' + b['grid']['knob'] + ' ' + str(b['grid']['from']) + '-' + str(b['grid']['to']) if 'grid' in b else pts[0][0] if pts else '?'}): {key}", ok, t)
+            R.check("pristine", f"{bn} ({where}): {key}", ok, t)
         for sn, s in subs.items():
             r = res[json.dumps(s["point"], sort_keys=True)]; w = ", ".join(f"{k} {v:g}" for k, v in s["point"].items())
             if r is None: R.check("pristine", f"{bn} {sn} ({w})", False, "NaN/Inf in the output"); continue
             for key, lim in s.items():
                 if key in ("point",) or key.startswith("_"): continue
-                ok, t = judge([(w, r)], key, lim); R.check("pristine", f"{bn} {sn} ({w}): {key}", ok, t)
+                ok, t = judge([(w, r, s["point"])], key, lim); R.check("pristine", f"{bn} {sn} ({w}): {key}", ok, t)
+
+def pristine_limits_selftest(verbose=True):
+    """(2026-11-29) pristine's limits_hi and the "vs" form on a linear mock (sustain x1.0 everywhere): limits_hi at both ends,
+    the midpoint and past "to", the knob's full value from the base, a limits_hi key the block lacks (FAIL), the vs line in
+    log x, its clamp, and its reference-derived points. Returns the number of failures."""
+    PR = _pristine_mod(); fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    try: PR.make()
+    except FileNotFoundError as e:
+        if verbose: print(f"  SKIP  pristine limits: {e}")
+        return 0
+    class Mock:
+        def __init__(s, ps): s.s = {"base": {"master": 7.0}, "fixed": {}, "pristine": ps, "gain_knobs": ["master"]}
+        def render(s, x, kn, cab=False, **k): return 0.5 * np.asarray(x, float)
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    import io, contextlib
+    def rows(ps):
+        Rp = Report()
+        with contextlib.redirect_stdout(io.StringIO()): t_pristine(Mock(ps), Rp, Pool(), True)
+        return {r["case"]: r for r in Rp.rows}
+    hi = {"knob": "master", "from": 6, "to": 8, "limits": {"sustain_max": 2.5}}
+    r = rows({"lead": {"grid": {"knob": "master", "from": 5, "to": 9, "step": 1}, "limits": {"sustain_max": 0.5}, "limits_hi": hi},
+              "base": {"knobs": {}, "limits": {"sustain_max": 0.5}, "limits_hi": hi},
+              "bad": {"knobs": {}, "limits": {"sustain_max": 9}, "limits_hi": dict(hi, limits={"sustain_min": 0})},
+              "vs": {"knobs": {}, "limits": {"sustain_max": {"vs": "P4_sustain", "log_x": True, "points": [[0.5, 0.0], [2, 3.0]]}}},
+              "vs_clamp": {"knobs": {}, "limits": {"sustain_max": {"vs": "P4_sustain", "log_x": True, "points": [[0.5, 0.0], [2, 3.0]], "clamp_max": 0.5, "clamp_below_x": 1.4}}},
+              "vs_refs": {"knobs": {}, "limits": {"sustain_max": {"vs": "P4_sustain", "log_x": True, "points": {"refs": ["john", "slo_punch54"], "offset_db": 0.5}}}}})
+    g = next((v for k, v in r.items() if k.startswith("lead") and k.endswith("sustain_max")), None)
+    gd = g["detail"] if g else ""
+    chk("limits_hi along the grid", g and g["status"] == "FAIL" and "2 of 5 outside" in gd and "master 5 " in gd and "master 6 " in gd and "0.50 of the way" in gd,
+        gd[:230])
+    b = next((v for k, v in r.items() if k.startswith("base") and k.endswith("sustain_max")), None)
+    chk("limits_hi at the base's value", b and b["status"] == "PASS" and "0.50 of the way" in b["detail"], b["detail"][:160] if b else "no row")
+    m = next((v for k, v in r.items() if "limits_hi sustain_min" in k), None)
+    chk("a limits_hi key the block lacks", m is not None and m["status"] == "FAIL", (m["detail"] if m else "no row"))
+    v = next((x for k, x in r.items() if k.startswith("vs (") and k.endswith("sustain_max")), None)
+    chk("vs, log x", v and v["status"] == "PASS" and "at most 1.5" in v["detail"], v["detail"][:160] if v else "no row")
+    c = next((x for k, x in r.items() if k.startswith("vs_clamp") and k.endswith("sustain_max")), None)
+    chk("vs, clamped", c and c["status"] == "FAIL" and "clamped to 0.5" in c["detail"], c["detail"][:160] if c else "no row")
+    f = next((x for k, x in r.items() if k.startswith("vs_refs") and k.endswith("sustain_max")), None)
+    if f and "reference missing" not in f["detail"]:
+        chk("vs, points from the references", f["status"] == "PASS" and "john (" in f["detail"] and "slo_punch54 (" in f["detail"], f["detail"][:200])
+    return fails
 
 def pristine_selftest(verbose=True):
     """the pristine measures on known cases (see CHANGELOG 2026-11-29); returns the number of failures"""
@@ -3065,7 +3208,7 @@ TESTS["capture_fit"] = t_capture_fit
 
 def main():
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + level_switches_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest()
         try:
             import peaq
         except ImportError:

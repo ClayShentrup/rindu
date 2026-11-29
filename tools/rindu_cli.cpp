@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include <map>
@@ -105,7 +106,9 @@ int main(int argc, char** argv) {
     std::vector<char*> av = {argv[0], argv[1], argv[2]}; av.insert(av.end(), fixed.begin(), fixed.end());
     rnd::Params p = parse((int)av.size(), av.data(), 3);
     rnd::Engine e; e.setParams(p); e.prepare(sr);
-    const size_t tail = (size_t)(sr * 6);
+    // the 6 s tail after the input (RINDU_CLI_TAIL=seconds sets it: a caller that keeps only the input's length, as the sanity
+    // suite's renders and tools/clip_calibrate.py do, may set 0)
+    const char* tenv = std::getenv("RINDU_CLI_TAIL"); const size_t tail = (size_t)(sr * (tenv ? std::max(0.0, std::atof(tenv)) : 6.0));
     std::vector<float> L(x.size() + tail), R(x.size() + tail);
     if (block) {   // as processBlock: the moves due by this block's start, the parameters set, the block rendered
         std::vector<char> done(moves.size(), 0); std::vector<float> in((size_t)block);

@@ -25,9 +25,6 @@
 #ifndef RND_REFERENCE
 #define RND_REFERENCE 0
 #endif
-#ifndef RND_LOOP_OS
-#define RND_LOOP_OS 1
-#endif
 
 
 // ---------------------------------------------------------------- profiling (tools/rindu_bench built with -DRND_PROFILE=1)
@@ -1042,7 +1039,7 @@ public:
         OS = std::min(kMaxOS, os > 0 ? os : kFixedOS > 0 ? kFixedOS : rsd::supportedFactor(std::max(1, (int)std::ceil(kInnerMin / sampleRate - 1e-9))));
         fs = sampleRate; FSI = fs * OS;
         ovs.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard, sub); OS = ovs.os; FSI = fs * OS;
-        FSL = FSI * LOS; lup.prepare(LOS); ldn.prepare(LOS);
+        FSL = FSI;
         aSm = 1 - std::exp(-1 / (0.005 * fs)); pedStep = 1 / (0.010 * FSI); aGlRs = 1 - std::exp(-1 / (0.02 * FSI)); fbStep = 1 / (0.010 * FSL); aFbC = 1 - std::exp(-1 / (0.0005 * FSL)); chStep = 1 / (0.020 * fs);
         swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
@@ -1113,7 +1110,7 @@ public:
     }
     // the inner rate's states (the pedal, the amp, the cab's inner-rate filters) at rest
     void resetInner() {
-        ovs.reset(); lup.reset(); ldn.reset();
+        ovs.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
         sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
@@ -1315,8 +1312,7 @@ private:
     // Glass takes its feedback from the speaker, so its pickoff gains the same 16.5 dB and the loop gain is unchanged.
     static constexpr double kLM = 0.15 * 0.28 / 0.18, kFbA = kLtpA / kLM * (2.137 / kGainPP);   // Glass: the v2.0 loop gain, kept
     Params p;
-    double fs = 48000, FSI = 384000, FSL = 384000;   // FSL: the loop's rate (LOS x FSI)
-    int LOS = RND_LOOP_OS; rsd::Upsampler lup; rsd::Downsampler ldn;
+    double fs = 48000, FSI = 384000, FSL = 384000;   // FSL: the Glass loop's rate (the inner rate)
     Oversampling ovs;
     jk::CSStage v1; jk::GainFollower tb; JPair pi, pp; CoupledGate ga, gb;
     jk::Network<3> vol; jk::Network<7> stack; jk::Network<3> spk; jk::Network<2> fbN;
@@ -1533,11 +1529,8 @@ private:
         if (probe) probe[3] = st;
         const double vg = mixHP.process(st * masS * kMix * glMkB);
         RND_LAP(STACK);
-        // the loop (phase inverter -> power pair -> LM3886 -> speaker -> Glass) at LOS times the inner rate (RND_LOOP_OS,
-        // prototype), its resamplers outside it, so the loop keeps no delay
-        double vs;
-        if (LOS == 1) vs = loop(vg);
-        else { double a[rsd::kMaxOversampling], b[rsd::kMaxOversampling]; lup.process(vg, a); for (int j = 0; j < LOS; ++j) b[j] = loop(a[j]); vs = ldn.process(b); }
+        // the loop (phase inverter -> power pair -> LM3886 -> speaker -> Glass)
+        const double vs = loop(vg);
 #if RND_REFERENCE
         const double out = cab(vs);
         RND_LAP(CAB);

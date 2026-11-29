@@ -556,7 +556,13 @@
      "master": 4
     }
    }
-  ]
+  ],
+  "loudness_dis": {
+   "seconds": 20,
+   "mean_tol_lu": 0.3,
+   "each_tol_lu": 1.0,
+   "_note": "the lead's ruling (2026-11-29): Clip's loudness on Clay's four DIs (the web-recordings, each one's loudest 20 s); the synthetic DI's and the puzzle phrase's loudness are WARN diagnostics"
+  }
  },
  "stereo_input": {
   "arg": "stereo_in=1"
@@ -571,6 +577,11 @@
    "knob": "drive",
    "from": 3,
    "to": 0
+  },
+  {
+   "knob": "drive",
+   "from": 0,
+   "to": 10
   },
   {
    "knob": "drive",

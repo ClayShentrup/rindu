@@ -9,7 +9,9 @@ change passes when, for every signal and setting:
   tone       each third-octave band from 50 Hz to 20 kHz is within 0.5 dB of the reference, in each channel (to 20 kHz:
              a cab moved to the base rate passed to 8 kHz but was up to 1 dB bright at 16-20 kHz, and was heard)
   loudness   integrated loudness is within 0.2 LU
-  aliasing   (round 3) on 880, 1318, 1760 and 2637 Hz tones at 0.3 through the hot corners, cab on: no aliased line above
+  aliasing   (2026-11-29, the master's) each DI's render against the reference engine's (--ref-cli): music NMR (perceptual
+             .music_alias_nmr, amp_sanity's alias_music measure) at most music_nmr_db (0 dB); the tone rows below are WARN diagnostics
+             (round 3) on 880, 1318, 1760 and 2637 Hz tones at 0.3 through the hot corners, cab on: no aliased line above
              its masked threshold (perceptual.alias_audibility, the masking model amp_sanity's alias_masked gates on; no
              corner exempt: no point exceptions); the exact off-harmonic share and amp_sanity's old measure are reported
   difference (round 3) PEAQ (ITU-R BS.1387 basic version, peaq.py) of each DI's render against the reference engine's
@@ -40,8 +42,8 @@ import peaq  # noqa: E402
 
 REF = os.path.join(ROOT, "tests", "reference")
 SR = 48000
-TOL = {"band_db": 0.5, "lufs": 0.2, "alias_audible_db": amp_sanity.LIMITS.get("alias_audible_db", 0.0), "nmr_db": -10.0, "rdf": 0.01}
-TIGHT = {"band_db": 0.01, "lufs": 0.01, "alias_audible_db": amp_sanity.LIMITS.get("alias_audible_db", 0.0), "nmr_db": -30.0, "rdf": 0.0}
+TOL = {"band_db": 0.5, "lufs": 0.2, "alias_audible_db": amp_sanity.LIMITS.get("alias_audible_db", 0.0), "nmr_db": -10.0, "rdf": 0.01, "music_nmr_db": amp_sanity.LIMITS.get("alias_music_db", 0.0)}
+TIGHT = {"band_db": 0.01, "lufs": 0.01, "alias_audible_db": amp_sanity.LIMITS.get("alias_audible_db", 0.0), "nmr_db": -30.0, "rdf": 0.0, "music_nmr_db": amp_sanity.LIMITS.get("alias_music_db", 0.0)}
 ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz (the top octave too: a +1 dB
                                                   # rise at 16-20 kHz was heard as lower fidelity in a blind A/B)
@@ -185,6 +187,7 @@ def measure(render, pool, ref_render=None):
                 for c in range(y.shape[1]):
                     oy, mv = peaq.basic(r[:, c], y[:, c]); orr, _ = peaq.basic(r[:, c], r[:, c]); o.append((oy - orr, mv["TotalNMRB"], mv["RelDistFramesB"]))
                 m["odg_drop"] = float(-min(v[0] for v in o)); m["nmr"] = float(max(v[1] for v in o)); m["rdf"] = float(max(v[2] for v in o))
+                m["music_nmr"] = float(max(perceptual.music_alias_nmr(y[:, c], r[:, c], SR)["G"] for c in range(y.shape[1])))
         return j, m
     tone = {}
     for j, m in pool.map(one, jobs):
@@ -236,20 +239,22 @@ def main():
             extra = f", residual {res[(s, n)][0]:.1f} dB ({res[(s, n)][1]:.1f} dB time-aligned)" if (s, n) in res else ""
             line = f"  {'PASS' if ok else 'FAIL'}  {s} / {n}: bands within {db.max():.3f} dB (worst {BANDS[i[1]]:.0f} Hz ch{i[0] + 1}), loudness {m['lufs'] - r['lufs']:+.3f} LU{extra}"
             print(line); rows.append({"signal": s, "setting": n, "ok": bool(ok), "band_db": float(db.max()), "lufs": m["lufs"] - r["lufs"], "residual_db": res.get((s, n), (None, None))[0], "aligned_residual_db": res.get((s, n), (None, None))[1]})
-    print(f"\naliasing: no aliased line over its masked threshold (limit {tol['alias_audible_db']:+.0f} dB, every corner); exact share and amp_sanity's measure reported")
+    print(f"\naliasing on tones (diagnostic, WARN over {tol['alias_audible_db']:+.0f} dB; the gate is the DIs' music NMR below); exact share and amp_sanity's measure reported")
     for n in al:
         for f in al[n]:
             m = al[n][f]; r = ref["alias"].get(n, {}).get(f, {})
-            ok = m["masked"] <= tol["alias_audible_db"]; fails += not ok
-            print(f"  {'PASS' if ok else 'FAIL'}  {n}, {f} Hz: masked margin {m['masked']:+.1f} dB (32x {r.get('masked', float('nan')):+.1f}), exact {m['exact']:.1f} dB (32x {r.get('exact', float('nan')):.1f}), amp_sanity {m['sanity']:.1f} dB")
+            ok = m["masked"] <= tol["alias_audible_db"]
+            print(f"  {'PASS' if ok else 'WARN'}  {n}, {f} Hz: masked margin {m['masked']:+.1f} dB (32x {r.get('masked', float('nan')):+.1f}), exact {m['exact']:.1f} dB (32x {r.get('exact', float('nan')):.1f}), amp_sanity {m['sanity']:.1f} dB")
             rows.append({"alias": n, "f": f, "ok": bool(ok), "masked": m["masked"], "exact": m["exact"], "sanity": m["sanity"], "ref": r})
     pq = {(s_, n): (tone[s_][n]["odg_drop"], tone[s_][n]["nmr"], tone[s_][n]["rdf"]) for s_ in tone for n in tone[s_] if "odg_drop" in tone[s_][n]}
     if pq:
         print(f"\ndifference audibility (PEAQ basic, each DI against the reference engine's render: Total NMR at most {tol['nmr_db']} dB, "
               f"distorted frames at most {tol['rdf']:.0%}; the ODG drop is reported, not gated)")
         for (s_, n), (d, nmr, rdf) in pq.items():
-            ok = nmr <= tol["nmr_db"] and rdf <= tol["rdf"]; fails += not ok
-            print(f"  {'PASS' if ok else 'FAIL'}  {s_} / {n}: Total NMR {nmr:.1f} dB, distorted frames {rdf:.1%}, ODG drop {d:+.3f} (information)")
+            mn = tone[s_][n].get("music_nmr")
+            ok = nmr <= tol["nmr_db"] and rdf <= tol["rdf"] and (mn is None or mn <= tol["music_nmr_db"]); fails += not ok
+            print(f"  {'PASS' if ok else 'FAIL'}  {s_} / {n}: Total NMR {nmr:.1f} dB, distorted frames {rdf:.1%}, "
+                  + (f"music NMR (aliasing gate) {mn:+.1f} dB (limit {tol['music_nmr_db']:+.0f}), " if mn is not None else "") + f"ODG drop {d:+.3f} (information)")
             rows.append({"peaq": s_, "setting": n, "ok": bool(ok), "odg_drop": d, "nmr": nmr, "rdf": rdf})
     else:
         print("\ndifference audibility: not measured (needs --ref-cli, the reference engine, to render the waveforms PEAQ compares)")
