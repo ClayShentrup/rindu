@@ -923,19 +923,27 @@ struct Pedal {
     static constexpr double kVdd = 9.0, kBias = 4.5;
     static const StageTable& buf() { static const StageTable t(kVdd, -1, 0, 10e3, -4.0, 13.0); return t; }
     static const StageTable& od() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0); return t; }
+    // the overdrive's second stage: 390R under its source (470R in the first stage), making up the 0.9 dB its gate's 10k stopper
+    // now divides against the 100k leak (below)
+    static const StageTable& od2() { static const StageTable t(kVdd, 15e3, 390, 10e3, -14.0, 3.0); return t; }
     static const StageTable& fz() { static const StageTable t(kVdd, 33e3, 0, 10e3, -14.0, 3.0); return t; }   // (2.2: 33k, was 15k)
     static const StageTable& outF() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0); return t; }   // the output followers
     CoupledGate gA, gF, odB, fzB; OnePole inHP, odLP, fzLP, odDC, fzDC, dLeg;
     double sAF = 0, fzDiv = 0.18, fzDivT = 0.18, fzMake = 4, fzMakeT = 4, fs = 384000, a = 0.1, blend = 0, level = 0.1, sA = 0, sB = 0, sF = 0, bufRest = 0;
     double aT = 0.1, blendT = 0, levelT = 0.1, kS = 2.6e-4;   // the knobs' targets; a, blend and level glide to them (10 ms)
     bool odRun = false, fzRun = false;
-    const StageTable *tBuf = &buf(), *tOd = &od(), *tFz = &fz(), *tOut = &outF();   // (no static-guard check per call)
+    const StageTable *tBuf = &buf(), *tOd = &od(), *tOd2 = &od2(), *tFz = &fz(), *tOut = &outF();   // (no static-guard check per call)
     Adaa aOd1, aOd2, aFz, aOo, aFo, aF1;   // the stages' antialiasing state (the input buffer stays clean: none)
     double* probe = nullptr;   // verification: the nodes hardware/verify/verify_drive.py compares
     void prepare(double s) {
         fs = s;
         for (auto* g : {&gA, &gF, &odB, &fzB}) { g->Rg = 1e6; g->Vb = 0; }
-        gA.C = 1e-9; gF.C = 1e-9; odB.C = 3.3e-9; fzB.C = 1e-9;
+        // (2.2, the lead's ruling) the overdrive's second gate: 27n into 100k (3.3n into 1M before; the same 48 Hz corner). A
+        // conducting gate charges its coupling capacitor through the 10k stopper and the leak lets it go: at 1M the bias shifted
+        // ten times further, and a hard pick at Drive 10 then dipped up to 3.6 dB under the amp's static curve 20-60 ms on,
+        // deeper than TS808-into-amp captures do on the same picks (the sanity suite's onset_duck cap)
+        odB.Rg = 100e3;
+        gA.C = 1e-9; gF.C = 1e-9; odB.C = 27e-9; fzB.C = 1e-9;
         odB.Rs = 10e3 + 800;   // the stopper and the follower's own output resistance
         fzB.Rs = 10e3;         // the stopper, driven by the TL072 inverter
         gF.Rs = 10e3 + 82e3 * fzBottom(0) / (82e3 + fzBottom(0));   // the stopper and the fuzz divider's source resistance (set() moves it)
@@ -955,7 +963,7 @@ struct Pedal {
         double vs; od()(0, vs); sA = vs; a = aT; blend = blendT; level = levelT; fzDiv = fzDivT; fzMake = fzMakeT; restOd(); restFz(); odRun = fzRun = false;
     }
     // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
-    void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); odB.vc = od().rest; od()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od().rest; odDC.x1 = outF()(od().rest, vs); odDC.y1 = 0; }
+    void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); odB.vc = od().rest; od2()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od2().rest; odDC.x1 = outF()(od2().rest, vs); odDC.y1 = 0; }
     void restFz() { double vs; aF1.reset(); gF.reset(); od()(0, vs); sAF = vs; aFz.reset(); aFo.reset(); fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
     // (2.2, second pass) the overdrive's low-pass after its second stage: 820R plus a second gang of the Drive pot (10k lin)
     // into 4.7n, with the follower's 800R: 21 kHz at the bottom of the knob, 2.9 kHz at the top (3.1 kHz before). With the
@@ -1014,7 +1022,7 @@ struct Pedal {
         // a path whose share of the blend is nil (Fuzz at 0 or 10) is not computed: its followers keep it from loading the other
         const bool useOd = blend < 0.995 || blendT < 0.995, useFz = blend > 0.005 || blendT > 0.005;
         if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
-        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd->adaa(g2o, aOd2, sB)); o = odDC.process(tOut->adaa(lo, aOo, z)); }
+        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd2->adaa(g2o, aOd2, sB)); o = odDC.process(tOut->adaa(lo, aOo, z)); }
         if (useFz) { const double yf1 = tOd->adaa(gF.tickTable(fzDiv * b, sAF), aF1, sAF); g2f = fzB.tickTable(2 * od().rest - yf1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOut->adaa(lf, aFo, z)); }
         const double out = level * ((1 - blend) * o - blend * fzMake * f);
         if (probe) { probe[0] = y1; probe[1] = lo; probe[2] = lf; probe[3] = out; probe[4] = g1; probe[5] = g2o; probe[6] = g2f; }
