@@ -923,11 +923,12 @@ struct Pedal {
     static constexpr double kVdd = 9.0, kBias = 4.5;
     static const StageTable& buf() { static const StageTable t(kVdd, -1, 0, 10e3, -4.0, 13.0); return t; }
     static const StageTable& od() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0); return t; }
-    // the overdrive's second stage: 300R under its source (470R in the first stage), making up the 0.9 dB its gate's 10k stopper
-    // now divides against the 100k leak (below), and holding the pedal at its lowest level with bypass: with 390R the switch-in
-    // at Drive 0.1 read -0.54 LU at the base (the suite's floor -0.5); 300R: -0.31 to +0.29 LU over the suite's contexts
-    // (scratchpad rsq.py), Drive 5's medium THD within 0.5 dB of the 1M design (below 300R it jumps: +1.8 dB at 270R)
-    static const StageTable& od2() { static const StageTable t(kVdd, 15e3, 300, 10e3, -14.0, 3.0); return t; }
+    // the overdrive's second stage: 330R under its source (470R in the first stage), making up the 0.9 dB its gate's 10k stopper
+    // now divides against the 100k leak (below), and holding the pedal at its lowest level with bypass. Between two of the
+    // sanity suite's rules (scratchpad rsq.py, d6q.py): with 390R the switch-in at Drive 0.1 read -0.54 LU at the base (its floor
+    // -0.5); with 300R the brief's "overdrive arriving" at Drive 6 read 9.6% at -18 dBFS (at most 8% + 1 dB). 330R, with the bass restored after
+    // the stages (below): -0.19 to +0.44 LU, and 7.6%
+    static const StageTable& od2() { static const StageTable t(kVdd, 15e3, 330, 10e3, -14.0, 3.0); return t; }
     static const StageTable& fz() { static const StageTable t(kVdd, 33e3, 0, 10e3, -14.0, 3.0); return t; }   // (2.2: 33k, was 15k)
     static const StageTable& outF() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0); return t; }   // the output followers
     CoupledGate gA, gF, odB, fzB; OnePole inHP, odLP, fzLP, odDC, fzDC, dLeg;
@@ -952,7 +953,7 @@ struct Pedal {
         for (auto* g : {&gA, &gF, &odB, &fzB}) g->build(fs);
         odB.buildTable(); fzB.buildTable();   // (gF: its source resistance moves with Drive: the exact solve, as gA)
         inHP.hp(1.6, fs);                                    // 1u into the Drive pot
-        dLeg.lp(1 / (2 * kPi * kDriveRtot * kDriveRbl / (kDriveRtot + kDriveRbl) * kDriveCb), fs);   // the Drive pot's bottom-leg capacitor
+        dLeg.lp(1 / (2 * kPi * kShelfR * kShelfC), fs);   // the bass restoration's low-pass (10k into 680n, 23.4 Hz)
         odLP.lp(1 / (2 * kPi * odR(0.0) * 4.7e-9), fs); fzLP.lp(1 / (2 * kPi * 10.8e3 * 6.8e-9), fs);
         odDC.hp(1.6, fs); fzDC.hp(1.6, fs);                  // 1u into the 100k blend pot
         double vs; bufRest = buf()(kBias, vs); kS = 1 - std::exp(-1 / (0.01 * fs));
@@ -965,7 +966,7 @@ struct Pedal {
         double vs; od()(0, vs); sA = vs; a = aT; blend = blendT; level = levelT; fzDiv = fzDivT; fzMake = fzMakeT; restOd(); restFz(); odRun = fzRun = false;
     }
     // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
-    void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); odB.vc = od().rest; od2()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od2().rest; odDC.x1 = outF()(od2().rest, vs); odDC.y1 = 0; }
+    void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); dLeg.reset(); odB.vc = od().rest; od2()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od2().rest; odDC.x1 = outF()(od2().rest, vs); odDC.y1 = 0; }
     void restFz() { double vs; aF1.reset(); gF.reset(); od()(0, vs); sAF = vs; aFz.reset(); aFo.reset(); fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
     // (2.2, second pass) the overdrive's low-pass after its second stage: 820R plus a second gang of the Drive pot (10k lin)
     // into 4.7n, with the follower's 800R: 21 kHz at the bottom of the knob, 2.9 kHz at the top (3.1 kHz before). With the
@@ -973,14 +974,17 @@ struct Pedal {
     // settings; overdrives darken as their gain comes up anyway
     static const rsd::AudioTaper& driveLaw() { static const rsd::AudioTaper t = expTaper(245.4); return t; }
     static double odR(double x) { return 800 + 820 + 10e3 * clampd(x, 0, 1); }
-    // (2.2, review) the Drive pot's bottom leg: 13.7k, then 68n to ground (1M across it, its DC path). The first stage's 1n
-    // into 1M is a 156 Hz high-pass that keeps the low strings from swamping the stages at high Drive, but at the bottom of the
-    // knob, the pedal nearly clean, it only thinned the lows (Drive 0 -> 0.1: 100 Hz -6 dB, the low E -8). With the wiper near
-    // the bottom (13.7k under 100k) the capacitor's rising impedance lifts the divide below 160 Hz by as much as the 1n cuts
-    // there (its zero, 1 / (2 pi 13.7k 68n) = 171 Hz, on the high-pass's pole), so the pedal's bottom is flat to 60 Hz (100 Hz
-    // -0.4 dB) and its new corner is the leg's pole, 23 Hz; as Drive comes up the wiper rises, the zero falls and the shelf
-    // fades (Drive 5: zero 119 Hz; 7.5: 51 Hz; 10: none), so the overdrive's bass tightens as its gain comes up, as before
-    static constexpr double kDriveRtot = 113.7e3, kDriveCb = 68e-9, kDriveRbl = 1e6, kDriveBleed = kDriveRbl / (kDriveRtot + kDriveRbl);
+    // (2.2, review) the bass the first stage's coupling takes off, put back after the clipping stages. The first stage's 1n into
+    // 1M is a 156 Hz high-pass that keeps the low strings from swamping the stages at high Drive, but at the bottom of the knob,
+    // the pedal nearly clean, it only thinned the lows (Drive 0 -> 0.1: 100 Hz -6 dB, the low E -8). The first fix lifted the
+    // divide below 160 Hz at the Drive pot's bottom leg (68n under 13.7k), ahead of the stages: the low strings then drove the
+    // J201s harder, and two-note chords came out 5-6 dB more intermodulated (the sanity suite's pedal check, -9.6 dB against its
+    // -14 at Drive 5, bright clean). Now, as overdrives do, the stages clip a tight low end and a low shelf after them restores
+    // it: the overdrive's output buffered into 10k and 680n (23.4 Hz), that low-passed copy added back by a TL072 summer through
+    // a Drive gang (a divider) at K = (1 - a) 0.898 / a times, a the Drive pot's divide: the same response the leg gave (x 6.6
+    // at the bottom of the knob, its zero on the high-pass's pole, flat to 60 Hz; fading as the wiper rises: Drive 5 zero 119
+    // Hz, 7.5 51 Hz, 10 none), so the tone at a given Drive is as before and only the chords' mush is gone
+    static constexpr double kShelfR = 10e3, kShelfC = 680e-9, kShelfBleed = 1e6 / (113.7e3 + 1e6);
     // (2.2, voicing) Drive's upper half: the overdrive arrived in the last three numbers (THD at -18 dBFS 2.5% at 6, 5.8 at 7,
     // 11 at 8); the pot's law is now read through this map (the lower half as it was, the push), so it comes in from 5 on:
     // about 4.5, 8.5, 13.5, 20 and 27% at 6, 7, 8, 9 and 10 (the overdrive's THD at -18 dBFS, base)
@@ -1016,15 +1020,14 @@ struct Pedal {
         double vs;
         a += kS * (aT - a); blend += kS * (blendT - blend); level += kS * (levelT - level); fzDiv += kS * (fzDivT - fzDiv); fzMake += kS * (fzMakeT - fzMake);
         const double b = inHP.process((*tBuf)(kBias + x, vs) - bufRest);
-        // the wiper: a b + (1 - a) vc, vc the bottom leg's capacitor voltage (exact for a gliding wiper too: the leg's current is
-        // (b - vc) / (rt + rb), and rt + rb is fixed)
-        const double g1 = gA.tickTable(a * b + (1 - a) * kDriveBleed * dLeg.process(b), sA), y1 = tOd->adaa(g1, aOd1, sA);
+        const double g1 = gA.tickTable(a * b, sA), y1 = tOd->adaa(g1, aOd1, sA);   // the wiper
         double o = 0, f = 0, lo = 0, lf = 0, g2o = 0, g2f = 0;
         double z;
         // a path whose share of the blend is nil (Fuzz at 0 or 10) is not computed: its followers keep it from loading the other
         const bool useOd = blend < 0.995 || blendT < 0.995, useFz = blend > 0.005 || blendT > 0.005;
         if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
-        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd2->adaa(g2o, aOd2, sB)); o = odDC.process(tOut->adaa(lo, aOo, z)); }
+        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd2->adaa(g2o, aOd2, sB)); o = odDC.process(tOut->adaa(lo, aOo, z));
+                     o += (1 - a) * kShelfBleed / a * dLeg.process(o); }   // the bass restored after the clipping (above)
         if (useFz) { const double yf1 = tOd->adaa(gF.tickTable(fzDiv * b, sAF), aF1, sAF); g2f = fzB.tickTable(2 * od().rest - yf1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOut->adaa(lf, aFo, z)); }
         const double out = level * ((1 - blend) * o - blend * fzMake * f);
         if (probe) { probe[0] = y1; probe[1] = lo; probe[2] = lf; probe[3] = out; probe[4] = g1; probe[5] = g2o; probe[6] = g2f; }

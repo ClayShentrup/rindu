@@ -29,7 +29,8 @@ def build_net(drive=5, fuzz=0, level=5, tend=1.0):
     x = clamp(drive / 10, 0, 1); t = expLaw(law11(DRIVEMAP, x), 245.4)   # the Drive pot's smooth law, 0.06 at half way, through the map (Rindu.h)
     rt, rb = 100e3 * (1 - t) + 1e-3, 13.7e3 + 100e3 * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, BLEND=clamp(fuzz / 10, 0, 1), RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
+    a = rb / (rt + rb); ksh = (1 - a) * (1e6 / (113.7e3 + 1e6)) / a   # the bass restoration's gain (Rindu.h, the shelf after the stages)
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, BLEND=clamp(fuzz / 10, 0, 1), RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
         net = net.replace(f"__{k}__", str(v))
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
 

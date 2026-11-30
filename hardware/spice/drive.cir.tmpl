@@ -12,13 +12,11 @@ CIN in g0 100n
 RG0 g0 b45 1Meg
 XJ0 vdd g0 s0 J201MX
 RS0 s0 0 10k
-* Drive: 1u -> 100k log pot over 13.7k, then 68n (1M across it) to ground; the wiper -> 10k stopper -> 1n -> gate A (1M to ground).
-* (2.2, review) the 68n lifts the divide below 160 Hz near the bottom of the knob, as much as the 1n cuts there (Rindu.h kDriveCb)
+* Drive: 1u -> 100k log pot over 13.7k to ground; the wiper -> 10k stopper -> 1n -> gate A (1M to ground). The bass the 1n
+* takes off is restored after the overdrive's stages (below: the shelf summer, Rindu.h kShelfR / kShelfC)
 CDR s0 dtop 1u
 RDT dtop dw __RT__
-RDB dw dcb __RB__
-CDB dcb 0 68n
-RDBL dcb 0 1Meg
+RDB dw 0 __RB__
 RSA dw xa 10k
 CA xa ga 1n
 RGA ga 0 1Meg
@@ -28,13 +26,13 @@ RDA vdd da 15k
 RSSA sa 0 470
 XJFA vdd da fa J201MX
 RFA fa 0 10k
-* overdrive: 10k -> 27n -> gate B (100k) -> the same stage again (300R source) -> 820R + Drive's second gang (10k lin, RLO2) + 4.7n
+* overdrive: 10k -> 27n -> gate B (100k) -> the same stage again (330R source) -> 820R + Drive's second gang (10k lin, RLO2) + 4.7n
 RSB fa xb 10k
 CB xb gb 27n
 RGB gb 0 100k
 XJB db gb sb J201MX
 RDB2 vdd db 15k
-RSSB sb 0 300
+RSSB sb 0 330
 XJFB vdd db fb J201MX
 RFB fb 0 10k
 RLO fb lo {820+__RLO2__}
@@ -75,7 +73,12 @@ CDO oo lod 1u
 RDO lod 0 100k
 CDF of lfd 1u
 RDF2 lfd 0 100k
-EOUT out 0 VALUE={__LEVEL__*((1-__BLEND__)*V(lod)-__BLEND__*__KFZ__*V(lfd))}
+* (2.2, review) the overdrive's bass restored after its stages: lod buffered (a TL072 half) into 10k and 680n (23.4 Hz); a
+* TL072 summer adds that low-passed copy back through a Drive gang (a divider), KSH = (1 - a) 0.898 / a, a the Drive pot's divide
+ESB lsb 0 lod 0 1
+RSH lsb lps 10k
+CSH lps 0 680n
+EOUT out 0 VALUE={__LEVEL__*((1-__BLEND__)*(V(lod)+__KSH__*V(lps))-__BLEND__*__KFZ__*V(lfd))}
 .options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control
