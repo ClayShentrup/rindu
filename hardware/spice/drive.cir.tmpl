@@ -28,13 +28,13 @@ RDA vdd da 15k
 RSSA sa 0 470
 XJFA vdd da fa J201MX
 RFA fa 0 10k
-* overdrive: 10k -> 27n -> gate B (100k) -> the same stage again (390R source) -> 820R + Drive's second gang (10k lin, RLO2) + 4.7n
+* overdrive: 10k -> 27n -> gate B (100k) -> the same stage again (300R source) -> 820R + Drive's second gang (10k lin, RLO2) + 4.7n
 RSB fa xb 10k
 CB xb gb 27n
 RGB gb 0 100k
 XJB db gb sb J201MX
 RDB2 vdd db 15k
-RSSB sb 0 390
+RSSB sb 0 300
 XJFB vdd db fb J201MX
 RFB fb 0 10k
 RLO fb lo {820+__RLO2__}

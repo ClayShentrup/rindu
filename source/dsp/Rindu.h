@@ -923,9 +923,11 @@ struct Pedal {
     static constexpr double kVdd = 9.0, kBias = 4.5;
     static const StageTable& buf() { static const StageTable t(kVdd, -1, 0, 10e3, -4.0, 13.0); return t; }
     static const StageTable& od() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0); return t; }
-    // the overdrive's second stage: 390R under its source (470R in the first stage), making up the 0.9 dB its gate's 10k stopper
-    // now divides against the 100k leak (below)
-    static const StageTable& od2() { static const StageTable t(kVdd, 15e3, 390, 10e3, -14.0, 3.0); return t; }
+    // the overdrive's second stage: 300R under its source (470R in the first stage), making up the 0.9 dB its gate's 10k stopper
+    // now divides against the 100k leak (below), and holding the pedal at its lowest level with bypass: with 390R the switch-in
+    // at Drive 0.1 read -0.54 LU at the base (the suite's floor -0.5); 300R: -0.31 to +0.29 LU over the suite's contexts
+    // (scratchpad rsq.py), Drive 5's medium THD within 0.5 dB of the 1M design (below 300R it jumps: +1.8 dB at 270R)
+    static const StageTable& od2() { static const StageTable t(kVdd, 15e3, 300, 10e3, -14.0, 3.0); return t; }
     static const StageTable& fz() { static const StageTable t(kVdd, 33e3, 0, 10e3, -14.0, 3.0); return t; }   // (2.2: 33k, was 15k)
     static const StageTable& outF() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0); return t; }   // the output followers
     CoupledGate gA, gF, odB, fzB; OnePole inHP, odLP, fzLP, odDC, fzDC, dLeg;
