@@ -187,7 +187,7 @@ The whole sound is in [`source/dsp/Rindu.h`](source/dsp/Rindu.h), with the JFET 
 
 ## Tests
 
-`ctest --test-dir build -C Release` runs [`tests/rindu_tests.cpp`](tests/rindu_tests.cpp), 99 checks, on every CI build for macOS and Windows:
+`ctest --test-dir build -C Release` runs [`tests/rindu_tests.cpp`](tests/rindu_tests.cpp), 107 checks, on every CI build for macOS and Windows:
 
 - **Goldens.** Fifteen input/output pairs (plucked strings through the amp, the pedal and the effects; one with Sag at 7) must match [`tests/golden`](tests/golden) to -100 dB, so any change to the sound fails.
 - **Convergence.** A 1 ppm change at the input must move the output by no more than -95 dB at eight settings. No JFET solve may run out of iterations anywhere in the suite.
@@ -195,6 +195,7 @@ The whole sound is in [`source/dsp/Rindu.h`](source/dsp/Rindu.h), with the JFET 
 - **Exact solvers.** J201 gate conduction, the LED strings, the drain and tail currents of both J201 pairs, and the state-space tone stack are checked against their exact equations.
 - **Knob moves.** Moving Treble, Body, Glass, Volume, Clip or Sag mid-note must not click, nor switching Sag in from 0 or back out to 0.
 - **Sag.** At 0 the rail stays exactly 24 V and the circuit is out; at 5 and 10 a hard note pulls it down, never below its 18.3 V floor; it recovers within half a second; more Sag lets a held note settle lower; turned back to 0 it switches out once the rail has recovered; the rail's steady state matches its equation; it droops within 12 ms of a load and recovers in 30 to 150 ms (measured: 7 and 104 ms).
+- **Swell.** At 44.1, 48, 96 and 192 kHz the engine reports 0.25 ms of latency in whole samples, and a pick into a ringing note is shut out: its first 3 ms come through 40 dB or more under Swell off.
 - **Denormals.** Silence after 20 s of it may cost no more than playing, with no flush-to-zero (the browser's WebAssembly has none): every effect, the pedal and Sag in.
 - **Rails.** With everything on 10 and hard plucks, the speaker voltage stays inside the LM3886's rails (under 80% of them).
 - **Stability.** The Glass feedback loop must settle after an impulse at every corner of Glass, Cut and Master.
