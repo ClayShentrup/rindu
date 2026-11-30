@@ -1204,6 +1204,7 @@ LIMITS.update({
     "cliff_ratio": 2.5,           # one knob unit's change over the knob's median per-unit change ...
     "cliff_floor_lu": 1.0, "cliff_floor_thd_db": 2.0, "cliff_floor_shape_db": 1.5,   # ... and above these floors: a cliff
     "cliff_max_lu": 3.0, "cliff_max_thd_db": 6.0,          # hard limits per unit, anywhere the amp is not near mute
+    "quarter_thd_floor_db": -60.0,   # (2026-11-29) the THD criterion counts only where a quarter's larger end THD is at least this
     "quarter_shape_db": 1.0, "quarter_thd_db": 2.0, "quarter_attack_db": 1.0,   # a quarter of any knob, in any context: one of these
     "quarter_level_db": 1.0,      # ... or, for a level or gain knob (level_knobs), this much loudness
     "dynamics_min_db": 6.0,       # output difference for a 15.6 dB pick difference
@@ -1399,6 +1400,142 @@ def quarter_floor(amp, k, cn):
     f = amp.s.get("quarter_floors", {}).get(k, {}).get(cn, {})
     return (float(f.get("shape_db", LIMITS["quarter_shape_db"])), float(f.get("thd_db", LIMITS["quarter_thd_db"])), float(f.get("attack_db", LIMITS["quarter_attack_db"])))
 
+QUARTER_SUSTAIN_DBS = 0.5   # (2026-11-29, ruled) quarters' sustain measure: the pluck's decay rate moves 0.5 dB/s (1 dB over its 2 s)
+QUARTER_COMP6_DB = 1.0      # ... and comp6: compression at -6 dBFS moves 1 dB
+
+def quarter_extra(amp, kn):
+    """(2026-11-29) the quarters' extra measures at a setting, AMP output (cab off), as pristine.py measures them: sustain, the
+    P4 pluck's decay rate (dB/s over 0.3-2.0 s: 196 Hz from -12 dBFS, decaying 10 dB/s), and comp6, the 220 Hz steps'
+    compression at -6 dBFS (jfet-pre/lead_targets.py's "comp")"""
+    PR = _pristine_mod(); t = np.arange(int(2.5 * SR)) / SR
+    pl = np.r_[np.zeros(int(0.3 * SR)), PR.a(-12) * 10 ** (-10 * t / 20) * np.sin(2 * np.pi * 196 * t), np.zeros(int(0.2 * SR))]
+    y = amp.render(pl, kn, cab=False)[int(0.3 * SR):int(2.8 * SR)]; FL_ = 480
+    e = 20 * np.log10(np.sqrt(np.convolve(y ** 2, np.ones(FL_) / FL_, "same"))[::FL_] + 1e-12); te = np.arange(len(e)) * FL_ / SR; m = (te > 0.3) & (te < 2.0)
+    rate = float(np.polyfit(te[m], e[m], 1)[0])
+    st = np.zeros(int(12.5 * SR))
+    for i, L in enumerate(PR.LV):
+        i0 = int((0.5 + 2 * i) * SR); st[i0:i0 + int(1.5 * SR)] = PR.sines([220], [PR.a(L)], 1.5)
+    c6 = PR.compression(amp.render(st, kn, cab=False))[-6]
+    return {"sustain": rate, "comp6": float(c6)}
+
+def clip_clean_thd_selftest(verbose=True):
+    """(2026-11-29) clip_character.clean_thd_max on mocks whose Clip does nothing: a hard clip at 0.15 (a -18 dBFS sine passes
+    clean, the playing's peaks clip, so pdl rates it distorted) is exempt with clean_thd_max 1 % (PASS) and not without the
+    field (FAIL); a clip at 0.08 (the -18 dBFS sine clips: THD over 1 %) is not exempt (FAIL). Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Mock:
+        def __init__(s, c, cc): s.c = c; s.s = {"knobs": ["clip"], "gain_knobs": ["clip"], "base": {"clip": 0}, "fixed": {}, "clip_character": cc}
+        def render(s, x, kn, cab=True, **a): return np.clip(np.asarray(x, float), -s.c, s.c)
+    import io, contextlib
+    from concurrent.futures import ThreadPoolExecutor
+    def run(c, cc):
+        Rp = Report(); m = Mock(c, cc)
+        with ThreadPoolExecutor(2) as pool, contextlib.redirect_stdout(io.StringIO()): t_clip_character(m, Rp, pool, True, guitar_di(seed=2))
+        return [r for r in Rp.rows if r["test"] == "clip_character"][-1]
+    base = {"knob": "clip", "contexts": [{"name": "ctx", "knobs": {}}]}
+    for c, cc, want, nm in ((0.15, dict(base, clean_thd_max=1.0), "PASS", "THD-clean (a -18 dBFS sine passes) with clean_thd_max 1 %: exempt"),
+                            (0.15, dict(base), "FAIL", "the same without the field"),
+                            (0.08, dict(base, clean_thd_max=1.0), "FAIL", "THD over clean_thd_max (the -18 dBFS sine clips): not exempt")):
+        r = run(c, cc); chk(f"clean_thd_max: {nm}", r["status"] == want, f"{r['status']} (want {want}): " + r["detail"][r["detail"].find("preamp Clip 0"):][:200])
+    return fails
+
+def ci_mode_selftest(verbose=True):
+    """(2026-11-29) CI mode: (a) clip_character's loudness_dis with a private DI missing: in CI a [not covered: private DI] WARN,
+    judged on the DI present; (b) with no real DI at all: in CI the demoted synthetic loudness rule stays a diagnostic (PASS),
+    outside CI it is the gate (FAIL); (c) a measured onset JSON whose stimulus differs only by a private DI being absent: usable
+    in CI, stale (FAIL) outside it. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    import io, contextlib, tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    class Mock:   # Clip only turns the level up 1.5 dB over its travel (linear: THD-clean, so exempt by clean_thd_max)
+        def __init__(s, cc): s.s = {"knobs": ["clip"], "gain_knobs": ["clip"], "base": {"clip": 0}, "fixed": {}, "clip_character": cc}
+        def render(s, x, kn, cab=True, **a): return np.asarray(x, float) * 10 ** (0.15 * {**s.s["base"], **kn}.get("clip", 0) / 20)
+    pz = os.path.expanduser(ALIAS_MUSIC_DIS[0]); priv = "/nonexistent/red-rocks-riff.wav"
+    def run(cc, ci):
+        old = CI["on"]; CI["on"] = ci; Rp = Report()
+        try:
+            with ThreadPoolExecutor(2) as pool, contextlib.redirect_stdout(io.StringIO()): t_clip_character(Mock(cc), Rp, pool, True, guitar_di(seed=2))
+        finally: CI["on"] = old
+        return Rp.rows
+    base = {"knob": "clip", "contexts": [{"name": "ctx", "knobs": {}}], "clean_thd_max": 1.0}
+    if os.path.exists(pz):
+        r = run(dict(base, loudness_dis={"dis": [pz, priv], "seconds": 6}), True); w = [x for x in r if x["case"] == "loudness_dis"]
+        chk("CI: a private DI missing", w and w[0]["status"] == "WARN" and "not covered: private DI" in w[0]["detail"] and "judged on the 1 present" in w[0]["detail"], w[0]["detail"][:150] if w else "no row")
+    r_ci = run(dict(base, loudness_dis={"dis": [priv], "seconds": 6}), True); r_lo = run(dict(base, loudness_dis={"dis": [priv], "seconds": 6}), False)
+    m_ci = [x for x in r_ci if x["case"] == "ctx"][0]; m_lo = [x for x in r_lo if x["case"] == "ctx"][0]
+    chk("CI: no real DI, the demoted synthetic rule stays a diagnostic", m_ci["status"] == "PASS" and any("diagnostic" in x["case"] for x in r_ci) and m_lo["status"] == "FAIL",
+        f"CI {m_ci['status']}, outside CI {m_lo['status']} ({m_lo['detail'][:80]})")
+    # (c) a measured onset JSON, then a private DI made absent
+    d = tempfile.mkdtemp(prefix="cimode_"); import soundfile as sf
+    xs, ons = onset_stimulus(False); sf.write(os.path.join(d, "r.wav"), (np.tanh(3 * xs) / 3).astype(np.float32), SR, subtype="FLOAT")
+    measure_onset_refs({"renders": {"t": os.path.join(d, "r.wav")}}, os.path.join(d, "m.json"))
+    keep = list(ALIAS_MUSIC_DIS); res = {}
+    try:
+        ALIAS_MUSIC_DIS[1] = "/nonexistent/red-rocks-riff.wav"
+        for ci in (True, False):
+            _MEASURED.clear(); CI["on"] = ci
+            try: _measured_entry(f"measured:{os.path.join(d, 'm.json')}#t"); res[ci] = "usable"
+            except OnsetRefStale: res[ci] = "stale"
+    finally:
+        ALIAS_MUSIC_DIS[:] = keep; CI["on"] = False; _MEASURED.clear(); onset_stimulus(False)
+    chk("CI: a measured JSON without a private DI's segment", res == {True: "usable", False: "stale"}, f"CI {res.get(True)}, outside CI {res.get(False)}")
+    return fails
+
+def quarters_extra_selftest(verbose=True):
+    """(2026-11-29) the quarters' extra measures on a mock compressor (-40 dBFS, ratio 10, instant attack): a knob that changes only
+    its release time (0.3 to 4.8 s) must PASS, with the sustain measure alone moving 0.5 dB/s in every quarter; a knob that does nothing
+    must still FAIL with the extra measures on. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Mock:
+        def __init__(s): s.s = {"knobs": ["rel", "dead"], "gain_knobs": [], "base": {"rel": 5, "dead": 5}, "fixed": {}, "contexts": [{"name": "base", "knobs": {}}],
+                                "quarters": {"extra_measures": {"rel": ["sustain"], "dead": ["sustain", "comp6"]}}}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); tau = 300.0 * 2.0 ** ({**s.s["base"], **kn}["rel"] / 2.5)   # ms: 300, 600, 1200, 2400, 4800 (slower than any waveform)
+            L = _env_db_1ms(np.r_[np.zeros(int(0.05 * SR)), x], win=0.05)   # (a 50 ms rms detector: steady tones and a held chord's beating give it no ripple)
+            L = np.r_[L, np.full(max(0, len(x) // 48 + 2 - len(L)), L[-1] if len(L) else -200)][:len(x) // 48 + 2]
+            det = np.empty(len(L)); v = -200.0; rr = np.exp(-1 / tau)
+            for i, l in enumerate(L):
+                v = l if l > v else rr * v + (1 - rr) * l; det[i] = v
+            g = -np.maximum(0.0, det - (-40.0)) * 0.9   # (the gain interpolated between 1 ms frames: no stepping distortion)
+            return x * 10 ** (np.interp(np.arange(len(x)) / 48.0, np.arange(len(g)), g) / 20)
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    import io, contextlib
+    Rp = Report()
+    with contextlib.redirect_stdout(io.StringIO()): t_quarters(Mock(), Rp, Pool(), True, guitar_di(seed=2))
+    rows = {r["case"]: r for r in Rp.rows}; rl, dd = rows.get("rel (base)"), rows.get("dead (base)")
+    import re as _re_q
+    m2 = Mock(); m2.s["quarters"] = {"extra_measures": {}}; R2 = Report()
+    with contextlib.redirect_stdout(io.StringIO()): t_quarters(m2, R2, Pool(), True, guitar_di(seed=2))
+    r2 = {r["case"]: r for r in R2.rows}.get("rel (base)")
+    su = [float(v) for v in _re_q.findall(r"sustain ([0-9.]+) dB/s", rl["detail"])] if rl else []
+    chk("the release-only knob's sustain moves in every quarter", len(su) == 4 and min(su) >= QUARTER_SUSTAIN_DBS, f"sustain by quarter {su} dB/s (each at least {QUARTER_SUSTAIN_DBS:g})")
+    chk("... and passes on sustain alone", r2 is not None and r2["status"] == "FAIL", f"without the extra measure the row reads {r2['status'] if r2 else '?'} (its THD, -85 to -115 dB, is residue under the floor): {r2['detail'][:120] if r2 else ''}")
+    # the THD floor itself: a knob whose only change is THD, as residue (-85 -> -115 dB) must FAIL; a real one (-40 -> -35) must PASS
+    class MockT:   # an H2 term set so the medium sine's THD runs from lo at the knob's 0 by step dB per quarter
+        def __init__(s, lo, step): s.lo, s.step = lo, step; s.s = {"knobs": ["t"], "gain_knobs": [], "base": {"t": 5}, "fixed": {}, "contexts": [{"name": "base", "knobs": {}}]}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); v = {**s.s["base"], **kn}["t"]; d = s.lo + s.step * v / 2.5
+            return x + 2 * 10 ** (d / 20) / 0.1 * x ** 2   # (x + k x^2: H2 re H1 = k a / 2 for a sine of amplitude a, 0.1 here)
+    for lo, step, want in ((-85.0, -7.5, "FAIL"), (-40.0, 5.0, "PASS")):
+        hi = lo + 4 * step
+        Rt = Report()
+        with contextlib.redirect_stdout(io.StringIO()): t_quarters(MockT(lo, step), Rt, Pool(), True, guitar_di(seed=2))
+        rt = {r["case"]: r for r in Rt.rows}.get("t (base)")
+        chk(f"THD floor: THD alone {lo:g} -> {hi:g} dB ({abs(step):g} dB a quarter)", rt is not None and rt["status"] == want, f"{rt['status'] if rt else '?'} (want {want}): {rt['detail'][:120] if rt else ''}")
+    chk("a release-only knob passes on sustain", rl is not None and rl["status"] == "PASS", rl["detail"][:220] if rl else "no row")
+    chk("a dead knob still fails", dd is not None and dd["status"] == "FAIL", dd["detail"][:160] if dd else "no row")
+    return fails
+
 def t_quarters(amp, R, pool, quick, di):
     """(UH-20 review 4, Hanwell 4) every knob does something in every quarter of its travel at every context: each quarter must
     move the level-matched spectral shape by quarter_shape_db, or medium-picking THD by quarter_thd_db, or a held chord's attack
@@ -1423,6 +1560,10 @@ def t_quarters(amp, R, pool, quick, di):
         ci, k, v = j; kn = dict(ctx_kn(ci, k), **{k: v}); y = amp.render(clip, kn)
         return j, (shape_of(y), medium_thd(amp, kn), attack_db(amp.render(ch, kn, cab=False)), loud_level(y))
     res = dict(pool.map(run, jobs))
+    # (2026-11-29, ruled) extra quarter measures for knobs that act through sustain and compression (spec
+    # quarters.extra_measures {knob: ["sustain", "comp6"]}, or quarter_extra_measures): OR'd with the others
+    xm = dict(amp.s.get("quarter_extra_measures", {}), **amp.s.get("quarters", {}).get("extra_measures", {}))
+    xres = dict(pool.map(lambda j: (j, quarter_extra(amp, dict(ctx_kn(j[0], j[1]), **{j[1]: j[2]}))), [j for j in jobs if j[1] in xm])) if xm else {}
     # (2026-11-28, approved by the coordinator for the Hanwell builder) the clip_character knob is skipped in any context that
     # clip_character classes as clean (Clip 0's pdl under its exempt_pdl_db, default -10.5 dB), as range_cc skips its range:
     # Clay's character-Clip spec accepts that Clip is subtle at clean settings (little distortion to convert)
@@ -1433,6 +1574,9 @@ def t_quarters(amp, R, pool, quick, di):
             kn = clip_preamp_kn(cc, dict(ctx_kn(ci, cck), **{cck: 0})); return ci, PM.pdl_of(amp.render(clip, kn), amp.render(clip * alin, kn) / alin)
         allp = dict(pool.map(pdl0, [ci for ci in range(len(cl)) if (ci, cck, st[0]) in res])); wq = {ci: clip_weight(cc, p) for ci, p in allp.items()}
         clean = {ci: p for ci, p in allp.items() if wq[ci] <= 0.0}
+        if cc.get("clean_thd_max") is not None:   # (2026-11-29) or clean by THD (clip_character.clean_thd_max)
+            for ci, (th_, cl_) in pool.map(lambda ci: (ci, clip_clean_thd(amp, cc, ctx_kn(ci, cck))), list(allp)):
+                if cl_ and ci not in clean: clean[ci] = allp[ci]; wq[ci] = 0.0
         # (2026-11-28, approved by the coordinator) in the other contexts a character Clip holds apparent distortion constant by
         # design, so level-matched shape and THD are the wrong yardstick: each quarter is judged by clip_character's own
         # measures, the difference R between the quarter's ends (audible under audible_r, 0.985) and at least min_descriptors
@@ -1465,15 +1609,31 @@ def t_quarters(amp, R, pool, quick, di):
                 R.check("quarters", f"{k} ({cn})", not bad, ("not a heard change of texture: " + ", ".join(bad) + "; " if bad else "")
                         + f"by clip_character's measures at weight {wq[ci]:.2f} (preamp Clip 0 pdl {allp[ci]:.1f} dB; R under {1 - wq[ci] * (1 - aud):.4f}, a descriptor past {wq[ci]:.2f} of its JND), by quarter: " + "; ".join(desc))
                 continue
-            r = [res[(ci, k, v)] for v in st]; bad = []; desc = []; lvk = k in amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
+            r = [res[(ci, k, v)] for v in st]; bad = []; desc = []; floored = []; lvk = k in amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
             for i in range(4):
                 s = float(np.max(np.abs(r[i + 1][0] - r[i][0]))); t = abs(r[i + 1][1] - r[i][1]); at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
+                # (2026-11-29, ruled) THD counts only where the larger of the two ends is at least quarter_thd_floor_db (-60 dB, 0.1 %):
+                # below it a THD change is numerical residue (a mock read -85 -> -115 dB, a "30 dB change", from nothing audible)
+                traw = t
+                if max(r[i + 1][1], r[i][1]) < LIMITS["quarter_thd_floor_db"]: t = 0.0
                 lu = abs(r[i + 1][3] - r[i][3]) if lvk else 0.0   # a level or gain knob's own job is loudness: a level change counts
                 desc.append(f"{s:.1f}/{t:.1f}/{at:.1f}" + (f"/{lu:.1f} LU" if lvk else ""))
                 # (2026-11-28, UH-20) per-amp floors from the amp's own reference circuit (spec quarter_floors): see quarter_floor
                 fs_, ft_, fa_ = quarter_floor(amp, k, cn)
-                if s < fs_ and t < ft_ and at < fa_ and lu < LIMITS["quarter_level_db"]: bad.append(f"{st[i]:g}-{st[i + 1]:g}")
-            R.check("quarters", f"{k} ({cn})", not bad, ("dead: " + ", ".join(bad) + "; " if bad else "") + "shape/THD/attack-or-decay by quarter (dB): " + ", ".join(desc))
+                xok = False
+                if k in xm:
+                    x0, x1 = xres[(ci, k, st[i])], xres[(ci, k, st[i + 1])]; parts_ = []
+                    if "sustain" in xm[k]:
+                        dsu = abs(x1["sustain"] - x0["sustain"]); xok |= dsu >= QUARTER_SUSTAIN_DBS; parts_.append(f"sustain {dsu:.2f} dB/s")
+                    if "comp6" in xm[k]:
+                        dc6 = abs(x1["comp6"] - x0["comp6"]); xok |= dc6 >= QUARTER_COMP6_DB; parts_.append(f"comp6 {dc6:.1f} dB")
+                    desc[-1] += " [" + ", ".join(parts_) + "]"
+                if s < fs_ and t < ft_ and at < fa_ and lu < LIMITS["quarter_level_db"] and not xok:
+                    bad.append(f"{st[i]:g}-{st[i + 1]:g}")
+                    if traw >= ft_: floored.append(f"{st[i]:g}-{st[i + 1]:g} (THD {r[i][1]:.0f} -> {r[i + 1][1]:.0f} dB)")
+            R.check("quarters", f"{k} ({cn})", not bad, ("dead: " + ", ".join(bad) + "; " if bad else "")
+                    + (f"[dead only by the THD floor ({LIMITS['quarter_thd_floor_db']:g} dB): {', '.join(floored)}] " if floored else "") + "shape/THD/attack-or-decay by quarter (dB): " + ", ".join(desc)
+                    + (f" (extra measures [{', '.join(xm[k])}]: sustain moves {QUARTER_SUSTAIN_DBS:g} dB/s, comp6 {QUARTER_COMP6_DB:g} dB)" if k in xm else ""))
 
 def ss_response(amp, kn, cab):
     rng = np.random.default_rng(1); x = rng.standard_normal(3 * SR) * 0.002
@@ -1553,6 +1713,20 @@ def t_knee(amp, R, pool, quick):
     for n, _ in cs:
         t = np.array([res[(n, float(l))] for l in lv]); d = np.diff(t) / np.diff(lv); i = int(np.argmax(d))
         R.check("knee", n, d[i] <= LIMITS["knee_db"], f"THD rises at most {d[i]:.1f} dB per dB of input, at {lv[i]:.0f} dBFS (limit {LIMITS['knee_db']})")
+
+# (2026-11-29) CI mode (--ci or AMP_SANITY_CI=1): Clay's private DIs (Red Rocks, the Shape of the Almost: only the puzzle lead may
+# be published) are not in the public repos. A missing private DI is WARN [not covered: private DI]; rows are judged on the real
+# DIs present; a gate the spec demoted (clip_character's synthetic-DI loudness under loudness_dis) never comes back as the gate.
+# Without it, unchanged: local release runs, with every DI present, are the gate.
+CI = {"on": os.environ.get("AMP_SANITY_CI", "") not in ("", "0")}
+PUBLIC_DI_NAMES = ("the-puzzle-remains-lead", "puzzle_lead_cut")
+def di_is_private(path):
+    b = os.path.basename(str(path)); return not any(b.startswith(n) for n in PUBLIC_DI_NAMES)
+def missing_di_note(miss):
+    """the WARN text for missing DIs: [not covered: private DI] for private ones in CI mode, [not covered] otherwise"""
+    pv = [m for m in miss if di_is_private(m)]; pb = [m for m in miss if not di_is_private(m)]
+    return ((f"[not covered: private DI] {', '.join(os.path.basename(m) for m in pv)} (CI mode: Clay's private DIs are never in the public repos)" if pv and CI["on"] else "")
+            + ("; " if pv and CI["on"] and (pb or not CI["on"]) else "") + (f"[not covered] {', '.join(pb + ([] if CI['on'] else pv))}" if (pb or (pv and not CI["on"])) else ""))
 
 def load_real_di(cands, start_s=0.0, seconds=None):
     """(x, path) from the first of cands (a path or a list; relative to the working directory, ~ expanded) that exists, mono at
@@ -1820,6 +1994,15 @@ def clip_loudness_dis(cc):
         out.append((f"{os.path.splitext(os.path.basename(path))[0]} {st / SR:.0f}-{(st + n) / SR:.0f} s", x[st:st + n]))
     return out, miss
 
+def clip_clean_thd(amp, cc, kn):
+    """(2026-11-29, ruled) Clip 0's hard-pick THD at a context, as the brief measures its references (stepped_thd at the -18 dBFS
+    step, 220 Hz, the spec's gain_map_measure harmonics and cab), and whether it is at or under clip_character.clean_thd_max
+    (percent): (thd %, clean) or (None, False) without the field"""
+    mx = cc.get("clean_thd_max")
+    if mx is None: return None, False
+    ms = amp.s.get("gain_map_measure", {}); th = stepped_thd(amp, dict(kn, **{cc.get("knob", "clip"): 0}), -18, harmonics=tuple(ms.get("harmonics", (2, 5))), cab=ms.get("cab", True))
+    return th, th <= float(mx)
+
 def clip_weight(cc, pdl_pre):
     """(2026-11-29, approved by the coordinator) how much of the character-Clip texture rule applies, continuously, from the
     distortion Clip has to convert: Clip 0's pdl at the preamp (clip_character.preamp_knobs laid over the context: the power
@@ -1864,8 +2047,9 @@ def t_clip_character(amp, R, pool, quick, di):
     ldl = clip_loudness_dis(cc); lds = None
     if ldl is not None:
         lds, miss = ldl
-        if miss: R.check("clip_character", "loudness_dis", False, f"[not covered] {len(miss)} of the loudness DIs missing ({', '.join(miss)})" + ("; judged on the rest" if lds else "; the synthetic-DI loudness rule judges instead"), warn_only=True)
-        if not lds: lds = None
+        if miss: R.check("clip_character", "loudness_dis", False, missing_di_note(miss) + (f"; judged on the {len(lds)} present" if lds else
+                         ("; no real DI here: the loudness rule is not judged (CI mode: the synthetic DI stays a diagnostic, as the spec demoted it)" if CI["on"] else "; the synthetic-DI loudness rule judges instead")), warn_only=True)
+        if not lds: lds = [] if CI["on"] else None
         else: jobs += [("L", ci, (di_i, v)) for ci in range(len(ctxs)) for di_i in range(len(lds)) for v in steps]
     def rend(j):
         kind, ci, v = j; nm, ck, g = ctxs[ci]
@@ -1876,6 +2060,7 @@ def t_clip_character(amp, R, pool, quick, di):
         if kind != "c": return j, (y, yl)
         return j, (y, yl, amp.render(sine(196, lvl), kn), amp.render(ch, kn))
     rendered = dict(pool.map(rend, jobs))
+    cthds = dict(pool.map(lambda ci: (ci, clip_clean_thd(amp, cc, ctxs[ci][1])), range(len(ctxs)))) if cc.get("clean_thd_max") is not None else {}
     # the measures in worker processes (numpy-heavy Python would serialise on one interpreter's lock)
     from concurrent.futures import ProcessPoolExecutor
     i5 = steps.index(5)
@@ -1893,13 +2078,19 @@ def t_clip_character(amp, R, pool, quick, di):
         dlr = [rendered[("d", ci, v)][0] - rendered[("d", ci, steps[0])][0] for v in steps] if real is not None else None
         if dlr is not None and abs(max(dlr, key=abs)) > abs(wl): wl = max(dlr, key=abs)
         ex_t = cc.get("exempt_pdl_db", -10.5); ppre = res[("p", ci, 0)]; wgt = clip_weight(cc, ppre); exempt = wgt <= 0.0
+        cthd, cclean = cthds.get(ci, (None, False))
+        if cclean: wgt, exempt = 0.0, True   # (2026-11-29) clean by THD: Clip 0's hard-pick THD at or under the spec's clean reference
         aud_w = 1 - wgt * (1 - aud)
         d05, d510, d010 = dres[(ci, 0, i5)], dres[(ci, i5, len(steps) - 1)], dres[(ci, 0, len(steps) - 1)]
         dd = {"spread": r10["spread"] - r0["spread"], "crest": r10["crest"] - r0["crest"], "rough": r10["rough"] / max(r0["rough"], 1e-3) - 1,
               "attack": r10["attack"] - r0["attack"], "sharp": r10["sharp"] / r0["sharp"] - 1}
         moved = [k for k in dd if abs(dd[k]) >= wgt * mins[k]]
         bad = []; ltxt = ""
-        if lds is not None:
+        if lds is not None and not lds:   # (CI mode, no real DI present) the demoted synthetic rule stays a diagnostic
+            ld = loudness_dis_spec(cc)
+            if abs(wl) > cc.get("max_lu", 1.0):
+                R.check("clip_character", f"{nm}: synthetic-DI loudness (diagnostic)", False, f"loudness moves {wl:+.1f} LU on the synthetic DI or the puzzle phrase (max {cc.get('max_lu', 1.0)}) [diagnostic: loudness_dis is the gate; no real DI here (CI)]", warn_only=True)
+        elif lds is not None:
             ld = loudness_dis_spec(cc); mt, et = ld["mean"], ld["each"]
             per = [[rendered[("L", ci, (k, v))][0] - rendered[("L", ci, (k, steps[0]))][0] for v in steps] for k in range(len(lds))]
             mean = [float(np.mean([p_[i] for p_ in per])) for i in range(len(steps))]; wm = max(mean, key=abs); we = max((x for p_ in per for x in p_), key=abs)
@@ -1921,6 +2112,7 @@ def t_clip_character(amp, R, pool, quick, di):
                   f"{lo:g}->{hi:g} moves {unit:.1f}); LUFS {' / '.join(f'{x:+.1f}' for x in dl)}; "
                   + (f"LUFS on the puzzle DI {' / '.join(f'{x:+.1f}' for x in dlr)}; " if dlr is not None else "real-DI loudness not measured (no clip_character.real_di file); ") + ltxt
                   + f"preamp Clip 0 pdl {ppre:.1f} dB -> texture-rule weight {wgt:.2f}" + (" (clean: exempt); " if exempt else "; ")
+                  + (f"Clip 0 hard-pick THD {cthd:.2f} % (clean_thd_max {cc['clean_thd_max']:g} %{': clean, exempt' if cclean else ''}); " if cthd is not None else "")
                   + f"difference R 0->5 {d05:.4f}, 5->10 {d510:.4f}, 0->10 {d010:.4f} (audible under {aud}); "
                   + "texture 0 -> 10: " + ", ".join(f"{k} " + fmt[k].format(dd[k]) + (" *" if k in moved else "") for k in dd)
                   + f" (* = past its JND: spread {mins['spread']} dB, crest {mins['crest']} dB, roughness {mins['rough']:.0%}, attack {mins['attack']} dB, sharpness {mins['sharp']:.0%}); "
@@ -2549,6 +2741,8 @@ def t_alias_music(amp, R, pool, quick):
     if a32 is None:
         R.check("alias_music", "aliasing on real playing", False, "[not covered] no 32x build (spec cli_32x or --cli32): the aliasing gate cannot run", warn_only=True); return
     stim = {sr: alias_music_stimulus(amp, cfg["secs"], sr) for sr in cfg["rates"]}
+    am_miss = [os.path.expanduser(p) for p in amp.s.get("alias_music", {}).get("dis", ALIAS_MUSIC_DIS) if not os.path.exists(os.path.expanduser(p))]
+    if am_miss: R.check("alias_music", "real DIs", False, missing_di_note(am_miss) + "; judged on the DIs present", warn_only=True)
     if stim[cfg["rates"][0]][0] is None:
         R.check("alias_music", "aliasing on real playing", False, "[not covered] none of the DIs is on this machine (spec alias_music.dis)", warn_only=True); return
     print(f"alias_music: the engine against its 32x build on real playing ({', '.join(s[0] for s in stim[cfg['rates'][0]][1])}), masked threshold at {PM.ALIAS_REF_SPL:.0f} dB SPL, tier {tier}")
@@ -2852,10 +3046,11 @@ def onset_stimulus(quick):
           for nm, kk, ch in (("A2", 5, False), ("D3", 10, False), ("E4", 24, False), ("E5 chord", 0, True)) for lv, a in (("soft", 0.05), ("medium", 0.15), ("hard", 0.5))]
     for nm, mk in ev:
         s = mk(); parts += [gap, s]; ons.append((nm, pos + len(gap))); pos += len(gap) + len(s)
-    per = 3 if quick else 6
+    per = 3 if quick else 6; ONSET_SEGMENTS.clear(); ONSET_SEGMENTS["synthetic"] = (0, pos); ONSET_MISSING.clear()
     for p in ALIAS_MUSIC_DIS[:ONSET_DIS]:
         x, path = load_real_di(p)
-        if x is None: continue
+        if x is None: ONSET_MISSING.append(p); continue
+        seg0 = pos
         e = _env_db_1ms(x); found = []
         for i in range(60, len(e) - 330):
             if e[i] - e[i - 20] >= 10 and e[i] >= e[i - 1] and e[i] > e[max(0, i - 50):i].mean() + 10:
@@ -2869,7 +3064,18 @@ def onset_stimulus(quick):
             c0 = max(0, i * (SR // 1000) - SR); seg = x[c0:i * (SR // 1000) + SR // 2].copy(); f = int(0.01 * SR); seg[:f] *= np.linspace(0, 1, f); seg[-f:] *= np.linspace(1, 0, f)
             ons.append((f"{os.path.splitext(os.path.basename(path))[0]} {i / 1000:.2f} s", pos + len(gap) + (i * (SR // 1000) - c0) - int(0.005 * SR)))
             parts += [gap, seg]; pos += len(gap) + len(seg)
+        ONSET_SEGMENTS[os.path.splitext(os.path.basename(path))[0]] = (seg0, pos)
     parts.append(gap); return np.concatenate(parts), ons
+
+ONSET_SEGMENTS, ONSET_MISSING = {}, []   # (filled by onset_stimulus: each part's sample range; the DIs not found)
+def ONSET_MISSING_FULL():
+    """the DIs missing from the full onset stimulus (in CI a measured reference is then judged on the segments present: the
+    synthetic picks always, each real DI whose file is here)"""
+    onset_stimulus(False); return list(ONSET_MISSING)
+def onset_segment_shas(x):
+    """{segment: sha256} of the stimulus's parts (the synthetic picks and each DI's), as float32"""
+    import hashlib
+    return {k: hashlib.sha256(np.asarray(x[a:b], np.float32).tobytes()).hexdigest() for k, (a, b) in ONSET_SEGMENTS.items()}
 
 ONSET_CAP_MARGIN_DB = 1.5   # (2026-11-29, coordinator's ruling) onset_duck.reference.cap's default margin: the middle of the 1-2 dB
                             # transient-level JND; ruled after Rindu's Sag 5.6 V read 0.3 dB over the 1.0 dB cap on one pick
@@ -2996,7 +3202,11 @@ def _measured_entry(spec):
     if pth not in _MEASURED:
         if not os.path.exists(pth): raise FileNotFoundError(f"measured reference JSON {pth} not found")
         J = json.load(open(pth))
-        if J.get("stimulus_sha256") != onset_stimulus_sha256():
+        ok_ci = False
+        if J.get("stimulus_sha256") != onset_stimulus_sha256() and CI["on"] and ONSET_MISSING_FULL() and J.get("segments_sha256"):
+            # (CI mode) the stimulus differs only by Clay's private DIs being absent: every present segment must match
+            cur = onset_segment_shas(onset_stimulus(False)[0]); ok_ci = all(J["segments_sha256"].get(k) == v for k, v in cur.items())
+        if J.get("stimulus_sha256") != onset_stimulus_sha256() and not ok_ci:
             raise OnsetRefStale(f"{pth} was measured on another onset stimulus (sha256 {str(J.get('stimulus_sha256'))[:12]}..., this suite's {onset_stimulus_sha256()[:12]}...): re-render and re-measure (amp_sanity.py --measure-onset-refs)")
         if J.get("measure_version") != onset_measure_version():
             raise OnsetRefStale(f"{pth} was measured by onset measure {J.get('measure_version')}, this suite's is {onset_measure_version()}: re-measure it (amp_sanity.py --measure-onset-refs)")
@@ -3037,7 +3247,7 @@ def measure_onset_refs(block, out, sources=None):
     for t, r in sp.get("renders", {}).items(): add(f"spice/{t}", r, sp.get("renders_low", {}).get(t))
     for k, e in (sp.get("grid", {}) or {}).get("points", {}).items():
         if e.get("render"): add(f"grid/{k}", e["render"], e.get("render_low"))
-    J = {"stimulus_sha256": onset_stimulus_sha256(), "measure_version": onset_measure_version(), "suite": "amp_sanity.py onset_duck (line measure; references do not use the static rule)",
+    J = {"stimulus_sha256": onset_stimulus_sha256(), "measure_version": onset_measure_version(), "segments_sha256": onset_segment_shas(onset_stimulus(False)[0]), "suite": "amp_sanity.py onset_duck (line measure; references do not use the static rule)",
          "entries": ent}
     json.dump(J, open(out, "w"), indent=1); return J
 
@@ -3180,6 +3390,9 @@ def t_onset_duck(amp, R, pool, quick):
     pts += [(n, kn) for n, kn in hot_corners(amp)]
     x, ons = onset_stimulus(quick); lim = LIMITS["onset_duck_db"]
     refd, rerr = onset_reference(amp, od)
+    x, ons = onset_stimulus(quick)   # (again: onset_reference may have rebuilt it at the full size)
+    if ONSET_MISSING: R.check("onset_duck", "real DIs", False, missing_di_note(ONSET_MISSING) + "; their onsets are not measured", warn_only=True)
+    ci_soft = CI["on"] and od.get("reference") and refd is None and bool(ONSET_MISSING_FULL())   # (the reference needs the private DIs)
     if rerr and rerr.startswith("STALE "): R.check("onset_duck", "reference", False, f"stale measured reference: {rerr[6:]}; the 2 dB rule judges the onsets meanwhile")
     elif rerr: R.check("onset_duck", "reference", False, f"[not covered] {rerr}: the 2 dB rule judges every onset", warn_only=True)
     if refd and refd.get("sgrid") and refd["sgrid"]["missing"]:
@@ -3212,7 +3425,8 @@ def t_onset_duck(amp, R, pool, quick):
                 l_ = max(lim, min(rm_, cv))
             if d - l_ > worst[0] - (worst[4] if len(worst) > 4 else lim): worst = (d, nm, on, ms, l_)
             if d > l_: bad.append(f"{nm}: {on} dips {d:.1f} dB at {ms} ms" + (f" (reference limit {l_:.1f})" if l_ > lim else ""))
-    R.check("onset_duck", f"{len(pts)} settings x {len(ons)} onsets", not bad, (f"{len(bad)} ducks over their limit: " + "; ".join(bad[:8]) + "; " if bad else "")
+    if ci_soft and bad: R.check("onset_duck", "reference", False, "[not covered: private DI] the onset reference was rendered on the full stimulus with Clay's private DIs, absent here: the ducks over 2 dB are reported, not gated (CI mode); commit a measured JSON (--measure-onset-refs) so CI judges with it", warn_only=True)
+    R.check("onset_duck", f"{len(pts)} settings x {len(ons)} onsets", not bad or ci_soft, (f"{len(bad)} ducks over their limit: " + "; ".join(bad[:8]) + "; " if bad else "")
             + (f"closest to its limit: {worst[0]:+.1f} dB below the attack-to-sustain line (limit {worst[4]:.1f}; {worst[1]}, {worst[2]}, at {worst[3]} ms)" if worst[1] else "no onset measured")
             + f"; grid {', '.join(f'{k} {v}' for k, v in grid.items()) or 'none (spec onset_duck.grid)'} plus the hot corners"
             + (f"; reference limits (max({lim:g}, the reference's own duck + {refd['margin']:g})) at: {'; '.join(cov[:6])}" if cov else ""))
@@ -3856,12 +4070,13 @@ def main():
                 if e["source"] == "unspecified": e["source"] = src
             json.dump(J, open(out, "w"), indent=1)
         print(f"wrote {out}: {len(J['entries'])} entries, measure {J['measure_version']}, stimulus {J['stimulus_sha256'][:12]}...; point a render at it as 'measured:{out}#<key>'"); return
+    if "--ci" in sys.argv: CI["on"] = True; sys.argv.remove("--ci")   # (2026-11-29) CI mode: see CI above
     if "--write-onset-stimulus" in sys.argv:   # (2026-11-29) the full onset stimulus, for reference renders (onset_duck.reference)
         import soundfile as sf
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest()
         try:
             import peaq
         except ImportError:
