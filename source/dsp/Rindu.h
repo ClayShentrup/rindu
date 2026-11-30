@@ -700,28 +700,38 @@ struct Adaa {
 };
 
 // a gate fed through a coupling capacitor from a low-impedance source (an op-amp output through Rs), leaked by Rg to a bias
-// voltage; the gate junction conducts once it is forward-biased against its own source (the J201 vendor diode)
+// voltage; the gate junction conducts once it is forward-biased against its own source (the J201 vendor diode).
+// Cm (2.2, review): the stage's input capacitance at the gate, to ground: its Cgs and its Cgd times the stage's gain (Miller),
+// at the operating point, as ngspice's AC analysis of the netlist reads it at the gate (a constant shunt from 100 Hz to 20
+// kHz). Against a 1n coupling into 1M it is a capacitive divider (-0.19 dB above 1 kHz at the pedal's first stages, 22 pF)
+// and moves the high-pass: without it the pedal ran 0.2-0.3 dB hot of the netlist, and its starved fuzz up to 1.6 dB hot in
+// its gating knee. Its trapezoidal companion (conductance gm, history jm) joins the leak in the gate's Thevenin source
 struct CoupledGate {
-    double Rs = 4.7e3, C = 0.39e-6, Rg = 100e3, Vb = 4, h = 0, vc = 0, ic = 0;
-    void build(double fs) { h = 1 / (2 * C * fs); constants(); }
-    void reset() { vc = ic = 0; }
+    double Rs = 4.7e3, C = 0.39e-6, Rg = 100e3, Vb = 4, Cm = 0, h = 0, gm = 0, jm = 0, vc = 0, ic = 0;
+    void build(double fs) { h = 1 / (2 * C * fs); gm = 2 * Cm * fs; constants(); }
+    void reset() { vc = ic = 0; jm = gm * Vb; }   // (the gate at rest: at its bias, no current in Cm)
     inline double tick(double vin, double vsrc) {
         const double veq = vin - vc - h * ic, req = Rs + h;
-        const double vth = (veq * Rg + Vb * req) / (req + Rg), rth = req * Rg / (req + Rg);
+        const double rth = 1 / (1 / req + 1 / Rg + gm), vth = (veq / req + Vb / Rg + jm) * rth;
         const double vg = jk::gateClamp(vth, rth, vsrc);
         const double i = (veq - vg) / req;
-        vc += h * (i + ic); ic = i;
+        vc += h * (i + ic); ic = i; jm = 2 * gm * vg - jm;
         return vg;
     }
     // the same, its constant divider worked out once (constants()) and the clamp's opening test precomputed
-    double req = 1, rreq = 1, rth = 1, aG = 1, aB = 0, vopen = 1;
-    void constants() { req = Rs + h; rreq = 1 / req; rth = req * Rg / (req + Rg); aG = Rg / (req + Rg); aB = req / (req + Rg); vopen = jk::J201::openBelow(rth); }
+    double req = 1, rreq = 1, rth = 1, aG = 1, aB = 0, aJ = 0, vopen = 1;
+    void constants() {
+        req = Rs + h; rreq = 1 / req;
+        if (gm > 0) { rth = 1 / (1 / req + 1 / Rg + gm); aG = rth / req; aB = rth / Rg; aJ = rth; }
+        else { rth = req * Rg / (req + Rg); aG = Rg / (req + Rg); aB = req / (req + Rg); aJ = 0; }
+        vopen = jk::J201::openBelow(rth);
+    }
     inline double tickFast(double vin, double vsrc) {
         const double veq = vin - vc - h * ic;
-        const double vth = veq * aG + Vb * aB;
+        const double vth = veq * aG + Vb * aB + aJ * jm;
         const double vg = jk::gateClampFast(vth, rth, vsrc, vopen);
         const double i = (veq - vg) * rreq;
-        vc += h * (i + ic); ic = i;
+        vc += h * (i + ic); ic = i; jm = 2 * gm * vg - jm;
         return vg;
     }
     // the same, the junction solved from a table: with the source resistance fixed, the conducting gate's voltage above its
@@ -751,11 +761,11 @@ struct CoupledGate {
     // starts again)
     Adaa ad;
     inline double tickAdaa(double vin, double vsrc) {
-        const double veq = vin - vc - h * ic, vth = veq * aG + Vb * aB, u = vth - vsrc;
-        if (u >= gEnd) { ad.reset(); const double vg = jk::gateClampFast(vth, rth, vsrc, vopen); const double c = (veq - vg) * rreq; vc += h * (c + ic); ic = c; return vg; }
+        const double veq = vin - vc - h * ic, vth = veq * aG + Vb * aB + aJ * jm, u = vth - vsrc;
+        if (u >= gEnd) { ad.reset(); const double vg = jk::gateClampFast(vth, rth, vsrc, vopen); const double c = (veq - vg) * rreq; vc += h * (c + ic); ic = c; jm = 2 * gm * vg - jm; return vg; }
         const double up = ad.on ? ad.a.previousInput() : u, G = 0.5 * (u + up) - ad.one(gc, u);
         const double vg = vsrc + G, c = (veq - vg) * rreq;
-        vc += h * (c + ic); ic = c;
+        vc += h * (c + ic); ic = c; jm = 2 * gm * vg - jm;
         return vg;
     }
     inline double clampTable(double u) const {   // the junction's voltage for u = vth - vsrc >= vopen
@@ -764,10 +774,10 @@ struct CoupledGate {
         const double t = p - i; const auto& k = ct[(size_t)i]; return ((k[3] * t + k[2]) * t + k[1]) * t + k[0];
     }
     inline double tickTable(double vin, double vsrc) {
-        const double veq = vin - vc - h * ic, vth = veq * aG + Vb * aB, u = vth - vsrc;
+        const double veq = vin - vc - h * ic, vth = veq * aG + Vb * aB + aJ * jm, u = vth - vsrc;
         const double vg = u >= vopen ? vsrc + clampTable(u) : vth;
         const double i = (veq - vg) * rreq;
-        vc += h * (i + ic); ic = i;
+        vc += h * (i + ic); ic = i; jm = 2 * gm * vg - jm;
         return vg;
     }
 };
@@ -788,17 +798,24 @@ struct StageTable {
     rsd::TabulatedCurve ly;               // the output as a Rootstock curve (for Adaa)
     // vdd, rd, rs: the gain stage (rs unbypassed; 0 = the source grounded); rf: the follower's source resistor; the gate-voltage
     // range [lo, hi]. Follower only (rd < 0): the table is the follower's source voltage against its gate.
-    StageTable(double vdd, double rd, double rs, double rf, double vlo, double vhi) : lo(vlo), hi(vhi), NC((int)std::lround((vhi - vlo) * rh)), src(rd >= 0 && rs > 0) {
+    // rl (2.2, review): what the follower drives through its coupling capacitors, a resistance to the follower's resting voltage
+    // (the capacitors hold it), at the gate voltage vr (a follower alone; a gain stage rests at 0). Without it the pedal's
+    // followers ran unloaded and the pedal 0.1 dB hot of the netlist (the input follower into the Drive pot and the fuzz's
+    // divider)
+    StageTable(double vdd, double rd, double rs, double rf, double vlo, double vhi, double rl = 0, double vr = 0) : lo(vlo), hi(vhi), NC((int)std::lround((vhi - vlo) * rh)), src(rd >= 0 && rs > 0) {
         jk::GainFollower gf; gf.a.Vdd = vdd; gf.a.Rd = rd; gf.a.Rs1 = 0; gf.a.Rs2 = rs > 0 ? rs : 1e-6; gf.a.Cs = 0; gf.Rf = rf;
-        if (rd >= 0) { gf.prepare(384000); for (double v = 0; v > lo; v -= 0.05) gf.tick(v, 0, 0); }   // walk out from rest
+        auto fol = [&](double vg, double G, double vq) {   // a follower: vs = rf (id + ig - G (vs - vq)), falling in vs; bisection to adjacent doubles
+            double a = -2 * vdd, b = 2 * vdd;
+            for (int it = 0; it < 200; ++it) { const double c = 0.5 * (a + b); if (c <= a || c >= b) break;
+                if (rf * (jk::J201::id(vg - c, vdd - c) + jk::J201::ig(vg - c) - G * (c - vq)) > c) a = c; else b = c; }
+            return 0.5 * (a + b);
+        };
+        const double G = rl > 0 ? 1 / rl : 0.0; double J = 0, vq = 0;   // the load as GainFollower's companion: G vf - J
+        if (rd >= 0) { gf.prepare(384000); J = G * gf.vf0; for (double v = 0; v > lo; v -= 0.05) gf.tick(v, G, J); }   // walk out from rest
+        else if (G > 0) vq = fol(vr, 0.0, 0.0);
         auto solve = [&](double vg, double& out, double& vs) {
-            if (rd < 0) {   // a follower: vs = rf (id + ig)(vg - vs), falling in vs; bisection to adjacent doubles
-                double a = -2 * vdd, b = 2 * vdd;
-                for (int it = 0; it < 200; ++it) { const double c = 0.5 * (a + b); if (c <= a || c >= b) break;
-                    if (rf * (jk::J201::id(vg - c, vdd - c) + jk::J201::ig(vg - c)) > c) a = c; else b = c; }
-                out = 0.5 * (a + b); vs = 0; return;
-            }
-            for (int k = 0; k < 3; ++k) gf.tick(vg, 0, 0);   // warm from the neighbouring point; converged, it has no memory
+            if (rd < 0) { out = fol(vg, G, vq); vs = 0; return; }
+            for (int k = 0; k < 3; ++k) gf.tick(vg, G, J);   // warm from the neighbouring point; converged, it has no memory
             out = gf.vf; vs = gf.a.vs;
         };
         std::vector<double> y(NC + 1), m(NC + 1), s(NC + 1), ms(NC + 1);
@@ -921,8 +938,12 @@ struct StringTable {
 // note stays round. Gate stoppers and small coupling capacitors keep that from blocking.
 struct Pedal {
     static constexpr double kVdd = 9.0, kBias = 4.5;
-    static const StageTable& buf() { static const StageTable t(kVdd, -1, 0, 10e3, -4.0, 13.0); return t; }
-    static const StageTable& od() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0); return t; }
+    // (the input follower drives the Drive pot, 113.7k, and the fuzz's divider, 82k + 11-19k (Drive's third gang: 15k taken,
+    // within 0.005 dB of either end), each through 1u; the overdrive's first stage drives 10k + 27n into 100k, the fuzz's
+    // its inverter's 1u into 100k: the tables' rl)
+    static const StageTable& buf() { static const StageTable t(kVdd, -1, 0, 10e3, -4.0, 13.0, 113.7e3 * 97e3 / (113.7e3 + 97e3), kBias); return t; }
+    static const StageTable& od() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0, 110e3); return t; }
+    static const StageTable& odF() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0, 100e3); return t; }   // the fuzz's first stage
     // the overdrive's second stage: 330R under its source (470R in the first stage), making up the 0.9 dB its gate's 10k stopper
     // now divides against the 100k leak (below), and holding the pedal at its lowest level with bypass. Between two of the
     // sanity suite's rules (scratchpad rsq.py, d6q.py): with 390R the switch-in at Drive 0.1 read -0.54 LU at the base (its floor
@@ -930,12 +951,14 @@ struct Pedal {
     // the stages (below): -0.19 to +0.44 LU, and 7.6%
     static const StageTable& od2() { static const StageTable t(kVdd, 15e3, 330, 10e3, -14.0, 3.0); return t; }
     static const StageTable& fz() { static const StageTable t(kVdd, 33e3, 0, 10e3, -14.0, 3.0); return t; }   // (2.2: 33k, was 15k)
-    static const StageTable& outF() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0); return t; }   // the output followers
+    // the output followers, each 1u into its side of the 100k blend pot (rl), resting at its tone filter's voltage
+    static const StageTable& outO() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0, 100e3, od2().rest); return t; }
+    static const StageTable& outFz() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0, 100e3, fz().rest); return t; }
     CoupledGate gA, gF, odB, fzB; OnePole inHP, odLP, fzLP, odDC, fzDC, dLeg;
     double sAF = 0, fzDiv = 0.18, fzDivT = 0.18, fzMake = 4, fzMakeT = 4, fs = 384000, a = 0.1, blend = 0, level = 0.1, sA = 0, sB = 0, sF = 0, bufRest = 0;
     double aT = 0.1, blendT = 0, levelT = 0.1, kS = 2.6e-4;   // the knobs' targets; a, blend and level glide to them (10 ms)
     bool odRun = false, fzRun = false;
-    const StageTable *tBuf = &buf(), *tOd = &od(), *tOd2 = &od2(), *tFz = &fz(), *tOut = &outF();   // (no static-guard check per call)
+    const StageTable *tBuf = &buf(), *tOd = &od(), *tOdF = &odF(), *tOd2 = &od2(), *tFz = &fz(), *tOutO = &outO(), *tOutF = &outFz();   // (no static-guard check per call)
     Adaa aOd1, aOd2, aFz, aOo, aFo, aF1;   // the stages' antialiasing state (the input buffer stays clean: none)
     double* probe = nullptr;   // verification: the nodes hardware/verify/verify_drive.py compares
     void prepare(double s) {
@@ -947,6 +970,10 @@ struct Pedal {
         // deeper than TS808-into-amp captures do on the same picks (the sanity suite's onset_duck cap)
         odB.Rg = 100e3;
         gA.C = 1e-9; gF.C = 1e-9; odB.C = 27e-9; fzB.C = 1e-9;
+        // (2.2, review) the stages' input capacitance at each gate (CoupledGate::Cm), from ngspice's AC analysis of
+        // drive.cir.tmpl (the J201 card's junction capacitances at the operating point, Cgd times each stage's gain): 22.2 pF
+        // at the two 15k / 470R first stages, 26.6 pF at the overdrive's second, 8.8 pF at the starved fuzz stage
+        gA.Cm = gF.Cm = 22.2e-12; odB.Cm = 26.6e-12; fzB.Cm = 8.8e-12;
         odB.Rs = 10e3 + 800;   // the stopper and the follower's own output resistance
         fzB.Rs = 10e3;         // the stopper, driven by the TL072 inverter
         gF.Rs = 10e3 + 82e3 * fzBottom(0) / (82e3 + fzBottom(0));   // the stopper and the fuzz divider's source resistance (set() moves it)
@@ -966,8 +993,8 @@ struct Pedal {
         double vs; od()(0, vs); sA = vs; a = aT; blend = blendT; level = levelT; fzDiv = fzDivT; fzMake = fzMakeT; restOd(); restFz(); odRun = fzRun = false;
     }
     // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
-    void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); dLeg.reset(); odB.vc = od().rest; od2()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od2().rest; odDC.x1 = outF()(od2().rest, vs); odDC.y1 = 0; }
-    void restFz() { double vs; aF1.reset(); gF.reset(); od()(0, vs); sAF = vs; aFz.reset(); aFo.reset(); fzB.reset(); fzB.vc = od().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outF()(fz().rest, vs); fzDC.y1 = 0; }
+    void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); dLeg.reset(); odB.vc = od().rest; od2()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od2().rest; odDC.x1 = outO()(od2().rest, vs); odDC.y1 = 0; }
+    void restFz() { double vs; aF1.reset(); gF.reset(); odF()(0, vs); sAF = vs; aFz.reset(); aFo.reset(); fzB.reset(); fzB.vc = odF().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outFz()(fz().rest, vs); fzDC.y1 = 0; }
     // (2.2, second pass) the overdrive's low-pass after its second stage: 820R plus a second gang of the Drive pot (10k lin)
     // into 4.7n, with the follower's 800R: 21 kHz at the bottom of the knob, 2.9 kHz at the top (3.1 kHz before). With the
     // fixed 3.1 kHz the pedal at its lowest took the Top Boost's chime off and sat 1-2.4 dB under bypass, more at the chimey
@@ -1026,9 +1053,9 @@ struct Pedal {
         // a path whose share of the blend is nil (Fuzz at 0 or 10) is not computed: its followers keep it from loading the other
         const bool useOd = blend < 0.995 || blendT < 0.995, useFz = blend > 0.005 || blendT > 0.005;
         if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
-        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd2->adaa(g2o, aOd2, sB)); o = odDC.process(tOut->adaa(lo, aOo, z));
+        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd2->adaa(g2o, aOd2, sB)); o = odDC.process(tOutO->adaa(lo, aOo, z));
                      o += (1 - a) * kShelfBleed / a * dLeg.process(o); }   // the bass restored after the clipping (above)
-        if (useFz) { const double yf1 = tOd->adaa(gF.tickTable(fzDiv * b, sAF), aF1, sAF); g2f = fzB.tickTable(2 * od().rest - yf1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOut->adaa(lf, aFo, z)); }
+        if (useFz) { const double yf1 = tOdF->adaa(gF.tickTable(fzDiv * b, sAF), aF1, sAF); g2f = fzB.tickTable(2 * tOdF->rest - yf1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOutF->adaa(lf, aFo, z)); }
         const double out = level * ((1 - blend) * o - blend * fzMake * f);
         if (probe) { probe[0] = y1; probe[1] = lo; probe[2] = lf; probe[3] = out; probe[4] = g1; probe[5] = g2o; probe[6] = g2f; }
         return out;

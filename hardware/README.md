@@ -45,22 +45,22 @@ Drive, Fuzz and Level. It sits between the input jack and the amp's input pad, a
 6. **Fuzz (the blend).** Each output through 1u into the ends of a 100k lin pot; its wiper into a J201 follower.
 7. **Level.** A 100k log pot, to the amp's input pad.
 
-The plug-in simulates this at the amp's 384 kHz inner rate. A J201 stage whose source resistor is unbypassed, DC-coupled into its follower, has no memory, so each one is tabulated once from the exact solve (JfetKit's GainFollower, the follower's gate current included): cubic Hermite cells of 1/512 V, within 0.4 mV of the solve. The coupling capacitors and the gates' conduction through them run every sample; a conducting gate whose source resistance is fixed is solved from a table of the exact clamp (within 2 nV). The followers' output resistance (about 800 Ω) is taken as linear.
+The plug-in simulates this at the amp's 384 kHz inner rate. A J201 stage whose source resistor is unbypassed, DC-coupled into its follower, has no memory, so each one is tabulated once from the exact solve (JfetKit's GainFollower, the follower's gate current included): cubic Hermite cells of 1/512 V, within 0.4 mV of the solve. The coupling capacitors and the gates' conduction through them run every sample; a conducting gate whose source resistance is fixed is solved from a table of the exact clamp (within 2 nV). Each gate also carries its stage's input capacitance to ground, its Cgs and its Cgd times the stage's gain (Miller), as ngspice's AC analysis of the netlist reads it at the operating point: 22.2 pF at the two 15k / 470R first stages, 26.6 pF at the overdrive's second, 8.8 pF at the starved fuzz. Against a 1n coupling into 1M that is a capacitive divider (0.19 dB above 1 kHz) and it moves the high-pass. Each follower's table includes what it drives through its coupling capacitors (the input follower: the Drive pot and the fuzz's divider; the first stages: the next stage's gate network; the output followers: the blend pot). The followers' output resistance (about 800 Ω) is taken as linear.
 
 **Checked against ngspice.** [`verify/verify_drive.py`](verify/verify_drive.py) runs the netlist and the plug-in's pedal on the same 196 Hz tone bursts (-40, -22, -10 and -4 dBFS, 1.6 V at 0 dBFS) and compares seven nodes: the first stage, the overdrive and fuzz outputs, the pedal's output and the three gates.
 
 | Setting | Residual, seven nodes | Output: level, THD (4 levels) |
 |---|---|---|
-| drive 0.1 | -30 to -36 dB | within 0.29 dB, 0.4 points (THD up to 20%) |
-| drive 3 | -30 to -37 dB | within 0.28 dB, 0.4 points (up to 23%) |
-| drive 5 | -30 to -38 dB | within 0.28 dB, 0.4 points (up to 29%) |
-| drive 10 | -31 to -36 dB | within 0.29 dB, 0.4 points (up to 46%) |
-| drive 6, fuzz 5 | -28 to -38 dB | within 0.36 dB, 0.4 points (up to 41%) |
-| drive 5, fuzz 10 | -27 to -32 dB | within 0.66 dB, 1.9 points (up to 54%) |
-| drive 10, fuzz 10, level 10 | -28 to -33 dB | within 1.04 dB, 4.6 points (up to 47%) |
-| drive 6, fuzz 5, a plucked string | -12 to -20 dB | |
+| drive 0.1 | -36 to -43 dB | within 0.03 dB, 0.1 points (THD up to 20%) |
+| drive 3 | -36 to -43 dB | within 0.04 dB, 0.1 points (up to 23%) |
+| drive 5 | -36 to -43 dB | within 0.04 dB, 0.1 points (up to 29%) |
+| drive 10 | -32 to -41 dB | within 0.04 dB, 0.2 points (up to 46%) |
+| drive 6, fuzz 5 | -34 to -43 dB | within 0.09 dB, 0.3 points (up to 41%) |
+| drive 5, fuzz 10 | -33 to -43 dB | within 0.13 dB, 0.4 points (up to 54%) |
+| drive 10, fuzz 10, level 10 | -33 to -41 dB | within 0.07 dB, 0.5 points (up to 47%) |
+| drive 6, fuzz 5, a plucked string | -11 to -20 dB | |
 
-The fuzz at 10 is the loosest at -22 dBFS, where the starved stage is halfway into its gating and its level and distortion turn fastest with the signal (drive 10, fuzz 10, level 10: +1.04 dB, 47.1% against 42.5%; within 0.43 dB and 1 point at the other three levels). The plug-in is about 0.3 dB louder at small signals: the J201s' junction capacitances (Miller, about 45 pF at each gate), which the plug-in leaves out, and the model's 1 Ω drain and source resistances. The plucked string is the loosest because its excitation reaches far above the audio band at 384 kHz, where those capacitances act; in the plug-in the input is band-limited to 19 kHz first.
+The fuzz at 10 is the loosest in its gating knee, where the starved stage's level and distortion turn fastest with the signal: on finer 196 Hz bursts, +0.33 dB at -19 dBFS (drive 10, fuzz 10), ~0 at 100 Hz and 0.2-0.4 dB at 0.5-1 kHz. There the netlist's Miller capacitance follows the starved stage's gain as it swings through its gating; the plug-in's is fixed at its resting value. Everywhere else the pedal is within 0.05 dB of the netlist (before 2.2's review it ran 0.2-0.3 dB hot, and up to 1.6 dB in that knee, without the gates' input capacitance and the followers' loads). The plucked string is the loosest because its excitation reaches far above the audio band at 384 kHz, where the junction capacitances the plug-in leaves out of the stages themselves act; in the plug-in the input is band-limited to 19 kHz first.
 
 ## The chorus (2.2)
 
