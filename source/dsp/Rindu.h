@@ -366,6 +366,7 @@ struct Echo {
     DelayLine l, r; Biquad lpl, lpr, hpl, hpr, bpl, bpr, opl, opr, wbp, wlp, fbp, flp2; Rotor dig, wow; SoftSatAdaa satL, satR; Noise nz;
     double fs = 48000;
     double tgt = 12000, t = 12000, aT = 0.0001, k = 0.3, drive = 0.3, rdrive = 1 / 0.3;
+    static constexpr double kTapeRate = 2.0 / 3;   // the most the delay shortens per sample (the right head then reads at 2 x)
     double dDig = 0, dWow = 0, dWowN = 0, dFlN = 0;   // the modulation depths: the sines' in samples, the noises' as rms speed
     double sDig = 0, sWow = 0, sWowN = 0, sFlN = 0, aM = 0.001;   // the same, gliding (an Age move would jump the heads)
     double dN = 0, leak = 1, gW = 1, gF = 1;   // the noises' delay (their speed, integrated), its leak, the speeds' unit-rms scales
@@ -407,7 +408,11 @@ struct Echo {
         dig.step(); wow.step();
         if (kh == 0) { hw = nz.next(); hf = nz.next(); } if (++kh == nh) kh = 0;
         const double vw = gW * wlp.process(wbp.process(hw)), vf = gF * flp2.process(fbp.process(hf));
-        t += aT * (tgt - t);   // a new time glides (the tape speeds up or slows down)
+        // a new time glides (the tape speeds up or slows down), its speed held within an octave either way: the delay may change
+        // by at most two thirds of a sample per sample shorter and a third longer, so the right head (1.5 x the time) reads at 0.5 to
+        // 2 x and the left within that (2.2.0's plain
+        // glide moved it 7.8 samples a sample on a 60 -> 1000 ms jump: the heads ran backwards at 6.8 x for a quarter second)
+        t += clampd(aT * (tgt - t), -kTapeRate, kTapeRate * 0.5);
         sDig += aM * (dDig - sDig); sWow += aM * (dWow - sWow); sWowN += aM * (dWowN - sWowN); sFlN += aM * (dFlN - sFlN);
         dN = leak * dN + sWowN * vw + sFlN * vf;   // a speed off by a fraction s moves the heads s samples a sample
         const double mod = sDig * dig.s + sWow * wow.s + dN;
@@ -1503,7 +1508,7 @@ private:
         RND_LAP(V1);
         // Volume, then the Top Boost stage and its follower; the wiper drives the gate (conducting when overdriven)
         // Clip's gang B at the buffer's input (unity with Clip at 0; it glides)
-        if (sClipB != clipB) { sClipB += aClipI * (clipB - sClipB); if (std::abs(sClipB - clipB) < 1e-9) sClipB = clipB; }
+        if (sClipB != clipB) sClipB = glideLog(sClipB, clipB);
         const double vb = d1 * kVolBuf * sClipB * glMkA, wOpen = vol.injV(vb);
 #if RND_REFERENCE
         const double gw = jk::gateClamp(wOpen, vol.Zi, tb.a.vs);          // its gate current loads the network (blocking)
@@ -1661,7 +1666,8 @@ private:
     }
     // Clip: the drive stage (rail-limited), 4.7k, the LED strings (node K), the makeup. Returns the stack's input.
     inline double clipStage(double f) {
-        sClipG += aClipI * (clipG - sClipG); sClipM += aClipI * (clipM - sClipM);
+        if (sClipG != clipG) sClipG = glideLog(sClipG, clipG);
+        if (sClipM != clipM) sClipM = glideLog(sClipM, clipM);
         if (!clipOn && std::abs(sClipG - 1) < 1e-6 && std::abs(sClipM * kClipDiv - 1) < 1e-6 && std::abs(sClipB - 1) < 1e-6) {
             clipRun = false; sClipG = 1; sClipM = 1 / kClipDiv; sClipB = 1; return clipBypass(f);   // back at unity: out of the path
         }
@@ -1669,6 +1675,9 @@ private:
         if (!clip2) return clipNl(fi);
         double a2, b2; cUp.up(fi, a2, b2); const double ya = clipNl(a2), yb = clipNl(b2); return cDn.down(ya, yb);
     }
+    // (2.2, review) Clip's three pots glide in dB (5 ms), together along the tables' path: gliding in volts, gang B's -24 dB
+    // came back to unity long before the makeup came down, a 2.5-3.5 dB swell for 20 ms on a Clip 10 -> 0 jump
+    inline double glideLog(double s, double t) const { const double r = t / s; return std::abs(r - 1) < 1e-9 ? t : s * std::exp(aClipI * std::log(r)); }
     // Clip switched out: the same two half-bands, so the path's delay (a few inner samples) does not jump at the switch
     inline double clipBypass(double f) { if (!clip2) return f; double a2, b2; cUp.up(f, a2, b2); return cDn.down(a2, b2); }
     // the drive stage, the LEDs and the makeup (memoryless but for the LEDs' antialiasing)

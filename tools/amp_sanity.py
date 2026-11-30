@@ -2820,6 +2820,218 @@ def pristine_selftest(verbose=True):
     return fails
 TESTS["pristine"] = t_pristine
 
+# ---------------------------------------------------------------- onset_duck (2026-11-29: the dip-and-swell gap)
+# Why: the UH-20's limiter ducked every hard pick by about 10 dB for 70 ms and swelled back, a sound Clay explicitly rejects; the
+# pump check (a held note's rise) passed it at 0.08 dB and only the sweep's dropout rule caught it, by chance. The check: single
+# picked notes (A2, D3, E4) and E power chords at soft / medium / hard picking (0.05 / 0.15 / 0.5 peak, the guitar DI's range),
+# each alone after 0.6 s of silence, and isolated onsets in Clay's four real DIs (web-recordings, each cut with the 1 s of playing before it: a pick with no other pick in the
+# 200 ms before or the 320 ms after, and no softer re-pick (its envelope never rising 3 dB over its running minimum 15-300 ms
+# after), the strongest six of each (three in quick)). For each onset the amp's gain trajectory g(t) = the output's
+# envelope less the input's (5 ms RMS, 1 ms hop, dB; the output aligned by its own latency): the input's own decay, however its
+# shape, is taken out, so a smooth decay is never a duck. g at the input's attack peak and g's mean over 150-300 ms after the pick
+# define a straight line; FAIL if g falls more than onset_duck_db (2 dB) below that line anywhere 15-150 ms after the pick (a
+# dip, then a swell back to the sustain). (The same setting's render of the input 40 dB down stands for the input: the amp's
+# linear EQ moves a real note's envelope as its spectrum changes, up to 3 dB, and that is not a duck.) Grid: spec onset_duck.grid {knob: [values]} (every combination; quick tier: each knob's
+# ends), on top of the base, plus the hot corners; amps without the field run the hot corners only.
+LIMITS["onset_duck_db"] = 2.0
+ONSET_DIS = 4
+
+def _env_db_1ms(y, win=0.005):
+    n = int(win * SR); c = np.concatenate([[0], np.cumsum(np.asarray(y, float) ** 2)]); h = SR // 1000
+    i = np.arange(0, len(y) - n, h); return 10 * np.log10((c[i + n] - c[i]) / n + 1e-20)
+
+def onset_stimulus(quick):
+    """(x, [(name, onset sample)]): the synthetic picks, then the real DIs' windows (the same windows for every setting)"""
+    rng = np.random.default_rng(11); parts = []; ons = []; pos = 0; gap = np.zeros(int(0.6 * SR))
+    E2 = 82.41; st = lambda k: E2 * 2 ** (k / 12)
+    ev = [(f"{nm} {lv}", (lambda kk=kk, a=a: pluck(st(kk), 0.9, a, rng)) if not ch else (lambda a=a: sum(pluck(st(d), 0.9, a / 2, rng) for d in (0, 7, 12))))
+          for nm, kk, ch in (("A2", 5, False), ("D3", 10, False), ("E4", 24, False), ("E5 chord", 0, True)) for lv, a in (("soft", 0.05), ("medium", 0.15), ("hard", 0.5))]
+    for nm, mk in ev:
+        s = mk(); parts += [gap, s]; ons.append((nm, pos + len(gap))); pos += len(gap) + len(s)
+    per = 3 if quick else 6
+    for p in ALIAS_MUSIC_DIS[:ONSET_DIS]:
+        x, path = load_real_di(p)
+        if x is None: continue
+        e = _env_db_1ms(x); found = []
+        for i in range(60, len(e) - 330):
+            if e[i] - e[i - 20] >= 10 and e[i] >= e[i - 1] and e[i] > e[max(0, i - 50):i].mean() + 10:
+                pk = i + int(np.argmax(e[i:i + 30]))
+                if not found or i - found[-1][0] > 200: found.append((i, e[pk]))
+        iso = [(i, L) for j, (i, L) in enumerate(found) if (j == 0 or i - found[j - 1][0] > 200) and (j == len(found) - 1 or found[j + 1][0] - i > 320)]
+        # (and no softer re-pick: the input's envelope may not rise 3 dB over its running minimum 15-300 ms after the pick)
+        iso = [(i, L) for i, L in iso if i + 300 < len(e) and np.max(e[i + 15:i + 300] - np.minimum.accumulate(e[i + 15:i + 300])) <= 3.0]
+        for i, L in sorted(iso, key=lambda t: -t[1])[:per]:
+            # each onset in its own context: the 1 s of playing before it (the amp's real state), the pick, 0.5 s after
+            c0 = max(0, i * (SR // 1000) - SR); seg = x[c0:i * (SR // 1000) + SR // 2].copy(); f = int(0.01 * SR); seg[:f] *= np.linspace(0, 1, f); seg[-f:] *= np.linspace(1, 0, f)
+            ons.append((f"{os.path.splitext(os.path.basename(path))[0]} {i / 1000:.2f} s", pos + len(gap) + (i * (SR // 1000) - c0) - int(0.005 * SR)))
+            parts += [gap, seg]; pos += len(gap) + len(seg)
+    parts.append(gap); return np.concatenate(parts), ons
+
+def onset_duck_measure(x, y, ons, yl=None):
+    """[(name, worst dip dB below the line, at ms)] for each onset; y aligned to x by its latency first. With yl (the same
+    setting's render of the input 40 dB down, scaled back up), the trajectory is env(y) - env(yl): the level-dependent gain only.
+    A real note's spectrum changes as it rings (the attack's highs die first), and the amp's own linear EQ turns that into up to
+    3 dB of envelope movement (UH-20 Drive 0 and Rindu at its base, both on the same Red Rocks onsets), which is not a duck"""
+    m = min(len(x), len(y)); X = np.fft.rfft(x[:m], 2 * m); Y = np.fft.rfft(y[:m], 2 * m); cc = np.fft.irfft(Y * np.conj(X), 2 * m)
+    lag = int(np.argmax(np.abs(np.r_[cc[:int(0.01 * SR)], cc[-int(0.01 * SR):]])))
+    lag = lag if lag < int(0.01 * SR) else lag - 2 * int(0.01 * SR)
+    y = np.roll(y[:m], -lag); ex = _env_db_1ms(x[:m]); ey = _env_db_1ms(y)
+    g = ey - (_env_db_1ms(np.roll(np.asarray(yl, float)[:m], -lag)) if yl is not None else ex); out = []
+    for nm, o in ons:
+        i0 = o // (SR // 1000)
+        if i0 + 300 >= len(g): continue
+        tp = i0 + int(np.argmax(ex[i0:i0 + 30])); gs = 10 * np.log10(np.mean(10 ** (g[i0 + 150:i0 + 300] / 10)))
+        t = np.arange(i0 + 15, i0 + 150); line = g[tp] + (gs - g[tp]) * (t - tp) / max(i0 + 225 - tp, 1)
+        d = line - g[t]; k = int(np.argmax(d)); out.append((nm, float(d[k]), int(t[k] - i0)))
+    return out
+
+def onset_reference(amp, od):
+    """(2026-11-29; approved) onset_duck.reference: {"renders": {tag: path}, "renders_low": {tag: path} (optional: each render's
+    40 dB-down twin, scaled back up, as the amp's own reference; without it the input stands in), "di": path (the input the
+    renders are of: the suite's full onset stimulus, written by amp_sanity.py --write-onset-stimulus PATH; checked against it),
+    "match": {tag: {knob: value}} (or {knob: {tag: value}}), "margin_db" (1), "spice": {"renders", "renders_low", "match",
+    "region": {"knob", "from", "to"}} (netlist renders of the same stimulus; over the region, each onset's reference duck
+    interpolated linearly along the knob between the nearest spice tags, flat past the outermost)}. Returns (ducks, err):
+    ducks = {"caps": [(match knobs, {onset: dB})], "spice": (region, [(match knobs, {onset: dB})]) | None, "margin": dB}"""
+    ref = od.get("reference")
+    if not ref: return None, None
+    import soundfile as sf
+    xs, ons = onset_stimulus(False)
+    if ref.get("di"):
+        xd, _ = load_real_di(ref["di"])
+        if xd is None: return None, f"no reference stimulus file {ref['di']}"
+        if len(xd) != len(xs) or np.max(np.abs(xd - xs)) > 1e-4: return None, f"{ref['di']} is not the suite's onset stimulus (amp_sanity.py --write-onset-stimulus)"
+    def group(g):
+        mt = g.get("match", {})
+        if mt and not set(mt) <= set(g.get("renders", {})):   # the {knob: {tag: value}} form: transposed
+            tags = {t for v in mt.values() for t in v}; mt = {t: {k: v[t] for k, v in mt.items() if t in v} for t in tags}
+        out = []
+        for tag, pth in g.get("renders", {}).items():
+            y, _ = load_real_di(pth)
+            if y is None: raise FileNotFoundError(f"reference render {pth} ({tag}) not found")
+            yl = load_real_di(g["renders_low"][tag])[0] if tag in g.get("renders_low", {}) else None
+            r = onset_duck_measure(xs, y[:len(xs)] if len(y) >= len(xs) else np.r_[y, np.zeros(len(xs) - len(y))], ons, yl)
+            out.append((mt.get(tag, {}), {n: d for n, d, _ in r}, tag))
+        return out
+    try:
+        caps = group(ref); sp = ref.get("spice"); spice = (sp["region"], group(sp)) if sp else None
+    except (FileNotFoundError, KeyError) as e:
+        return None, str(e)
+    return {"caps": caps, "spice": spice, "margin": float(ref.get("margin_db", 1.0))}, None
+
+def _onset_ref_limits(amp, refd, kn):
+    """{onset: reference duck} for a setting (the largest over matching captures; the spice line over its region), and a text"""
+    full = {**amp.s.get("fixed", {}), **amp.s["base"], **kn}; out = {}; src = []
+    same = lambda m, skip=None: all(abs(float(full.get(k, 0.0)) - float(v)) < 1e-6 for k, v in m.items() if k != skip)
+    for m, d, tag in refd["caps"]:
+        if m and same(m):
+            src.append(tag)
+            for n, v in d.items(): out[n] = max(out.get(n, -99.0), v)
+    if refd["spice"]:
+        rg, sps = refd["spice"]; k = rg["knob"]; v = float(full.get(k, 0.0))
+        cands = sorted(((float(m.get(k, 0.0)), d, tag) for m, d, tag in sps if same(m, skip=k)), key=lambda t: t[0])
+        if cands and rg["from"] - 1e-9 <= v <= rg["to"] + 1e-9:
+            xs_ = [c[0] for c in cands]; src.append(f"spice {k} {v:g} ({'/'.join(c[2] for c in cands)})")
+            for n in cands[0][1]:
+                val = float(np.interp(v, xs_, [c[1].get(n, -99.0) for c in cands])); out[n] = max(out.get(n, -99.0), val)
+    return out, ", ".join(src)
+
+def t_onset_duck(amp, R, pool, quick):
+    print("onset_duck: no dip-and-swell after a pick (the amp's gain trajectory against the line from the attack to the sustain)")
+    od = amp.s.get("onset_duck", {}); grid = od.get("grid", {})
+    import itertools
+    pts = []
+    if grid:
+        ks = list(grid); vals = [([v[0], v[-1]] if quick else v) for v in (grid[k] for k in ks)]
+        pts = [(", ".join(f"{k} {v:g}" for k, v in zip(ks, vs)), dict(zip(ks, vs))) for vs in itertools.product(*vals)]
+    pts += [(n, kn) for n, kn in hot_corners(amp)]
+    x, ons = onset_stimulus(quick); lim = LIMITS["onset_duck_db"]
+    refd, rerr = onset_reference(amp, od)
+    if rerr: R.check("onset_duck", "reference", False, f"[not covered] {rerr}: the 2 dB rule judges every onset", warn_only=True)
+    def run(p):
+        nm, kn = p; y = amp.render(x, kn); yl = amp.render(x * 0.01, kn) * 100.0
+        if not (np.all(np.isfinite(y)) and np.all(np.isfinite(yl))): return nm, kn, None
+        return nm, kn, onset_duck_measure(x, y, ons, yl)
+    res = list(pool.map(run, pts)); bad = []; worst = (-99, None, None, None); cov = []
+    for nm, kn, r in res:
+        if r is None: bad.append(f"{nm}: NaN/Inf"); continue
+        rl, src = _onset_ref_limits(amp, refd, kn) if refd else ({}, "")
+        if src: cov.append(f"{nm} ({src})")
+        for on, d, ms in r:
+            l_ = max(lim, rl[on] + refd["margin"]) if on in rl else lim
+            if d - l_ > worst[0] - (worst[4] if len(worst) > 4 else lim): worst = (d, nm, on, ms, l_)
+            if d > l_: bad.append(f"{nm}: {on} dips {d:.1f} dB at {ms} ms" + (f" (reference limit {l_:.1f})" if l_ > lim else ""))
+    R.check("onset_duck", f"{len(pts)} settings x {len(ons)} onsets", not bad, (f"{len(bad)} ducks over their limit: " + "; ".join(bad[:8]) + "; " if bad else "")
+            + (f"closest to its limit: {worst[0]:+.1f} dB below the attack-to-sustain line (limit {worst[4]:.1f}; {worst[1]}, {worst[2]}, at {worst[3]} ms)" if worst[1] else "no onset measured")
+            + f"; grid {', '.join(f'{k} {v}' for k, v in grid.items()) or 'none (spec onset_duck.grid)'} plus the hot corners"
+            + (f"; reference limits (max({lim:g}, the reference's own duck + {refd['margin']:g})) at: {'; '.join(cov[:6])}" if cov else ""))
+TESTS["onset_duck"] = t_onset_duck
+
+def onset_reference_selftest(verbose=True):
+    """(2026-11-29) onset_duck.reference on a mock whose duck depth is its knob "k" in dB: a matched capture render ducking as
+    deep lifts the limit (PASS); an unmatched setting keeps 2 dB (FAIL); spice renders at k 4 and 8 give k 6 a limit of 6 + 1
+    (PASS at 6 dB, FAIL at 9); a stimulus file that is not the suite's is WARN. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    import tempfile, soundfile as sf, io, contextlib
+    xs, ons = onset_stimulus(False); t = np.arange(int(0.12 * SR)) / SR; tri = np.clip(np.minimum(t / 0.01, (0.08 - t) / 0.01), 0, 1)
+    def ducked(x, depth, extra=0.0):
+        g = np.zeros(len(x))
+        for _, o in ons:
+            i = o + int(0.005 * SR); seg = g[i:i + len(tri)]; g[i:i + len(tri)] = np.maximum(seg, tri[:len(seg)])
+        return np.tanh(3 * x) / 3 * 10 ** (-(depth + extra) * g / 20)
+    d = tempfile.mkdtemp(prefix="onsetref_"); P = lambda n: os.path.join(d, n)
+    sf.write(P("stim.wav"), xs.astype(np.float32), SR, subtype="FLOAT")
+    for k in (4, 5, 8): sf.write(P(f"r{k}.wav"), ducked(xs, k).astype(np.float32), SR, subtype="FLOAT")
+    class Mock:
+        def __init__(s, spec, extra=0.0): s.s = dict({"base": {"k": 0}, "fixed": {}, "gain_knobs": ["k"], "presets": []}, **spec); s.extra = extra
+        def render(s, x, kn, **a):
+            k = {**s.s["base"], **kn}.get("k", 0)   # (a limiter: it ducks the playing, not the 40 dB-down reference)
+            return ducked(x, k, s.extra) if np.max(np.abs(x)) > 0.05 else np.tanh(3 * x) / 3
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    def run(spec, extra=0.0, quick=False):
+        Rp = Report(); m = Mock(spec, extra)
+        import amp_sanity as _A
+        hc = globals()["hot_corners"]; globals()["hot_corners"] = lambda a: []
+        try:
+            with contextlib.redirect_stdout(io.StringIO()): t_onset_duck(m, Rp, Pool(), quick)
+        finally: globals()["hot_corners"] = hc
+        return Rp.rows
+    ref = {"di": P("stim.wav"), "renders": {"cap5": P("r5.wav")}, "match": {"cap5": {"k": 5}}, "margin_db": 1.0}
+    r1 = run({"onset_duck": {"grid": {"k": [5]}, "reference": ref}})
+    chk("a matched capture lifts the limit", [r["status"] for r in r1] == ["PASS"], r1[-1]["detail"][:150])
+    r2 = run({"onset_duck": {"grid": {"k": [6]}, "reference": ref}})
+    chk("an unmatched setting keeps 2 dB", [r["status"] for r in r2] == ["FAIL"], r2[-1]["detail"][:120])
+    sp = dict(ref, spice={"renders": {"s4": P("r4.wav"), "s8": P("r8.wav")}, "match": {"k": {"s4": 4, "s8": 8}}, "region": {"knob": "k", "from": 4, "to": 8}})
+    r3 = run({"onset_duck": {"grid": {"k": [6]}, "reference": sp}}); r4 = run({"onset_duck": {"grid": {"k": [6]}, "reference": sp}}, extra=3.0)
+    chk("spice: the region's line", [r["status"] for r in r3] == ["PASS"] and [r["status"] for r in r4] == ["FAIL"], r3[-1]["detail"][:150] + " | +3 dB: " + r4[-1]["detail"][:100])
+    bad = dict(ref, di=P("r5.wav")); r5 = run({"onset_duck": {"grid": {"k": [5]}, "reference": bad}})
+    chk("a stimulus that is not the suite's", r5[0]["status"] == "WARN" and r5[-1]["status"] == "FAIL", f"{[r['status'] for r in r5]}: {r5[0]['detail'][:100]}")
+    return fails
+
+def onset_duck_selftest(verbose=True):
+    """a mock whose gain ducks 10 dB for 70 ms after each pick and swells back must FAIL; a plain decaying note through a
+    static soft clipper must PASS (its decay is the input's, its gain trajectory smooth). Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    x, ons = onset_stimulus(True); syn = [(n, o) for n, o in ons if not n.endswith(" s")]
+    yc = np.tanh(3 * x) / 3
+    duck = np.ones(len(x)); t = np.arange(int(0.12 * SR)) / SR
+    shape = 10 ** (-10 * np.clip(np.minimum(t / 0.01, (0.08 - t) / 0.01), 0, 1) / 20)   # 10 dB down from 10 ms, back by 80 ms
+    for _, o in ons: duck[o + int(0.005 * SR):o + int(0.005 * SR) + len(shape)] = np.minimum(duck[o + int(0.005 * SR):o + int(0.005 * SR) + len(shape)], shape[:len(duck) - o - int(0.005 * SR)])
+    from scipy.signal import butter, sosfilt
+    lp = lambda v: sosfilt(butter(2, 1500, fs=SR, output="sos"), v)   # a tone stack after the clipper: linear, level-blind
+    rp = onset_duck_measure(x, lp(yc), ons, lp(x)); rd = onset_duck_measure(x, lp(yc) * duck, ons, lp(x))
+    wp = max(d for _, d, _ in rp); wd = min(d for n, d, _ in rd if not n.endswith(" s"))
+    chk("a plain decaying note (static soft clip, then a 1.5 kHz low-pass)", wp <= LIMITS["onset_duck_db"], f"worst dip {wp:.2f} dB over {len(rp)} onsets ({len(syn)} synthetic, {len(rp) - len(syn)} from the DIs)")
+    chk("a 10 dB, 70 ms duck", wd > LIMITS["onset_duck_db"], f"the smallest dip over the synthetic picks {wd:.1f} dB")
+    return fails
+
 # ---------------------------------------------------------------- spice_null (deep tier)
 SPICE_DI = "~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav"
 
@@ -3207,8 +3419,12 @@ TESTS["capture_fit"] = t_capture_fit
 
 
 def main():
+    if "--write-onset-stimulus" in sys.argv:   # (2026-11-29) the full onset stimulus, for reference renders (onset_duck.reference)
+        import soundfile as sf
+        out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
+        json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest()
         try:
             import peaq
         except ImportError:
