@@ -63,6 +63,7 @@ rnd::Params RinduProcessor::readParams() const {
 void RinduProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine.setParams(readParams());
     engine.prepare(sampleRate);
+    setLatencySamples(engine.latencySamples());   // (2.2) the swell's 0.25 ms lookahead, always in
     const size_t n = (size_t)juce::jmax(1, samplesPerBlock);
     mono.assign(n, 0.f); outL.assign(n, 0.f); outR.assign(n, 0.f);
     meterCoef = 1.0 - std::exp(-1.0 / (0.25 * sampleRate));

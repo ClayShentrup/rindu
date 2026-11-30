@@ -291,7 +291,7 @@ int main(int argc, char** argv) {
         // the rail's equation: a steady sense current settles the hold capacitor at its divider (2.2k charging, 47k bleeding) and
         // the rail at 24 V - R2 x the sink current
         Engine q; q.prepare(FS); q.setParams(P({{"sag", 5}})); for (int i = 0; i < 400000; ++i) q.sagStep(0.25);
-        const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), want = 24 - q.kSagR2 * std::min(q.sagLaw(0.5) * env, q.kSagVmax * std::pow(0.5, 0.6)) / q.kSagRE;   // (the clamp: its second gang, 0.5^0.6)
+        const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), want = 24 - q.kSagR2 * std::min(q.sagLaw(0.5) * env, q.kSagVmax * std::pow(0.5, q.kSagClampLaw)) / q.kSagRE;   // (the clamp: its second gang, 0.5^kSagClampLaw)
         check(std::abs(q.vSag - want) < 1e-6, "sag rail: steady state matches its equation", "%.2g V (limit %.0g)", std::abs(q.vSag - want), 1e-6);
         // the droop is fast and the recovery slow (30-150 ms): a step of load current on, then off
         {
@@ -303,6 +303,31 @@ int main(int argc, char** argv) {
             check(t63 > 0 && t63 < 0.012, "sag: the rail droops within milliseconds of a load", "%.1f ms to 63%% (limit %.0f)", 1000 * t63, 12.0);
             check(r37 > 0.03 && r37 < 0.15, "sag: and recovers over 30-150 ms", "%.0f ms to 37%% (limits 30, 150)", 1000 * r37, 30.0);
         }
+    }
+    // (2.2, review) the swell's lookahead: the reported latency is 0.25 ms in whole samples at every rate, and a pick into a loud
+    // ringing note is shut out: from the engine's own 0.2 ms after the detector fires (plus the lookahead), its first 3 ms come
+    // through 40 dB or more under the same setting with Swell off (before the lookahead, 2 ms of closing let it through 4-8 dB down)
+    for (double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        const int n = (int)(1.2 * rate), t0 = (int)(0.2 * rate), t1 = (int)(0.55 * rate); std::vector<double> x(n, 0.0);
+        // the first note a sine dying over 0.15 s (the detector re-arms as a note dies: its fast follower falls under 1.3 times its
+        // 42 ms mean), about 0.03 V when the second, a plucked string, lands on it
+        for (int i = t0; i < n; ++i) x[i] += 0.3 * std::exp(-(i - t0) / (0.15 * rate)) * std::sin(2 * kPi * 110 * (i - t0) / rate);
+        {   const int len = (int)std::lround(rate / 220); std::vector<double> buf(len), v(n - t1); unsigned r = 777; double m = 0; int q = 0;   // (Karplus-Strong)
+            for (auto& z : buf) { r = r * 1664525u + 1013904223u; z = (r >> 8) / 16777216.0 - 0.5; }
+            for (int i = 0; i < n - t1; ++i) { const int q2 = (q + 1) % len; v[i] = buf[q]; buf[q] = 0.4993 * (buf[q] + buf[q2]); q = q2; m = std::max(m, std::abs(v[i])); }
+            for (int i = 0; i < n - t1; ++i) x[t1 + i] += v[i] / m * 0.5; }
+        auto run = [&](double sw, int& fire, int& lat) {
+            Engine e; e.prepare(rate); e.setParams(P({{"swell", sw}})); lat = e.latencySamples(); std::vector<double> y(n); fire = -1;
+            for (int i = 0; i < n; ++i) { double l, r; e.tick(x[i], l, r); y[i] = l; if (fire < 0 && i >= t1 - 10 && e.swClosing) fire = i; }
+            return y;
+        };
+        int fire, lat, f0, l0; const auto y = run(3, fire, lat), y0 = run(0, f0, l0);
+        const int want = (int)std::lround(0.25e-3 * rate), a = std::max(0, fire) + lat + (int)std::lround(0.2083e-3 * rate), b = a + (int)std::lround(3e-3 * rate);
+        double e1 = 0, e0 = 0; for (int i = a; i < b; ++i) { e1 += y[i] * y[i]; e0 += y0[i] * y0[i]; }
+        char nm[96]; std::snprintf(nm, sizeof nm, "swell at %.1f kHz: latency 0.25 ms (%d samples)", rate / 1000, want);
+        check(lat == want, nm, "%.0f samples (want the same)", lat, want);
+        std::snprintf(nm, sizeof nm, "swell at %.1f kHz: a pick into a ringing note shut out", rate / 1000);
+        check(fire > 0 && db(e1 / e0) < -40, nm, "%.1f dB under Swell off (limit -40)", fire > 0 ? db(e1 / e0) : 0.0, -40);
     }
     // the LM3886 never reaches its rails: the speaker voltage before the rails stays inside them, everything on 10
     {

@@ -106,6 +106,21 @@ async function buffered(v0, seconds, { speed = 0.2, change = null } = {}) {
 }
 const same = (a, b) => { let d = 0; for (let i = 0; i < a.L.length; i++) d = Math.max(d, Math.abs(a.L[i] - b.L[i]), Math.abs(a.R[i] - b.R[i])); return a.L.length === b.L.length ? d : Infinity; };
 const check = (ok, msg) => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`); };
+// (2.2) the engine's latency (the swell's 0.25 ms lookahead): an impulse played through the worklet comes out that many samples
+// later than through the engine with the lookahead's own delay taken away, i.e. the player adds nothing of its own
+{
+  const eng = await loadAmp(wasm), lat = eng.create(SR).latency();
+  const imp = new Float32Array(SR); imp[1000] = 0.3;
+  const p = new Proc({ processorOptions: { wasm, values: vals({ volume: 3 }), source: 'recording', recording: imp, playing: true, loop: false } });
+  while (!p.amp) await new Promise(r => setTimeout(r, 5));
+  const out = [[new Float32Array(N), new Float32Array(N)]], L = [];
+  for (let b = 0; b < BLOCKS(0.1); b++) { p.process([[]], out); L.push(...out[0][0]); }
+  const a = eng.create(SR); vals({ volume: 3 }).forEach((v, i) => a.setParam(i, v)); a.prepare();
+  const D = [], lb = new Float32Array(N), rb = new Float32Array(N);
+  for (let b = 0; b < BLOCKS(0.1); b++) { a.process(imp.subarray(b * N, (b + 1) * N), lb, rb, N); D.push(...lb); }
+  const pk = v => v.reduce((m, y, i) => (Math.abs(y) > Math.abs(v[m]) ? i : m), 0);
+  check(lat === Math.round(0.25e-3 * SR) && pk(L) === pk(D), `latency: the engine adds ${lat} samples (0.25 ms at ${SR / 1000} kHz); the worklet's impulse peak at sample ${pk(L)}, the engine's own at ${pk(D)} (must agree)`);
+}
 for (const [name, over] of [['defaults', {}], ['clip, sag, master 9, long echoes and hall', { clip: 5, sag: 6, master: 9, volume: 7, echo: 6, time: 600, repeats: 8, hall: 6, decay: 9, chorus: 6 }]]) {
   const v0 = vals(over), rt = await realtime(v0, 2.5), bf = await buffered(v0, 2.5);
   check(same(rt, bf) === 0, `buffered equals real time, ${name}: max difference ${same(rt, bf)} (must be 0); ${bf.underruns} underruns`);

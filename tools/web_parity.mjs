@@ -135,6 +135,13 @@ for (const s of settings) {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${s.name.padEnd(44)} peak ${db(peak).toFixed(1)} dBFS, max diff ${diff === 0 ? 'none (bit-identical)' : `${db(diff).toFixed(1)} dBFS = ${rel.toFixed(1)} dB re peak`}`
     + `, ${(100 * same / NT).toFixed(1)}% of samples identical` + (bench ? `, realtime CPU ${(secs / (NT / sr)).toFixed(3)} (${(1e9 * secs / NT).toFixed(0)} ns per sample)` : ''));
 }
+// (2.2) the latency the engine adds (the swell's 0.25 ms lookahead, in whole samples): the parity above shows the browser's
+// output lands sample for sample where the native one does; here, that both report what the plug-in reports to its host
+for (const rate of [44100, 48000, 96000, 192000]) {
+  const a = engine.create(rate), lat = a.latency(), want = Math.round(0.25e-3 * rate); a.destroy();
+  const ok = lat === want; if (!ok) fail = true;
+  console.log(`${ok ? 'PASS' : 'FAIL'} latency at ${rate / 1000} kHz: ${lat} samples (the swell's 0.25 ms lookahead: ${want})`);
+}
 rmSync(tmp, { recursive: true, force: true });
 console.log(`worst: ${worst === -Infinity ? 'bit-identical' : worst.toFixed(1) + ' dB re peak'} (limit ${limitDb} dB)`);
 process.exit(fail || metaBad ? 1 : 0);

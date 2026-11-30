@@ -1,6 +1,7 @@
 // Loads an amp engine compiled to WebAssembly (tools/build_web.sh) and wraps its C API:
 //   amp_create(sampleRate) -> handle, amp_set_param(handle, id, value), amp_prepare(handle),
-//   amp_process(handle, in, outL, outR, n), amp_buffer(handle, 0|1|2), amp_max_block(), amp_snapshot / amp_restore(handle, slot)
+//   amp_process(handle, in, outL, outR, n), amp_buffer(handle, 0|1|2), amp_max_block(), amp_snapshot / amp_restore(handle, slot),
+//   amp_latency(handle) (optional)
 // Shared by the AudioWorklet (worklet.js) and the parity test (tools/web_parity.mjs). Amp-agnostic: any engine that
 // exports this API plays through the same player.
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -39,6 +40,8 @@ export async function loadAmp(bytes) {
         snapshot: slot => x.amp_snapshot(h, slot),
         restore: slot => !!x.amp_restore(h, slot),
         destroy: () => x.amp_destroy(h),
+        // the samples of latency the engine adds (an engine without amp_latency adds none)
+        latency: () => (x.amp_latency ? x.amp_latency(h) : 0),
         // in: Float32Array (mono); outL, outR: Float32Array; n <= maxBlock
         process(input, outL, outR, n) {
           const [bi, bl, br] = bufs();

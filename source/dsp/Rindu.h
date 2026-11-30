@@ -1128,12 +1128,17 @@ public:
     // (from tables and the junctions' exact solves) is a hair off the one the running stages settle to, and that start-up
     // transient (under 1e-7) differs between the native renderer and the WebAssembly engine in their libms' last bits
     // (tools/web_parity.mjs, the strict check: -130 dB re the peak in the first 5 ms, nowhere after)
+    // (2.2) the latency the engine adds and reports to the host: the swell's lookahead, 0.25 ms rounded to whole samples (11 at
+    // 44.1 kHz, 12 at 48, 24 at 96, 48 at 192), always in. (The oversampling's own half-band filters add about 0.2 ms more, as
+    // in every version; they are not reported.)
+    static int swLookahead(double rate) { return std::max(1, std::min(kSwLaMax, (int)std::lround(0.25e-3 * rate))); }
+    int latencySamples() const { return swLaN; }
     void settle() { const int n = (int)std::lround(0.05 * fs); for (int i = 0; i < n; ++i) { double l, r; tick(0.0, l, r); } }
     void reset() {
         resetInner();
         for (auto* b : {&cab0, &cab1, &cab2, &cab4}) b->reset();
         chorus.reset(); echo.reset(); reverb.reset();
-        swEnvF = swEnvS = 0; swGain = 1; swArmed = true; swClosing = false;
+        swEnvF = swEnvS = 0; swGain = 1; swMul = 1; swArmed = true; swClosing = false; swLaN = swLookahead(fs); swLaI = 0; for (auto& v : swLa) v = 0;
         if (pc) { pc->resetInner(); xw = pedalOn ? 1 : 0; }
     }
     // the inner rate's states (the pedal, the amp, the cab's inner-rate filters) at rest
@@ -1185,25 +1190,36 @@ public:
         double a = cabBase(ydec) * gAmp;
         RND_LAP(CAB);
 #endif
-        // swell: an onset restarts a slow fade-in (an envelope follower opening a JFET attenuator). The follower always runs
-        // (in hardware it is always powered), so turning Swell up mid-note sees no false onset; an onset closes the
-        // attenuator and then the fade-in opens it again. (2.2, review) How fast it closes depends on what it closes on: over
-        // 2 ms on a loud tail (at once, it clicked there), over 0.1 ms after silence, where there is nothing to click. Closing
-        // over 2 ms everywhere let a pick after silence through nearly whole for its first millisecond (2-8 dB under the
-        // swelled note); now 48 dB or more under it (scratchpad swpick.py), the engine's 0.2 ms of latency included.
+        // swell: an onset restarts a slow fade-in (an envelope follower opening a JFET attenuator; with the effects, on their
+        // DSP). The follower always runs, so turning Swell up mid-note sees no false onset; an onset closes the attenuator and
+        // then the fade-in opens it again. (2.2, review) The follower hears the amp 0.25 ms before the attenuator does (a
+        // lookahead, always in, so the timing never jumps; reported to the host as latency), so the attenuator can close
+        // smoothly and still be shut before the pick arrives: a raised cosine over 0.5 ms on a loud tail (faster, it splattered
+        // above 4 kHz on clean tails: one real onset's close read as a click by the suite's HF-burst rule), over 0.1 ms after
+        // silence, where there is nothing to click. Every pick of four real DIs comes through 61 dB or more under the open
+        // amp and 49 dB or more under the swelled note (scratchpad swq.py; without the lookahead, 2 ms on a loud tail let
+        // 40% of the onsets into ringing notes through less than 40 dB down, the worst 4 dB).
         {
             const double ax = std::abs(x);
             swEnvF += (ax > swEnvF ? swA : swR) * (ax - swEnvF);   // 58 us attack, 10 ms release (per-sample 0.3 and 0.002 at 48 kHz, held in time at every rate)
             swEnvS += swS * (ax - swEnvS);                          // 42 ms
+            { const double d = swLa[swLaI]; swLa[swLaI] = a; if (++swLaI >= swLaN) swLaI = 0; a = d; }   // the lookahead
             if (swellOn) {
-                if (swArmed && swEnvF > 0.004 && swEnvF > 2.2 * swEnvS + 0.002) { swClosing = true; swArmed = false; swCloseNow = swClose / (0.05 + 0.95 * std::min(1.0, swEnvS / 0.02)); }
+                if (swArmed && swEnvF > 0.004 && swEnvF > 2.2 * swEnvS + 0.002) {
+                    const double tc = 0.1e-3 + 0.4e-3 * std::min(1.0, swEnvS / 0.02);
+                    swM0 = swMul; swPh = 0; swPhStep = 1 / std::max(1.0, tc * fs); swClosing = true; swArmed = false;
+                }
                 if (!swArmed && swEnvF < 1.3 * swEnvS) swArmed = true;
-                if (swClosing) { swGain -= swCloseNow; if (swGain <= 0) { swGain = 0; swClosing = false; } }
-                else swGain = std::min(1.0, swGain + swStep);
-                a *= swGain * swGain * (3 - 2 * swGain);
-            } else {   // switched out: the attenuator opens over 20 ms, not at once
-                swClosing = false; swArmed = true;
-                if (swGain < 1) { swGain = std::min(1.0, swGain + swOff); a *= swGain * swGain * (3 - 2 * swGain); }
+                if (swClosing) {
+                    swPh += swPhStep;
+                    if (swPh >= 1) { swGain = 0; swClosing = false; swMul = 0; }
+                    else swMul = swM0 * 0.5 * (1 + std::cos(kPi * swPh));
+                } else { swGain = std::min(1.0, swGain + swStep); swMul = swGain * swGain * (3 - 2 * swGain); }
+                a *= swMul;
+            } else {   // switched out: the attenuator opens over 20 ms, not at once (from where a close left it)
+                if (swClosing) { swClosing = false; swGain = 0.5 - std::sin(std::asin(1 - 2 * swMul) / 3); }   // (the smoothstep's inverse)
+                swArmed = true;
+                if (swGain < 1) { swGain = std::min(1.0, swGain + swOff); swMul = swGain * swGain * (3 - 2 * swGain); a *= swMul; } else swMul = 1;
             }
         }
         // the air, in stereo from here: chorus -> echo -> reverb, each adding to the dry
@@ -1471,7 +1487,8 @@ private:
         gliding = more;
     }
     double swA = 0.3, swR = 0.002, swS = 0.0005, swOff = 0.001;
-    double swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0, swClose = 0.01, swCloseNow = 0.01; bool swArmed = true, swClosing = false;
+    double swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0, swMul = 1, swM0 = 1, swPh = 0, swPhStep = 1; bool swArmed = true, swClosing = false;
+    static constexpr int kSwLaMax = 64; double swLa[kSwLaMax] = {}; int swLaN = 1, swLaI = 0;   // the swell's lookahead: 0.25 ms (48 samples at 192 kHz)
 
     // amps of LM3886 output current per unit of the speaker network's port current (model volts -> speaker volts / ohms)
     static constexpr double kAmpA = 3.125 * (70 + 8.0) / 8.0 / 70 * kLM;
@@ -1862,7 +1879,7 @@ private:
         } else { pedM = pedalOn ? 1 : 0; chM = chorusOn ? 1 : 0; echo.snap(); reverb.snap(); sEcho = echoMix; sRev = revMix; sOut = std::pow(10.0, p.trimDb / 20); masS = clampd(taperMaster(p.master / 10), 0.001, 1);
         }
         swellOn = p.swell > 0.05;
-        swStep = swellOn ? 1.0 / (0.16 * p.swell * fs) : 1; swClose = 1.0 / (0.002 * fs);
+        swStep = swellOn ? 1.0 / (0.16 * p.swell * fs) : 1;
         gOut = std::pow(10.0, p.trimDb / 20);
         gAmp = kOut / kLM;
     }

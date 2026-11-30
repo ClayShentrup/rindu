@@ -76,5 +76,7 @@ EMSCRIPTEN_KEEPALIVE void amp_process(Amp* a, const float* in, float* outL, floa
 // scratch buffers inside the module's memory, so the caller needs no allocator: 0 = in, 1 = left, 2 = right
 EMSCRIPTEN_KEEPALIVE float* amp_buffer(Amp* a, int which) { return which == 0 ? a->in : which == 1 ? a->l : a->r; }
 EMSCRIPTEN_KEEPALIVE int amp_max_block() { return kMaxBlock; }
+// (2.2) the latency the engine adds, in samples: the swell's 0.25 ms lookahead, always in (the plug-in reports it to the host)
+EMSCRIPTEN_KEEPALIVE int amp_latency(Amp* a) { return a->e.latencySamples(); }
 EMSCRIPTEN_KEEPALIVE int amp_param_count() { return NPARAM; }
 }
