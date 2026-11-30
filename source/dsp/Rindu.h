@@ -1135,7 +1135,13 @@ public:
     // in every version; they are not reported.)
     static int swLookahead(double rate) { return std::max(1, std::min(kSwLaMax, (int)std::lround(0.25e-3 * rate))); }
     int latencySamples() const { return swLaN; }
-    void settle() { const int n = (int)std::lround(0.05 * fs); for (int i = 0; i < n; ++i) { double l, r; tick(0.0, l, r); } }
+    // The air starts empty after it (2.2): the settling amp's start-up transient went into the echo and the hall, and came
+    // back 330 ms into playing (1e-7 of full scale, but a little different in the browser's engine: -109 dB re the peak in
+    // the strict parity check, where the rest agrees to -138 dB)
+    void settle() {
+        const int n = (int)std::lround(0.05 * fs); for (int i = 0; i < n; ++i) { double l, r; tick(0.0, l, r); }
+        chorus.reset(); echo.reset(); reverb.reset();
+    }
     void reset() {
         resetInner();
         for (auto* b : {&cab0, &cab1, &cab2, &cab4}) b->reset();
