@@ -2831,7 +2831,8 @@ TESTS["pristine"] = t_pristine
 # shape, is taken out, so a smooth decay is never a duck. g at the input's attack peak and g's mean over 150-300 ms after the pick
 # define a straight line; FAIL if g falls more than onset_duck_db (2 dB) below that line anywhere 15-150 ms after the pick (a
 # dip, then a swell back to the sustain). (2026-11-29, coordinator's ruling) and below the amp's own static expectation: each
-# setting's steady-tone compression curve (82-1319 Hz, -50 to 0 dBFS rms) at the input's level at that instant; the depth is the
+# setting's steady compression curve for each onset, from a multi-tone of that onset's own partials (up to 5, within 15 dB; one
+# sine when one dominates), at the input's level at that instant; the depth is the
 # smaller of the two dips, so a fast-attack limiter's L-shaped envelope (a pick spike, then an even sustain) is no duck, while a
 # gain held under the static curve (a peak-detector hold, a lagging sag rail) still is. References keep the line measure. (The same setting's render of the input 40 dB down stands for the input: the amp's
 # linear EQ moves a real note's envelope as its spectrum changes, up to 3 dB, and that is not a duck.) Grid: spec onset_duck.grid {knob: [values]} (every combination; quick tier: each knob's
@@ -2894,6 +2895,44 @@ def onset_static_curve(render, freqs=ONSET_STATIC_FREQS):
     gi = np.array([[lv(y, a, b) - L for (f_, L, a, b) in idx if f_ == f] for f in freqs])
     return {"freqs": list(freqs), "levels": list(ONSET_STATIC_LEVELS), "g_low": gl, "g_in": gi}
 
+def onset_partials(x, o, n=5, within_db=15.0):
+    """the onset's own spectrum: its strongest partials (up to n, within within_db of the strongest) in the input's 150-300 ms
+    window after the pick: [(Hz, relative amplitude, phase)]; one partial when one dominates"""
+    seg = np.asarray(x, float)[o + int(0.15 * SR):o + int(0.30 * SR)]; w = np.hanning(len(seg)); F = np.fft.rfft(seg * w); fq = np.fft.rfftfreq(len(seg), 1 / SR)
+    A = np.abs(F); A[fq < 50] = 0; pk = [i for i in range(1, len(A) - 1) if A[i] >= A[i - 1] and A[i] > A[i + 1]]
+    pk = sorted(pk, key=lambda i: -A[i]); out = []
+    for i in pk:
+        if len(out) >= n or A[i] < A[pk[0]] * 10 ** (-within_db / 20): break
+        if all(abs(fq[i] - f) > 25 for f, _, _ in out):
+            d = 0.5 * (np.log(A[i - 1] + 1e-30) - np.log(A[i + 1] + 1e-30)) / (np.log(A[i - 1] + 1e-30) - 2 * np.log(A[i] + 1e-30) + np.log(A[i + 1] + 1e-30) + 1e-30)
+            out.append((float(fq[i] + d * SR / len(seg)), float(A[i] / A[pk[0]]), float(np.angle(F[i]))))
+    return out
+
+def onset_static_multi(x, ons, step=0.5):
+    """(2026-11-29, the UH-20 builder's finding) each onset's static curve from a steady multi-tone with its own partials (their
+    relative levels and phases from its 150-300 ms window), swept in 5 dB steps over the levels its envelope spans (5 dB past
+    each end, within -60..0 dBFS rms): two strong partials compress about 3 dB more through a static saturator than one sine at
+    the same rms, so a single-sine curve reads a static nonlinearity as a duck. Returns (stimulus, [(onset, L, s0, s1)])"""
+    ex = _env_db_1ms(x); parts, idx, pos = [], [], 0; n = int(step * SR); t = np.arange(n) / SR; gap = np.zeros(int(0.3 * SR))
+    for nm, o in ons:
+        P_ = onset_partials(x, o)
+        if not P_: continue
+        i0 = o // (SR // 1000); e = ex[i0:i0 + 300]
+        lo = max(-60, 5 * int(np.floor(e.min() / 5)) - 5); hi = min(0, 5 * int(np.ceil(e.max() / 5)) + 5)
+        base = sum(a * np.sin(2 * np.pi * f * t + ph) for f, a, ph in P_); base /= np.sqrt(np.mean(base ** 2))
+        for L in range(lo, hi + 1, 5):
+            parts.append(base * 10 ** (L / 20)); idx.append((nm, L, pos + n - int(0.2 * SR), pos + n)); pos += n
+        parts.append(gap); pos += len(gap)
+    return (np.concatenate(parts) if parts else np.zeros(1)), idx
+
+def onset_static_curves(render, x, ons):
+    """{onset: {"levels", "g_low", "g_in"}} from onset_static_multi through render (and its 40 dB-down twin)"""
+    st, idx = onset_static_multi(x, ons); y = np.asarray(render(st), float); yl = np.asarray(render(st * 0.01), float) * 100.0
+    lv = lambda v, a, b: 10 * np.log10(np.mean(v[a:b] ** 2) + 1e-30); out = {}
+    for nm, L, a, b in idx:
+        d = out.setdefault(nm, {"levels": [], "g_low": [], "g_in": []}); d["levels"].append(L); d["g_low"].append(lv(y, a, b) - lv(yl, a, b)); d["g_in"].append(lv(y, a, b) - L)
+    return out
+
 def onset_duck_measure(x, y, ons, yl=None, static=None, detail=False):
     """[(name, worst dip dB below the line, at ms)] for each onset; y aligned to x by its latency first. With yl (the same
     setting's render of the input 40 dB down, scaled back up), the trajectory is env(y) - env(yl): the level-dependent gain only.
@@ -2914,17 +2953,93 @@ def onset_duck_measure(x, y, ons, yl=None, static=None, detail=False):
         tp = i0 + int(np.argmax(ex[i0:i0 + 30])); gs = 10 * np.log10(np.mean(10 ** (g[i0 + 150:i0 + 300] / 10)))
         t = np.arange(i0 + 15, i0 + 150); line = g[tp] + (gs - g[tp]) * (t - tp) / max(i0 + 225 - tp, 1)
         dl = line - g[t]
-        if static is not None:
-            seg = x[o + int(0.02 * SR):o + int(0.15 * SR)]; F = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))); fq = np.fft.rfftfreq(len(seg), 1 / SR)
-            f0 = float(fq[np.argmax(F * (fq > 60))]); lf = np.log(np.array(static["freqs"])); G = static["g_low" if yl is not None else "g_in"]
-            row = np.array([np.interp(np.log(max(f0, 1.0)), lf, G[:, j]) for j in range(G.shape[1])])
-            tt = np.arange(i0 + 5, i0 + 160); ds = np.interp(ex[tt], static["levels"], row) - g[tt]   # (flat past the curve's ends)
+        if static is not None and (nm in static.get("per_onset", {}) or "freqs" in static):
+            if nm in static.get("per_onset", {}):   # the onset's own multi-tone curve
+                c_ = static["per_onset"][nm]; lvls, row = c_["levels"], np.array(c_["g_low" if yl is not None else "g_in"])
+            else:   # single sines at the dominant frequency (the fallback)
+                seg = x[o + int(0.02 * SR):o + int(0.15 * SR)]; F = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))); fq = np.fft.rfftfreq(len(seg), 1 / SR)
+                f0 = float(fq[np.argmax(F * (fq > 60))]); lf = np.log(np.array(static["freqs"])); G = static["g_low" if yl is not None else "g_in"]
+                row = np.array([np.interp(np.log(max(f0, 1.0)), lf, G[:, j]) for j in range(G.shape[1])]); lvls = static["levels"]
+            tt = np.arange(i0 + 5, i0 + 160); ds = np.interp(ex[tt], lvls, row) - g[tt]   # (flat past the curve's ends)
             # (over 20 ms: a chord's beating moves a 5 ms envelope faster than any detector follows; a duck lasts tens of ms)
             ds = np.convolve(ds, np.ones(20) / 20, "same")[10:10 + len(t)]
             d = np.minimum(dl, ds)
         else: d = dl
         k = int(np.argmax(d)); out.append((nm, float(d[k]), int(t[k] - i0)) + ((float(dl.max()),) if detail else ()))
     return out
+
+class OnsetRefStale(Exception):
+    """a measured reference JSON that does not belong to this suite's stimulus or measure: a FAIL, never a fallback"""
+
+def onset_measure_version():
+    """the onset measure's version: a hash of the code that turns a render into per-onset ducks (onset_duck_measure and its
+    envelope), so any change to the measure invalidates every measured JSON written before it"""
+    import hashlib, inspect
+    src = inspect.getsource(onset_duck_measure) + inspect.getsource(_env_db_1ms)
+    return "onset-line-" + hashlib.sha256(src.encode()).hexdigest()[:16]
+
+def onset_stimulus_sha256():
+    import hashlib
+    return hashlib.sha256(onset_stimulus(False)[0].astype(np.float32).tobytes()).hexdigest()
+
+def _file_sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(os.path.expanduser(path), "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
+    return h.hexdigest()
+
+_MEASURED = {}
+def _measured_entry(spec):
+    """'measured:<json>#<key>' -> the entry, checked against this suite's stimulus and measure version (OnsetRefStale if not)"""
+    pth, key = spec[len("measured:"):].split("#", 1); pth = os.path.expanduser(pth)
+    if pth not in _MEASURED:
+        if not os.path.exists(pth): raise FileNotFoundError(f"measured reference JSON {pth} not found")
+        J = json.load(open(pth))
+        if J.get("stimulus_sha256") != onset_stimulus_sha256():
+            raise OnsetRefStale(f"{pth} was measured on another onset stimulus (sha256 {str(J.get('stimulus_sha256'))[:12]}..., this suite's {onset_stimulus_sha256()[:12]}...): re-render and re-measure (amp_sanity.py --measure-onset-refs)")
+        if J.get("measure_version") != onset_measure_version():
+            raise OnsetRefStale(f"{pth} was measured by onset measure {J.get('measure_version')}, this suite's is {onset_measure_version()}: re-measure it (amp_sanity.py --measure-onset-refs)")
+        _MEASURED[pth] = J
+    e = _MEASURED[pth]["entries"].get(key)
+    if e is None: raise FileNotFoundError(f"no entry {key!r} in {pth}")
+    return e
+
+def _render_ducks(render, low, xs, ons, use_low=True):
+    """{onset: dB} for one reference render: a path (with its 40 dB-down twin low, if any) measured live, or a measured JSON
+    entry 'measured:<json>#<key>' (its ducks with the twin, or with the input as reference when use_low is False)"""
+    if isinstance(render, str) and render.startswith("measured:"):
+        e = _measured_entry(render); return e["ducks" if use_low else "ducks_in"]
+    y, _ = load_real_di(render)
+    if y is None: raise FileNotFoundError(f"reference render {render} not found")
+    yl = None
+    if use_low and low:
+        yl, _ = load_real_di(low)
+        if yl is None: raise FileNotFoundError(f"reference render {low} (40 dB down) not found")
+    fit = lambda v: v[:len(xs)] if len(v) >= len(xs) else np.r_[v, np.zeros(len(xs) - len(v))]
+    return {n: d for n, d, _ in onset_duck_measure(xs, fit(y), ons, fit(yl) if yl is not None else None)}
+
+def measure_onset_refs(block, out, sources=None):
+    """(--measure-onset-refs) every render in an onset_duck.reference block (renders, cap.renders, spice.renders,
+    spice.grid.points) measured by the suite's own onset measure, with and without its twin, into a JSON with the stimulus's
+    SHA-256, the measure version, each render's (and twin's) SHA-256 and its source; keys: tag, cap/<tag>, spice/<tag>,
+    grid/<point>. Returns the JSON dict."""
+    xs, ons = onset_stimulus(False); sources = sources or {}; ent = {}
+    def add(key, r, lo):
+        if isinstance(r, str) and r.startswith("measured:"): return
+        ent[key] = {"render": r, "render_sha256": _file_sha256(r), "render_low": lo, "render_low_sha256": _file_sha256(lo) if lo else None,
+                    "source": sources.get(key, block.get("sources", {}).get(key, "unspecified")),
+                    "ducks": _render_ducks(r, lo, xs, ons), "ducks_in": _render_ducks(r, None, xs, ons, use_low=False)}
+    for t, r in block.get("renders", {}).items(): add(t, r, block.get("renders_low", {}).get(t))
+    c = block.get("cap") or {}
+    for t, r in c.get("renders", {}).items(): add(f"cap/{t}", r, c.get("renders_low", {}).get(t))
+    sp = block.get("spice") or {}
+    for t, r in sp.get("renders", {}).items(): add(f"spice/{t}", r, sp.get("renders_low", {}).get(t))
+    for k, e in (sp.get("grid", {}) or {}).get("points", {}).items():
+        if e.get("render"): add(f"grid/{k}", e["render"], e.get("render_low"))
+    J = {"stimulus_sha256": onset_stimulus_sha256(), "measure_version": onset_measure_version(), "suite": "amp_sanity.py onset_duck (line measure; references do not use the static rule)",
+         "entries": ent}
+    json.dump(J, open(out, "w"), indent=1); return J
 
 def onset_reference(amp, od):
     """(2026-11-29; approved) onset_duck.reference: {"renders": {tag: path}, "renders_low": {tag: path} (optional: each render's
@@ -2948,26 +3063,26 @@ def onset_reference(amp, od):
         for tag in tags:
             pth = g.get("renders", {}).get(tag)
             if pth is None: raise FileNotFoundError(f"no render for tag {tag!r}")
-            y, _ = load_real_di(pth)
-            if y is None: raise FileNotFoundError(f"reference render {pth} ({tag}) not found")
-            yl = None
-            if low and tag in g.get("renders_low", {}):
-                yl, _ = load_real_di(g["renders_low"][tag])
-                if yl is None: raise FileNotFoundError(f"reference render {g['renders_low'][tag]} ({tag}, 40 dB down) not found")
-            fit = lambda v: v[:len(xs)] if len(v) >= len(xs) else np.r_[v, np.zeros(len(xs) - len(v))]
-            out[tag] = {n: d for n, d, _ in onset_duck_measure(xs, fit(y), ons, fit(yl) if yl is not None else None)}
+            out[tag] = _render_ducks(pth, g.get("renders_low", {}).get(tag), xs, ons, use_low=low)
         return out
+    def build_cap(ref):
+        """the cap: one object (its fade relaxes it toward ref + margin, as before), or (2026-11-29, Rindu) a list of caps blended
+        by weight (each item's fade {knob, from, to, dir "in" | "out"} its weight; no fade: 1), with the reference's cap_fade
+        relaxing the blend; per item, the worst duck over its renders + its margin_db"""
+        c = ref.get("cap")
+        if not c: return None
+        def one(ci):
+            cd = tagducks(ci, list(ci["renders"]))
+            return {"margin": float(ci.get("margin_db", ONSET_CAP_MARGIN_DB)), "duck": {n: max(cd[t][n] for t in cd) for n in next(iter(cd.values()))}, "tags": sorted(cd)}
+        if isinstance(c, dict): return dict(one(c), fade=c.get("fade"))
+        return {"blend": [dict(one(ci), weight=ci.get("fade")) for ci in c], "fade": ref.get("cap_fade")}
     def group(g):
         mt = g.get("match", {})
         if mt and not set(mt) <= set(g.get("renders", {})):   # the {knob: {tag: value}} form: transposed
             tags = {t for v in mt.values() for t in v}; mt = {t: {k: v[t] for k, v in mt.items() if t in v} for t in tags}
         out = []
         for tag, pth in g.get("renders", {}).items():
-            y, _ = load_real_di(pth)
-            if y is None: raise FileNotFoundError(f"reference render {pth} ({tag}) not found")
-            yl = load_real_di(g["renders_low"][tag])[0] if tag in g.get("renders_low", {}) else None
-            r = onset_duck_measure(xs, y[:len(xs)] if len(y) >= len(xs) else np.r_[y, np.zeros(len(xs) - len(y))], ons, yl)
-            out.append((mt.get(tag, {}), {n: d for n, d, _ in r}, tag))
+            out.append((mt.get(tag, {}), _render_ducks(pth, g.get("renders_low", {}).get(tag), xs, ons), tag))
         return out
     try:
         al = ref.get("along")
@@ -2976,10 +3091,7 @@ def onset_reference(amp, od):
             d_low = tagducks(ref, used); d_in = tagducks(ref, used, low=False); d_dg = tagducks(ref, diag) if diag else {}
             anc = sorted((float(v), list(ts)) for v, ts in al["anchors"])
             mk = lambda D: [(v, {n: max(D[t][n] for t in ts) for n in D[ts[0]]}, "+".join(ts)) for v, ts in anc]
-            cap = None
-            if ref.get("cap"):
-                cd = tagducks(ref["cap"], list(ref["cap"]["renders"]))
-                cap = {"margin": float(ref["cap"].get("margin_db", ONSET_CAP_MARGIN_DB)), "duck": {n: max(cd[t][n] for t in cd) for n in next(iter(cd.values()))}, "tags": sorted(cd), "fade": ref["cap"].get("fade")}
+            cap = build_cap(ref)
             return {"along": {"knob": al["knob"], "anchors": mk(d_low), "anchors_in": mk(d_in), "diag": d_dg}, "caps": [], "spice": None, "sgrid": None,
                     "cap": cap, "margin": float(ref.get("margin_db", 1.0))}, None
         caps = group(ref); sp = ref.get("spice"); spice = (sp["region"], group(sp)) if sp and "region" in sp else None
@@ -2987,22 +3099,35 @@ def onset_reference(amp, od):
         if sp and "grid" in sp:   # (2026-11-29, Rindu) an N-dimensional grid of netlist renders
             gk = list(sp["grid"]["knobs"]); pts_ = {}; miss = []
             for key, e in sp["grid"]["points"].items():
+                e = {"render": e} if isinstance(e, str) else e   # (a point may be a measured entry: "measured:<json>#grid/<point>")
                 vv = tuple(float(z) for z in key.split(","))
                 if len(vv) != len(gk): raise KeyError(f"spice.grid point {key!r} has {len(vv)} values for {len(gk)} knobs")
-                y, _ = load_real_di(e["render"]) if e.get("render") else (None, None)
-                yl, _ = load_real_di(e["render_low"]) if e.get("render_low") else (None, None)
-                if y is None: miss.append(key); continue
-                fit = lambda v: v[:len(xs)] if len(v) >= len(xs) else np.r_[v, np.zeros(len(xs) - len(v))]
-                pts_[vv] = {n: d for n, d, _ in onset_duck_measure(xs, fit(y), ons, fit(yl) if yl is not None else None)}
+                try: pts_[vv] = _render_ducks(e["render"], e.get("render_low"), xs, ons) if e.get("render") else None
+                except FileNotFoundError: pts_[vv] = None
+                if pts_[vv] is None: pts_.pop(vv); miss.append(key)
             axes = [sorted({k_[i] for k_ in list(pts_) + [tuple(float(z) for z in m.split(",")) for m in miss]}) for i in range(len(gk))]
             sgrid = {"knobs": gk, "axes": axes, "points": pts_, "missing": miss}
-        cap = None
-        if ref.get("cap"):   # (2026-11-29, Rindu) the cap: real amps' worst duck at each onset bounds the reference
-            cd = tagducks(ref["cap"], list(ref["cap"]["renders"]))
-            cap = {"margin": float(ref["cap"].get("margin_db", ONSET_CAP_MARGIN_DB)), "duck": {n: max(cd[t][n] for t in cd) for n in next(iter(cd.values()))}, "tags": sorted(cd), "fade": ref["cap"].get("fade")}
+        cap = build_cap(ref)   # (2026-11-29, Rindu) the cap: real amps' worst duck at each onset bounds the reference
+    except OnsetRefStale as e:
+        return None, "STALE " + str(e)
     except (FileNotFoundError, KeyError) as e:
         return None, str(e)
     return {"caps": caps, "spice": spice, "sgrid": sgrid, "cap": cap, "margin": float(ref.get("margin_db", 1.0))}, None
+
+def onset_cap_weight(amp, fade, kn):
+    """a blended cap's weight at a point: dir "in" clamp((knob - from) / (to - from)), "out" one less that, no fade 1"""
+    if not fade: return 1.0
+    v = float({**amp.s.get("fixed", {}), **amp.s["base"], **kn}.get(fade["knob"], 0.0)); w = float(np.clip((v - fade["from"]) / (fade["to"] - fade["from"]), 0.0, 1.0))
+    return w if fade.get("dir", "in") == "in" else 1.0 - w
+
+def onset_cap_value(amp, cap, on, kn):
+    """the cap at an onset and point (before cap_fade): one cap's duck + margin, or the weight-normalised blend of a list's
+    (Rindu's evalts.py: (1 - w) amp cap + w Drive cap); None where there is no cap (no cap, or every weight 0)"""
+    if not cap: return None
+    if "blend" not in cap: return cap["duck"][on] + cap["margin"] if on in cap["duck"] else None
+    ws = [(onset_cap_weight(amp, c["weight"], kn), c) for c in cap["blend"] if on in c["duck"]]; W = sum(w for w, _ in ws)
+    if W <= 0: return None
+    return sum(w * (c["duck"][on] + c["margin"]) for w, c in ws) / W
 
 def _onset_ref_limits(amp, refd, kn, inp=False):
     """{onset: reference duck} for a setting (the largest over matching captures; the spice line over its region; or the
@@ -3050,12 +3175,13 @@ def t_onset_duck(amp, R, pool, quick):
     import itertools
     pts = []
     if grid:
-        ks = list(grid); vals = [([v[0], v[-1]] if quick else v) for v in (grid[k] for k in ks)]
+        ks = list(grid); vals = [(sorted({v[0], v[-1]}) if quick else list(dict.fromkeys(v))) for v in (grid[k] for k in ks)]   # (no duplicate points)
         pts = [(", ".join(f"{k} {v:g}" for k, v in zip(ks, vs)), dict(zip(ks, vs))) for vs in itertools.product(*vals)]
     pts += [(n, kn) for n, kn in hot_corners(amp)]
     x, ons = onset_stimulus(quick); lim = LIMITS["onset_duck_db"]
     refd, rerr = onset_reference(amp, od)
-    if rerr: R.check("onset_duck", "reference", False, f"[not covered] {rerr}: the 2 dB rule judges every onset", warn_only=True)
+    if rerr and rerr.startswith("STALE "): R.check("onset_duck", "reference", False, f"stale measured reference: {rerr[6:]}; the 2 dB rule judges the onsets meanwhile")
+    elif rerr: R.check("onset_duck", "reference", False, f"[not covered] {rerr}: the 2 dB rule judges every onset", warn_only=True)
     if refd and refd.get("sgrid") and refd["sgrid"]["missing"]:
         R.check("onset_duck", "reference spice grid", False, f"[not covered] {len(refd['sgrid']['missing'])} grid points have no render ({', '.join(refd['sgrid']['missing'][:8])}): the 2 dB rule in the cells that touch them", warn_only=True)
     if refd and refd.get("along"):
@@ -3065,7 +3191,7 @@ def t_onset_duck(amp, R, pool, quick):
     def run(p):
         nm, kn = p; y = amp.render(x, kn); yl = amp.render(x * 0.01, kn) * 100.0
         if not (np.all(np.isfinite(y)) and np.all(np.isfinite(yl))): return nm, kn, None, None
-        st = onset_static_curve(lambda v: amp.render(v, kn), fq)
+        st = {"per_onset": onset_static_curves(lambda v: amp.render(v, kn), x, ons)}   # (cached per setting and onset: one render each)
         return nm, kn, onset_duck_measure(x, y, ons, yl, st), (onset_duck_measure(x, y, ons, None, st) if refd and refd.get("along") else None)
     res = list(pool.map(run, pts)); bad = []; worst = (-99, None, None, None); cov = []; dbad = []
     for nm, kn, r, ri in res:
@@ -3077,9 +3203,10 @@ def t_onset_duck(amp, R, pool, quick):
         if src: cov.append(f"{nm} ({src})")
         for on, d, ms in r:
             l_ = max(lim, rl[on] + refd["margin"]) if on in rl else lim
-            if on in rl and refd.get("cap") and on in refd["cap"]["duck"]:   # (the cap bounds the reference's allowance, never the 2 dB rule)
-                cv = refd["cap"]["duck"][on] + refd["cap"]["margin"]; rm_ = rl[on] + refd["margin"]; fd = refd["cap"].get("fade")
-                if fd:   # (2026-11-29, Rindu) cap.fade: full at the knob <= from, none at >= to, linear from cap to ref + margin between
+            cv = onset_cap_value(amp, refd.get("cap"), on, kn) if on in rl else None
+            if cv is not None:   # (the cap bounds the reference's allowance, never the 2 dB rule)
+                rm_ = rl[on] + refd["margin"]; fd = refd["cap"].get("fade")
+                if fd:   # (2026-11-29, Rindu) cap.fade / cap_fade: full at the knob <= from, none at >= to, linear from cap to ref + margin between
                     fv = float({**amp.s.get("fixed", {}), **amp.s["base"], **kn}.get(fd["knob"], 0.0)); fr_ = float(np.clip((fv - fd["from"]) / (fd["to"] - fd["from"]), 0.0, 1.0))
                     cv = cv + fr_ * (max(rm_, cv) - cv)
                 l_ = max(lim, min(rm_, cv))
@@ -3220,6 +3347,49 @@ def onset_reference_selftest(verbose=True):
     rds, _ = onset_reference(mset, mset.s["onset_duck"])
     chk("the cap's default margin", rdd is not None and rdd["cap"]["margin"] == 1.5 and rds["cap"]["margin"] == 1.0 and rdd["margin"] == 1.0,
         f"cap margin by default {rdd['cap']['margin'] if rdd else '?'} dB, when set to 1.0 {rds['cap']['margin'] if rds else '?'}; the reference's own margin_db still {rdd['margin'] if rdd else '?'}")
+    # (2026-11-29) measured references: a JSON written by measure_onset_refs matches the live measure; a stale one FAILs
+    mblock = {"renders": {"cap5": P("r5.wav")}, "renders_low": {}, "cap": {"renders": {"c3": P("cap3.wav")}},
+              "spice": {"grid": {"knobs": ["k", "j"], "points": gp}}}
+    J = measure_onset_refs(mblock, P("refs.json"), {"cap5": "test render"})
+    live = {"cap5": _render_ducks(P("r5.wav"), None, xs, ons), "cap/c3": _render_ducks(P("cap3.wav"), None, xs, ons), "grid/4,4": _render_ducks(P("g8.wav"), None, xs, ons)}
+    _MEASURED.clear(); dmax = max(abs(_render_ducks(f"measured:{P('refs.json')}#{k}", None, xs, ons)[n] - v[n]) for k, v in live.items() for n in v)
+    chk("measured JSON = the live measure", dmax < 0.01 and J["entries"]["cap5"]["source"] == "test render" and len(J["entries"]["cap5"]["render_sha256"]) == 64, f"worst difference {dmax:.4f} dB over {len(J['entries'])} entries")
+    mref = {"di": P("stim.wav"), "renders": {"cap5": f"measured:{P('refs.json')}#cap5"}, "match": {"cap5": {"k": 5}}, "margin_db": 1.0}
+    r_ok = run({"onset_duck": {"grid": {"k": [5]}, "reference": mref}})
+    for what, field, val in (("stimulus", "stimulus_sha256", "0" * 64), ("measure version", "measure_version", "onset-line-0000000000000000")):
+        J2 = json.load(open(P("refs.json"))); J2[field] = val; json.dump(J2, open(P(f"refs_{field}.json"), "w")); _MEASURED.clear()
+        rr = run({"onset_duck": {"grid": {"k": [5]}, "reference": dict(mref, renders={"cap5": f"measured:{P(f'refs_{field}.json')}#cap5"})}})
+        st = [(r["case"], r["status"]) for r in rr]
+        chk(f"measured JSON: a {what} mismatch", ("reference", "FAIL") in st and "stale" in rr[0]["detail"], f"{st}: {rr[0]['detail'][:110]}")
+    chk("measured JSON in use", [r["status"] for r in r_ok] == ["PASS"], r_ok[-1]["detail"][:100])
+    _MEASURED.clear()
+    # (2026-11-29) caps blended by weight (Rindu: the amp cap at 1 - w, the Drive cap at w = clamp(k / 4) here), the reference's
+    # cap_fade on top (j 0 -> 4); one cap from a measured JSON entry
+    J = measure_onset_refs({"cap": {"renders": {"c3": P("cap3.wav")}}}, P("refs_cap.json")); _MEASURED.clear()
+    bl = dict(gref, cap=[{"renders": {"amp": f"measured:{P('refs_cap.json')}#cap/c3"}, "margin_db": 1.0, "fade": {"knob": "k", "from": 0, "to": 4, "dir": "out"}},
+                          {"renders": {"drive": P("g4.wav")}, "margin_db": 1.0, "fade": {"knob": "k", "from": 0, "to": 4, "dir": "in"}}],
+              cap_fade={"knob": "j", "from": 0, "to": 8})
+    mb = Mock3({"base": {"k": 0, "j": 0}, "onset_duck": {"reference": bl}}); rb, eb = onset_reference(mb, mb.s["onset_duck"]); on = "A2 hard"
+    if rb is None: chk("blended caps", False, f"no reference: {eb}")
+    else:
+        ca, cd_ = rb["cap"]["blend"][0]["duck"][on] + 1.0, rb["cap"]["blend"][1]["duck"][on] + 1.0
+        v0, v2, v4 = (onset_cap_value(mb, rb["cap"], on, {"k": k}) for k in (0, 2, 4))
+        chk("blended caps: the ends and the midpoint", abs(v0 - ca) < 1e-9 and abs(v4 - cd_) < 1e-9 and abs(v2 - (ca + cd_) / 2) < 1e-9,
+            f"k 0 {v0:.2f} (the amp cap {ca:.2f}, from a measured entry), k 2 {v2:.2f}, k 4 {v4:.2f} (the Drive cap {cd_:.2f})")
+        v2 = onset_cap_value(mb, rb["cap"], on, {"k": 2, "j": 4})
+        z = {"blend": [dict(c, weight={"knob": "k", "from": 1, "to": 2, "dir": "in"}) for c in rb["cap"]["blend"]]}
+        chk("blended caps: every weight 0", onset_cap_value(mb, z, on, {"k": 0}) is None, "no cap where the weights sum to 0")
+        rl_, _ = _onset_ref_limits(mb, rb, {"k": 2, "j": 4}); rm_ = rl_[on] + 1.0; want = max(2.0, min(rm_, v2 + 0.5 * (max(rm_, v2) - v2)))
+        rr = row_at_kj = None
+        Rp = Report(); mm = Mock3({"base": {"k": 0, "j": 0}, "onset_duck": {"grid": {"k": [2], "j": [4]}, "reference": bl}}, 8.0)
+        hc = globals()["hot_corners"]; globals()["hot_corners"] = lambda a: []
+        try:
+            with contextlib.redirect_stdout(io.StringIO()): t_onset_duck(mm, Rp, Pool(), False)
+        finally: globals()["hot_corners"] = hc
+        rr = [r for r in Rp.rows if "settings" in r["case"]][0]
+        got = [float(v) for v in _re.findall(r"A2 hard dips [0-9.]+ dB at [0-9]+ ms \(reference limit ([0-9.]+)\)", rr["detail"])]
+        chk("blended caps: cap_fade on top", got and abs(got[0] - want) < 0.06 and v2 < want < rm_, f"k 2, j 4: limit {got[0] if got else '?'} = the blend {v2:.2f} relaxed halfway to ref + margin {rm_:.2f} ({want:.2f})")
+    _MEASURED.clear()
     return fails
 
 def onset_static_selftest(verbose=True):
@@ -3245,10 +3415,28 @@ def onset_static_selftest(verbose=True):
             "static tanh clipper": ((lambda x: np.tanh(3 * np.asarray(x, float)) / 3), "PASS"), "sag-like lag (80 ms release)": (lim("sag"), "FAIL")}
     x, ons = onset_stimulus(True); syn = [(n, o) for n, o in ons if not n.endswith(" s")]
     for nm, (f, want) in amps.items():
-        st = onset_static_curve(f, ONSET_STATIC_FREQS[::2]); y = f(x); yl = f(x * 0.01) * 100.0
+        st = {"per_onset": onset_static_curves(f, x, syn)}; y = f(x); yl = f(x * 0.01) * 100.0
         r = onset_duck_measure(x, y, syn, yl, st, detail=True); w = max(r, key=lambda t: t[1])
         got = "FAIL" if w[1] > LIMITS["onset_duck_db"] else "PASS"
         chk(f"static expectation: {nm}", got == want, f"{got} (want {want}): worst depth {w[1]:.1f} dB ({w[0]}, {w[2]} ms; its line dip {w[3]:.1f} dB)")
+    # (2026-11-29, the UH-20 builder's case) two-partial notes (350 + 700 Hz, 2 dB apart) through a presence lift and a static tanh: an
+    # L-shaped envelope that a single-sine curve misreads (more compression on two partials than on one sine at the same rms)
+    t = np.arange(int(0.9 * SR)) / SR; parts, ons2, pos = [], [], 0
+    for a in (0.05, 0.1, 0.2):
+        # the pick: 350 Hz alone for 10 ms, then 350 + 700 Hz (2 dB apart) at the same rms, slowly decaying: through a static
+        # saturator the gain steps down as the second partial comes in (an L-shaped envelope), and stays there
+        x1 = np.sin(2 * np.pi * 350 * t); two = (np.sin(2 * np.pi * 350 * t) + 10 ** (-2 / 20) * np.sin(2 * np.pi * 700 * t + 0.7)); two /= np.sqrt(np.mean(two ** 2) / 0.5)
+        fade = np.clip((t - 0.010) / 0.003, 0, 1); note = a * ((1 - fade) * x1 + fade * two) * np.exp(-t * 2.0) * np.minimum(1, t / 0.002)
+        parts += [np.zeros(int(0.6 * SR)), note]; ons2.append((f"350+700 at {a}", pos + int(0.6 * SR))); pos += int(0.6 * SR) + len(note)
+    x2 = np.concatenate(parts + [np.zeros(int(0.6 * SR))])
+    from scipy.signal import butter, sosfilt
+    hp_ = butter(2, 500, "hp", fs=SR, output="sos")   # (a presence lift before the saturator, as in an amp: 700 Hz up 8 dB there)
+    f = lambda v: np.tanh(12 * (np.asarray(v, float) + 3.0 * sosfilt(hp_, np.asarray(v, float)))) / 12
+    y2, yl2 = f(x2), f(x2 * 0.01) * 100.0
+    rm = onset_duck_measure(x2, y2, ons2, yl2, {"per_onset": onset_static_curves(f, x2, ons2)}, detail=True)
+    rs = onset_duck_measure(x2, y2, ons2, yl2, onset_static_curve(f, (175.0, 350.0, 700.0, 1400.0)), detail=True)
+    wm, ws = max(d for _, d, _, _ in rm), max(d for _, d, _, _ in rs)
+    chk("static expectation: a static tanh on two-partial notes", wm <= LIMITS["onset_duck_db"] < ws, f"worst depth {wm:.2f} dB with the onsets' own multi-tone curves (single-sine curves: {ws:.2f} dB; line dips up to {max(l for *_, l in rm):.1f} dB)")
     return fails
 
 def onset_duck_selftest(verbose=True):
@@ -3658,6 +3846,16 @@ TESTS["capture_fit"] = t_capture_fit
 
 
 def main():
+    if "--measure-onset-refs" in sys.argv:   # (2026-11-29) a spec's onset_duck.reference measured into a JSON (big SPICE sets)
+        sp_ = json.load(open(sys.argv[sys.argv.index("--measure-onset-refs") + 1])); blk_ = sp_.get("onset_duck", {}).get("reference", sp_)
+        out = sys.argv[sys.argv.index("-o") + 1] if "-o" in sys.argv else "onset_refs.json"
+        src = sys.argv[sys.argv.index("--source") + 1] if "--source" in sys.argv else None
+        J = measure_onset_refs(blk_, out)
+        if src:
+            for e in J["entries"].values():
+                if e["source"] == "unspecified": e["source"] = src
+            json.dump(J, open(out, "w"), indent=1)
+        print(f"wrote {out}: {len(J['entries'])} entries, measure {J['measure_version']}, stimulus {J['stimulus_sha256'][:12]}...; point a render at it as 'measured:{out}#<key>'"); return
     if "--write-onset-stimulus" in sys.argv:   # (2026-11-29) the full onset stimulus, for reference renders (onset_duck.reference)
         import soundfile as sf
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
