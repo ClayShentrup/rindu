@@ -1495,9 +1495,14 @@ private:
     // knob's half way sits, per Volume unit, at the column where the change from Clip 0 and the change to Clip 10 are as
     // audible as each other (measured on the suite's guitar DI with the ear-calibrated 2.2 tables (pdl -0.17 dB at Clip 10 on
     // the puzzle phrase): column 1.1 at Volume 4 (its row 0.67 of the rule, by the ramp), 1.3 at 5, 2.1 at 6, 3.5 at 7, 4.8 at
-    // 8, 5.6 at 9, 4.1 at 10; up to Volume 3 the law is Volume 4's: scratchpad r23/tools/u5.py), and
-    // the law is the power curve through it: u = 10 (c / 10)^q, q = log2(10 / u5).
-    static constexpr double kClipU5[11] = {1.1, 1.1, 1.1, 1.1, 1.1, 1.3, 2.1, 3.5, 4.8, 5.6, 4.1};
+    // 8, 5.6 at 9, 4.1 at 10; at 7, 3.0 (2.2, review: equal audibility reads 3.75 there, but with Clip judged by halves the top half
+    // then moved no texture descriptor past its JND; at 3.0 each half passes both, R 0.9842 / 0.9773, spread -1.6 dB / rough +20%);
+    // and, measured the same way on the edge rows, 7.53 at 0, 7.17 at 1, 7.47 at 2, 8.08 at 3: there the
+    // drive rises evenly in dB to the LEDs' edge and their onset sits at the top of the columns, so the law is concave. Volume
+    // 4's law at these rows (until 2.2's review) put 8.6 -> 12.0 dB of drive into Clip 9 -> 10, through the LEDs' onset: a 1.6 dB
+    // shape jump at Volume 3 / Master 10, the cliffs check), and the law is the power curve through it: u = 10 (c / 10)^q,
+    // q = log2(10 / u5).
+    static constexpr double kClipU5[11] = {7.53, 7.17, 7.47, 8.08, 1.1, 1.3, 2.1, 3.0, 4.8, 5.6, 4.1};
     static double clipColumn(double vol, double clip) {
         const double x = clampd(vol, 0, 10); const int i = std::min(9, (int)x); const double u5 = kClipU5[i] + (x - i) * (kClipU5[i + 1] - kClipU5[i]);
         return 10 * std::pow(clampd(clip, 0, 10) / 10, std::log2(10 / u5));
