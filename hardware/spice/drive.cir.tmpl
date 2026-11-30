@@ -12,10 +12,13 @@ CIN in g0 100n
 RG0 g0 b45 1Meg
 XJ0 vdd g0 s0 J201MX
 RS0 s0 0 10k
-* Drive: 1u -> 100k log pot over 13.7k to ground; the wiper -> 10k stopper -> 1n -> gate A (1M to ground)
+* Drive: 1u -> 100k log pot over 13.7k, then 68n (1M across it) to ground; the wiper -> 10k stopper -> 1n -> gate A (1M to ground).
+* (2.2, review) the 68n lifts the divide below 160 Hz near the bottom of the knob, as much as the 1n cuts there (Rindu.h kDriveCb)
 CDR s0 dtop 1u
 RDT dtop dw __RT__
-RDB dw 0 __RB__
+RDB dw dcb __RB__
+CDB dcb 0 68n
+RDBL dcb 0 1Meg
 RSA dw xa 10k
 CA xa ga 1n
 RGA ga 0 1Meg

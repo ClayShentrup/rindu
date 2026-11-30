@@ -1067,5 +1067,25 @@
   "zout_ohm": 70.0,
   "_note": "2026-11-29 (QA owner, confirmed by the builder): the amp's output impedance into the reference speaker for speaker_dc's excursion rule: current drive with a 70-ohm-equivalent output impedance (Rindu.h, the LM3886 + speaker network)"
  },
- "_named_volumes_note": "2026-11-29 (the voicing, the lead's ruling): the named sounds keep their sound on the remapped Volume law (kVolMap): Torn chime 7 -> 6.3, Clip lead 5 -> 4.6, Sag 10 pushed 7 -> 6.3 (the same gain), so their netlist-derived limits (dynamics_min) still hold"
+ "_named_volumes_note": "2026-11-29 (the voicing, the lead's ruling): the named sounds keep their sound on the remapped Volume law (kVolMap): Torn chime 7 -> 6.3, Clip lead 5 -> 4.6, Sag 10 pushed 7 -> 6.3 (the same gain), so their netlist-derived limits (dynamics_min) still hold",
+ "onset_duck": {
+  "grid": {
+   "sag": [
+    0,
+    5,
+    10
+   ],
+   "fuzz": [
+    0,
+    5,
+    10
+   ],
+   "drive": [
+    0,
+    5,
+    10
+   ]
+  },
+  "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners"
+ }
 }

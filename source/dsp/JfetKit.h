@@ -549,13 +549,19 @@ struct GainFollower {
             f[2] = (J201::id(x[1] - x[2], a.Vdd - x[2]) + ig - x[2] / Rf - (G * x[2] - J)) * 1e4;
         };
         double x[3] = {I, vd, sf}; const double sc[3] = {1e-4, 1.0, 1.0};
-        if (!(newton<3>(F, x, sc, 12, 1e-11, false) < 1e-11 && x[0] >= 0)) {
+        // (2.2) a root with the follower's source above its drain (the rail) is not the circuit's: the model's reverse-conduction
+        // branch has one, and Newton from a hard-driven gate could land on it (the reference engine at Volume 8 / Master 10: the
+        // follower at 28 V on a 24 V rail, the stage blocked). The physical solution has both nodes at or under the rail
+        if (!(newton<3>(F, x, sc, 12, 1e-11, false) < 1e-11 && x[0] >= 0 && x[1] <= a.Vdd + 1e-6 && x[2] <= a.Vdd)) {
             // robust path: for a drain voltage, J3's current and the follower's source are each a monotone 1-D solve; the drain
-            // node's KCL then falls as the drain voltage rises
-            double iL = I, sL = sf;
-            auto Iof = [&](double v) { iL = solve1([&](double i) { const double vs = reff * i + voff; return J201::id(vg - vs, v - vs) - i; }, 0.0, 4e-3, iL, 1e-14, 1e-11); return iL; };
-            auto Sof = [&](double v) { sL = solve1([&](double t) { return J201::id(v - t, a.Vdd - t) + J201::ig(v - t) - t / Rf - (G * t - J); }, -5.0, a.Vdd + 5, sL, 1e-10, 1e-6); return sL; };
-            x[1] = solve1([&](double v) { return (a.Vdd - v) / a.Rd - Iof(v) - J201::ig(v - Sof(v)); }, -5.0, a.Vdd + 5, vd, 1e-10, 1e-6);
+            // node's KCL then falls as the drain voltage rises (both bracketed under the rail)
+            double iL = I, sL = std::min(sf, a.Vdd);
+            // (2.2) a drain at or under the source carries no forward current: I = 0 there. (Bracketed from -5 V, the current's
+            // solve had no root below the source and ran to its 4 mA edge, which turned the drain's KCL the wrong way round and
+            // sent the drain to the rail: the reference engine's 1 ppm convergence failures at Torn chime and everything on 10)
+            auto Iof = [&](double v) { if (J201::id(vg - voff, v - voff) <= 0) return iL = 0.0; iL = solve1([&](double i) { const double vs = reff * i + voff; return J201::id(vg - vs, v - vs) - i; }, 0.0, 4e-3, iL, 1e-14, 1e-11); return iL; };
+            auto Sof = [&](double v) { sL = solve1([&](double t) { return J201::id(v - t, a.Vdd - t) + J201::ig(v - t) - t / Rf - (G * t - J); }, -5.0, a.Vdd, sL, 1e-10, 1e-6); return sL; };
+            x[1] = solve1([&](double v) { return (a.Vdd - v) / a.Rd - Iof(v) - J201::ig(v - Sof(v)); }, voff, a.Vdd, std::clamp(vd, voff, a.Vdd), 1e-10, 1e-6);
             x[0] = Iof(x[1]); x[2] = Sof(x[1]);
         }
         a.id = std::max(x[0], 0.0); a.vd = x[1]; vf = x[2]; a.vs = reff * a.id + voff;

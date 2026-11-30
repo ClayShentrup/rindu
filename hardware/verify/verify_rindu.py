@@ -11,6 +11,7 @@ import re
 _SRC = open(os.path.join(H, "..", "..", "source", "dsp", "Rindu.h")).read() + open(os.path.join(H, "..", "..", "source", "dsp", "RinduClipTables.h")).read()
 def _table(name):
     m = re.search(name + r"\[[^\]]*\](?:\[[^\]]*\])? = \{(.*?)\};", _SRC, re.S); return np.array([float(v) for v in re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", m.group(1))])
+SAGCLAW = float(re.search(r"kSagClampLaw = ([0-9.]+);", _SRC).group(1))   # Rindu.h: the Sag pot's clamp gang law
 KLM = 0.15 * 0.28 / 0.18   # the LM3886's gain relative to v2.0 (Rindu.h kLM)
 KMIX = 0.18                # the stack -> phase inverter divider (Rindu.h kMix)
 def clamp(x, a, b): return max(a, min(b, x))
@@ -43,6 +44,15 @@ def clip_gains(volume, clip):   # Rindu.h update(): gang B (the stage gain), the
     b = 10 ** (min(0.0, _t11(ATTEN, volume, clip)) / 20); g = clamp(10 ** (_t11(DRIVE, volume, clip) / 20), 1, 400)
     return b, g, 10 ** (_t11(MAKEUP, volume, clip) / 20) / (div * g)
 
+def _lag(a, b):
+    """b's delay behind a in samples (fractional): the cross-spectrum's phase slope over the bins carrying the signal"""
+    A, B = np.fft.rfft(a), np.fft.rfft(b); X = B * np.conj(A); w = np.abs(X); k = np.arange(len(X)); m = w > 1e-3 * w.max()
+    i0 = int(np.argmax(np.abs(np.fft.irfft(X, len(a)))[:64])); ph = np.angle(X * np.exp(2j * np.pi * k * i0 / len(a)))
+    return i0 - float(np.sum(w[m] * ph[m] * k[m]) / np.sum(w[m] * k[m] ** 2)) * len(a) / (2 * np.pi)
+def _shift(y, d):
+    """y delayed by d samples (fractional, circular FFT shift: the runs start and end in silence)"""
+    Y = np.fft.rfft(y); k = np.arange(len(Y)); return np.fft.irfft(Y * np.exp(-2j * np.pi * k * d / len(y)), len(y))
+
 def bursts(levels=(-40, -22, -10, -4), f0=440.0):
     seg = [np.zeros(int(0.15 * FS))]; spans = []
     for db in levels:
@@ -71,7 +81,7 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     cb = 1.0
     if clip >= 0.05:
         cb, g, m = clip_gains(volume, clip)
-        clipin = "\n".join(["CCL fb clc 1u", "RCL1 clc cli 39k", "RCL2 cli 0 4.7k", f"BCLO clo 0 V={sclamp(f'{g:.9g}*V(cli)')}",
+        clipin = "\n".join(["CCL fb clc 10u", "RCL1 clc cli 39k", "RCL2 cli 0 4.7k", f"BCLO clo 0 V={sclamp(f'{g:.9g}*V(cli)')}",
                             "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM x 0 V={sclamp(f'{m:.9g}*V(clk)')}"])
     else: clipin = "EBX x 0 fb 0 1"   # the pot's switch: the stage bypassed
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
@@ -83,7 +93,7 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb * 10 ** ((1 - sh) * mk / 20), KMIX=KMIX * 10 ** (sh * mk / 20), KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
-                     RGLASS=rglass, RS1=max(glRs1(gl), 1e-3), KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** 0.6 if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
+                     RGLASS=rglass, RS1=max(glRs1(gl), 1e-3), KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** SAGCLAW if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
 
@@ -106,6 +116,13 @@ def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip
     plug = {"V1 drain": pl[:, 0], "follower": pl[:, 1], "Clip node": pl[:, 2], "stack out": pl[:, 3], "phase inverter d1": pl[:, 4], "phase inverter d2": pl[:, 5],
             "power stage (across limiter)": pl[:, 6], "speaker": pl[:, 8]}
     print(f"{mode}: volume {volume} treble {treble} bass {bass} body {body} cut {cut} master {master} clip {clip} glass {glass} sag {sag}")
+    # (2.2) the plug-in runs the Clip stage at twice the inner rate (two linear-phase half-bands, in and out, also when Clip is
+    # switched out, so the path's delay never jumps), a fixed latency the netlist's stage doesn't have: everything from the Clip
+    # node on is aligned by it (measured on the Clip node, a fraction of a sample by the cross-spectrum's phase), and the
+    # alignment printed. Unaligned, a 3-sample delay alone reads as a -33 dB residual at 440 Hz
+    lag = _lag(spice["Clip node"][act] - spice["Clip node"][pre].mean(), plug["Clip node"][act] - plug["Clip node"][pre].mean())
+    for k in ("Clip node", "stack out", "phase inverter d1", "phase inverter d2", "power stage (across limiter)", "speaker"): plug[k] = _shift(plug[k], -lag)
+    print(f"   (the plug-in's Clip-stage half-bands delay it {lag:.2f} inner samples: aligned from the Clip node on)")
     for k in spice:
         a = spice[k] - spice[k][pre].mean(); b = plug[k] - plug[k][pre].mean()
         r = 20 * np.log10(np.sqrt(np.mean((a[act] - b[act]) ** 2)) / np.sqrt(np.mean(a[act] ** 2)) + 1e-30)
