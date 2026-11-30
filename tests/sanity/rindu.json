@@ -49,6 +49,57 @@
   "volume",
   "master"
  ],
+ "_std_contexts_note": "2026-11-30 (the lead's ruling on Volume 10's CCIF d2, 8x -37.1 / 16x -39.2 / 32x -40.1 dB: the perceptual route): the standard rows at the gain contexts plus Volume 9.5 / 10 and Glass 0 / 5 at Volume 10, each tone row's excess over the 32x judged by alias_music at its own setting (the suite's deferral)",
+ "std_contexts": [
+  {
+   "name": "base",
+   "knobs": {}
+  },
+  {
+   "name": "volume 10",
+   "knobs": {
+    "volume": 10
+   }
+  },
+  {
+   "name": "master 10",
+   "knobs": {
+    "master": 10
+   }
+  },
+  {
+   "name": "volume 9.5",
+   "knobs": {
+    "volume": 9.5
+   }
+  },
+  {
+   "name": "volume 10, glass 0",
+   "knobs": {
+    "volume": 10,
+    "glass": 0
+   }
+  },
+  {
+   "name": "volume 10, glass 5",
+   "knobs": {
+    "volume": 10,
+    "glass": 5
+   }
+  },
+  {
+   "name": "clip 10",
+   "knobs": {
+    "clip": 10
+   }
+  },
+  {
+   "name": "sag 10",
+   "knobs": {
+    "sag": 10
+   }
+  }
+ ],
  "presets": [
   {
    "name": "Torn chime",
@@ -562,7 +613,9 @@
    "mean_tol_lu": 0.3,
    "each_tol_lu": 1.0,
    "_note": "the lead's ruling (2026-11-29): Clip's loudness on Clay's four DIs (the web-recordings, each one's loudest 20 s); the synthetic DI's and the puzzle phrase's loudness are WARN diagnostics"
-  }
+  },
+  "audibility_steps": 2,
+  "pdl_window": "real"
  },
  "stereo_input": {
   "arg": "stereo_in=1"
@@ -1086,6 +1139,103 @@
     10
    ]
   },
-  "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners"
+  "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners",
+  "reference": {
+   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-3 (each + 1.5 dB; captures measured into the same JSON, no audio committed), the blend relaxed toward SPICE + 0.5 over Fuzz 0-3, where the starved fuzz's gating is judged against its own circuit",
+   "margin_db": 0.5,
+   "cap": [
+    {
+     "_note": "Hanwell's six cranked-amp captures of the suite's onset stimulus (measured into tests/sanity/rindu_onset_spice.json): the cap with the pedal out, faded out over Drive 0-3",
+     "renders": {
+      "ac30": "measured:tests/sanity/rindu_onset_spice.json#cap/ac30",
+      "astra5": "measured:tests/sanity/rindu_onset_spice.json#cap/astra5",
+      "be100hg": "measured:tests/sanity/rindu_onset_spice.json#cap/be100hg",
+      "jcm800_ten": "measured:tests/sanity/rindu_onset_spice.json#cap/jcm800_ten",
+      "plexi": "measured:tests/sanity/rindu_onset_spice.json#cap/plexi",
+      "recto": "measured:tests/sanity/rindu_onset_spice.json#cap/recto"
+     },
+     "fade": {
+      "knob": "drive",
+      "from": 0,
+      "to": 3,
+      "dir": "out"
+     }
+    },
+    {
+     "_note": "a TS808 into the Astra capture at three gains (measured into tests/sanity/rindu_onset_spice.json): the overdrive's cap, faded in over Drive 0-3",
+     "renders": {
+      "astra3ts": "measured:tests/sanity/rindu_onset_spice.json#cap/astra3ts",
+      "astra4ts": "measured:tests/sanity/rindu_onset_spice.json#cap/astra4ts",
+      "astra5ts": "measured:tests/sanity/rindu_onset_spice.json#cap/astra5ts"
+     },
+     "fade": {
+      "knob": "drive",
+      "from": 0,
+      "to": 3,
+      "dir": "in"
+     }
+    }
+   ],
+   "cap_fade": {
+    "knob": "fuzz",
+    "from": 0,
+    "to": 3
+   },
+   "renders": {
+    "all_gain_10": "measured:tests/sanity/rindu_onset_spice.json#all_gain_10",
+    "sag10_pushed": "measured:tests/sanity/rindu_onset_spice.json#sag10_pushed"
+   },
+   "match": {
+    "all_gain_10": {
+     "volume": 10,
+     "master": 10,
+     "clip": 10,
+     "sag": 10
+    },
+    "sag10_pushed": {
+     "volume": 6.3,
+     "master": 9,
+     "sag": 10
+    }
+   },
+   "spice": {
+    "grid": {
+     "knobs": [
+      "fuzz",
+      "drive",
+      "sag"
+     ],
+     "points": {
+      "0,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,0,0",
+      "0,0,5": "measured:tests/sanity/rindu_onset_spice.json#grid/0,0,5",
+      "0,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,0,10",
+      "0,5,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,5,0",
+      "0,5,5": "measured:tests/sanity/rindu_onset_spice.json#grid/0,5,5",
+      "0,5,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,5,10",
+      "0,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,10,0",
+      "0,10,5": "measured:tests/sanity/rindu_onset_spice.json#grid/0,10,5",
+      "0,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,10,10",
+      "5,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,0",
+      "5,0,5": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,5",
+      "5,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,10",
+      "5,5,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,5,0",
+      "5,5,5": "measured:tests/sanity/rindu_onset_spice.json#grid/5,5,5",
+      "5,5,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,5,10",
+      "5,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,0",
+      "5,10,5": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,5",
+      "5,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,10",
+      "10,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,0",
+      "10,0,5": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,5",
+      "10,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,10",
+      "10,5,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,5,0",
+      "10,5,5": "measured:tests/sanity/rindu_onset_spice.json#grid/10,5,5",
+      "10,5,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,5,10",
+      "10,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,0",
+      "10,10,5": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,5",
+      "10,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,10"
+     }
+    }
+   }
+  }
  }
 }
