@@ -606,7 +606,12 @@ def alias_model_selftest(verbose=True):
 # Nam (2012) less the 10 dB tonal downshift (the largest masker counts, as in alias_audibility), floored at the ISO 389-7
 # threshold in quiet. The error's power in the same critical band over that threshold is the frame's noise-to-mask ratio
 # (NMR) in that band. Level: the reference's loudest tenth of frames (mean power) is played as a full-scale sine at 96 dB SPL
-# (ALIAS_REF_SPL, Clay's design level). Audibility is integrated over 200 ms (Zwicker & Fastl's temporal integration of
+# (ALIAS_REF_SPL, Clay's design level), but raised by at most MUSIC_LIFT_MAX_DB (30 dB) over the render's own level at that
+# design level (full scale = 96 dB SPL). (2026-12-01, the lead's ruling) No realistic listener raises a guitar track by more
+# than about 30 dB to hear it; the cap is continuous in the render's level (no knob edge) and replaces alias_music's skip of
+# "muted" settings (a gain knob under 1), so reference_check and alias_music share one rule. Before it, a near-mute render
+# (Hanwell's Gain 0, -63 LUFS) was raised +59.5 dB and its error judged against the threshold in quiet at that level.
+# Audibility is integrated over 200 ms (Zwicker & Fastl's temporal integration of
 # loudness: a moving mean of the NMR's power ratio over 9 frames, per band). The result is the worst such 200 ms NMR in any band.
 # Calibration (selftest and amp_sanity's CHANGELOG):
 #   (a) on steady tones, where the published line model applies, the two agree: a naive hard clipper against the same clipper
@@ -620,6 +625,7 @@ def alias_model_selftest(verbose=True):
 #       stimulus read +12 to +38 dB at those corners: a sustained 2637 Hz at -6 dBFS is far harsher than playing (the passage's
 #       loud 100 ms frames sit near -16 dBFS rms, and its notes decay).
 MUSIC_N, MUSIC_HOP, MUSIC_WIN_S = 2048, 1024, 0.2
+MUSIC_LIFT_MAX_DB, MUSIC_FS_SINE_POWER = 30.0, 0.5   # the level cap (block comment above); a full-scale sine's frame power here
 MUSIC_ZC = np.arange(0.25, 24.6, 0.25)
 
 def align_error(y, r, maxlag=64):
@@ -692,12 +698,14 @@ def lti_fit(y, ra, sr=48000):
     g = 10 ** (MUSIC_LTI_MAXDB / 20); mag = np.abs(Hf); Hf = Hf * np.clip(mag, 1 / g, g) / np.maximum(mag, 1e-300)   # |H| within +/- MUSIC_LTI_MAXDB, any phase
     return Hf, L
 
-def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=None, lti=True):
+def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=None, lti=True, lift_max_db=None):
     """masked audibility of the engine's error on real playing (block comment above). y the engine's output, r the 32x
     reference's (same input and setting), mono. segments: [(name, s0, s1)] sample ranges judged separately (the level is set
-    on the whole). lti: remove the best-fit linear map too (lti_fit; e must then be None). Returns
+    on the whole). lti: remove the best-fit linear map too (lti_fit; e must then be None). lift_max_db: the level cap
+    (default MUSIC_LIFT_MAX_DB; a huge value gives the uncapped measure). Returns
     {"G": worst 200 ms NMR dB, "f": its band centre Hz, "t": its time s, "seg": segment name, "resid_db": the aligned error re
-    the reference, "lti_resid_db": the error left after the linear map re the reference, "lag": samples, "per_seg": {name: G}}"""
+    the reference, "lti_resid_db": the error left after the linear map re the reference, "lift_db": the level raise over the
+    design level (at most MUSIC_LIFT_MAX_DB), "lift_capped", "lag": samples, "per_seg": {name: G}}"""
     spl = ALIAS_REF_SPL if spl is None else spl
     if e is None: e, lag = align_error(y, r)
     else:
@@ -717,7 +725,10 @@ def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=N
         E = 2 * np.abs(cspec(yy) - Hc[None, :] * cspec(ra)) ** 2 / (N * np.sum(w ** 2))
         lti_resid = float(10 * np.log10(np.sum(E) / max(np.sum(R), 1e-300) + 1e-300))
     else: E = spec(e); lti_resid = None
-    loud = np.mean(np.sort(R.sum(1))[-max(1, nf // 10):]); sc = 1.0 / max(loud, 1e-300)   # loud frames = a full-scale sine's power
+    # loud frames = a full-scale sine's power (which reads 0.5 here, MUSIC_FS_SINE_POWER), raised at most MUSIC_LIFT_MAX_DB
+    lmax = MUSIC_LIFT_MAX_DB if lift_max_db is None else lift_max_db
+    loud = np.mean(np.sort(R.sum(1))[-max(1, nf // 10):]); sc_max = 10 ** (min(lmax, 300.0) / 10) / MUSIC_FS_SINE_POWER
+    sc = min(1.0 / max(loud, 1e-300), sc_max); lift = float(10 * np.log10(sc * MUSIC_FS_SINE_POWER))
     Rb = 10 * np.log10(_cb_powers(R, fr) * sc + 1e-300) + spl; Eb = 10 * np.log10(_cb_powers(E, fr) * sc + 1e-300) + spl
     fc = np.interp(MUSIC_ZC, bark_zt(fr), fr); dz = MUSIC_ZC[None, :] - MUSIC_ZC[:, None]
     M = np.full(Rb.shape, -300.0)
@@ -726,7 +737,7 @@ def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=N
         M = np.maximum(M, L - downshift + np.where(dz[j][None, :] >= 0, up, -27.0) * np.abs(dz[j][None, :]))
     M = np.maximum(M, tq_iso389_7(fc)[None, :])
     lin = 10 ** ((Eb - M) / 10); k = max(1, int(round(MUSIC_WIN_S * sr / H)))
-    segs = segments or [("all", 0, len(r))]; out = {"resid_db": resid, "lti_resid_db": lti_resid, "lag": lag, "per_seg": {}, "G": -300.0}
+    segs = segments or [("all", 0, len(r))]; out = {"resid_db": resid, "lti_resid_db": lti_resid, "lift_db": lift, "lift_capped": bool(sc >= sc_max), "lag": lag, "per_seg": {}, "G": -300.0}
     for nm, s0, s1 in segs:
         f0, f1 = max(0, s0 // H), min(nf, max(0, (s1 - N) // H))
         if f1 - f0 < k: continue
@@ -763,7 +774,32 @@ def music_alias_selftest(verbose=True):
     xd = 0.93 * np.real(np.fft.irfft(np.fft.rfft(x) * np.exp(-2j * np.pi * np.fft.rfftfreq(len(x)) * 3.37), len(x)))
     m0 = music_alias_nmr(xd, x, sr); m1 = music_alias_nmr(xd + rng.normal(0, 0.1 * np.std(x), len(x)), x, sr)
     chk("alignment is not counted", m0["G"] < -30 and m1["G"] > m0["G"] + 20, f"16 kHz band-limited noise, 3.37-sample delay, gain 0.93: {m0['G']:+.1f} dB (resid {m0['resid_db']:.1f}); with white noise at -20 dB re it {m1['G']:+.1f} dB")
-    fails += music_lti_selftest(verbose)
+    fails += music_lti_selftest(verbose) + music_lift_selftest(verbose)
+    return fails
+
+def music_lift_selftest(verbose=True):
+    """(2026-12-01, the lead's ruling) the level raise is capped at MUSIC_LIFT_MAX_DB. (g) a full-scale sine is raised 0 dB (the
+    design level's reference point); (h) aliasing on _verb_phrase (a naive hard clipper against the same at 32x, gain 256, peak
+    0.5) reads the same at 0, -10 and -20 dB (under the cap), never higher as the level falls, and PASSes at -80 dB, where the
+    uncapped measure reads as at 0 dB (FAIL); (i) a silent 32x render is judged, not skipped: the engine's noise at -60 dBFS
+    FAILs, at -160 dBFS PASSes, both finite. Returns the number of failures."""
+    from scipy.signal import resample
+    fails = 0; sr = 48000
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    t = np.arange(3 * sr) / sr; xs = np.sin(2 * np.pi * 997 * t)
+    m = music_alias_nmr(xs + 1e-9 * np.random.default_rng(0).normal(0, 1, len(xs)), xs, sr)
+    chk("a full-scale sine is played at the design level", abs(m["lift_db"]) < 0.01 and not m["lift_capped"], f"raised {m['lift_db']:+.3f} dB")
+    x = _verb_phrase(sr); g = 256; y = np.clip(g * x, -1, 1) / 2; r = resample(np.clip(g * resample(x, len(x) * 32), -1, 1), len(x)) / 2
+    rows = [(d,) + tuple((lambda m: (m["G"], m["lift_db"]))(music_alias_nmr(10 ** (d / 20) * y, 10 ** (d / 20) * r, sr))) for d in (0, -10, -20, -40, -60, -80)]
+    unc = music_alias_nmr(10 ** (-80 / 20) * y, 10 ** (-80 / 20) * r, sr, lift_max_db=1e9)["G"]
+    G = [a for _, a, _ in rows]
+    ok = max(G[:3]) - min(G[:3]) <= 0.05 and all(b <= a + 0.05 for a, b in zip(G, G[1:])) and G[0] > 0 and G[-1] < 0 and unc > 0
+    chk("the level raise capped at 30 dB", ok, "; ".join(f"{d} dB: {a:+.2f} (raised {l:+.1f})" for d, a, l in rows) + f"; uncapped at -80 dB {unc:+.2f}")
+    rng = np.random.default_rng(0); z = np.zeros(4 * sr)
+    a = music_alias_nmr(10 ** (-60 / 20) * rng.normal(0, 1, len(z)), z, sr)["G"]; b = music_alias_nmr(10 ** (-160 / 20) * rng.normal(0, 1, len(z)), z, sr)["G"]
+    chk("a silent 32x render is judged (no silent pass)", np.isfinite(a) and np.isfinite(b) and a > 0 and b < 0, f"engine noise at -60 dBFS {a:+.1f} dB, at -160 dBFS {b:+.1f} dB")
     return fails
 
 def _verb_phrase(sr=48000):

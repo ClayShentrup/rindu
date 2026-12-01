@@ -1689,6 +1689,42 @@ def std_music_selftest(verbose=True):
     chk("tone rows over the 32x, audible on the real DIs: FAIL", b and b[0]["status"] == "FAIL", (b[0]["status"] + ": " + b[0]["detail"][-140:]) if b else "no row")
     return fails
 
+def alias_music_mute_selftest(verbose=True):
+    """(2026-12-01, the lead's ruling) alias_music judges near-mute settings (no "muted" skip; the level raise is capped instead),
+    judges a 32x render that is silent (no silent pass), and names random settings by the knobs rendered (the effects off). A mock
+    whose engine adds noise at -50 dBFS only below gain 1, where its 32x build renders exact silence: the random group FAILs at a
+    gain-under-1 setting, and every effect knob in the row's names reads 0. Before: gain under 1 was skipped as muted, a silent
+    32x render was dropped ("silent"), and the names showed the effect values drawn, not the 0 rendered. Returns the failures."""
+    import io, contextlib, re
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    if alias_music_stimulus(type("A", (), {"s": {}})(), 2.0)[0] is None:
+        if verbose: print("  SKIP  alias_music near-mute settings: no real DI here")
+        return 0
+    seen = []
+    class Mock:
+        def __init__(s, eng): s.eng = eng; s.s = {"knobs": ["g", "fx"], "gain_knobs": ["g"], "fx_knobs": ["fx"], "base": {"g": 5, "fx": 0}, "fixed": {}}
+        def render(s, x, kn, cab=True, sr=SR, **a):
+            g = dict(s.s["base"], **kn)["g"]; seen.append(dict(kn)); y = (g / 10) * np.tanh(np.asarray(x, float))
+            if s.eng and g < 1: y = y + 10 ** (-50 / 20) * np.random.default_rng(1).normal(0, 1, len(y))
+            return y
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    eng, ref = Mock(True), Mock(False); old = (globals()["amp32"], TIER["name"], ALIAS_MUSIC_TIER["quick"]["random"])
+    globals()["amp32"] = lambda a: ref; TIER["name"] = "quick"; ALIAS_MUSIC_TIER["quick"]["random"] = 12; Rp = Report()
+    try:
+        with contextlib.redirect_stdout(io.StringIO()): t_alias_music(eng, Rp, Pool(), True)
+    finally: globals()["amp32"], TIER["name"], ALIAS_MUSIC_TIER["quick"]["random"] = old
+    rnd = [r for r in Rp.rows if r["test"] == "alias_music" and "random" in r["case"]]
+    low = [k for k in seen if k.get("g", 5) < 1]
+    chk("near-mute settings judged, silent 32x render judged", bool(rnd) and rnd[0]["status"] == "FAIL" and bool(low) and re.search(r"worst [^,]*? at [0-9]+ Hz, g=0", rnd[0]["detail"]) is not None,
+        f"{len(low)} renders under gain 1; " + ((rnd[0]["status"] + ": " + rnd[0]["detail"][:170]) if rnd else "no random row"))
+    fx = re.findall(r"fx=([^ ,)]+)", rnd[0]["detail"]) if rnd else []
+    chk("random settings named by the knobs rendered (effects off)", bool(fx) and all(v == "0" for v in fx) and all(k.get("fx", 0) == 0 for k in seen), f"fx in the names: {sorted(set(fx))}")
+    return fails
+
 def clip_half_rule_selftest(verbose=True):
     """(2026-11-30, ruled) audibility_steps 2 judges each half on R alone and the descriptors over the whole 0-10: a mock Clip (an
     even-order term growing with it) whose crest moves past its JND over 0-10 but not within either half (the JND placed between,
@@ -3141,7 +3177,8 @@ DEEP_ONLY = set()   # checks only the deep tier runs (t_spice_null)
 # 48 kHz; full = the corners and 24 random settings, 15 s per DI, the corners at 44.1 kHz too, and the corners with the cab off
 # reported (WARN: a raw amp output is heard only through a cabinet or IR, which filters the error and its masker alike);
 # deep = every point of the hot region (each corner's hot knobs at 8, 9, 10) and 100 random settings, 30 s per DI, both rates.
-# Random settings have the effects off and skip muted ones (as alias_masked). Without a 32x build: WARN [not covered].
+# Random settings have the effects off (since 2026-12-01 none is skipped as muted: the level raise is capped at 30 dB,
+# perceptual.MUSIC_LIFT_MAX_DB). Without a 32x build: WARN [not covered].
 ALIAS_MUSIC_DIS = ["~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav",
                    "~/Documents/REAPER Media/studio-tools/web-recordings/red-rocks-riff.wav",
                    "~/Documents/REAPER Media/studio-tools/web-recordings/shape-of-the-almost-rhythm.wav",
@@ -3185,17 +3222,18 @@ def t_alias_music(amp, R, pool, quick):
     print(f"alias_music: the engine against its 32x build on real playing ({', '.join(s[0] for s in stim[cfg['rates'][0]][1])}), masked threshold at {PM.ALIAS_REF_SPL:.0f} dB SPL, tier {tier}")
     corners = [(n, kn) for g, pts in hot_region(amp, "full" if cfg["grid"] else "quick") for n, kn in (pts if cfg["grid"] else pts[:1])]
     fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
-    rs = [kn for kn in random_settings(amp, 6 * cfg["random"]) if not muted(amp, kn)][:cfg["random"]]
+    # (2026-12-01, the lead's ruling) no "muted" skip: a near-mute setting is judged like any other, its level raise capped at
+    # perceptual.MUSIC_LIFT_MAX_DB (one rule with reference_check). The names show the knobs rendered (the effects off).
+    rs = [dict(kn, **fx_off) for kn in random_settings(amp, cfg["random"])]
     groups = [("hot corners" + (" and their regions" if cfg["grid"] else ""), corners, True),
-              (f"{len(rs)} random settings", [(" ".join(f"{k}={v}" for k, v in kn.items()), dict(kn, **fx_off)) for kn in rs], True)]
+              (f"{len(rs)} random settings", [(" ".join(f"{k}={v}" for k, v in kn.items()), kn) for kn in rs], True)]
     if cfg["cab_off"]: groups.append(("hot corners, cab off (diagnostic)", corners, False))
     jobs = [(gi, pi, sr) for gi, (_, pts, _) in enumerate(groups) for pi in range(len(pts)) for sr in (cfg["rates"] if gi != 1 or tier == "deep" else cfg["rates"][:1])]
     def run(j):
         gi, pi, sr = j; kn = groups[gi][1][pi][1]; cab = groups[gi][2]; x, segs = stim[sr]
         y = amp.render(x, kn, cab=cab, sr=sr); r = a32.render(x, kn, cab=cab, sr=sr)
         if not (np.all(np.isfinite(y)) and np.all(np.isfinite(r))): return j, None
-        if np.sum(r ** 2) < 1e-20: return j, "silent"
-        return j, PM.music_alias_nmr(y, r, sr, segments=segs)
+        return j, PM.music_alias_nmr(y, r, sr, segments=segs)   # (a silent 32x render is judged too: the raise is capped)
     res = dict(pool.map(run, jobs))
     for gi, (gn, pts, cab) in enumerate(groups):
         rows = [(pts[pi][0], sr, m) for (g, pi, sr), m in res.items() if g == gi]
@@ -3210,7 +3248,8 @@ def t_alias_music(amp, R, pool, quick):
                                  f"diagnostic: inaudible up to about {PM.ALIAS_REF_SPL - m['G']:.0f} dB SPL for the loud frames; next: "
                                  + ", ".join(f"{t[0]} ({t[1] / 1000:g} kHz) {t[2]['G']:+.1f}" for t in good[1:6])
                                  + f"; per DI at the worst setting: " + ", ".join(f"{k.split(' ')[0]} {v:+.1f}" for k, v in m["per_seg"].items())
-                                 + f"; error re the 32x output {m['resid_db']:.1f} dB aligned, {m['lti_resid_db']:.1f} dB after the linear map")
+                                 + f"; error re the 32x output {m['resid_db']:.1f} dB aligned, {m['lti_resid_db']:.1f} dB after the linear map"
+                                 + f"; level raised {m['lift_db']:+.1f} dB" + (" (the 30 dB cap)" if m['lift_capped'] else ""))
         R.check("alias_music", gn, ok, detail, warn_only=not cab)
 TESTS["alias_music"] = t_alias_music
 
@@ -4567,7 +4606,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:
