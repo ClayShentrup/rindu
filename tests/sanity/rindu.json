@@ -1405,5 +1405,42 @@
     "clip": 10
    }
   }
+ ],
+ "_contexts_note": "2026-11-30 (the lead): the default contexts (base and each gain knob at 10) plus Volume 1.5, clean: Clip's silicon side moved the 62 Hz third-octave by up to -10 dB at Volume 1-2 (its rectification cancelling the Top Boost stage's low swell); low-Volume clean playing has little to mask 62 Hz, so cliffs and quarters judge it there",
+ "contexts": [
+  {
+   "name": "base",
+   "knobs": {}
+  },
+  {
+   "name": "volume 10",
+   "knobs": {
+    "volume": 10
+   }
+  },
+  {
+   "name": "master 10",
+   "knobs": {
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10",
+   "knobs": {
+    "clip": 10
+   }
+  },
+  {
+   "name": "sag 10",
+   "knobs": {
+    "sag": 10
+   }
+  },
+  {
+   "name": "volume 1.5 (clean)",
+   "knobs": {
+    "volume": 1.5
+   }
+  }
  ]
 }

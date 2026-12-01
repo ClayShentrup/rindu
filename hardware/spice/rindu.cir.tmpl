@@ -43,7 +43,7 @@ RF f 0 100k
 * Clip (v2.2), substituted by verify_rindu.py: CLIPIN is the stage (Clip above 0) or a plain buffer (Clip 0: the pot's switch
 * bypasses the stage; the TL072 buffer drives the stack). The stage: TL072 buffer -> 10u -> 39k / 470R -> the drive (OPA2134, its
 * gain G set by digital pots from Clip and Volume, +/-16.5 V swing; gang B, the stage gain ahead of Volume, comes down as G rises) -> 4.7k -> node K: the strings to ground (LEDU: two red LEDs in series, 1 mA at 3.04 V; LEDD: one 1N4007 the other way, 1 mA at 0.555 V) -> the makeup (M,
-* the same way) -> node X, into the stack
+* the same way) -> 1u into 8.2k and a buffer (the output AC-coupled: one-sided clipping leaves a rectified step) -> node X, into the stack
 EBUF3 fb 0 f 0 1
 __CLIPIN__
 EBUF2 sb 0 x 0 1

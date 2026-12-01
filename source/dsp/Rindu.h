@@ -922,7 +922,7 @@ struct StringTable {
 
 // Signal path (hardware/README.md, "The pedal in front"; netlist hardware/spice/drive.cir, checked by verify_drive.py).
 // All on a 9 V rail (a 78L09 from the amp's 24 V), every pot 100k or less:
-//   input:  100n -> J201 follower (gate 1M to 4.5 V, source 10k) -> 1u -> Drive (100k, 6% log law, over 13.7k to ground, wiper)
+//   input:  100n -> J201 follower (gate 1M to 4.5 V, source 10k) -> 1u -> Drive (100k, 6% log law, over 15k to ground, wiper)
 //   first stage: wiper -> 10k -> 1n -> gate (1M to ground) -> J201 stage (15k drain, 470R source) -> J201 follower (10k)
 //     overdrive: 10k -> 3.3n -> gate (1M) -> the same stage + follower again -> 820R + Drive's second gang (10k lin) + 4.7n
 //                (21 kHz at the bottom of Drive, 2.9 kHz at the top) -> J201 follower -> 1u
@@ -938,10 +938,10 @@ struct StringTable {
 // note stays round. Gate stoppers and small coupling capacitors keep that from blocking.
 struct Pedal {
     static constexpr double kVdd = 9.0, kBias = 4.5;
-    // (the input follower drives the Drive pot, 113.7k, and the fuzz's divider, 82k + 11-19k (Drive's third gang: 15k taken,
+    // (the input follower drives the Drive pot, 115k, and the fuzz's divider, 82k + 11-19k (Drive's third gang: 15k taken,
     // within 0.005 dB of either end), each through 1u; the overdrive's first stage drives 10k + 27n into 100k, the fuzz's
     // its inverter's 1u into 100k: the tables' rl)
-    static const StageTable& buf() { static const StageTable t(kVdd, -1, 0, 10e3, -4.0, 13.0, 113.7e3 * 97e3 / (113.7e3 + 97e3), kBias); return t; }
+    static const StageTable& buf() { static const StageTable t(kVdd, -1, 0, 10e3, -4.0, 13.0, 115e3 * 97e3 / (115e3 + 97e3), kBias); return t; }
     static const StageTable& od() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0, 110e3); return t; }
     static const StageTable& odF() { static const StageTable t(kVdd, 15e3, 470, 10e3, -14.0, 3.0, 100e3); return t; }   // the fuzz's first stage
     // the overdrive's second stage: 330R under its source (470R in the first stage), making up the 0.9 dB its gate's 10k stopper
@@ -1004,14 +1004,14 @@ struct Pedal {
     // (2.2, review) the bass the first stage's coupling takes off, put back after the clipping stages. The first stage's 1n into
     // 1M is a 156 Hz high-pass that keeps the low strings from swamping the stages at high Drive, but at the bottom of the knob,
     // the pedal nearly clean, it only thinned the lows (Drive 0 -> 0.1: 100 Hz -6 dB, the low E -8). The first fix lifted the
-    // divide below 160 Hz at the Drive pot's bottom leg (68n under 13.7k), ahead of the stages: the low strings then drove the
+    // divide below 160 Hz at the Drive pot's bottom leg (68n under 13.7k, 15k since), ahead of the stages: the low strings then drove the
     // J201s harder, and two-note chords came out 5-6 dB more intermodulated (the sanity suite's pedal check, -9.6 dB against its
     // -14 at Drive 5, bright clean). Now, as overdrives do, the stages clip a tight low end and a low shelf after them restores
     // it: the overdrive's output buffered into 10k and 680n (23.4 Hz), that low-passed copy added back by a TL072 summer through
     // a Drive gang (a divider) at K = (1 - a) 0.898 / a times, a the Drive pot's divide: the same response the leg gave (x 6.6
     // at the bottom of the knob, its zero on the high-pass's pole, flat to 60 Hz; fading as the wiper rises: Drive 5 zero 119
     // Hz, 7.5 51 Hz, 10 none), so the tone at a given Drive is as before and only the chords' mush is gone
-    static constexpr double kShelfR = 10e3, kShelfC = 680e-9, kShelfBleed = 1e6 / (113.7e3 + 1e6);
+    static constexpr double kShelfR = 10e3, kShelfC = 680e-9, kShelfBleed = 1e6 / (115e3 + 1e6);
     // (2.2, voicing) Drive's upper half: the overdrive arrived in the last three numbers (THD at -18 dBFS 2.5% at 6, 5.8 at 7,
     // 11 at 8); the pot's law is now read through this map (the lower half as it was, the push), so it comes in from 5 on:
     // about 4.5, 8.5, 13.5, 20 and 27% at 6, 7, 8, 9 and 10 (the overdrive's THD at -18 dBFS, base)
@@ -1031,12 +1031,13 @@ struct Pedal {
     static constexpr double kFzMakeDb[11] = {-5.6, -5.4, -5.1, -4.6, -3.8, -2.6, 0, 1.1, 1.7, 1.8, 1.6};
     static double fzBottom(double x) { return 11e3 + 8e3 * clampd(x, 0, 1); }
     void set(double driveKnob, double fuzzKnob, double levelKnob) {
-        // Drive: input -> 100k (a smooth law, 0.06 at half way: (245^x - 1) / 244) -> 13.7k -> ground, the wiper between; its
-        // divide and its source resistance. With 8.2k and a 10% law the pedal at its lowest was 3 dB under bypass; 13.7k (and the
+        // Drive: input -> 100k (a smooth law, 0.06 at half way: (245^x - 1) / 244) -> 15k -> ground, the wiper between; its
+        // divide and its source resistance. With 8.2k and a 10% law the pedal at its lowest was 3 dB under bypass; 13.7k, then 15k (and the
         // overdrive's low-pass opened at the bottom of the knob, odR) puts it level with bypass (within 0.5 LU at every context
-        // the sanity suite's switch-in check plays). The 2.1 law was two straight segments meeting at half way (a kink)
+        // the sanity suite's switch-in check plays; 15k (2.2, the lead's ruling) since clean Volume 1.5 joined the contexts: 13.7k left the
+        // pedal at Drive 0.1 -0.7 LU there, 15k -0.4, the hot contexts +0.2..+0.4). The 2.1 law was two straight segments meeting at half way (a kink)
         const double x = clampd(driveKnob / 10, 0, 1), t = driveLaw()(law11(kDriveMap, x));   // 0.06 at half way
-        const double rt = 100e3 * (1 - t), rb = 13.7e3 + 100e3 * t;
+        const double rt = 100e3 * (1 - t), rb = 15e3 + 100e3 * t;
         aT = rb / (rt + rb); gA.Rs = rt * rb / (rt + rb) + 10e3; gA.constants(); gA.ct.clear();   // (its source resistance moves with Drive: no table, the exact solve)
         odLP.lp(1 / (2 * kPi * odR(x) * 4.7e-9), fs);   // the overdrive's treble roll-off, on Drive's second gang
         { const double rb2 = fzBottom(x); fzDivT = rb2 / (82e3 + rb2); gF.Rs = 10e3 + 82e3 * rb2 / (82e3 + rb2); gF.constants(); gF.ct.clear();
@@ -1112,7 +1113,7 @@ public:
         mixHP.hp1(3, FSI);
         padOpen = jk::J201::openBelow(kPadR);
         { jk::CSStage a = v1; a.prepare(FSI); padC = a.inputCapacitance(); padLP.lp(1 / (2 * kPi * kPadR * padC), FSI); }
-        aClipI = 1 - std::exp(-1 / (0.005 * FSI)); aClipO = 1 - std::exp(-1 / (0.005 * fs)); clipIn.hp(1 / (2 * kPi * (39e3 + 470) * 10e-6), FSI);   // (2.2, review) 10u: with 1u its 3.6 Hz high-pass took out the low swell the hot Top Boost stage rectifies, which the bypass passes, a 0.6 dB step at 50-60 Hz switching Clip in at Volume 9.5 / Master 10
+        aClipI = 1 - std::exp(-1 / (0.005 * FSI)); aClipO = 1 - std::exp(-1 / (0.005 * fs)); clipOutC.hp(1 / (2 * kPi * 8.2e3 * 1e-6), FSI); clipIn.hp(1 / (2 * kPi * (39e3 + 470) * 10e-6), FSI);   // (2.2, review) 10u: with 1u its 3.6 Hz high-pass took out the low swell the hot Top Boost stage rectifies, which the bypass passes, a 0.6 dB step at 50-60 Hz switching Clip in at Volume 9.5 / Master 10
         clipLeds.set(kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
         // the Clip stage at twice the inner rate: the standard cascade's next half-band, or past Rootstock's 16x the same
         // stage designed at run time (as Oversampling's fifth) for the pedal's core at 16x
@@ -1183,7 +1184,7 @@ public:
     void resetInner() {
         ovs.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
-        sClipG = clipG; sClipM = clipM; sClipB = clipB; sClipO = clipO; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
+        sClipG = clipG; sClipM = clipM; sClipB = clipB; sClipO = clipO; clipRun = clipOn; clipIn.reset(); clipOutC.reset(); clipLeds.reset(); limiter.reset();
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
         // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
         for (auto* g : {&ga, &gb}) { g->reset(); g->vc = -g->Vb; g->ad.reset(); }
@@ -1350,7 +1351,7 @@ private:
         };
         cs(v1, o.v1); cs(tb.a, o.tb.a); tb.vf = o.tb.vf; tb.pId = o.tb.pId; tb.pVd = o.tb.pVd; tb.pVf = o.tb.pVf;
         vol.takeState(o.vol); stack.takeState(o.stack); spk.takeState(o.spk);
-        sClipG = o.sClipG; sClipM = o.sClipM; sClipB = o.sClipB; sClipO = o.sClipO; clipRun = o.clipRun; clipIn.x1 = o.clipIn.x1; clipIn.y1 = o.clipIn.y1;
+        sClipG = o.sClipG; sClipM = o.sClipM; sClipB = o.sClipB; sClipO = o.sClipO; clipRun = o.clipRun; clipIn.x1 = o.clipIn.x1; clipIn.y1 = o.clipIn.y1; clipOutC.x1 = o.clipOutC.x1; clipOutC.y1 = o.clipOutC.y1;
         clipLeds = o.clipLeds; limiter = o.limiter;
         if (glRsS != o.glRsS) { glRsS = o.glRsS; setRs1(glRsS); }
         masS = o.masS; gFb = o.gFb; vfb = o.vfb;
@@ -1409,6 +1410,11 @@ private:
     // the Clip stage: its input coupling (10u into 39k + 470R), the drive stage's dt / 2 Cf, its coefficients at the pot's
     // setting, the feedback capacitor's voltage and the last inverting-input voltage
     OnePole clipIn; double aClipI = 0.001;
+    // (2.2, the lead's ruling) the stage's output AC-coupled, 1u into 8.2k (19.4 Hz) and a buffer, inside the switched path:
+    // the strings clip one way (0.55 V against 3 V), so a hot pick's negative swings leave a rectified step that, DC-coupled
+    // into the stack and the phase inverter, shifted their operating point: a blocking dip after the pick (all gain 10: 11.7 dB
+    // in the netlist, 8.0 in the engine against a cap of 2.55; 0.6 with the coupling). -0.24 dB at 82 Hz with Clip in
+    OnePole clipOutC;
     static inline const double ledIsU = 1e-3 / std::exp(3.04 / 0.1878), ledIsD = 1e-3 / std::exp(0.555 / 0.04677);   // 1 mA at 3.04 V up, 0.555 V down
     // the fast path's precomputed pieces: the gate clamps' opening tests, the LED string and the limiter at their resistances
     OnePole padLP; double padC = 40e-12;   // V1's input capacitance against the pad (its Miller pole)
@@ -1791,8 +1797,8 @@ private:
             clipRun = false; sClipG = 1; sClipM = 1 / kClipDiv; sClipB = 1; return clipBypass(f);   // back at unity: out of the path
         }
         const double fi = clipIn.process(f);
-        if (!clip2) return clipNl(fi);
-        double a2, b2; cUp.up(fi, a2, b2); const double ya = clipNl(a2), yb = clipNl(b2); return cDn.down(ya, yb);
+        if (!clip2) return clipOutC.process(clipNl(fi));
+        double a2, b2; cUp.up(fi, a2, b2); const double ya = clipNl(a2), yb = clipNl(b2); return clipOutC.process(cDn.down(ya, yb));
     }
     // (2.2, review) Clip's three pots glide in dB (5 ms), together along the tables' path: gliding in volts, gang B's -24 dB
     // came back to unity long before the makeup came down, a 2.5-3.5 dB swell for 20 ms on a Clip 10 -> 0 jump
@@ -1870,7 +1876,7 @@ private:
             // switched in, the stage starts transparent (gang B at unity, the drive at x1, the makeup its inverse: the LEDs
             // untouched) and glides to the tables; switched out, it glides back there and only then leaves the path (at once,
             // it clicked, gang B still on its way back from as much as -24 dB)
-            if (clipOn && !clipRun) { sClipB = 1; sClipG = 1; sClipM = 1 / kClipDiv; clipIn.reset(); clipLeds.reset(); adLed.reset(); clipRun = true; }
+            if (clipOn && !clipRun) { sClipB = 1; sClipG = 1; sClipM = 1 / kClipDiv; clipIn.reset(); clipOutC.reset(); clipLeds.reset(); adLed.reset(); clipRun = true; }
             if (force) { sClipG = clipG; sClipM = clipM; sClipB = clipB; sClipO = clipO; clipRun = clipOn; }
             // Top Boost stack, scaled (2.2): buffer -> 100R -> 500p -> treble 100k log; treble end B -> 124k -> node W; end B ->
             // 220n -> M -> 220n -> W; M -> 10k -> in; load 40k; W -> Bass (a 7.5k rheostat, custom law: 24R at 0, 500R at 2,

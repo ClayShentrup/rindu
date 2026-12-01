@@ -95,7 +95,8 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     if clip >= 0.05:
         cb, g, m, kout = clip_gains(volume, clip, master)
         clipin = "\n".join(["CCL fb clc 10u", "RCL1 clc cli 39k", "RCL2 cli 0 470", f"BCLO clo 0 V={sclamp(f'{g:.9g}*V(cli)')}",
-                            "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM x 0 V={sclamp(f'{m:.9g}*V(clk)')}"])
+                            "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM clm 0 V={sclamp(f'{m:.9g}*V(clk)')}",
+                            "CCLO clm clx 1u", "RCLO clx 0 8.2k", "ECLX x 0 clx 0 1"])   # (2.2) the output AC-coupled, 19.4 Hz
     else: clipin = "EBX x 0 fb 0 1"   # the pot's switch: the stage bypassed
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
     gl = clamp(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35; rglass = clamp((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12   # Rindu.h glassR

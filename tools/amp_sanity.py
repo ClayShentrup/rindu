@@ -3127,13 +3127,14 @@ DEEP_ONLY = set()   # checks only the deep tier runs (t_spice_null)
 # ---------------------------------------------------------------- alias_music (2026-11-29: the aliasing gate)
 # Aliasing judged on real playing: Clay's DIs (studio-tools/web-recordings: the puzzle lead, the Red Rocks riff, the Shape of the
 # Almost rhythm and chorus lead; spec alias_music.dis overrides) through the engine and through its 32x build at each setting,
-# and the engine's error (its output less the 32x output, gain and fractional delay taken out) against the masking threshold of
+# and the engine's error (its output less the 32x output, gain, fractional delay and, since 2026-12-01, the best-fit linear
+# time-invariant map taken out: aliasing and distortion differences only, perceptual.lti_fit) against the masking threshold of
 # the 32x output itself, at 96 dB SPL for the loud frames: perceptual.music_alias_nmr (its block comment has the model and the
 # calibration). FAIL: any setting whose worst 200 ms NMR in any critical band is over alias_music_db (0 dB: the masked
 # threshold), or NaN/Inf. Why: Clay listened blind (2026-11-29, headphones) to the UH-20 b7ed1cc 8x engine against its 32x build
 # at Volume 10 + Master 10, Drive 10 and Volume 10 on the puzzle lead's highest passage and heard nothing; the pure-tone check
-# (alias_masked: a sustained 2637 Hz at -6 dBFS) put those corners 12-38 dB over. Here they read -26 to -27 dB. The pure-tone
-# check stays as a diagnostic (WARN).
+# (alias_masked: a sustained 2637 Hz at -6 dBFS) put those corners 12-38 dB over. Here they read -26 to -27 dB with gain and
+# delay removed, -41 to -43 dB with the linear map removed too (2026-12-01). The pure-tone check stays as a diagnostic (WARN).
 # Excerpts: from each DI the window with the most energy above 2 kHz (where aliasing starts), joined with 0.3 s gaps; the level
 # is set on the whole (the loudest playing at 96 dB SPL, the quieter DIs below it, as one amp setting plays them).
 # Settings and tiers: quick = the hot corners (hot_corners and the spec's alias_corners) and 4 random settings, 6 s per DI,
@@ -3209,7 +3210,7 @@ def t_alias_music(amp, R, pool, quick):
                                  f"diagnostic: inaudible up to about {PM.ALIAS_REF_SPL - m['G']:.0f} dB SPL for the loud frames; next: "
                                  + ", ".join(f"{t[0]} ({t[1] / 1000:g} kHz) {t[2]['G']:+.1f}" for t in good[1:6])
                                  + f"; per DI at the worst setting: " + ", ".join(f"{k.split(' ')[0]} {v:+.1f}" for k, v in m["per_seg"].items())
-                                 + f"; error re the 32x output {m['resid_db']:.1f} dB")
+                                 + f"; error re the 32x output {m['resid_db']:.1f} dB aligned, {m['lti_resid_db']:.1f} dB after the linear map")
         R.check("alias_music", gn, ok, detail, warn_only=not cab)
 TESTS["alias_music"] = t_alias_music
 

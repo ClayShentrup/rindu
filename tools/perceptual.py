@@ -599,7 +599,8 @@ def alias_model_selftest(verbose=True):
 # ------------------------------------------------------------------ aliasing on real playing (2026-11-29)
 # The gate for aliasing, on realistic guitar stimuli (amp_sanity's alias_music). The error is the engine's output less the
 # 32x reference's (the same setting and input), aligned: the gain and fractional delay that best explain the engine (least
-# squares; only those two, see align_error: any other linear difference counts as error, the strict side). Both are cut
+# squares, align_error), and since 2026-12-01 the best-fit linear time-invariant map too (lti_fit, below: the gate judges
+# aliasing and distortion differences only; linear differences are the tone rule's and PEAQ's). Both are cut
 # into 2048-sample Hann frames (hop 1024). In each frame the reference is the masker: its power in a critical band (1 Bark,
 # Zwicker & Terhardt's rate) around each of 98 centres 0.25 Bark apart, spread with the eq.-22 function of Valimaki, Pekonen &
 # Nam (2012) less the 10 dB tonal downshift (the largest masker counts, as in alias_audibility), floored at the ISO 389-7
@@ -613,7 +614,9 @@ def alias_model_selftest(verbose=True):
 #       the UH-20 (b7ed1cc) at its hot corners, 2637 Hz at 0.5 / 0.1 / 0.03, within 1.6 dB wherever either is over -15 dB;
 #   (b) Clay's blind verdict (2026-11-29, headphones): the UH-20 b7ed1cc 8x engine against its 32x build, at Volume 10 +
 #       Master 10, Drive 10 and Volume 10, on the puzzle lead's highest passage (55-77.5 s): "nothing clear enough that I can
-#       hear that's detectable as a problem". Those read -35.7, -29.3 and -29.5 dB here: inaudible, as he heard. The pure-tone
+#       hear that's detectable as a problem". Those read -26.2, -26.7 and -26.9 dB with gain and delay removed (their worst
+#       bands the decimators' linear top-octave difference) and -41.4, -41.1 and -43.3 dB with the linear map removed too
+#       (2026-12-01): inaudible, as he heard, either way. The pure-tone
 #       stimulus read +12 to +38 dB at those corners: a sustained 2637 Hz at -6 dBFS is far harsher than playing (the passage's
 #       loud 100 ms frames sit near -16 dBFS rms, and its notes decay).
 MUSIC_N, MUSIC_HOP, MUSIC_WIN_S = 2048, 1024, 0.2
@@ -642,21 +645,78 @@ def _cb_powers(S, fr):
     lo = np.searchsorted(z, MUSIC_ZC - 0.5); hi = np.searchsorted(z, MUSIC_ZC + 0.5)
     return c[:, hi] - c[:, lo]
 
-def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=None):
+# (2026-12-01, ruled) the gate judges aliasing only. After align_error (gain and fractional delay), the best-fit linear
+# time-invariant map from the aligned reference to the engine is removed too (lti_fit), and the masked NMR is judged on what
+# is left: what no linear map explains, i.e. aliasing and distortion differences. Linear differences between the builds (the
+# decimators' and DC blockers' responses, filter phase, sub-sample lag) are gated by the tone rule and PEAQ, not here.
+# The map: Welch cross- and auto-spectra of the engine and the aligned reference over the whole excerpt (Hann segments of
+# MUSIC_LTI_L samples, 2.9 Hz bins at 48 kHz, half overlap), each smoothed across frequency with a Hann kernel a third of an octave
+# wide (at least +/- MUSIC_LTI_MINBINS bins), H = S_yr / S_rr, ridge-shrunk towards 1 by MUSIC_LTI_RIDGE x the largest smoothed
+# S_rr (where the reference has no energy the map cannot be fitted, and the plain aligned difference is judged, as before). H is
+# applied per judged frame (2048-sample Hann, the metric's own STFT, H sampled at its bins): E = Y - H R_aligned. Applied as a
+# time-domain filter instead, a misfit between the reference's harmonics (the energy-weighted fit is piecewise there) rings
+# acausally and lands in the quiet frames before onsets, where only the threshold in quiet masks it.
+# Why it cannot absorb aliasing: |H| is clamped to +/- MUSIC_LTI_MAXDB (3 dB; the phase is free, so a sub-sample lag left at
+# high frequencies by the single-delay alignment is removed). The fit can therefore remove at most a component 3 dB over the
+# reference's own content in the same bin, and only one phase-locked to it over the whole excerpt. Aliasing on music is not
+# (it is incoherent with the reference across segments, so it barely moves the fit). On a steady tone the reference's content
+# at an alias frequency is the 32x build's own, far weaker alias (its folding lattice is a subset of the 8x one): without the
+# clamp a per-bin fit divides one by the other (|H| 761 at a 1760 Hz tone's 502 Hz alias) and absorbs most of it (+30.7 dB
+# instead of +39.4); with it, the tones read as before. Real build differences are far inside the clamp (Hanwell 8x vs 32x: -45 dB error at the band edges,
+# -60 to -65 dB between), and a linear difference over 3 dB is a tone difference, gated by the tone rule (0.5 dB). The energy
+# weighting across the third octave keeps the fit on the reference's strong components. lti=False gives the pre-2026-12-01
+# measure.
+MUSIC_LTI_L, MUSIC_LTI_OCT, MUSIC_LTI_MINBINS, MUSIC_LTI_RIDGE, MUSIC_LTI_MAXDB = 16384, 1 / 3, 3, 1e-12, 3.0
+
+@lru_cache(maxsize=8)
+def _lti_kernel(L, sr):
+    """the frequency-smoothing matrix (sparse) for the LTI fit: row k a Hann window over bins, half-width a sixth of an octave at
+    bin k's frequency (the kernel spans a third of an octave), at least MUSIC_LTI_MINBINS bins"""
+    from scipy.sparse import csr_matrix
+    nb = L // 2 + 1; fr = np.fft.rfftfreq(L, 1 / sr); hb = np.maximum(MUSIC_LTI_MINBINS, fr * (2 ** (MUSIC_LTI_OCT / 2) - 1) / fr[1])
+    rows, cols, vals = [], [], []
+    for k in range(nb):
+        h = hb[k]; j = np.arange(max(0, int(np.ceil(k - h)) ), min(nb, int(np.floor(k + h)) + 1)); d = (j - k) / h
+        wv = 0.5 * (1 + np.cos(np.pi * d)); m = wv > 0; rows.append(np.full(m.sum(), k)); cols.append(j[m]); vals.append(wv[m])
+    return csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(nb, nb))
+
+def lti_fit(y, ra, sr=48000):
+    """the best-fit LTI map from ra (the aligned reference) to y (the comment above): (H, L), H on the rfft grid of L samples"""
+    y = np.asarray(y, float); ra = np.asarray(ra, float); n = len(y); L = MUSIC_LTI_L
+    while L > MUSIC_N and n < 4 * L: L //= 2
+    hop = L // 2; w = np.hanning(L + 1)[:-1]
+    Fy = np.fft.rfft(np.lib.stride_tricks.sliding_window_view(y, L)[::hop] * w, axis=1)
+    Fr = np.fft.rfft(np.lib.stride_tricks.sliding_window_view(ra, L)[::hop] * w, axis=1)
+    K = _lti_kernel(L, sr); sxy = K @ np.sum(Fy * np.conj(Fr), 0); sxx = K @ np.sum(np.abs(Fr) ** 2, 0)
+    lam = MUSIC_LTI_RIDGE * max(float(sxx.max()), 1e-300); Hf = (sxy + lam) / (sxx + lam)
+    g = 10 ** (MUSIC_LTI_MAXDB / 20); mag = np.abs(Hf); Hf = Hf * np.clip(mag, 1 / g, g) / np.maximum(mag, 1e-300)   # |H| within +/- MUSIC_LTI_MAXDB, any phase
+    return Hf, L
+
+def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=None, lti=True):
     """masked audibility of the engine's error on real playing (block comment above). y the engine's output, r the 32x
     reference's (same input and setting), mono. segments: [(name, s0, s1)] sample ranges judged separately (the level is set
-    on the whole). Returns {"G": worst 200 ms NMR dB, "f": its band centre Hz, "t": its time s, "seg": segment name,
-    "resid_db": the aligned error re the reference, "lag": samples, "per_seg": {name: G}}"""
+    on the whole). lti: remove the best-fit linear map too (lti_fit; e must then be None). Returns
+    {"G": worst 200 ms NMR dB, "f": its band centre Hz, "t": its time s, "seg": segment name, "resid_db": the aligned error re
+    the reference, "lti_resid_db": the error left after the linear map re the reference, "lag": samples, "per_seg": {name: G}}"""
     spl = ALIAS_REF_SPL if spl is None else spl
     if e is None: e, lag = align_error(y, r)
-    else: lag = 0.0
+    else:
+        if lti: raise ValueError("music_alias_nmr: lti needs y and r, not a precomputed error")
+        lag = 0.0
     r = np.asarray(r, float)[:len(e)]; N, H = MUSIC_N, MUSIC_HOP; w = np.hanning(N); fr = np.fft.rfftfreq(N, 1 / sr)
     nf = (len(r) - N) // H
     if nf < 10: raise ValueError("music_alias_nmr needs at least ten frames")
     def spec(x):
         F = np.lib.stride_tricks.sliding_window_view(x, N)[::H][:nf] * w
         return 2 * np.abs(np.fft.rfft(F, axis=1)) ** 2 / (N * np.sum(w ** 2))
-    R, E = spec(r), spec(e)
+    resid = float(10 * np.log10(np.sum(e ** 2) / max(np.sum(r ** 2), 1e-300) + 1e-300)); R = spec(r)
+    if lti:   # applied per frame (the frames judged), so a misfit cannot smear into the quiet frames before an onset
+        yy = np.asarray(y, float)[:len(e)]; ra = yy - e   # the aligned reference g r(t - tau) = y - e
+        Hf, L = lti_fit(yy, ra, sr); Hc = Hf[::L // N]
+        def cspec(x): return np.fft.rfft(np.lib.stride_tricks.sliding_window_view(x, N)[::H][:nf] * w, axis=1)
+        E = 2 * np.abs(cspec(yy) - Hc[None, :] * cspec(ra)) ** 2 / (N * np.sum(w ** 2))
+        lti_resid = float(10 * np.log10(np.sum(E) / max(np.sum(R), 1e-300) + 1e-300))
+    else: E = spec(e); lti_resid = None
     loud = np.mean(np.sort(R.sum(1))[-max(1, nf // 10):]); sc = 1.0 / max(loud, 1e-300)   # loud frames = a full-scale sine's power
     Rb = 10 * np.log10(_cb_powers(R, fr) * sc + 1e-300) + spl; Eb = 10 * np.log10(_cb_powers(E, fr) * sc + 1e-300) + spl
     fc = np.interp(MUSIC_ZC, bark_zt(fr), fr); dz = MUSIC_ZC[None, :] - MUSIC_ZC[:, None]
@@ -666,7 +726,7 @@ def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=N
         M = np.maximum(M, L - downshift + np.where(dz[j][None, :] >= 0, up, -27.0) * np.abs(dz[j][None, :]))
     M = np.maximum(M, tq_iso389_7(fc)[None, :])
     lin = 10 ** ((Eb - M) / 10); k = max(1, int(round(MUSIC_WIN_S * sr / H)))
-    segs = segments or [("all", 0, len(r))]; out = {"resid_db": float(10 * np.log10(np.sum(e ** 2) / max(np.sum(r ** 2), 1e-300) + 1e-300)), "lag": lag, "per_seg": {}, "G": -300.0}
+    segs = segments or [("all", 0, len(r))]; out = {"resid_db": resid, "lti_resid_db": lti_resid, "lag": lag, "per_seg": {}, "G": -300.0}
     for nm, s0, s1 in segs:
         f0, f1 = max(0, s0 // H), min(nf, max(0, (s1 - N) // H))
         if f1 - f0 < k: continue
@@ -703,6 +763,48 @@ def music_alias_selftest(verbose=True):
     xd = 0.93 * np.real(np.fft.irfft(np.fft.rfft(x) * np.exp(-2j * np.pi * np.fft.rfftfreq(len(x)) * 3.37), len(x)))
     m0 = music_alias_nmr(xd, x, sr); m1 = music_alias_nmr(xd + rng.normal(0, 0.1 * np.std(x), len(x)), x, sr)
     chk("alignment is not counted", m0["G"] < -30 and m1["G"] > m0["G"] + 20, f"16 kHz band-limited noise, 3.37-sample delay, gain 0.93: {m0['G']:+.1f} dB (resid {m0['resid_db']:.1f}); with white noise at -20 dB re it {m1['G']:+.1f} dB")
+    fails += music_lti_selftest(verbose)
+    return fails
+
+def _verb_phrase(sr=48000):
+    """the self-test phrase (_guitarish) with a plate-like tail (exponential noise, RT60 2 s, low-passed at 5 kHz, 30 % mix) and
+    2.5 s of tail after the playing stops, peak 0.5"""
+    from scipy.signal import butter, sosfilt, fftconvolve
+    rng = np.random.default_rng(3); v = _guitarish(sr); n = int(2.4 * sr)
+    ir = sosfilt(butter(1, 5000, fs=sr, output="sos"), rng.normal(0, 1, n) * np.exp(-6.9 * np.arange(n) / (2.0 * sr)))
+    ir *= 0.3 / np.sqrt(np.sum(ir ** 2)); v = np.concatenate([v, np.zeros(int(2.5 * sr))]); v = v + fftconvolve(v, ir)[:len(v)]
+    return 0.5 * v / np.abs(v).max()
+
+def music_lti_selftest(verbose=True):
+    """(2026-12-01) the music gate judges aliasing only (lti_fit). On _verb_phrase, against the gain-and-delay-only measure:
+    (d) build-sized linear differences with a 0.68-sample lag (a first-order allpass at 3.0 against 3.3 kHz; a 2nd-order high-pass
+        at 25 against 20 Hz) FAIL the old measure (over 0 dB, in the tail where the threshold drops) and read under -10 dB now;
+    (e) aliasing (a naive hard clipper against the same at 32x, gain 256) reads within 0.5 dB of the old measure and still FAILs,
+        alone and with the allpass difference on top;
+    (f) steady tones (the line-model cases) read within 0.5 dB of the old measure: the |H| clamp. Unclamped, the fit divides the
+        1760 Hz tone's 502 Hz alias by the 32x build's own (|H| 761) and it reads +30.7 dB instead of +39.4.
+    Returns the number of failures."""
+    from scipy.signal import butter, sosfilt, lfilter, resample
+    fails = 0; sr = 48000
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    def fdelay(v, d): return np.real(np.fft.irfft(np.fft.rfft(v) * np.exp(-2j * np.pi * np.fft.rfftfreq(len(v)) * d), len(v)))
+    def ap1(v, fc): c = (np.tan(np.pi * fc / sr) - 1) / (np.tan(np.pi * fc / sr) + 1); return lfilter([c, 1], [1, c], v)
+    def hp(v, fc): return sosfilt(butter(2, fc, "hp", fs=sr, output="sos"), v)
+    def both(y, r): return music_alias_nmr(y, r, sr, lti=False)["G"], music_alias_nmr(y, r, sr)["G"]
+    x = _verb_phrase(sr)
+    for nm, y, r in (("allpass 3.0 vs 3.3 kHz + 0.68 sample", fdelay(ap1(x, 3000), 0.68), ap1(x, 3300)),
+                     ("high-pass 25 vs 20 Hz + 0.68 sample", fdelay(hp(x, 25), 0.68), hp(x, 20))):
+        o, n = both(y, r); chk(f"linear difference not counted ({nm})", o > 0 and n < -10, f"gain and delay only {o:+.1f} dB (FAIL), LTI removed {n:+.1f} dB")
+    g = 256; yc = np.clip(g * x, -1, 1) / g; rc_ = resample(np.clip(g * resample(x, len(x) * 32), -1, 1) / g, len(x))
+    o, n = both(yc, rc_); chk("aliasing still counted (naive vs 32x hard clipper, gain 256)", o > 0 and n > 0 and abs(n - o) <= 0.5, f"gain and delay only {o:+.1f} dB, LTI removed {n:+.1f} dB")
+    o2, n2 = both(fdelay(ap1(yc, 3000), 0.68), ap1(rc_, 3300))
+    chk("aliasing under a linear difference still counted", n2 > 0 and abs(n2 - n) <= 1.0, f"with the allpass difference and lag on top: gain and delay only {o2:+.1f} dB, LTI removed {n2:+.1f} dB (aliasing alone {n:+.1f})")
+    rows = []
+    for f0, a in ((2637, 0.5), (1760, 0.3), (1318, 0.2), (880, 0.2), (2637, 0.15)):
+        y, r = _naive_vs_os_clip(f0, a); rows.append((f0, a) + both(y[sr // 2:], r[sr // 2:]))
+    chk("steady-tone aliases not absorbed (the |H| clamp)", all(abs(n - o) <= 0.5 for _, _, o, n in rows), "; ".join(f"{f0} Hz at {a}: {o:+.1f} -> {n:+.1f}" for f0, a, o, n in rows))
     return fails
 
 # ------------------------------------------------------------------ validation
