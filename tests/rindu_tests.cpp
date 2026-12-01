@@ -367,8 +367,11 @@ int main(int argc, char** argv) {
             jk::GainFollower gf; gf.a.Vdd = 9; gf.a.Rd = which ? 33e3 : 15e3; gf.a.Rs1 = 0;   // (the fuzz stage's drain 33k since 2.2)
             gf.a.Rs2 = which ? 1e-6 : 470; gf.a.Cs = 0; gf.Rf = 10e3; gf.prepare(384000);
             const StageTable& t = which ? Pedal::fz() : Pedal::od(); double vs;
-            for (double v = 0; v > -13.9; v -= 0.01) gf.tick(v, 0, 0);
-            for (double v = -13.9; v < 2.9; v += 0.000731) { for (int k = 0; k < 3; ++k) gf.tick(v, 0, 0); e = std::max(e, std::abs(t(v, vs) - gf.vf)); }
+            // (2.2, review) the overdrive's follower drives 110k through its coupling capacitors (Rindu.h Pedal::od, rl): the
+            // same load in the exact solve, as GainFollower's companion G vf - J held at the resting output
+            const double G = which ? 0.0 : 1 / 110e3, J = G * gf.vf0;
+            for (double v = 0; v > -13.9; v -= 0.01) gf.tick(v, G, J);
+            for (double v = -13.9; v < 2.9; v += 0.000731) { for (int k = 0; k < 3; ++k) gf.tick(v, G, J); e = std::max(e, std::abs(t(v, vs) - gf.vf)); }
         }
         // (largest within the cell where a stage enters triode, where the solution's curvature jumps: -80 dB of its swing)
         check(e < 5e-4, "pedal stage tables: within 0.5 mV of the exact solve", "%.2g V (limit %.0g)", e, 5e-4);

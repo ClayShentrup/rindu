@@ -611,8 +611,9 @@
   "loudness_dis": {
    "seconds": 20,
    "mean_tol_lu": 0.3,
-   "each_tol_lu": 1.0,
-   "_note": "the lead's ruling (2026-11-29): Clip's loudness on Clay's four DIs (the web-recordings, each one's loudest 20 s); the synthetic DI's and the puzzle phrase's loudness are WARN diagnostics"
+   "each_tol_lu": 1.5,
+   "_note": "the lead's ruling (2026-11-29): Clip's loudness on Clay's four DIs (the web-recordings, each one's loudest 20 s); the synthetic DI's and the puzzle phrase's loudness are WARN diagnostics",
+   "_each_tol_note": "2026-11-30, the lead's ruling (accepted on the record): with the 2.2 strings (two red LEDs against one 1N4007) Clip's one-sided knee is level-dependent: at Volume 4 and 5, Clip 7.5-10 compresses the hottest DI (the puzzle lead) by -1.19 / -1.29 LU and lifts the quietest (the rhythm) by up to +0.8, while the four DIs' mean holds within 0.2 LU (one makeup can only hold the mean). Each DI within 1.5 LU (was 1.0); the mean stays at 0.3. Evidence: amp_sanity clip_character on the 2.2 tables, per-DI rows in the commit"
   },
   "audibility_steps": 2,
   "pdl_window": "real"
@@ -1237,5 +1238,172 @@
     }
    }
   }
- }
+ },
+ "_touch_contexts_note": "2026-11-30 (the lead, after Hanwell's Clip 10 touch blocker): touch (hard-to-soft clean-up, 3 dB floor) at Clip 7.5 and 10 across the gain range (Volume 7-10, Master 7 and 10) and the pushed presets",
+ "touch_contexts": [
+  {
+   "name": "clip 7.5, volume 7",
+   "knobs": {
+    "volume": 7,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, volume 7",
+   "knobs": {
+    "volume": 7,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, volume 8",
+   "knobs": {
+    "volume": 8,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, volume 8",
+   "knobs": {
+    "volume": 8,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, volume 9",
+   "knobs": {
+    "volume": 9,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, volume 9",
+   "knobs": {
+    "volume": 9,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, volume 10",
+   "knobs": {
+    "volume": 10,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "clip 10, volume 10",
+   "knobs": {
+    "volume": 10,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 7.5, volume 7, master 10",
+   "knobs": {
+    "volume": 7,
+    "clip": 7.5,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10, volume 7, master 10",
+   "knobs": {
+    "volume": 7,
+    "clip": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 7.5, volume 8, master 10",
+   "knobs": {
+    "volume": 8,
+    "clip": 7.5,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10, volume 8, master 10",
+   "knobs": {
+    "volume": 8,
+    "clip": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 7.5, volume 9, master 10",
+   "knobs": {
+    "volume": 9,
+    "clip": 7.5,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10, volume 9, master 10",
+   "knobs": {
+    "volume": 9,
+    "clip": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 7.5, volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "clip": 7.5,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10, volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "clip": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "Sag 10, pushed, clip 7.5",
+   "knobs": {
+    "volume": 6.3,
+    "master": 9,
+    "sag": 10,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "Sag 10, pushed, clip 10",
+   "knobs": {
+    "volume": 6.3,
+    "master": 9,
+    "sag": 10,
+    "clip": 10
+   }
+  },
+  {
+   "name": "Torn chime, clip 7.5",
+   "knobs": {
+    "volume": 6.3,
+    "treble": 3.6,
+    "bass": 2,
+    "body": 3,
+    "cut": 2.7,
+    "master": 9,
+    "glass": 0,
+    "clip": 7.5
+   }
+  },
+  {
+   "name": "Torn chime, clip 10",
+   "knobs": {
+    "volume": 6.3,
+    "treble": 3.6,
+    "bass": 2,
+    "body": 3,
+    "cut": 2.7,
+    "master": 9,
+    "glass": 0,
+    "clip": 10
+   }
+  }
+ ]
 }

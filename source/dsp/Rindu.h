@@ -1112,7 +1112,7 @@ public:
         mixHP.hp1(3, FSI);
         padOpen = jk::J201::openBelow(kPadR);
         { jk::CSStage a = v1; a.prepare(FSI); padC = a.inputCapacitance(); padLP.lp(1 / (2 * kPi * kPadR * padC), FSI); }
-        aClipI = 1 - std::exp(-1 / (0.005 * FSI)); clipIn.hp(1 / (2 * kPi * (39e3 + 4.7e3) * 10e-6), FSI);   // (2.2, review) 10u: with 1u its 3.6 Hz high-pass took out the low swell the hot Top Boost stage rectifies, which the bypass passes, a 0.6 dB step at 50-60 Hz switching Clip in at Volume 9.5 / Master 10
+        aClipI = 1 - std::exp(-1 / (0.005 * FSI)); aClipO = 1 - std::exp(-1 / (0.005 * fs)); clipIn.hp(1 / (2 * kPi * (39e3 + 470) * 10e-6), FSI);   // (2.2, review) 10u: with 1u its 3.6 Hz high-pass took out the low swell the hot Top Boost stage rectifies, which the bypass passes, a 0.6 dB step at 50-60 Hz switching Clip in at Volume 9.5 / Master 10
         clipLeds.set(kClipRs, ledIsU, ledNvtU, ledIsD, ledNvtD);
         // the Clip stage at twice the inner rate: the standard cascade's next half-band, or past Rootstock's 16x the same
         // stage designed at run time (as Oversampling's fifth) for the pedal's core at 16x
@@ -1183,7 +1183,7 @@ public:
     void resetInner() {
         ovs.reset();
         v1.prepare(FSI); tb.prepare(FSI); pi.settle(kPiBias); pp.settle(kPpBias); adV1.reset(); adTB.reset(); adLim.reset(); adLed.reset();
-        sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
+        sClipG = clipG; sClipM = clipM; sClipB = clipB; sClipO = clipO; clipRun = clipOn; clipIn.reset(); clipLeds.reset(); limiter.reset();
         // the power pair's coupling capacitors charged to their resting voltage (the TL072s' outputs rest at 0, the gates at the
         // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
         for (auto* g : {&ga, &gb}) { g->reset(); g->vc = -g->Vb; g->ad.reset(); }
@@ -1223,9 +1223,11 @@ public:
         if (gliding && ++glideN >= glideStep) { glideN = 0; glide(); }
         const double ydec = pc ? xfadeInner(x) : inner(x);
 #if RND_REFERENCE
-        double a = ydec * gAmp;
+        if (sClipO != clipO) sClipO = glideO(sClipO, clipO);
+        double a = ydec * gAmp * sClipO;
 #else
-        double a = cabBase(ydec) * gAmp;
+        if (sClipO != clipO) sClipO = glideO(sClipO, clipO);
+        double a = cabBase(ydec) * gAmp * sClipO;
         RND_LAP(CAB);
 #endif
         // swell: an onset restarts a slow fade-in (an envelope follower opening a JFET attenuator; with the effects, on their
@@ -1348,7 +1350,7 @@ private:
         };
         cs(v1, o.v1); cs(tb.a, o.tb.a); tb.vf = o.tb.vf; tb.pId = o.tb.pId; tb.pVd = o.tb.pVd; tb.pVf = o.tb.pVf;
         vol.takeState(o.vol); stack.takeState(o.stack); spk.takeState(o.spk);
-        sClipG = o.sClipG; sClipM = o.sClipM; sClipB = o.sClipB; clipRun = o.clipRun; clipIn.x1 = o.clipIn.x1; clipIn.y1 = o.clipIn.y1;
+        sClipG = o.sClipG; sClipM = o.sClipM; sClipB = o.sClipB; sClipO = o.sClipO; clipRun = o.clipRun; clipIn.x1 = o.clipIn.x1; clipIn.y1 = o.clipIn.y1;
         clipLeds = o.clipLeds; limiter = o.limiter;
         if (glRsS != o.glRsS) { glRsS = o.glRsS; setRs1(glRsS); }
         masS = o.masS; gFb = o.gFb; vfb = o.vfb;
@@ -1404,10 +1406,10 @@ private:
     Biquad cab0, cab1, cab2, cab4; TBiquad cutA, cutB, mixHP, otHP, otLP, cab3, cab5, cab6;   // (TBiquad: the inner rate's, for takeState)
     double hP1 = 0, hP2 = 0, gFb = 0, fbStep = 1;   // the LM3886 coupling's last two outputs (the Glass loop's prediction); Glass's switch
     double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, masS = 0.5; bool fbOn = false, clipOn = false, clipRun = false;   // masS: Master, gliding (5 ms)
-    // the Clip stage: its input coupling (10u into 39k + 4.7k), the drive stage's dt / 2 Cf, its coefficients at the pot's
+    // the Clip stage: its input coupling (10u into 39k + 470R), the drive stage's dt / 2 Cf, its coefficients at the pot's
     // setting, the feedback capacitor's voltage and the last inverting-input voltage
     OnePole clipIn; double aClipI = 0.001;
-    static inline const double ledIsU = 1e-3 / std::exp(2.15 / 0.12), ledIsD = 1e-3 / std::exp(2.75 / 0.13);   // 1 mA at 2.15 V up, 2.75 V down
+    static inline const double ledIsU = 1e-3 / std::exp(3.04 / 0.1878), ledIsD = 1e-3 / std::exp(0.555 / 0.04677);   // 1 mA at 3.04 V up, 0.555 V down
     // the fast path's precomputed pieces: the gate clamps' opening tests, the LED string and the limiter at their resistances
     OnePole padLP; double padC = 40e-12;   // V1's input capacitance against the pad (its Miller pole)
     double padOpen = 1, volOpen = 1, volRZi = 0; jk::DiodeString clipLeds, limiter;
@@ -1427,18 +1429,22 @@ private:
     // Sag: the power pair's own 24 V rail (an LM317) droops as the power amp draws current, and recovers
     bool sagOn = false, sagRun = false; double gSag = 0, gSagClamp = 0, vSag = 24, iSense = 0, aSense = 0;
     double* probe = nullptr;   // verification: the engine writes its internal nodes here (11 of them: [10] the Clip drive)
-    static constexpr double ledNvtU = 0.12, ledNvtD = 0.13;   // red LED + 1 x 1N4007 up, red LED + 2 x 1N4007 down (2.2: turned round, so the
-    // softer side clips the follower's shorter, positive peaks first and adds to its own asymmetry instead of cancelling it)
+    static constexpr double ledNvtU = 0.1878, ledNvtD = 0.04677;   // two red LEDs in series up, one 1N4007 down (2.2, Hanwell's strings,
+    // the lead's ruling 2026-11-30): the silicon diode flattens the negative swings from about 0.55 V, the LEDs only the positive
+    // peaks past about 3 V, so the clipping is strongly one-sided (knees about 5.5:1). (The first 2.2 strings, a red LED with one
+    // 1N4007 up and two down, 2.15 / 2.75 V, were too nearly symmetric for Clip's top half to change the texture audibly at
+    // Torn chime; the silicon side on the positive peaks instead left both of Torn chime's halves under audibility.)
     // CLIP (v2.2): a CHARACTER knob. Volume sets how much distortion there is; Clip sets what kind, holding the amount (as
     // heard: saturation and compression, not raw THD) while it moves it from the JFET stages' soft squash to the red LEDs'
     // hard, asymmetric clipping. Two digital-pot gangs (MCP41HV51 class, as a production run already uses for preset
     // recall) and a makeup, set by the controller from Clip and Volume:
     //   gang B, the stage gain: a divider at the input of the buffer between V1 and the Volume network, so the Top Boost
     //     stage (and the follower after it) is driven less as Clip rises and squashes less;
-    //   gang A, the LED drive: the follower -> TL072 buffer -> 10u -> 39k / 4.7k (x 0.1076) -> an OPA2134 non-inverting stage
+    //   gang A, the LED drive: the follower -> TL072 buffer -> 10u -> 39k / 470R (x 0.0119, so the silicon side stays out of the signal until the drive rises: at 1.1k its rectification
+    //     cancelled the low swell the Top Boost stage rectifies, a 2 dB step at 62-79 Hz on Clip's first number at Volume 3) -> an OPA2134 non-inverting stage
     //     -> 4.7k -> node K, the LED strings to ground, driven harder as Clip rises;
-    //   the makeup: the other half of the OPA2134, which brings what the LEDs pass back to the loudness the stack saw at
-    //     Clip 0.
+    //   the makeup: the other half of the OPA2134 gives back what gang B and the divider take (small-signal unity), and a
+    //     fourth pot in the output path, after the power section, brings the loudness back to Clip 0's (clipO, below).
     // The three laws are measured tables per Volume and Clip unit (tools/clip_calibrate.py, against the master suite's
     // perceptual clip_character measure): at every Volume the perceived saturation and compression and the loudness stay
     // where Clip 0 has them, while the LEDs' share of the distortion rises to all of it at Clip 10. Where the amp is clean
@@ -1448,7 +1454,7 @@ private:
     // (16.5 V of swing). A switch on the Clip pot bypasses the LED stage and sets gang B to unity at 0.
     // (2.0 and 2.1: the LEDs clamped the node they sat on; the first 2.2 designs were a fixed 2-23x drive and then a
     // gain-tracking overdrive that added distortion at every Volume; this design supersedes both.)
-    static constexpr double kClipDiv = 4.7e3 / (39e3 + 4.7e3), kClipRs = 4.7e3, kSwing = 16.5, kClipGmax = 400;
+    static constexpr double kClipDiv = 470.0 / (39e3 + 470), kClipRs = 4.7e3, kSwing = 16.5, kClipGmax = 400;
     // [Volume unit][Clip unit], column 0 at the switch (Clip 0.05): gang B in dB (<= 0), the OPA2134's gain in dB (>= 0), and
     // the makeup in dB re the inverse of the divider and the drive
 #include "RinduClipTables.h"
@@ -1493,19 +1499,33 @@ private:
     // along it each number of the knob sits). The audible change along the path (Rnonlin of the difference, as the sanity
     // suite's clip_character check measures it) bunches where the LEDs come in, at a column that depends on Volume: so the
     // knob's half way sits, per Volume unit, at the column where the change from Clip 0 and the change to Clip 10 are as
-    // audible as each other (measured on the suite's guitar DI with the ear-calibrated 2.2 tables (pdl -0.17 dB at Clip 10 on
-    // the puzzle phrase): column 1.1 at Volume 4 (its row 0.67 of the rule, by the ramp), 1.3 at 5, 2.1 at 6, 3.5 at 7, 4.8 at
-    // 8, 5.6 at 9, 4.1 at 10; at 7, 3.0 (2.2, review: equal audibility reads 3.75 there, but with Clip judged by halves the top half
-    // then moved no texture descriptor past its JND; at 3.0 each half passes both, R 0.9842 / 0.9773, spread -1.6 dB / rough +20%);
-    // and, measured the same way on the edge rows, 7.53 at 0, 7.17 at 1, 7.47 at 2, 8.08 at 3: there the
-    // drive rises evenly in dB to the LEDs' edge and their onset sits at the top of the columns, so the law is concave. Volume
-    // 4's law at these rows (until 2.2's review) put 8.6 -> 12.0 dB of drive into Clip 9 -> 10, through the LEDs' onset: a 1.6 dB
-    // shape jump at Volume 3 / Master 10, the cliffs check), and the law is the power curve through it: u = 10 (c / 10)^q,
-    // q = log2(10 / u5).
-    static constexpr double kClipU5[11] = {7.53, 7.17, 7.47, 8.08, 1.1, 1.3, 2.1, 3.0, 4.8, 5.6, 4.1};
+    // audible as each other (measured on the suite's guitar DI with the ear-calibrated 2.2 tables (pdl -0.17 dB at Clip 10,
+    // the mean over the four DIs), r23 u5.py, on the strings of two red LEDs against one 1N4007 over 39k / 470R, gang B's
+    // share squared along the columns, the loudness makeup after the power section): column 1.92 at Volume 4 (its row 0.67
+    // of the rule, by the ramp), 2.46 at 5, 3.08 at 6, 3.52 at 7, 3.74 at 8, 3.77 at 9, 3.64 at 10; and, measured the same
+    // way on the edge rows, 8.14 at 0, 8.31 at 1, 8.31
+    // at 2, 7.59 at 3: there the drive rises evenly in dB to the strings' edge and their onset sits at the top of the
+    // columns, so the law is concave. (Volume 4's law with the first 2.2 strings put 8.6 -> 12.0 dB of drive into Clip
+    // 9 -> 10, through the LEDs' onset: a 1.6 dB shape jump at Volume 3 / Master 10, the cliffs check.) The law is the power
+    // curve through it: u = 10 (c / 10)^q, q = log2(10 / u5).
+    static constexpr double kClipU5[11] = {8.14, 8.31, 8.31, 7.59, 1.92, 2.46, 3.08, 3.52, 3.74, 3.77, 3.64};
     static double clipColumn(double vol, double clip) {
         const double x = clampd(vol, 0, 10); const int i = std::min(9, (int)x); const double u5 = kClipU5[i] + (x - i) * (kClipU5[i + 1] - kClipU5[i]);
         return 10 * std::pow(clampd(clip, 0, 10) / 10, std::log2(10 / u5));
+    }
+    // (2.2) the output makeup's correction by Master (the controller reads Master too): measured at kClipOutM (tools/
+    // clip_outcorr.py), a C1 Hermite law between them (the secants' harmonic means as slopes, flat at both ends), held outside. After the power
+    // section the makeup solved at Master 7 overshot at Master 9 (the power stage compresses Clip 0's hotter level more)
+    static double clipOutCorr(double master, double vol, double cu) {
+        constexpr int n = 4; const double* x = kClipOutM; double y[n], d[n], s[n - 1];
+        for (int k = 0; k < n; ++k) y[k] = table11(kClipOutCorrDb[k], vol, cu);
+        const double m = clampd(master, x[0], x[n - 1]);
+        for (int k = 0; k < n - 1; ++k) s[k] = (y[k + 1] - y[k]) / (x[k + 1] - x[k]);
+        d[0] = 0; d[n - 1] = 0;
+        for (int k = 1; k < n - 1; ++k) d[k] = (s[k - 1] * s[k] <= 0) ? 0 : (2 * s[k - 1] * s[k]) / (s[k - 1] + s[k]);   // the secants' harmonic mean (Fritsch-Butland)
+        int k = 0; while (k < n - 2 && m > x[k + 1]) ++k;
+        const double h = x[k + 1] - x[k], t = (m - x[k]) / h, t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * y[k] + (t3 - 2 * t2 + t) * h * d[k] + (-2 * t3 + 3 * t2) * y[k + 1] + (t3 - t2) * h * d[k + 1];
     }
     static double table11(const double (&t)[11][11], double vol, double clip) {
         const double x = clampd(vol, 0, 10), y = clampd(clip, 0, 10); const int i = std::min(9, (int)x), j = std::min(9, (int)y);
@@ -1513,6 +1533,13 @@ private:
         return (1 - u) * ((1 - w) * t[i][j] + w * t[i][j + 1]) + u * ((1 - w) * t[i + 1][j] + w * t[i + 1][j + 1]);
     }
     double clipG = 1, clipM = 1, clipB = 1, sClipG = 1, sClipM = 1, sClipB = 1;   // the drive's gain, the makeup's, gang B; the same gliding (5 ms)
+    // (2.2, the lead's ruling) the loudness makeup at the output, after the power section (a digital pot in the output path, which
+    // every output carries): ahead of the power stage it lifted Clip's compressed soft notes into a breaking-up power stage (Volume
+    // 10, Master 10: soft picks 3.4 dB dirtier at Clip 5 than at Clip 0). The OPA2134's makeup now only gives back what gang B
+    // and the divider take (small-signal unity through the stage), so the stages after it see Clip 0's level for anything the
+    // strings leave alone; clipO is the rest of the table's makeup. Gliding in dB (5 ms) with the others
+    double clipO = 1, sClipO = 1, aClipO = 0.004;
+    inline double glideO(double s_, double t) const { const double r = t / s_; return std::abs(r - 1) < 1e-9 ? t : s_ * std::exp(aClipO * std::log(r)); }
     // effects
     Chorus chorus; Echo echo; Reverb reverb; Pedal pedal;
     rsd::DivergenceGuard guardL, guardR;   // (2.2) a divergence (non-finite, or over 1000x full scale for 64 samples) resets every state
@@ -1835,13 +1862,16 @@ private:
                 const double mDb = p.calOn ? p.calM : table11(kClipMakeupDb, p.volume, cu);
                 clipB = clipOn ? std::pow(10.0, std::min(0.0, bDb) / 20) : 1.0;
                 clipG = clipOn ? clampd(std::pow(10.0, gDb / 20), 1, kClipGmax) : 1.0;
-                clipM = (clipOn ? std::pow(10.0, mDb / 20) : 1.0) / (kClipDiv * clipG);
+                const double bLim = std::min(0.0, bDb);
+                clipM = (clipOn ? std::pow(10.0, -bLim / 20) : 1.0) / (kClipDiv * clipG);   // the stage: small-signal unity, gang B given back
+                clipO = clipOn ? std::pow(10.0, (mDb + bLim) / 20) : 1.0;                    // the output: the rest of the makeup
+                if (clipOn && !p.calOn) clipO *= std::pow(10.0, clipOutCorr(p.master, p.volume, cu) / 20);   // by Master (below)
             }
             // switched in, the stage starts transparent (gang B at unity, the drive at x1, the makeup its inverse: the LEDs
             // untouched) and glides to the tables; switched out, it glides back there and only then leaves the path (at once,
             // it clicked, gang B still on its way back from as much as -24 dB)
             if (clipOn && !clipRun) { sClipB = 1; sClipG = 1; sClipM = 1 / kClipDiv; clipIn.reset(); clipLeds.reset(); adLed.reset(); clipRun = true; }
-            if (force) { sClipG = clipG; sClipM = clipM; sClipB = clipB; clipRun = clipOn; }
+            if (force) { sClipG = clipG; sClipM = clipM; sClipB = clipB; sClipO = clipO; clipRun = clipOn; }
             // Top Boost stack, scaled (2.2): buffer -> 100R -> 500p -> treble 100k log; treble end B -> 124k -> node W; end B ->
             // 220n -> M -> 220n -> W; M -> 10k -> in; load 40k; W -> Bass (a 7.5k rheostat, custom law: 24R at 0, 500R at 2,
             // 7.5k at 10) -> Body (a 2.5k rheostat, custom law: 32R at 0, 330R at 3, 2.3k at 10) -> ground. Bass and Body are

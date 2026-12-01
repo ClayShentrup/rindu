@@ -968,7 +968,7 @@ def fuzz_one(amp, kn, x, fx_off):
     return bad, alias
 
 def t_fuzz(amp, R, pool, quick):
-    n = 60 if quick else amp.s.get("fuzz_settings", 300)
+    n = 16 if TIER["name"] == "ci" else 60 if quick else amp.s.get("fuzz_settings", 300)
     print(f"fuzz: {n} seeded random settings of every knob, extremes over-weighted (NaN, DC, runaway, silence, one channel, aliasing, blocking)")
     sets = random_settings(amp, n); x = fuzz_signal()
     fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
@@ -1202,9 +1202,12 @@ LIMITS.update({
     "hf_click_floor_db": -45.0,   # ... and over this, re the note's rms, both: a click
     "ghost_dbfs": -90.0,          # an effect switched off for 3 s of silence and on again: what comes back
     "cliff_ratio": 2.5,           # one knob unit's change over the knob's median per-unit change ...
+    "cliff_neighbour_ratio": 1.8,  # (2026-11-30) ... and over this times the larger of its neighbouring unit steps (a local jump)
     "cliff_floor_lu": 1.0, "cliff_floor_thd_db": 2.0, "cliff_floor_shape_db": 1.5,   # ... and above these floors: a cliff
     "cliff_max_lu": 3.0, "cliff_max_thd_db": 6.0,          # hard limits per unit, anywhere the amp is not near mute
-    "cliff_low_thd_db": -40.0, "cliff_max_thd_pp": 0.5, "cliff_floor_thd_pp": 0.4,   # (2026-11-29) under 1 % THD at both ends: percentage points
+    # (2026-11-30) THD on one continuous offset-log scale: 20 log10((THD_b + c) / (THD_a + c)), THD in %, c = cliff_thd_offset_pct
+    "cliff_thd_offset_pct": 1.0, "cliff_max_thd_scale": 4.5, "cliff_floor_thd_scale": 2.0,
+    "cliff_low_thd_db": -40.0, "cliff_max_thd_pp": 0.5, "cliff_floor_thd_pp": 0.4,   # (deprecated 2026-11-30: no longer read; kept so old references resolve)
     "quarter_thd_floor_db": -60.0,   # (2026-11-29) the THD criterion counts only where a quarter's larger end THD is at least this
     "quarter_shape_db": 1.0, "quarter_thd_db": 2.0, "quarter_attack_db": 1.0,   # a quarter of any knob, in any context: one of these
     "quarter_level_db": 1.0,      # ... or, for a level or gain knob (level_knobs), this much loudness
@@ -1221,8 +1224,23 @@ def ctx_list(amp):
     if c: return [(x["name"], x["knobs"]) for x in c]
     return [("base", {})] + [(f"{g} 10", {g: 10}) for g in amp.s["gain_knobs"]]
 
-def shape_of(y, band_lo=60, band_hi=10000):
-    cs, b = third_octaves(y); m = (cs >= band_lo) & (cs <= band_hi); b = b[m]; return b - b.mean()
+SHAPE_SPL = 96.0   # (2026-11-30) the render's total level for the masking floor (the design playback level, as alias_masked)
+
+def shape_of(y, band_lo=60, band_hi=10000, masked=True):
+    """the level-normalised third-octave shape (dB). (2026-11-30, ruled, for cliffs, quarters and the tone check) masking-aware:
+    each band is floored at its masked threshold in the render itself, max(level, threshold), before normalising, so a band
+    under the other bands' masking (spreading at -27 dB/Bark below a masker and -24 above, 10 dB down, the ISO 389-7 threshold
+    in quiet, the total at SHAPE_SPL) counts only by how far it rises above it: continuous, no edges. The UH-20's Volume 1 -> 2 "cliff" at
+    clean M9.5 was a 62 Hz band moving -65 -> -61 dB, 29 dB under the 79 Hz band: the power section's difference tones out of
+    the DI's floor, inaudible. masked=False: the plain shape"""
+    cs, b = third_octaves(y); m = (cs >= band_lo) & (cs <= band_hi); c = cs[m]; b = b[m]
+    if not masked: return b - b.mean()
+    PM = _perceptual(); L = b + SHAPE_SPL; z = PM.bark_zt(c); dz = z[None, :] - z[:, None]   # [masker, target]
+    # (fixed slopes, -27 dB/Bark below a masker and -24 above: a level-dependent upper slope would move a masker's skirt more than
+    # the masker itself, and count one audible change twice over)
+    S = L[:, None] - 10.0 + np.where(dz >= 0, -24.0, -27.0) * np.abs(dz); np.fill_diagonal(S, -300.0)
+    M = np.maximum(S.max(0), PM.tq_iso389_7(c)); a = np.maximum(L, M) - SHAPE_SPL
+    return a - a.mean()
 
 def medium_thd(amp, kn, a=0.1, f=196):
     return harmonic_shares(amp.render(sine(f, a), kn, cab=False), f)[0]
@@ -1319,6 +1337,17 @@ def t_ghost(amp, R, pool, quick):
     for f, pk in pool.map(run, fx):
         R.check("ghost", f, pk < LIMITS["ghost_dbfs"], f"after 3 s off, back on: peak {pk:.0f} dBFS (limit {LIMITS['ghost_dbfs']})")
 
+def cliff_local(d, lm, per, ratio, nfac, floor):
+    """(2026-11-30, ruled) the cliffs' relative test: the steps (indices) over floor, over ratio x the knob's global median (over
+    lm) AND over nfac x the larger of their neighbouring unit steps (i - per, i + per; one at the ends): a local discontinuity,
+    not a change of regime (a ramp into a plateau has even steps on each side of the corner). Returns (indices, median)"""
+    if not lm.any(): return [], 0.0
+    med = float(np.median(d[lm])); out = []
+    for i in np.flatnonzero(lm):
+        nb = [d[j] for j in (i - per, i + per) if 0 <= j < len(d) and lm[j]]
+        if d[i] > floor and d[i] > ratio * med and (not nb or d[i] > nfac * max(nb)): out.append(int(i))
+    return out, med
+
 def t_cliffs(amp, R, pool, quick, di):
     """(UH-20 review 2, Hanwell 9) every knob in half steps at every context: no cliff. Per knob unit, the change in loudness,
     medium-picking THD (196 Hz at 0.1) and spectral shape may not exceed cliff_ratio times the knob's median per-unit change
@@ -1346,7 +1375,10 @@ def t_cliffs(amp, R, pool, quick, di):
             lv = np.array([x[0] for x in r]); th = np.array([x[1] for x in r]); sh = [x[2] for x in r]
             dl = np.abs(lv[per:] - lv[:-per]); dt = np.abs(th[per:] - th[:-per]); ds = np.array([np.max(np.abs(sh[i + per] - sh[i])) for i in range(len(sh) - per)])
             live = lv[:-per] > lv.max() - 20; live &= lv[per:] > lv.max() - 20
-            hs = max(float(np.max(np.abs(b - a))) for a, b in zip(sh, sh[1:])) if not quick else 0.0
+            # (2026-11-30, ruled) the half-step shape rule on the live steps too: both ends within 20 dB of the knob's loudest (Hanwell's
+            # Gain 0 -> 0.5 read 17 dB of shape from a wiper at ground, -63 LU, to sound at -39 LU: silence to sound, not a tone jump)
+            hlive = (lv[:-1] > lv.max() - 20) & (lv[1:] > lv.max() - 20)
+            hs = max([float(np.max(np.abs(b - a))) for (a, b), ok_ in zip(zip(sh, sh[1:]), hlive) if ok_] or [0.0]) if not quick else 0.0
             bad = []
             exempt = k in amp.s.get("cliff_lu_exempt", []); lu_hard = None if exempt else LIMITS["cliff_max_lu"]
             if exempt and live.any():
@@ -1354,32 +1386,33 @@ def t_cliffs(amp, R, pool, quick, di):
                 ratio = np.where(dg > 0.25, dt / np.maximum(dg, 1e-9), np.where(dt > LIMITS["cliff_floor_thd_db"], 99.0, 0.0))
                 i = int(np.argmax(np.where(live, ratio, -1)))
                 if ratio[i] > LIMITS["knee_db"]: bad.append(f"THD rises {dt[i]:.1f} dB for {dg[i]:.1f} dB of small-signal gain from {vals[i]:g} to {vals[i + per]:g} ({ratio[i]:.1f} dB per dB, limit {LIMITS['knee_db']})")
-                mg = float(np.median(dg[live])); i = int(np.argmax(np.where(live, dg, -1)))
-                if dg[i] > LIMITS["cliff_ratio"] * mg and dg[i] > LIMITS["cliff_floor_lu"]: bad.append(f"small-signal gain jumps {dg[i]:.1f} dB from {vals[i]:g} to {vals[i + per]:g} ({dg[i] / max(mg, 1e-9):.1f}x its median {mg:.1f})")
-            # (2026-11-29, ruled) THD perceptual and continuous: where both ends of a unit are under cliff_low_thd_db (-40 dB, 1 %), the
-            # step is judged in percentage points (a harmonic null between two near-inaudible clean figures, Hanwell's Bass at clean
-            # M9.5, 0.8 -> 0.5 %, is 4.3 dB but 0.3 pp): over cliff_max_thd_pp (0.5) per unit, or cliff_ratio x the median pp step and
-            # over cliff_floor_thd_pp (0.4: under it a near-clean step is not a heard cliff, whatever its ratio); the dB rules judge the other steps
-            low = (th[per:] < LIMITS["cliff_low_thd_db"]) & (th[:-per] < LIMITS["cliff_low_thd_db"]); pp = np.abs(100 * 10 ** (th[per:] / 20) - 100 * 10 ** (th[:-per] / 20))
-            if not exempt and (low & live).any():
-                mpp = float(np.median(pp[live])); i = int(np.argmax(np.where(low & live, pp, -1))); a, b = vals[i], vals[i + per]
-                if pp[i] > LIMITS["cliff_max_thd_pp"]: bad.append(f"THD moves {pp[i]:.2f} percentage points from {a:g} to {b:g} (both under 1 %: limit {LIMITS['cliff_max_thd_pp']} pp per unit)")
-                elif pp[i] > LIMITS["cliff_ratio"] * mpp and pp[i] > LIMITS["cliff_floor_thd_pp"]: bad.append(f"THD jumps {pp[i]:.2f} percentage points from {a:g} to {b:g} ({pp[i] / max(mpp, 1e-9):.1f}x its median {mpp:.2f} pp; both under 1 %)")
-            dbm = live & ~(low if not exempt else np.zeros(len(low), bool))   # (the dB rules on the steps not judged in pp)
-            for nm, d, floor, hard, lm in (("loudness", dl, LIMITS["cliff_floor_lu"], lu_hard, live), ("THD", dt, LIMITS["cliff_floor_thd_db"], None if exempt else LIMITS["cliff_max_thd_db"], dbm),
+                ix, mg = cliff_local(dg, live, per, LIMITS["cliff_ratio"], LIMITS["cliff_neighbour_ratio"], LIMITS["cliff_floor_lu"])
+                if ix:
+                    i = max(ix, key=lambda j: dg[j]); bad.append(f"small-signal gain jumps {dg[i]:.1f} dB from {vals[i]:g} to {vals[i + per]:g} ({dg[i] / max(mg, 1e-9):.1f}x its median {mg:.1f}, over {LIMITS['cliff_neighbour_ratio']:g}x its neighbours)")
+            # (2026-11-30, ruled) THD on one continuous offset-log scale, step = 20 log10((THD_b + c) / (THD_a + c)) with THD in % and c
+            # cliff_thd_offset_pct (1 %): about percentage points under 1 %, about dB well above it, no switch between them (the
+            # -40 dB switch was itself a discontinuity: Hanwell's Bass at clean M9.5, 1.06 -> 0.81 % from 6 to 7, fell to the dB rule
+            # because Bass 6 sat 0.5 dB over it). The cliff criteria apply on it: over cliff_max_thd_scale (4.5) per unit, or
+            # cliff_ratio x its median and over cliff_floor_thd_scale (2.0). Gain and level knobs keep their THD-along-gain rule
+            pc = 100 * 10 ** (th / 20); cth = LIMITS["cliff_thd_offset_pct"]; dts = np.abs(20 * np.log10((pc[per:] + cth) / (pc[:-per] + cth)))
+            dbm = live
+            for nm, d, floor, hard, lm in (("loudness", dl, LIMITS["cliff_floor_lu"], lu_hard, live), ("THD", dt if exempt else dts, LIMITS["cliff_floor_thd_db"] if exempt else LIMITS["cliff_floor_thd_scale"], None if exempt else LIMITS["cliff_max_thd_scale"], dbm),
                                            ("shape", ds, LIMITS["cliff_floor_shape_db"], None, live)):
                 if not lm.any(): continue
                 med = float(np.median(d[lm])); i = int(np.argmax(np.where(lm, d, -1))); a, b = vals[i], vals[i + per]
+                ix, _ = cliff_local(d, lm, per, LIMITS["cliff_ratio"], LIMITS["cliff_neighbour_ratio"], floor)
                 # a gain or level knob (cliff_lu_exempt) is judged on THD along its gain (above), not per unit
                 # (2026-11-29, Hanwell) nor on loudness relative to its own median: in a saturated context (lead at Master 9.5) the
                 # power stage flattens the loudness by physics, the median per-unit LU change is near zero and an ordinary 1 -> 2
                 # step reads 18-20x it; the small-signal gain rule above catches a taper's kink there
                 rel = not (exempt and nm in ("THD", "loudness"))
-                if rel and d[i] > LIMITS["cliff_ratio"] * med and d[i] > floor: bad.append(f"{nm} jumps {d[i]:.1f} from {a:g} to {b:g} ({d[i] / max(med, 1e-9):.1f}x its median {med:.1f})")
+                if rel and ix:
+                    j = max(ix, key=lambda q: d[q]); nb = [d[q] for q in (j - per, j + per) if 0 <= q < len(d) and lm[q]]
+                    bad.append(f"{nm} jumps {d[j]:.1f} from {vals[j]:g} to {vals[j + per]:g} ({d[j] / max(med, 1e-9):.1f}x its median {med:.1f}, {d[j] / max(max(nb) if nb else 1e-9, 1e-9):.1f}x its larger neighbour)")
                 elif hard is not None and d[i] > hard: bad.append(f"{nm} moves {d[i]:.1f} from {a:g} to {b:g} (limit {hard})")
             if hs > LIMITS["tone_half_step_db"]: bad.append(f"shape moves {hs:.1f} dB in one half step (limit {LIMITS['tone_half_step_db']})")
             R.check("cliffs", f"{k} ({cn})", not bad, "; ".join(bad) if bad else
-                    f"per unit at most {dl[live].max() if live.any() else 0:.1f} LU, {dt[live].max() if live.any() else 0:.1f} dB THD, {ds[live].max() if live.any() else 0:.1f} dB shape")
+                    f"per unit at most {dl[live].max() if live.any() else 0:.1f} LU, " + (f"{dt[live].max() if live.any() else 0:.1f} dB THD" if exempt else f"{dts[live].max() if live.any() else 0:.2f} THD (offset-log, c {LIMITS['cliff_thd_offset_pct']:g} %)") + f", {ds[live].max() if live.any() else 0:.1f} dB shape")
 
 def t_switch_in(amp, R, pool, quick, di):
     """(UH-20 review 3, Hanwell 6) a knob just past its switch (spec switch_in) is the same amp as at 0, not "less than off":
@@ -1600,9 +1633,9 @@ def clip_pdl_real_selftest(verbose=True):
     return fails
 
 def cliffs_thd_selftest(verbose=True):
-    """(2026-11-29, ruled) cliffs' THD near clean: a mock whose medium-picking THD follows a set curve (an H2 term) with no level or
-    shape change. A harmonic null (0.8 % -> 0.5 % between 7 and 8, 4.1 dB but 0.3 pp) must PASS; a near-clean jump of 0.7 pp in
-    one unit (0.2 -> 0.9 %) must FAIL; a distorted cliff (2 -> 6 %, 9.5 dB in one unit) must still FAIL. Returns the failures."""
+    """(2026-11-30, ruled) cliffs' THD on the offset-log scale: a mock whose medium-picking THD follows a set curve (an H2 term)
+    with no level or shape change. Hanwell's Bass at clean M9.5 (1.06 -> 0.81 %: 1.12 on the scale) and a harmonic null (0.8 ->
+    0.5 %: 1.58) must PASS; a near-clean jump (0.1 -> 0.9 %: 4.75) and a distorted cliff (2 -> 6 %: 7.36) must FAIL."""
     fails = 0
     def chk(name, ok, detail):
         nonlocal fails; fails += not ok
@@ -1615,8 +1648,9 @@ def cliffs_thd_selftest(verbose=True):
     class Pool:
         def map(s, f, it): return list(map(f, it))
     import io, contextlib
-    cases = (("a harmonic null, 0.8 -> 0.5 %", [0.6, 0.62, 0.64, 0.66, 0.7, 0.72, 0.76, 0.8, 0.5, 0.55, 0.6], "PASS"),
-             ("a near-clean jump, 0.2 -> 0.9 %", [0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.9, 0.92, 0.94, 0.96, 0.98], "FAIL"),
+    cases = (("Hanwell's Bass at clean M9.5 (1.06 -> 0.81 % from 6 to 7, then the null)", [1.4, 1.35, 1.3, 1.25, 1.18, 1.12, 1.06, 0.81, 0.5, 0.55, 0.6], "PASS"),
+             ("a harmonic null, 0.8 -> 0.5 %", [0.6, 0.62, 0.64, 0.66, 0.7, 0.72, 0.76, 0.8, 0.5, 0.55, 0.6], "PASS"),
+             ("a near-clean jump, 0.1 -> 0.9 %", [0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.9, 0.92, 0.94, 0.96, 0.98], "FAIL"),
              ("a distorted cliff, 2 -> 6 %", [1.6, 1.7, 1.8, 1.9, 2.0, 6.0, 6.2, 6.4, 6.6, 6.8, 7.0], "FAIL"))
     for nm, curve, want in cases:
         Rp = Report()
@@ -1653,6 +1687,171 @@ def std_music_selftest(verbose=True):
     a, b = out[0.003], out[0.3]
     chk("tone rows over the 32x, masked on the real DIs: WARN", a and a[0]["status"] == "WARN" and "alias_music passes" in a[0]["detail"], (a[0]["status"] + ": " + a[0]["detail"][:60] + " ... " + a[0]["detail"][-120:]) if a else "no row")
     chk("tone rows over the 32x, audible on the real DIs: FAIL", b and b[0]["status"] == "FAIL", (b[0]["status"] + ": " + b[0]["detail"][-140:]) if b else "no row")
+    return fails
+
+def clip_half_rule_selftest(verbose=True):
+    """(2026-11-30, ruled) audibility_steps 2 judges each half on R alone and the descriptors over the whole 0-10: a mock Clip (an
+    even-order term growing with it) whose crest moves past its JND over 0-10 but not within either half (the JND placed between,
+    the other descriptors' JNDs out of reach) PASSes by the default half_rule "R" and FAILs by "R+desc"; with the crest JND also
+    out of reach (no descriptor over the whole travel) it FAILs. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    PM = _perceptual(); di = guitar_di(seed=2); clip_ = di[:int(9 * SR)]
+    class Mock:
+        def __init__(s, cc): s.s = {"knobs": ["clip"], "quarter_knobs": ["clip"], "gain_knobs": ["clip"], "base": {"clip": 0}, "fixed": {}, "contexts": [{"name": "ctx", "knobs": {}}], "clip_character": cc}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); m = {**s.s["base"], **kn}.get("clip", 0) / 10; f0 = np.tanh(6 * x) / 6
+            return f0 + 3.0 * m * f0 ** 2
+    m0 = Mock({}); cr = {v: PM.crest_db(m0.render(clip_, {"clip": v})) for v in (0, 5, 10)}
+    h = max(abs(cr[5] - cr[0]), abs(cr[10] - cr[5])); w = abs(cr[10] - cr[0])
+    if not (h < w): chk("half_rule (mock)", False, f"the mock's crest does not add up over the travel: halves {h:.3f}, whole {w:.3f}"); return fails
+    big = {"min_spread_db": 1e9, "min_rough_rel": 1e9, "min_attack_db": 1e9, "min_sharp_rel": 1e9}
+    from concurrent.futures import ThreadPoolExecutor
+    import io, contextlib
+    def run(extra):
+        cc = dict({"knob": "clip", "contexts": [{"name": "ctx", "knobs": {}}], "audibility_steps": 2}, **big, **extra); Rp = Report()
+        with ThreadPoolExecutor(2) as pool, contextlib.redirect_stdout(io.StringIO()): t_quarters(Mock(cc), Rp, pool, True, di)
+        return {r["case"]: r for r in Rp.rows}.get("clip (ctx)")
+    jn = (h + w) / 2
+    a, b, c = run({"min_crest_db": jn}), run({"min_crest_db": jn, "half_rule": "R+desc"}), run({"min_crest_db": 1e9})
+    chk("half_rule R: halves on R, crest past its JND over 0-10 only", a["status"] == "PASS", f"crest JND {jn:.3f} dB (halves {h:.3f}, whole {w:.3f}): {a['detail'][a['detail'].find('by half'):][:120]}")
+    chk("half_rule R+desc: the same fails", b["status"] == "FAIL", b["detail"][:120])
+    chk("half_rule R: no descriptor over the whole travel fails", c["status"] == "FAIL" and "whole travel" in c["detail"], c["detail"][:120])
+    return fails
+
+def clip_desc_cont_selftest(verbose=True):
+    """(2026-11-30, ruled) the whole-travel descriptor's JND fraction, continuous in R over 0-10 (audibility_steps 2, half_rule R),
+    on a mock Clip (an even-order term growing with it, strength k) through the quarters check: a large change (R 0-10 under
+    0.90) with every descriptor's JND out of reach PASSes; a smaller one (R 0-10 near 0.95) with none reachable FAILs; and in
+    between the crest's JND set just under and just over crest / fraction flips the verdict. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    chk("clip_desc_fraction", abs(clip_desc_fraction(0.985) - 1) < 1e-9 and clip_desc_fraction(0.90) == 0 and clip_desc_fraction(0.80) == 0 and abs(clip_desc_fraction(0.9425) - 0.5) < 1e-9,
+        f"R 0.985 -> {clip_desc_fraction(0.985):.2f}, 0.9425 -> {clip_desc_fraction(0.9425):.2f}, 0.90 -> {clip_desc_fraction(0.90):.2f}, 0.80 -> {clip_desc_fraction(0.80):.2f}")
+    PM = _perceptual(); di = guitar_di(seed=2); clip_ = di[:int(9 * SR)]
+    class Mock:
+        def __init__(s, k, cc): s.k = k; s.s = {"knobs": ["clip"], "quarter_knobs": ["clip"], "gain_knobs": ["clip"], "base": {"clip": 0}, "fixed": {}, "contexts": [{"name": "ctx", "knobs": {}}], "clip_character": cc}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); m = {**s.s["base"], **kn}.get("clip", 0) / 10; f0 = np.tanh(6 * x) / 6
+            return f0 + s.k * m * f0 ** 2
+    from concurrent.futures import ThreadPoolExecutor
+    import io, contextlib
+    big = {"min_spread_db": 1e9, "min_rough_rel": 1e9, "min_attack_db": 1e9, "min_sharp_rel": 1e9}
+    def run(k, crest_jnd):
+        cc = dict({"knob": "clip", "contexts": [{"name": "ctx", "knobs": {}}], "audibility_steps": 2, "min_crest_db": crest_jnd}, **big); Rp = Report()
+        with ThreadPoolExecutor(2) as pool, contextlib.redirect_stdout(io.StringIO()): t_quarters(Mock(k, cc), Rp, pool, True, di)
+        return {r["case"]: r for r in Rp.rows}.get("clip (ctx)")
+    def r010(k):
+        m = Mock(k, {}); return PM.difference_R(m.render(clip_, {"clip": 0}), m.render(clip_, {"clip": 10}))
+    for k, want, nm in ((12.0, "PASS", "a large change, every descriptor out of reach"), (1.5, "FAIL", "a smaller change, no descriptor reachable")):
+        R_ = r010(k); r = run(k, 1e9)
+        chk(f"continuous descriptor rule: {nm}", r["status"] == want, f"R 0-10 {R_:.4f} (fraction {clip_desc_fraction(R_):.2f}): {r['status']} (want {want}); {r['detail'][r['detail'].find('0-10 (R'):][:90]}")
+    km = 3.0; Rm = r010(km); fr = clip_desc_fraction(Rm); m = Mock(km, {}); cw = abs(PM.crest_db(m.render(clip_, {"clip": 10})) - PM.crest_db(m.render(clip_, {"clip": 0})))
+    if 0 < fr < 1:
+        a, b = run(km, 0.9 * cw / fr), run(km, 1.1 * cw / fr)
+        chk("continuous descriptor rule: it scales with R", a["status"] == "PASS" and b["status"] == "FAIL", f"R 0-10 {Rm:.4f}, fraction {fr:.2f}, crest moves {cw:.3f} dB: JND {0.9 * cw / fr:.3f} -> {a['status']}, {1.1 * cw / fr:.3f} -> {b['status']}")
+    else: chk("continuous descriptor rule: it scales with R", False, f"the mid mock's R 0-10 {Rm:.4f} gives fraction {fr:.2f}: not a mid case")
+    return fails
+
+def cliff_local_selftest(verbose=True):
+    """(2026-11-30, ruled) the cliffs' local relative test (cliff_local: over 2.5x the global median AND 1.8x the larger
+    neighbour), on per-unit step sequences: an even ramp into a plateau (the UH-20 Drive at clean M3's shape) PASSes; an isolated
+    spike FAILs; a staircase (two isolated jumps) FAILs at both; a change of regime (even steps, then even larger ones) PASSes;
+    the UH-20 Volume 1 -> 2's plain shape steps (3.68 between 1.39 and 2.30: 1.6x its larger neighbour) PASS, as they should: the
+    step is a 62 Hz band under the masking (the masked shape reads 0.74 / 1.04 / 1.30 / 1.10). Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    cases = (("an even ramp into a plateau", [1.40, 1.63, 1.73, 1.41, 1.01, 0.30, 0.26, 0.48, 0.35, 0.30], []),
+             ("an isolated spike", [0.5, 0.5, 0.5, 3.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [3]),
+             ("a staircase", [0.1, 0.1, 3.0, 0.1, 0.1, 0.1, 3.0, 0.1, 0.1, 0.1], [2, 6]),
+             ("a change of regime", [1.0, 1.0, 1.0, 1.0, 1.0, 3.0, 3.0, 3.0, 3.0, 3.0], []),
+             ("the UH-20 Volume 1 -> 2 (plain shape steps)", [1.39, 3.68, 2.30, 1.8, 1.5, 1.2, 1.0, 0.9, 0.8, 0.8], []))
+    for nm, d, want in cases:
+        d = np.array(d); ix, med = cliff_local(d, np.ones(len(d), bool), 1, LIMITS["cliff_ratio"], LIMITS["cliff_neighbour_ratio"], 0.5)
+        chk(f"cliff_local: {nm}", ix == want, f"flagged {ix} (want {want}); median {med:.2f}")
+    return fails
+
+def shape_mask_selftest(verbose=True):
+    """(2026-11-30) the masking-aware shape: on tone mixes (1 kHz at full level, 80 Hz 10 dB down), a 63 Hz component 35 dB under
+    the 80 Hz one moving 4 dB is ignored (its band floored at the 80 Hz band's masking); a 2 kHz component 15 dB down moving 2 dB
+    still counts (at least 1.5 dB, within 0.5 of the plain shape's); and with masked=False the buried move shows, as before. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    t = np.arange(4 * SR) / SR; A = lambda db: 10 ** (db / 20)
+    mix = lambda l63, l2k: 0.3 * (np.sin(2 * np.pi * 1000 * t) + A(-10) * np.sin(2 * np.pi * 80 * t) + A(l63) * np.sin(2 * np.pi * 63 * t) + A(l2k) * np.sin(2 * np.pi * 2000 * t))
+    d = lambda a, b, **k: float(np.max(np.abs(shape_of(a, **k) - shape_of(b, **k))))
+    d_buried = d(mix(-45, -15), mix(-41, -15)); d_aud = d(mix(-45, -15), mix(-45, -13)); d_plain = d(mix(-45, -15), mix(-41, -15), masked=False)
+    d_aud_plain = d(mix(-45, -15), mix(-45, -13), masked=False)
+    chk("a buried band moving 4 dB", d_buried < 0.3, f"{d_buried:.2f} dB (unmasked {d_plain:.2f})")
+    chk("an audible band moving 2 dB", d_aud >= 1.5 and abs(d_aud - d_aud_plain) <= 0.5,
+        f"{d_aud:.2f} dB (unmasked {d_aud_plain:.2f}: its masking skirt moves with it, so the normalisation takes a little more)")
+    return fails
+
+def cliffs_hs_live_selftest(verbose=True):
+    """(2026-11-30) the cliffs' half-step shape rule on the live steps only: a mock knob whose 0 is near mute (-24 dB under the
+    rest, with a different spectrum there) and even above PASSes in the full tier; the same spectrum jump between two loud half
+    steps (3 -> 3.5) still FAILs. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    from scipy.signal import butter, sosfilt
+    lp = butter(2, 400, fs=SR, output="sos")
+    class Mock:
+        def __init__(s, where): s.where = where; s.s = {"knobs": ["g"], "gain_knobs": [], "base": {"g": 5}, "fixed": {}, "contexts": [{"name": "ctx", "knobs": {}}]}
+        def render(s, x, kn, cab=True, **a):
+            x = np.asarray(x, float); v = {**s.s["base"], **kn}.get("g", 5)
+            if s.where == "mute" and v < 0.25: return 10 ** (-24 / 20) * sosfilt(lp, x)   # near mute, and dark
+            if s.where == "loud" and v >= 3.25: return sosfilt(lp, x) * 3.0                # a loud tone jump at 3 -> 3.5
+            return x
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    import io, contextlib
+    old = TIER["name"]; out = {}
+    try:
+        TIER["name"] = "full"
+        for w in ("mute", "loud"):
+            Rp = Report()
+            with contextlib.redirect_stdout(io.StringIO()): t_cliffs(Mock(w), Rp, Pool(), False, guitar_di(seed=2))
+            out[w] = {r["case"]: r for r in Rp.rows}.get("g (ctx)")
+    finally: TIER["name"] = old
+    m, l = out["mute"], out["loud"]
+    chk("a near-mute 0 to sound: not a half-step shape jump", m is not None and "in one half step" not in m["detail"], m["detail"][:120] if m else "no row")
+    chk("a loud half-step tone jump still fails", l is not None and "in one half step" in l["detail"], l["detail"][:140] if l else "no row")
+    return fails
+
+def gate_selftest(verbose=True):
+    """(2026-11-30) loudness under the -70 LUFS absolute gate: perceptual.loud_delta and reference_check's band-derived ungated
+    level. Two near-silent renders (-80 LUFS-ish) that match read 0 (PASS within 0.2); a 3 dB mismatch between them reads 3 (FAIL);
+    above the gate the gated difference is used. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    PM = _perceptual(); x = guitar_di(seed=2)[:int(6 * SR)]; q = x * 10 ** (-60 / 20); q3 = q * 10 ** (3 / 20)
+    a, b, c = PM.loudness(q), PM.loudness(q.copy()), PM.loudness(q3)
+    chk("near-silent, matched", a[0] <= PM.LUFS_GATE and abs(PM.loud_delta(a, b)) < 0.2, f"gated {a[0]:.0f} (under the gate), ungated {a[1]:.1f} dB, delta {PM.loud_delta(a, b):+.3f}")
+    chk("near-silent, 3 dB apart", abs(PM.loud_delta(c, a) - 3.0) < 0.05, f"delta {PM.loud_delta(c, a):+.3f} dB (limit 0.2: a FAIL)")
+    L1, L2 = PM.loudness(x), PM.loudness(x * 10 ** (1 / 20)); chk("above the gate, gated", abs(PM.loud_delta(L2, L1) - 1.0) < 0.05 and L1[0] > PM.LUFS_GATE, f"delta {PM.loud_delta(L2, L1):+.3f} LU")
+    try:
+        # (reference_check reads its amp's spec on import: its functions are taken from the source instead)
+        import ast as _ast
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference_check.py")).read(); tree = _ast.parse(src)
+        keep = [nd for nd in tree.body if (isinstance(nd, _ast.FunctionDef) and nd.name in ("bands", "ungated_db")) or (isinstance(nd, _ast.Assign) and any(getattr(t, "id", "") in ("BANDS", "_KW") for t in nd.targets))]
+        RC = {"np": np, "SR": SR}; exec(compile(_ast.Module(body=keep, type_ignores=[]), "reference_check", "exec"), RC)
+        bq = RC["bands"](np.stack([q, q], 1)); bq3 = RC["bands"](np.stack([q3, q3], 1))
+        d0, d3 = RC["ungated_db"](bq) - RC["ungated_db"](bq.copy()), RC["ungated_db"](bq3) - RC["ungated_db"](bq)
+        chk("reference_check: ungated level from the stored bands", abs(d0) < 0.01 and abs(d3 - 3.0) < 0.05, f"matched {d0:+.3f}, 3 dB apart {d3:+.3f} dB")
+    except Exception as e:
+        if verbose: print(f"  SKIP  reference_check's ungated level: {type(e).__name__}: {e}")
     return fails
 
 def quarters_extra_selftest(verbose=True):
@@ -1760,7 +1959,7 @@ def t_quarters(amp, R, pool, quick, di):
         tx = dict(pool.map(tex, [(ci, v) for ci in allp if ci not in clean for v in st]))
         # (2026-11-29, Clay's ruling) clip_character.audibility_steps 2: a character Clip is judged by halves (0-5, 5-10), not quarters
         nseg = int(cc.get("audibility_steps", 4)); segs = [(st[0], st[2]), (st[2], st[4])] if nseg == 2 else [(st[i], st[i + 1]) for i in range(4)]
-        dR = dict(pool.map(lambda j: (j, PM.difference_R(tx[(j[0], j[1][0])][0], tx[(j[0], j[1][1])][0])), [(ci, sg) for ci in allp if ci not in clean for sg in segs]))
+        dR = dict(pool.map(lambda j: (j, PM.difference_R(tx[(j[0], j[1][0])][0], tx[(j[0], j[1][1])][0])), [(ci, sg) for ci in allp if ci not in clean for sg in segs + ([(st[0], st[4])] if nseg == 2 else [])]))
     for ci, (cn, ck) in enumerate(cl):
         for k in ks:
             if (ci, k, st[0]) not in res: continue
@@ -1768,14 +1967,21 @@ def t_quarters(amp, R, pool, quick, di):
                 R.check("quarters", f"{k} ({cn})", True, f"skipped: clean by clip_character's rule ({k} 0 pdl at the preamp {clean[ci]:.1f} dB, weight 0): a character Clip is subtle "
                         "at clean settings (Clay's spec); clip_character judges it"); continue
             if k == cck and cc:
-                bad = []; desc = []
+                bad = []; desc = []; hR = nseg == 2 and cc.get("half_rule", "R") == "R"
+                if hR:   # (2026-11-30, ruled) by halves, each on R alone; the descriptors over the whole 0-10 travel (one past its JND)
+                    d0, d1 = tx[(ci, st[0])][1], tx[(ci, st[4])][1]
+                    dw = {"spread": d1["spread"] - d0["spread"], "crest": d1["crest"] - d0["crest"], "rough": d1["rough"] / max(d0["rough"], 1e-3) - 1,
+                          "attack": d1["attack"] - d0["attack"], "sharp": d1["sharp"] / max(d0["sharp"], 1e-9) - 1}
+                    fr_ = clip_desc_fraction(dR[(ci, (st[0], st[4]))]); mw = [n_ for n_ in dw if abs(dw[n_]) >= fr_ * wq[ci] * jnd[n_]]
+                    if fr_ > 0 and len(mw) < cc.get("min_descriptors", 1): bad.append(f"0-10 (no texture descriptor past {fr_:.2f} of its JND over the whole travel)")
+                    desc.append(f"0-10 (R {dR[(ci, (st[0], st[4]))]:.4f}, JND fraction {fr_:.2f}): " + (", ".join(mw) if mw else "no descriptor past it"))
                 for a_, b_ in segs:
                     d0, d1 = tx[(ci, a_)][1], tx[(ci, b_)][1]
                     dd = {"spread": d1["spread"] - d0["spread"], "crest": d1["crest"] - d0["crest"], "rough": d1["rough"] / max(d0["rough"], 1e-3) - 1,
                           "attack": d1["attack"] - d0["attack"], "sharp": d1["sharp"] / max(d0["sharp"], 1e-9) - 1}
                     w_ = wq[ci]; moved = [n_ for n_ in dd if abs(dd[n_]) >= w_ * jnd[n_]]; r_ = dR[(ci, (a_, b_))]
                     desc.append(f"R {r_:.4f}, " + (", ".join(moved) if moved else "no descriptor past its JND"))
-                    if not (r_ < 1 - w_ * (1 - aud) and len(moved) >= cc.get("min_descriptors", 1)): bad.append(f"{a_:g}-{b_:g}")
+                    if not (r_ < 1 - w_ * (1 - aud) and (hR or len(moved) >= cc.get("min_descriptors", 1))): bad.append(f"{a_:g}-{b_:g}")
                 R.check("quarters", f"{k} ({cn})", not bad, ("not a heard change of texture: " + ", ".join(bad) + "; " if bad else "")
                         + f"by clip_character's measures at weight {wq[ci]:.2f} (preamp Clip 0 pdl {allp[ci]:.1f} dB; R under {1 - wq[ci] * (1 - aud):.4f}, a descriptor past {wq[ci]:.2f} of its JND), by {'half (audibility_steps 2)' if nseg == 2 else 'quarter'}: " + "; ".join(desc))
                 continue
@@ -1936,8 +2142,9 @@ def t_level_switches(amp, R, pool, quick, di):
         PM = _P(); kn = ref.get("knob", amp.s["gain_knobs"][0]); ctx = dict(ref.get("context", {}), **{a: b for a, b in ref.items() if a in amp.s["knobs"] and a != kn})
         pts = sorted((float(a), float(b)) for a, b in ref["points"]); tol = float(ref.get("tol_lu", 1.0))
         vs = list(np.round(np.arange(0, 10.001, 1.0 if quick else 0.5), 6))
-        res = dict(pool.map(lambda j: (j, PM.lufs(amp.render(x, dict(ctx, **{kn: j[0], k: j[1]})))), [(v, on) for v in vs for on in (0, 1)]))
-        step = [res[(v, 1)] - res[(v, 0)] for v in vs]; lim = [float(np.interp(v, [a for a, _ in pts], [b for _, b in pts])) + tol for v in vs]
+        res = dict(pool.map(lambda j: (j, PM.loudness(amp.render(x, dict(ctx, **{kn: j[0], k: j[1]})))), [(v, on) for v in vs for on in (0, 1)]))
+        step = [PM.loud_delta(res[(v, 1)], res[(v, 0)]) for v in vs]   # (2026-11-30: ungated where either is under the -70 LUFS gate)
+        lim = [float(np.interp(v, [a for a, _ in pts], [b for _, b in pts])) + tol for v in vs]
         bad = [(v, d, l) for v, d, l in zip(vs, step, lim) if d > l + 1e-6];   # (1e-6 LU: rounding, not loudness)
         mg = min(l - d for d, l in zip(step, lim)); im = int(np.argmin([l - d for d, l in zip(step, lim)]))
         R.check("level_switches", f"{k} (reference)", not bad, (f"over the reference curve + {tol:g} LU at {', '.join(f'{kn} {v:g} ({d:+.1f} vs {l:.1f})' for v, d, l in bad[:6])}; " if bad else "")
@@ -2164,6 +2371,12 @@ def clip_loudness_dis(cc):
         out.append((f"{os.path.splitext(os.path.basename(path))[0]} {st / SR:.0f}-{(st + n) / SR:.0f} s", x[st:st + n]))
     return out, miss
 
+def clip_desc_fraction(r010):
+    """(2026-11-30, ruled) with audibility_steps 2 and half_rule "R", the fraction of a JND the whole-travel descriptor must reach,
+    continuous in the difference R over 0-10: clamp((R - 0.90) / (0.985 - 0.90), 0, 1) (a full JND at R 0.985, none at 0.90 and
+    under: where R says the change is large the descriptors are blind to it, Hanwell's Gain 9 at R 0.853-0.855)"""
+    return float(np.clip((r010 - 0.90) / (0.985 - 0.90), 0.0, 1.0))
+
 def clip_clean_thd(amp, cc, kn):
     """(2026-11-29, ruled) Clip 0's hard-pick THD at a context, as the brief measures its references (stepped_thd at the -18 dBFS
     step, 220 Hz, the spec's gain_map_measure harmonics and cab), and whether it is at or under clip_character.clean_thd_max
@@ -2230,8 +2443,8 @@ def t_clip_character(amp, R, pool, quick, di):
         else: R.check("clip_character", "pdl window on the real DIs", False, ("[not covered: private DI] no real DI here: the pdl window is not judged (CI mode)" if CI["on"] else "[not covered] no real DI here: the synthetic DI's pdl window judges instead"), warn_only=True)
     def rend(j):
         kind, ci, v = j; nm, ck, g = ctxs[ci]
-        if kind == "d": return j, (PM.lufs(amp.render(real, dict(ck, **{knob: v}))),)
-        if kind == "L": return j, (PM.lufs(amp.render(lds[v[0]][1], dict(ck, **{knob: v[1]}))),)
+        if kind == "d": return j, (PM.loudness(amp.render(real, dict(ck, **{knob: v}))),)
+        if kind == "L": return j, (PM.loudness(amp.render(lds[v[0]][1], dict(ck, **{knob: v[1]}))),)
         if kind == "P":   # (2026-11-29) the pdl window on a real DI: the output and its linear-level copy
             xp = pdis[v[0]][1]; kp = dict(ck, **{knob: v[1]}); return j, (amp.render(xp, kp), amp.render(xp * alin, kp) / alin)
         kn = dict(ck, **{knob: v}) if kind == "c" else clip_preamp_kn(cc, dict(ck, **{knob: steps[0]})) if kind == "p" else dict(ck, **{knob: steps[0], g: gain_pair(ck, g)[v]})
@@ -2253,8 +2466,8 @@ def t_clip_character(amp, R, pool, quick, di):
         lo, hi = gain_pair(ck, g); unit = abs(res[("g", ci, 1)] - res[("g", ci, 0)]) / (hi - lo)
         win = max(cc.get("window_units", 1.0) * unit, cc.get("pdl_floor_db", 1.0))
         dp = [x["pdl"] - r0["pdl"] for x in r]; wd = max(dp, key=abs)
-        dl = [x["lufs"] - r0["lufs"] for x in r]; wl = max(dl, key=abs)
-        dlr = [rendered[("d", ci, v)][0] - rendered[("d", ci, steps[0])][0] for v in steps] if real is not None else None
+        dl = [PM.loud_delta((x["lufs"], x["level"]), (r0["lufs"], r0["level"])) for x in r]; wl = max(dl, key=abs)
+        dlr = [PM.loud_delta(rendered[("d", ci, v)][0], rendered[("d", ci, steps[0])][0]) for v in steps] if real is not None else None
         if dlr is not None and abs(max(dlr, key=abs)) > abs(wl): wl = max(dlr, key=abs)
         ex_t = cc.get("exempt_pdl_db", -10.5); ppre = res[("p", ci, 0)]; wgt = clip_weight(cc, ppre); exempt = wgt <= 0.0
         cthd, cclean = cthds.get(ci, (None, False))
@@ -2271,7 +2484,7 @@ def t_clip_character(amp, R, pool, quick, di):
                 R.check("clip_character", f"{nm}: synthetic-DI loudness (diagnostic)", False, f"loudness moves {wl:+.1f} LU on the synthetic DI or the puzzle phrase (max {cc.get('max_lu', 1.0)}) [diagnostic: loudness_dis is the gate; no real DI here (CI)]", warn_only=True)
         elif lds is not None:
             ld = loudness_dis_spec(cc); mt, et = ld["mean"], ld["each"]
-            per = [[rendered[("L", ci, (k, v))][0] - rendered[("L", ci, (k, steps[0]))][0] for v in steps] for k in range(len(lds))]
+            per = [[PM.loud_delta(rendered[("L", ci, (k, v))][0], rendered[("L", ci, (k, steps[0]))][0]) for v in steps] for k in range(len(lds))]
             mean = [float(np.mean([p_[i] for p_ in per])) for i in range(len(steps))]; wm = max(mean, key=abs); we = max((x for p_ in per for x in p_), key=abs)
             if abs(wm) > mt + 1e-9: bad.append(f"loudness on the real DIs moves {wm:+.2f} LU on average (max {mt:g})")
             if abs(we) > et + 1e-9: bad.append(f"loudness on one real DI moves {we:+.2f} LU (max {et:g} each)")
@@ -2292,14 +2505,17 @@ def t_clip_character(amp, R, pool, quick, di):
         if not exempt:
             if d05 > aud_w: bad.append(f"Clip 0 -> 5 not audible (difference R {d05:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})")
             if d510 > aud_w: bad.append(f"Clip 5 -> 10 not audible (difference R {d510:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})")
-            if int(cc.get("audibility_steps", 0)) == 2:
-                # (2026-11-29, Clay's ruling) by halves: each of 0-5 and 5-10 a change of texture (descriptors past their JNDs) too
+            if int(cc.get("audibility_steps", 0)) == 2 and cc.get("half_rule", "R") != "R":
+                # (2026-11-29, Clay's ruling; half_rule "R+desc") by halves: each of 0-5 and 5-10 a change of texture too
                 rm = r[i5]
                 for (ra, rb, nm_) in ((r0, rm, "0 -> 5"), (rm, r10, "5 -> 10")):
                     dh = {"spread": rb["spread"] - ra["spread"], "crest": rb["crest"] - ra["crest"], "rough": rb["rough"] / max(ra["rough"], 1e-3) - 1,
                           "attack": rb["attack"] - ra["attack"], "sharp": rb["sharp"] / max(ra["sharp"], 1e-9) - 1}
                     mh = [k_ for k_ in dh if abs(dh[k_]) >= wgt * mins[k_]]
                     if len(mh) < cc.get("min_descriptors", 1): bad.append(f"Clip {nm_}: no texture descriptor reaches {wgt:.2f} of its JND (audibility_steps 2)")
+            elif int(cc.get("audibility_steps", 0)) == 2:   # (half_rule "R") the whole-travel descriptor, its JND fraction continuous in R 0-10
+                fr_ = clip_desc_fraction(d010); mv2 = [k_ for k_ in dd if abs(dd[k_]) >= fr_ * wgt * mins[k_]]
+                if fr_ > 0 and len(mv2) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {fr_ * wgt:.2f} of its JND over 0-10 (audibility_steps 2: halves on R; the fraction {fr_:.2f} from R 0-10 {d010:.4f})")
             elif len(moved) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {wgt:.2f} of its JND")
         fmt = {"spread": "{:+.1f} dB", "crest": "{:+.2f} dB", "rough": "{:+.0%}", "attack": "{:+.1f} dB", "sharp": "{:+.0%}"}
         detail = (f"pdl {' / '.join('%.1f' % x['pdl'] for x in r)} dB at {knob} {'/'.join(f'{v:g}' for v in steps)} (window +/-{win:.1f}: one {g} unit "
@@ -4293,6 +4509,46 @@ TESTS["brief"] = t_brief
 TESTS["capture_fit"] = t_capture_fit
 
 
+# (2026-11-30, Clay: Hanwell's CI took over 4 hours, nearly all of it the suite on a 3-core runner) the CI smoke tier: breakage,
+# not tuning, in about 10-15 minutes there. Stability, blocking, NaN and runaway at the hot corners and a few random settings
+# (stability, nan_recovery, fuzz at 16 settings); every sample rate (rates_all) and block size (automation: one walk per rate,
+# the odd-block equality); clicks on knob moves and switches; presets load and render; mono; speaker_dc (4 random settings).
+# The quick, full and deep tiers stay the LOCAL release gates: run them before every release. (Web parity is each repo's own test.)
+CI_TESTS = ["stability", "nan_recovery", "fuzz", "rates_all", "automation", "clicks", "switches", "presets", "mono", "speaker_dc"]
+CI_SIZES = {"WALK_N": 1, "SPK_DC_RANDOM": 4}
+def ci_tier_tables():
+    """give every tier-indexed table a "ci" entry: the quick one, or CI_SIZES' smaller figure"""
+    g = globals()
+    for nm, v in list(g.items()):
+        if isinstance(v, dict) and {"quick", "full", "deep"} <= set(v) and "ci" not in v: v["ci"] = CI_SIZES.get(nm, v["quick"])
+
+def ci_tier_selftest(verbose=True):
+    """(2026-11-30) the CI tier on a mock amp (a stereo tanh, with presets, switches and automation): every CI test runs without an
+    exception and the whole tier takes under 120 s with 3 workers. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Mock:
+        def __init__(s): s.s = {"name": "mock", "knobs": ["gain", "tone"], "gain_knobs": ["gain"], "base": {"gain": 5, "tone": 5}, "fixed": {}, "automation": True,
+                                "switches": [{"knob": "tone", "from": 0, "to": 10}], "presets": [{"name": "p1", "knobs": {"gain": 7}}], "speaker_v_per_fs": 40.0,
+                                "speaker_model": {"zout_ohm": 0.1}}
+        def render(s, x, kn, cab=True, sr=SR, tail=0.0, keep_channels=False, **a):
+            x = np.concatenate([np.asarray(x, float), np.zeros(int(tail * sr))]); g = {**s.s["base"], **{k: v for k, v in kn.items() if "@" not in k}}.get("gain", 5)
+            y = np.tanh((1 + g) * x) / (1 + g) * 4; return np.stack([y, y], 1) if keep_channels else y
+    old = TIER["name"]; TIER["name"] = "ci"; ci_tier_tables(); amp = Mock(); Rp = Report(); di = guitar_di(); errs = []; t0 = time.time()
+    import io, contextlib
+    try:
+        with ThreadPoolExecutor(3) as pool, contextlib.redirect_stdout(io.StringIO()):
+            for nm in CI_TESTS:
+                try: (TESTS[nm](amp, Rp, pool, True, di) if nm in NEEDS_DI else TESTS[nm](amp, Rp, pool, True))
+                except Exception as e: errs.append(f"{nm}: {type(e).__name__}: {e}")
+    finally: TIER["name"] = old
+    dt = time.time() - t0; tests = sorted({r["test"] for r in Rp.rows})
+    chk("the CI tier runs", not errs, ("; ".join(errs)[:300] if errs else f"{len(Rp.rows)} rows from {len(tests)} tests: {', '.join(tests)}"))
+    chk("the CI tier is fast", dt < 120, f"{dt:.0f} s on the mock with 3 workers (under 120)")
+    return fails
+
 def main():
     if "--measure-onset-refs" in sys.argv:   # (2026-11-29) a spec's onset_duck.reference measured into a JSON (big SPICE sets)
         sp_ = json.load(open(sys.argv[sys.argv.index("--measure-onset-refs") + 1])); blk_ = sp_.get("onset_duck", {}).get("reference", sp_)
@@ -4310,7 +4566,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:
@@ -4323,11 +4579,12 @@ def main():
         f += spice_null.selftest()   # (2026-11-29) every adapter builds its netlist, without ngspice
         print(f"amp_sanity selftest: {f} failed"); sys.exit(f)
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true", help="the same as --tier quick")
-    ap.add_argument("--tier", choices=("quick", "full", "deep"), default=None, help="quick (CI), full (before a demo or release: the default), deep (adds ngspice and the largest grids)")
+    ap.add_argument("--tier", choices=("ci", "quick", "full", "deep"), default=None, help="ci (the CI smoke tier: breakage, not tuning; minutes), quick, full (before a demo or release: the default), deep (adds ngspice and the largest grids); quick, full and deep are local release gates")
     ap.add_argument("--cli32", help="the same engine built at 32x oversampling (spec cli_32x): the ground truth for convergence and standard")
     ap.add_argument("--only"); ap.add_argument("--skip", help="tests to leave out"); ap.add_argument("--json"); ap.add_argument("--jobs", type=int, default=os.cpu_count())
     a = ap.parse_args()
-    TIER["name"] = a.tier or ("quick" if a.quick else "full"); quick = TIER["name"] == "quick"
+    TIER["name"] = a.tier or ("quick" if a.quick else "full"); quick = TIER["name"] in ("quick", "ci")
+    if TIER["name"] == "ci": ci_tier_tables()
     spec = json.load(open(a.spec)); amp = Amp(spec, a.cli); amp.cli32 = os.path.expanduser(a.cli32) if a.cli32 else None
     R = Report(); di = guitar_di()
     print(f"{spec['name']}: {amp.cli} (tier {TIER['name']})"); t0 = time.time()
@@ -4339,6 +4596,7 @@ def main():
             if a.only and name not in a.only.split(","): continue
             if a.skip and name in a.skip.split(","): continue
             if name in DEEP_ONLY and TIER["name"] != "deep" and not (a.only and name in a.only.split(",")): continue
+            if TIER["name"] == "ci" and name not in CI_TESTS and not a.only: continue
             fn(amp, R, pool, quick, di) if name in NEEDS_DI else fn(amp, R, pool, quick)
     print(f"\n{spec['name']}: {R.fails} failed of {len(R.rows)} checks, tier {TIER['name']}, {time.time() - t0:.0f} s")
     if a.json: json.dump({"amp": spec["name"], "tier": TIER["name"], "limits": LIMITS, "results": R.rows}, open(a.json, "w"), indent=1)

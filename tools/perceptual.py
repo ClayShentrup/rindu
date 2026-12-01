@@ -177,6 +177,30 @@ def lufs(y, sr=48000):
     rel = -0.691 + 10 * np.log10(g.mean()) - 10; g2 = ms[(l > -70) & (l > rel)]
     return float(-0.691 + 10 * np.log10(g2.mean()))
 
+def kweighted_level(y, sr=48000):
+    """(2026-11-30) the ungated K-weighted level, -0.691 + 10 log10 of the mean square (summed over channels): BS.1770 without its
+    gates, for output under the -70 LUFS absolute gate, where gated loudness is undefined"""
+    y = np.asarray(y, float)
+    from scipy.signal import lfilter, sosfilt, butter
+    A = 10 ** (3.99984 / 40); w = 2 * np.pi * 1681.97 / sr; al = np.sin(w) / (2 * 0.7071752); c = np.cos(w)
+    b = np.array([A * ((A + 1) + (A - 1) * c + 2 * np.sqrt(A) * al), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - 2 * np.sqrt(A) * al)])
+    a = np.array([(A + 1) - (A - 1) * c + 2 * np.sqrt(A) * al, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - 2 * np.sqrt(A) * al])
+    z = sosfilt(butter(2, 38.13547, "hp", fs=sr, output="sos"), lfilter(b / a[0], a / a[0], y, axis=0), axis=0)
+    ms = np.mean(z ** 2, axis=0); ms = float(np.sum(ms)) if np.ndim(ms) else float(ms)
+    return -0.691 + 10 * np.log10(ms + 1e-30)
+
+LUFS_GATE = -70.0
+def loudness(y, sr=48000):
+    """(gated BS.1770 loudness, or -200 under the absolute gate; the ungated K-weighted level)"""
+    return (lufs(y, sr), kweighted_level(y, sr))
+
+def loud_delta(a, b):
+    """(2026-11-30) a - b for two loudness() pairs: the gated loudness difference, or, where either is under the -70 LUFS absolute
+    gate, the ungated K-weighted levels' difference (still catching a level mismatch in near-silent output); NaN stays NaN"""
+    (ga, ua), (gb, ub) = a, b
+    if ga > LUFS_GATE and gb > LUFS_GATE: return ga - gb
+    return ua - ub
+
 def set_lufs(y, target=LISTEN_LUFS, sr=48000):
     l = lufs(y, sr); return y * 10 ** ((target - l) / 20) if l > -150 else y
 
@@ -415,7 +439,7 @@ def clip_metrics(y, yl, s, ch, f=196, sr=48000):
     same at the linear level scaled back (Rnonlin's reference), s a steady hard-picked tone of f Hz, ch a held chord. Module
     level, so a process pool can run it."""
     _calibrate(); _calibrate_rough(); r = rnonlin(yl, y, sr)
-    return dict(R=r, pdl=pdl_db(r), rating=predicted_rating(r), lufs=lufs(y, sr), sharp=sharpness(y, sr), aures=sharpness(y, sr, kind="aures"),
+    return dict(R=r, pdl=pdl_db(r), rating=predicted_rating(r), lufs=lufs(y, sr), level=kweighted_level(y, sr), sharp=sharpness(y, sr), aures=sharpness(y, sr, kind="aures"),
                 rough=roughness(y, sr), crest=crest_db(y, sr), spread=harmonic_spread_db(s, f, sr), attack=note_attack_db(ch, sr),
                 hh=high_harmonic_db(s, f, sr), thd=thd_db(s, f, sr))
 

@@ -41,8 +41,8 @@ CS2 s2 0 10u
 XJ3 dd d2 f J201MX
 RF f 0 100k
 * Clip (v2.2), substituted by verify_rindu.py: CLIPIN is the stage (Clip above 0) or a plain buffer (Clip 0: the pot's switch
-* bypasses the stage; the TL072 buffer drives the stack). The stage: TL072 buffer -> 1u -> 39k / 4.7k -> the drive (OPA2134, its
-* gain G set by digital pots from Clip and Volume, +/-16.5 V swing; gang B, the stage gain ahead of Volume, comes down as G rises) -> 4.7k -> node K: the LED strings to ground -> the makeup (M,
+* bypasses the stage; the TL072 buffer drives the stack). The stage: TL072 buffer -> 10u -> 39k / 470R -> the drive (OPA2134, its
+* gain G set by digital pots from Clip and Volume, +/-16.5 V swing; gang B, the stage gain ahead of Volume, comes down as G rises) -> 4.7k -> node K: the strings to ground (LEDU: two red LEDs in series, 1 mA at 3.04 V; LEDD: one 1N4007 the other way, 1 mA at 0.555 V) -> the makeup (M,
 * the same way) -> node X, into the stack
 EBUF3 fb 0 f 0 1
 __CLIPIN__
@@ -156,6 +156,9 @@ CES spb 0 {5/(2*3.14159265358979*75*35.5556)}
 BX spx 0 V=V(spk)*__SPKN__
 Brailf railf 0 V=1/pow(1+pow(abs(V(spx))/__KRAIL__,8),0.125)
 BVS vs 0 V=V(spx)*V(railf)
+* (2.2) the output: Clip's loudness makeup after the power section (a digital pot in the output path, which every output
+* carries; Rindu.h clipO), KOUT = 1 with Clip off
+EOUTJ outj 0 vs 0 __KOUT__
 * Glass (2.2): speaker -> 1.47k + 100k (a digital pot on Rindu.h glassR's law) -> node gfb -> 100R || 470n
 RGL vs gfb __RGLASS__
 RFB gfb 0 100

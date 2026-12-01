@@ -39,10 +39,23 @@ U5 = _table("kClipU5")
 def clip_column(volume, clip):   # Rindu.h clipColumn: the knob's law over the tables' columns
     x = clamp(volume, 0, 10); i = min(9, int(x)); u5 = U5[i] + (x - i) * (U5[i + 1] - U5[i])
     return 10 * (clamp(clip, 0, 10) / 10) ** np.log2(10 / u5)
-def clip_gains(volume, clip):   # Rindu.h update(): gang B (the stage gain), the LED drive's gain and the makeup's
-    div = 4.7e3 / (39e3 + 4.7e3); clip = clip_column(volume, clip)
-    b = 10 ** (min(0.0, _t11(ATTEN, volume, clip)) / 20); g = clamp(10 ** (_t11(DRIVE, volume, clip) / 20), 1, 400)
-    return b, g, 10 ** (_t11(MAKEUP, volume, clip) / 20) / (div * g)
+def _outcorr(master, volume, col):   # Rindu.h clipOutCorr: the output makeup's correction by Master, a C1 Hermite law
+    src = open(os.path.join(H, "..", "..", "source", "dsp", "RinduClipTables.h")).read()
+    xm = [float(v) for v in re.findall(r"-?[0-9.]+", src[src.index("kClipOutM"):].split(";")[0].split("=")[1])]
+    T = np.array([float(v) for v in re.findall(r"-?[0-9]+\.[0-9]+", src[src.index("kClipOutCorrDb"):].split(";")[0])]).reshape(len(xm), 11, 11)
+    y = [_t11(T[k], volume, col) for k in range(len(xm))]; n = len(xm); m = clamp(master, xm[0], xm[-1])
+    s = [(y[k + 1] - y[k]) / (xm[k + 1] - xm[k]) for k in range(n - 1)]
+    d = [0.0] + [0.0 if s[k - 1] * s[k] <= 0 else 2 * s[k - 1] * s[k] / (s[k - 1] + s[k]) for k in range(1, n - 1)] + [0.0]
+    k = 0
+    while k < n - 2 and m > xm[k + 1]: k += 1
+    h = xm[k + 1] - xm[k]; t = (m - xm[k]) / h
+    return (2*t**3 - 3*t**2 + 1) * y[k] + (t**3 - 2*t**2 + t) * h * d[k] + (-2*t**3 + 3*t**2) * y[k + 1] + (t**3 - t**2) * h * d[k + 1]
+def clip_gains(volume, clip, master=7.0):   # Rindu.h update(): gang B (the stage gain), the LED drive's gain and the makeup's
+    div = 470.0 / (39e3 + 470); clip = clip_column(volume, clip)
+    bdb = min(0.0, _t11(ATTEN, volume, clip)); b = 10 ** (bdb / 20); g = clamp(10 ** (_t11(DRIVE, volume, clip) / 20), 1, 400)
+    # (2.2) the OPA2134's makeup gives back gang B and the divider only (small-signal unity); the rest of the table's makeup
+    # is at the output, after the power section (Rindu.h clipO): returned fourth, the netlist's output node (EOUTJ)
+    return b, g, 10 ** (-bdb / 20) / (div * g), 10 ** ((_t11(MAKEUP, volume, clip) + bdb + _outcorr(master, volume, clip)) / 20)
 
 def _lag(a, b):
     """b's delay behind a in samples (fractional): the cross-spectrum's phase slope over the bins carrying the signal"""
@@ -76,24 +89,24 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     rbody = np.exp(3.4587 + 4.2709 * clamp(body / 10, 0, 1) ** 0.4962)
     # The Clip stage (Rindu.h clipStage): gang B scales the V1 buffer (KVOL); the drive (gain G from the controller's table) as an ideal op-amp with a soft clamp at
     # its +/-16.5 V swing (rounded within 20 mV; a hard clamp leaves ngspice at a too-small timestep), 4.7k into node K and the
-    # LED strings, the makeup (M) clamped the same way
+    # strings (two red LEDs up, one 1N4007 down: Rindu.h ledIsU/ledNvtU, ledIsD/ledNvtD), the makeup (M) clamped the same way
     sclamp = lambda u, k=0.02: f"(({u})-{k}*ln(1+exp((({u})-16.5)/{k}))+{k}*ln(1+exp((-({u})-16.5)/{k})))"
-    cb = 1.0
+    cb = 1.0; kout = 1.0
     if clip >= 0.05:
-        cb, g, m = clip_gains(volume, clip)
-        clipin = "\n".join(["CCL fb clc 10u", "RCL1 clc cli 39k", "RCL2 cli 0 4.7k", f"BCLO clo 0 V={sclamp(f'{g:.9g}*V(cli)')}",
+        cb, g, m, kout = clip_gains(volume, clip, master)
+        clipin = "\n".join(["CCL fb clc 10u", "RCL1 clc cli 39k", "RCL2 cli 0 470", f"BCLO clo 0 V={sclamp(f'{g:.9g}*V(cli)')}",
                             "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM x 0 V={sclamp(f'{m:.9g}*V(clk)')}"])
     else: clipin = "EBX x 0 fb 0 1"   # the pot's switch: the stage bypassed
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
     gl = clamp(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35; rglass = clamp((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12   # Rindu.h glassR
     gsag = 1 - (1 - clamp(sag / 10, 0, 1)) ** 2 if sag >= 0.05 else 0   # the Sag pot (2.2: a digital pot on the law 1 - (1 - x)^2, Rindu.h sagLaw)
-    nU, nD = 0.12 / 0.025852, 0.13 / 0.025852; isU, isD = 1e-3 / np.exp(2.15 / 0.12), 1e-3 / np.exp(2.75 / 0.13)
+    nU, nD = 0.1878 / 0.025852, 0.04677 / 0.025852; isU, isD = 1e-3 / np.exp(3.04 / 0.1878), 1e-3 / np.exp(0.555 / 0.04677)   # Rindu.h's strings
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
     mk, sh = law11(GLMAKE, gl), law11(GLSHARE, clamp(volume / 10, 0, 1))   # Glass's two makeup gangs (Rindu.h glMkA, glMkB)
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb * 10 ** ((1 - sh) * mk / 20), KMIX=KMIX * 10 ** (sh * mk / 20), KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
-                     RGLASS=rglass, RS1=max(glRs1(gl), 1e-3), KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** SAGCLAW if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125).items():
+                     RGLASS=rglass, RS1=max(glRs1(gl), 1e-3), KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** SAGCLAW if sag >= 0.05 else 0, KAMPA=3.125 * spkn, SPKN=spkn, KRAIL=32.0 / 3.125, KOUT=kout).items():
         net = net.replace(f"__{k}__", str(v))
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
 

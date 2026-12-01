@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches: [main, optimize, v2.2]
+    branches: ['**']
     tags: ['v*']
   workflow_dispatch:
 
@@ -50,12 +50,12 @@ jobs:
           Get-ChildItem pvlogs -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
           Write-Host "pluginval exit code $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
-      - name: Sanity suite (blocking, touch, aliasing, stability, knobs, rates, channels, pumping, random settings, clicks, effects at max, mono, presets)
+      - name: Sanity suite, CI smoke tier (stability, NaN recovery, random settings, every rate and block size, clicks, switches, presets, mono, speaker DC)
         if: runner.os == 'macOS'
         run: |
           cmake --build build --config Release --target rindu_cli rindu_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
-          python3 tools/amp_sanity.py tests/sanity/rindu.json --quick --ci --cli build/rindu_cli --cli32 build/rindu_cli_ref32 --json sanity.json
+          python3 tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli --tier ci --ci --jobs 3 --json sanity.json
       - name: Reference set (tone, loudness, masked aliasing and PEAQ against the 32x reference engine; touch and sweep)
         if: runner.os == 'macOS'
         run: |
