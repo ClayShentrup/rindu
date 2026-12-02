@@ -106,16 +106,41 @@ jobs:
           ditto "$A/CLAP/Rindu.clap" "$R/Library/Audio/Plug-Ins/CLAP/Rindu.clap"
           ditto "$A/Standalone/Rindu.app" "$R/Applications/Rindu.app"
           for b in "$R"/Library/Audio/Plug-Ins/*/Rindu.* "$R/Applications/Rindu.app"; do codesign --force --deep -s - "$b"; done
-          V="${GITHUB_REF_NAME#v}"; case "$V" in [0-9]*) ;; *) V="2.2.0";; esac
-          pkgbuild --root "$R" --install-location / --identifier com.rindu.amp.pkg --version "$V" dist/Rindu.pkg
+          # the version is the project's (CMakeLists.txt), on every build; a tag must match it
+          V=$(sed -n 's/^project(Rindu VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt); test -n "$V"
+          case "$GITHUB_REF_NAME" in v[0-9]*) test "${GITHUB_REF_NAME#v}" = "$V" || { echo "FAIL tag $GITHUB_REF_NAME is not the project version $V"; exit 1; };; esac
+          # every bundle (VST3, AU, CLAP, app: one CFBundleIdentifier) installs where the pkg puts it: pkgbuild makes bundles
+          # relocatable by default, and the installer then "upgrades" whatever bundle with that identifier it finds elsewhere
+          # on the disk (a build tree, the app, another format) instead of installing the AU in Components
+          pkgbuild --analyze --root "$R" comp.plist
+          n=$(/usr/libexec/PlistBuddy -c "Print" comp.plist | grep -c RootRelativeBundlePath)
+          for i in $(seq 0 $((n - 1))); do /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" comp.plist; done
+          pkgbuild --root "$R" --component-plist comp.plist --install-location / --identifier com.rindu.amp.pkg --version "$V" dist/Rindu.pkg
           mkdir -p "dist/Rindu-macOS" && cp dist/Rindu.pkg "dist/Rindu-macOS/" && cp docs/INSTALL-macOS.txt "dist/Rindu-macOS/INSTALL.txt"
           cd dist && ditto -c -k --keepParent Rindu-macOS Rindu-macOS.zip
+      - name: Install check (macOS, the pkg's payload, installed for real, auval on the AU, pluginval on the installed VST3)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          P=$(pkgutil --payload-files dist/Rindu.pkg)
+          for f in ./Library/Audio/Plug-Ins/VST3/Rindu.vst3/Contents/MacOS/Rindu ./Library/Audio/Plug-Ins/Components/Rindu.component/Contents/MacOS/Rindu ./Library/Audio/Plug-Ins/CLAP/Rindu.clap/Contents/MacOS/Rindu ./Applications/Rindu.app/Contents/MacOS/Rindu; do
+            echo "$P" | grep -qxF "$f" || { echo "FAIL payload is missing $f"; exit 1; }
+          done
+          sudo installer -pkg dist/Rindu.pkg -target /
+          V=$(sed -n 's/^project(Rindu VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          pkgutil --pkg-info com.rindu.amp.pkg | tee pkginfo.txt; grep -qx "version: $V" pkginfo.txt || { echo "FAIL pkg version is not $V"; exit 1; }
+          for b in /Library/Audio/Plug-Ins/VST3/Rindu.vst3 /Library/Audio/Plug-Ins/Components/Rindu.component /Library/Audio/Plug-Ins/CLAP/Rindu.clap /Applications/Rindu.app; do
+            test -x "$b/Contents/MacOS/Rindu" || { echo "FAIL not installed: $b"; exit 1; }
+          done
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aufx Rndu Rndu
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --validate /Library/Audio/Plug-Ins/VST3/Rindu.vst3
       - name: Package (Windows installer)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          $v = "$env:GITHUB_REF_NAME".TrimStart("v"); if ($v -notmatch '^[0-9]') { $v = "2.2.0" }
+          $v = (Select-String -Path CMakeLists.txt -Pattern '^project\(Rindu VERSION ([0-9.]+)').Matches[0].Groups[1].Value   # the project's version, as on macOS
           $env:RINDU_VERSION = $v
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\rindu.iss
