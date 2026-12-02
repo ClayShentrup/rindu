@@ -24,13 +24,29 @@ def bursts(levels=(-40, -22, -10, -4)):
         seg.append(1.6 * 10 ** (db / 20) * np.sin(2 * np.pi * F0 * tt) * env); seg.append(np.zeros(int(0.05 * FS)))
     return np.concatenate(seg), spans
 
+# Rindu.h Pedal: the Drive pot (kDrivePot over kDriveLeg), its law (divDb: the 2.2 law aRef from half way up, a Hermite cubic in
+# dB below it from the leg's divide, its start slope kDriveS0 x the mean), the summer's gain (odMakeLaw, kOdLevel0Db)
+RPOT, RLEG = [float(v) for v in _re.search(r"kDrivePot = ([0-9.e]+), kDriveLeg = ([0-9.e]+);", _SRC).groups()]
+OD_L0 = float(_re.search(r"kOdLevel0Db = (-?[0-9.]+);", _SRC).group(1)); DS0 = float(_re.search(r"kDriveS0 = ([0-9.]+);", _SRC).group(1))
+def aRef(x): return (15e3 + 100e3 * expLaw(law11(DRIVEMAP, clamp(x, 0, 1)), 245.4)) / 115e3   # the 2.2 pot's divide
+def divDb(x):
+    x = clamp(x, 0, 1)
+    if x >= 0.5: return 20 * np.log10(aRef(x))
+    d0, d5 = 20 * np.log10(RLEG / (RPOT + RLEG)), 20 * np.log10(aRef(0.5)); s5 = (20 * np.log10(aRef(0.5 + 1e-7)) - d5) / 1e-7; s0 = DS0 * (d5 - d0) / 0.5
+    h = 0.5; t = x / h
+    return (2*t**3 - 3*t**2 + 1) * d0 + (t**3 - 2*t**2 + t) * h * s0 + (-2*t**3 + 3*t**2) * d5 + (t**3 - t**2) * h * s5
+def odMake(x):
+    x = clamp(x, 0, 1)
+    if x >= 0.5: return 1.0
+    u = 1 - x / 0.5; return aRef(x) / 10 ** (divDb(x) / 20) * 10 ** (OD_L0 * u * u / 20)
+
 def build_net(drive=5, fuzz=0, level=5, tend=1.0):
     """the netlist (drive.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt)"""
-    x = clamp(drive / 10, 0, 1); t = expLaw(law11(DRIVEMAP, x), 245.4)   # the Drive pot's smooth law, 0.06 at half way, through the map (Rindu.h)
-    rt, rb = 100e3 * (1 - t) + 1e-3, 15e3 + 100e3 * t
+    x = clamp(drive / 10, 0, 1); a = 10 ** (divDb(x) / 20); t = (a * (RPOT + RLEG) - RLEG) / RPOT   # the Drive pot's wiper for that divide
+    rt, rb = RPOT * (1 - t) + 1e-3, RLEG + RPOT * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
-    a = rb / (rt + rb); ksh = (1 - a) * (1e6 / (115e3 + 1e6)) / a   # the bass restoration's gain (Rindu.h, the shelf after the stages)
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, BLEND=clamp(fuzz / 10, 0, 1), RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
+    ar = aRef(x); ksh = (1 - ar) * (1e6 / (115e3 + 1e6)) / ar   # the bass restoration's gain (Rindu.h, the shelf after the stages)
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, KOD=odMake(x), BLEND=clamp(fuzz / 10, 0, 1), RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
         net = net.replace(f"__{k}__", str(v))
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
 

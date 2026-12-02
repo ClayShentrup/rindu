@@ -520,9 +520,9 @@
   "Clip lead (volume 4.6, clip 10)"
  ],
  "dynamics_min": {
-  "Sag 10, pushed (volume 6.3, master 9)": 5.0
+  "Sag 10, pushed (volume 6.3, master 9)": 6.3
  },
- "_dynamics_min_note": "2026-11-29 (the lead's ruling (a)): at Sag 10 pushed the supply's brown-out compresses by design, in the reference circuit too: the amp's netlist (hardware/spice/rindu.cir.tmpl) in ngspice gives 5.32 dB out for the dynamics check's 15.6 dB pick difference (196 Hz at 0.03 and 0.18, cab off), the engine 5.28 (hardware/verify/dynamics_floor.py). The floor is the netlist's figure less 0.3 dB",
+ "_dynamics_min_note": "2026-11-29 (the lead's ruling (a)): at Sag 10 pushed the supply's brown-out compresses by design, in the reference circuit too: the amp's netlist (hardware/spice/rindu.cir.tmpl) in ngspice gives 6.60 dB out for the dynamics check's 15.6 dB pick difference (196 Hz at 0.03 and 0.18, cab off), the engine 6.56 (hardware/verify/dynamics_floor.py; 2026-12-02, re-derived with Clip's couplings on both sides of its switch: 5.32 / 5.28 before). The floor is the netlist's figure less 0.3 dB",
  "dynamics_contexts": [
   {
    "name": "moderate (volume 5, master 6)",
@@ -738,9 +738,9 @@
  "quarter_floors": {
   "drive": {
    "volume 10": {
-    "shape_db": 0.49,
-    "thd_db": 0.36,
-    "attack_db": 0.61
+    "shape_db": 0.54,
+    "thd_db": 0.35,
+    "attack_db": 0.74
    }
   }
  },
@@ -1083,7 +1083,7 @@
   "cab": true,
   "_note": "as Hanwell's map (its AC30 waypoint is the one stepped-sine reference here)"
  },
- "_quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20 and Hanwell): Drive at Volume 10 from the reference circuit, the pedal's netlist (hardware/spice/drive.cir.tmpl) into the amp's (hardware/spice/rindu.cir.tmpl), both in ngspice at this spec's base with Volume 10 and the pedal's Fuzz 0 / Level 5, measured as the quarters check measures (hardware/verify/drive_floor.py; the engine's cab applied to the netlist's speaker). A pedal's first half into an amp that already saturates is masked: in the netlists Drive's quarters move shape/THD/attack-or-decay 1.17/0.17/0.79, 0.61/0.45/0.76, 1.48/0.05/0.98 and 2.72/3.18/1.60 dB (re-derived on the 2.2 voicing's Drive law) (the engine: 1.1/0.0/0.8, 0.6/0.3/0.8, 1.5/0.1/0.8, 2.9/3.3/1.9). The floors are 80% of the weakest quarter's (2.5-5) three measures; the Drive law is left as it is. Every other context keeps the suite's floors",
+ "_quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20 and Hanwell): Drive at Volume 10 from the reference circuit, the pedal's netlist (hardware/spice/drive.cir.tmpl) into the amp's (hardware/spice/rindu.cir.tmpl), both in ngspice at this spec's base with Volume 10 and the pedal's Fuzz 0 / Level 5, measured as the quarters check measures (hardware/verify/drive_floor.py; the engine's cab applied to the netlist's speaker). A pedal's first half into an amp that already saturates is masked: in the netlists Drive's quarters move shape/THD/attack-or-decay 0.67/0.43/0.92, 1.33/0.01/0.75, 1.31/0.04/0.40 and 1.04/2.62/0.45 dB (2026-12-02, re-derived on the review's Drive law: the pot over 2k, the lower half even in dB, the summer's gain gang; the engine 0.7/0.4/0.5, 1.3/0.0/0.7, 1.4/0.0/0.4, 1.0/2.6/0.4). The floors are 80% of the weakest quarter's (by shape: 0-2.5) three measures. Every other context keeps the suite's floors",
  "loop_knobs": [
   "glass"
  ],

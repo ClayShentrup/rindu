@@ -2,7 +2,9 @@
 """spice_null: each amp's own netlist (its repo's hardware/ generator) run by ngspice on a guitar DI, for amp_sanity's deep tier
 (t_spice_null). One function per amp builds the netlist the repo's verify scripts build, with the input replaced by the DI as a
 piecewise-linear source in guitar volts (band-limited, at 8x the host rate) (the plug-in's 1.6 V at 0 dBFS) and the transient at a fine fixed step, and returns the
-speaker voltage resampled to the host rate. Read-only use of the repo: nothing there is written. A generator the studio venv's Python cannot parse is run in a newer
+speaker voltage resampled to the host rate. The engine side (amp_sanity's t_spice_null) is the engine at UP x the host rate with
+its oversampling at 1, fed engine_input() (the same samples), its output decimated by engine_output(): circuit to circuit, no
+converters on either side (2026-12-01; OS1 below says per amp how). Read-only use of the repo: nothing there is written. A generator the studio venv's Python cannot parse is run in a newer
 python3 (_netlist_text).
 
     render(kind, repo, knobs, x, fs, dt_us=1.3)   kind "hanwell" | "uh20" | "rindu"; x the DI at fs in dBFS units (full scale 1)
@@ -149,6 +151,26 @@ def netlist(kind, repo, knobs, x, fs, dt_us=1.3):
     finally:
         _DRY[0] = False
     raise RuntimeError("render() returned without building a netlist")
+
+# (2026-12-01, the lead's ruling) circuit to circuit: the engine side runs each amp's engine at UP x the host rate with its
+# oversampling factor 1 (no up- or down-sampling converters, which a netlist has not; they are judged by convergence against
+# 32x and by the tone rule), fed engine_input(): the same band-limited samples ngspice integrates (in dBFS units). Per kind,
+# how the converters are bypassed at that rate (OS1): a kind whose shipping build already runs OS 1 there needs nothing; one
+# whose build cannot (the UH-20 keeps 2x at 176.4 kHz and above) needs a build with its factor fixed at 1 (spec
+# spice_null.engine.cli; the UH-20: -DUH20_OS=1), else t_spice_null FAILs, never silently comparing through converters.
+OS1 = {"hanwell": "the shipping build: prepare() halves the factor while fs x OS > 1.5 x 8 x 48 kHz, so 384 kHz runs OS 1",
+       "rindu": "the shipping build: the smallest factor keeping the inner rate at 352.8 kHz or above, so 384 kHz runs OS 1",
+       "uh20": None}
+
+def engine_input(x, fs):
+    """the engine's input for the circuit-to-circuit comparison: x (dBFS units, at fs) as ngspice gets it (render's _upsample,
+    fades included), at UP x fs; feed it to the engine at that rate with OS 1, and decimate its output with engine_output"""
+    return _upsample(np.asarray(x, float), fs)
+
+def engine_output(y, n):
+    """the OS-1 engine's output (UP x the host rate) onto the host rate as render() treats ngspice's: ideal (FFT) decimation"""
+    from scipy.signal import resample
+    return resample(np.asarray(y, float)[:n * UP], n)
 
 REPOS = {"hanwell": ("~/hanwell", "."), "uh20": ("~/unterholz-uh20", "."), "rindu": ("~/rindu-v22", ".")}
 MARK = {"hanwell": "hardware/netlist.py", "uh20": "hardware/spice/rhythm.py", "rindu": "hardware/spice/rindu.cir.tmpl"}

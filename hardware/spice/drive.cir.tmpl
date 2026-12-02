@@ -1,6 +1,6 @@
 * Rindu 2.2: the pedal in front (Drive, Fuzz, Level), as built: J201 (the smooth-cutoff Parker-Skellern card, j201_ps.lib's J201X: the vendor model's channel above threshold and its gate junctions), a 9 V rail (78L09 in hardware), every pot
 * 100k or less. The blend and level stages are ideal buffers (E sources), as the amp's netlist treats its op-amp buffers.
-* Settings substituted by verify_drive.py: RT, RB (the Drive pot's two halves: 100k 6% log over 15k), BLEND (Fuzz pot
+* Settings substituted by verify_drive.py: RT, RB (the Drive pot's two halves: 100k, a digital pot on Rindu.h's divDb law, over 2k), BLEND (Fuzz pot
 * fraction), LEVEL (Level pot's divide); the input is a file read by the XSPICE filesource (guitar volts).
 .include j201_ps.lib
 VDD vdd 0 DC 9
@@ -12,7 +12,7 @@ CIN in g0 100n
 RG0 g0 b45 1Meg
 XJ0 vdd g0 s0 J201MX
 RS0 s0 0 10k
-* Drive: 1u -> 100k log pot over 15k to ground; the wiper -> 10k stopper -> 1n -> gate A (1M to ground). The bass the 1n
+* Drive: 1u -> 100k pot over 2k to ground; the wiper -> 10k stopper -> 1n -> gate A (1M to ground). The bass the 1n
 * takes off is restored after the overdrive's stages (below: the shelf summer, Rindu.h kShelfR / kShelfC)
 CDR s0 dtop 1u
 RDT dtop dw __RT__
@@ -74,11 +74,13 @@ RDO lod 0 100k
 CDF of lfd 1u
 RDF2 lfd 0 100k
 * (2.2, review) the overdrive's bass restored after its stages: lod buffered (a TL072 half) into 10k and 680n (23.4 Hz); a
-* TL072 summer adds that low-passed copy back through a Drive gang (a divider), KSH = (1 - a) 0.898 / a, a the Drive pot's divide
+* TL072 summer adds that low-passed copy back through a Drive gang (a divider), KSH = (1 - a) 0.898 / a, a the 2.2 pot's divide
+* at the knob's position (Rindu.h aRef); (2.2, review) the summer's gain is a fifth Drive gang, KOD (Rindu.h odMakeLaw: what the
+* lower divide takes, x5.5 at the bottom of the knob, 1 from Drive 5 up)
 ESB lsb 0 lod 0 1
 RSH lsb lps 10k
 CSH lps 0 680n
-EOUT out 0 VALUE={__LEVEL__*((1-__BLEND__)*(V(lod)+__KSH__*V(lps))-__BLEND__*__KFZ__*V(lfd))}
+EOUT out 0 VALUE={__LEVEL__*((1-__BLEND__)*__KOD__*(V(lod)+__KSH__*V(lps))-__BLEND__*__KFZ__*V(lfd))}
 .options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control

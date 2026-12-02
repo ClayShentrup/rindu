@@ -1178,7 +1178,9 @@ NEEDS_DI |= {"pedal", "mono", "rates_all", "presets", "tone"}
 #                      the switches check; their knobs also join the random settings, the alive check and the clicks check
 #   switch_knobs       {knob: [values]} switch-type knobs (bright, shift) for fuzz and alive (not the cab_on / cab_off
 #                      output, which every render sets)
-#   switch_in          {knob: {at, min_level_db, max_level_db, min_thd_db, max_shape_db}}: the knob just past its switch
+#   switch_in          {knob: {at, min_level_db, max_level_db, min_thd_db, max_shape_db, each_margin_db, dead_to}}: the knob just
+#                      past its switch, on the real DIs (switch_in_dis, switch_in_seconds); switched knobs named in switches or
+#                      fx_knobs join automatically (see t_switch_in)
 #   quarter_knobs      knobs for the per-quarter effect floor (default: every knob; a supply knob only at its supply contexts)
 #   cliff_lu_exempt    level and gain knobs: judged on THD along their small-signal gain in the cliffs check (see there)
 #   level_knobs        knobs whose quarters may count loudness as their effect (default: cliff_lu_exempt)
@@ -1414,25 +1416,129 @@ def t_cliffs(amp, R, pool, quick, di):
             R.check("cliffs", f"{k} ({cn})", not bad, "; ".join(bad) if bad else
                     f"per unit at most {dl[live].max() if live.any() else 0:.1f} LU, " + (f"{dt[live].max() if live.any() else 0:.1f} dB THD" if exempt else f"{dts[live].max() if live.any() else 0:.2f} THD (offset-log, c {LIMITS['cliff_thd_offset_pct']:g} %)") + f", {ds[live].max() if live.any() else 0:.1f} dB shape")
 
+# (2026-12-01, the lead's ruling, from Rindu's independent review) switch_in judges level and shape on Clay's real DIs:
+# Rindu's Drive 0 -> 0.1 jumps +1.5 to +2.2 LU on them in every context, but the synthetic DI's top-15-dB envelope (loud_level)
+# read it within +/-0.5, so the check passed. Now:
+#   - knobs: every spec switch_in entry, plus every switched knob the spec names elsewhere: a switches entry from 0 to at most 0.1
+#     (a threshold crossing: Hanwell's Clip, Sag, the loop relay's Echo and Reverb at 0.06) and every fx knob (its 0 is a bypass),
+#     at 0.1 unless the entry says; binary switch_knobs (Bright, Shift) are level_switches' (they are meant to change the sound);
+#   - level: BS.1770 integrated loudness (perceptual.loudness / loud_delta) on the real DIs (switch_in_dis, else
+#     clip_character.loudness_dis's, else Clay's four web-recordings; each DI's loudest switch_in_seconds, default 20 s), the mean
+#     change within [min_level_db (-0.5), max_level_db (+0.5)], each DI within that widened by each_margin_db (0.5);
+#   - shape: shape_of (masked) on the same renders, the mean within max_shape_db (LIMITS switch_in_shape_db, 1.0 dB), each DI
+#     within it + each_margin_db;
+#   - THD: min_thd_db on medium picking, as before;
+#   - the synthetic DI's level and shape are reported as a diagnostic; without the real DIs (CI mode) the real-DI rule is a
+#     [not covered] WARN and the synthetic numbers stay a diagnostic; locally the synthetic judges, with a WARN that the DIs are missing;
+#   - a dead stretch after the switch (switch_dead): for each quarter knob (quarter_knobs, default knobs; others get a [not
+#     covered] WARN), from the switch point to dead_to (at + 2.5, a quarter of the travel) the knob must move a quarter's worth by
+#     the quarters rule (shape, THD, attack or decay, a level knob's loudness, the spec's extra
+#     measures; a character Clip by its difference R under audible_r, and skipped in the contexts the quarters skip as clean).
+LIMITS.update({"switch_in_shape_db": 1.0, "switch_in_each_margin_db": 0.5})
+
+def switch_in_knobs(amp):
+    """{knob: entry} the knobs switch_in judges (the comment above), each entry with "at" set, and the list added automatically"""
+    si = {k: dict(v) for k, v in amp.s.get("switch_in", {}).items()}; sk = amp.s.get("switch_knobs", {}); auto = []
+    for sw in amp.s.get("switches", []):
+        k = sw.get("knob"); lo, hi = sorted((float(sw.get("from", 0)), float(sw.get("to", 0))))
+        if k in sk or k in si or lo != 0 or not (0 < hi <= 0.1 + 1e-9): continue
+        si[k] = {"at": hi}; auto.append(k)
+    for k in amp.s.get("fx_knobs", []):
+        if k not in sk and k not in si: si[k] = {"at": 0.1}; auto.append(k)
+    for k in si: si[k].setdefault("at", 0.1)
+    return si, auto
+
+def switch_in_dis(amp, secs):
+    """([(name, x)], [missing]) the real DIs for switch_in (switch_in_dis, else clip_character.loudness_dis's, else Clay's four)"""
+    cc = amp.s.get("clip_character") or {}; ld = loudness_dis_spec(cc) if cc else None
+    dis = amp.s.get("switch_in_dis") or (ld["dis"] if ld else ALIAS_MUSIC_DIS)
+    return clip_loudness_dis({"loudness_dis": {"dis": dis, "seconds": secs}})
+
 def t_switch_in(amp, R, pool, quick, di):
-    """(UH-20 review 3, Hanwell 6) a knob just past its switch (spec switch_in) is the same amp as at 0, not "less than off":
-    loudness change within [min_level_db, max_level_db], THD change at least min_thd_db, shape change at most max_shape_db, at
-    every context."""
-    si = amp.s.get("switch_in", {})
+    """(UH-20 review 3, Hanwell 6; 2026-12-01 on the real DIs) a knob just past its switch is the same amp as at 0, not "less
+    than off", and the stretch after the switch is not dead: see the block comment above for the knobs, measures and limits."""
+    si, auto = switch_in_knobs(amp)
     if not si: return
-    print("switch-in: just past a switch, the amp is what it was at 0")
-    clip = di[:int(9 * SR)]
-    cl = ctx_list(amp); jobs = [(ci, k, v) for ci in range(len(cl)) for k, sp in si.items() for v in (0.0, sp.get("at", 0.1))]
-    res = dict(pool.map(lambda j: (j, (lambda kn: (lambda y: (loud_level(y), medium_thd(amp, kn), shape_of(y)))(amp.render(clip, kn)))(dict(cl[j[0]][1], **{j[1]: j[2]}))), jobs))
+    PM = _perceptual()
+    print("switch-in: just past a switch the amp is what it was at 0 (loudness and shape on the real DIs), and the stretch after it moves")
+    secs = float(amp.s.get("switch_in_seconds", 10.0 if quick else 20.0)); lds, miss = switch_in_dis(amp, secs)
+    if miss: R.check("switch_in", "real DIs", False, missing_di_note(miss) + (f"; judged on the {len(lds)} present" if lds else
+                     ("; the real-DI rule is not judged (CI mode); the synthetic DI is a diagnostic" if CI["on"] else "; the synthetic DI judges instead")), warn_only=True)
+    clip = di[:int(9 * SR)]; cl = ctx_list(amp); emg0 = LIMITS["switch_in_each_margin_db"]
+    def key(kn): return json.dumps(kn, sort_keys=True)
+    sets = {}
     for ci, (cn, ck) in enumerate(cl):
         for k, sp in si.items():
-            a, b = res[(ci, k, 0.0)], res[(ci, k, sp.get("at", 0.1))]; dl = b[0] - a[0]; dt = b[1] - a[1]; ds = float(np.max(np.abs(b[2] - a[2])))
-            bad = []
-            if dl < sp.get("min_level_db", -0.5): bad.append(f"level {dl:+.1f} LU (min {sp.get('min_level_db', -0.5)})")
-            if dl > sp.get("max_level_db", 99): bad.append(f"level {dl:+.1f} LU (max {sp['max_level_db']})")
+            for v in (0.0, sp["at"]): kn = dict(ck, **{k: v}); sets[key(kn)] = kn
+    def syn(kz): kn = sets[kz]; y = amp.render(clip, kn); return kz, (PM.loudness(y), shape_of(y), medium_thd(amp, kn), loud_level(y))
+    rs = dict(pool.map(syn, list(sets)))
+    rr = dict(pool.map(lambda j: (j, (lambda y: (PM.loudness(y), shape_of(y)))(amp.render(lds[j[1]][1], sets[j[0]]))), [(kz, d) for kz in sets for d in range(len(lds))])) if lds else {}
+    for ci, (cn, ck) in enumerate(cl):
+        for k, sp in si.items():
+            at = sp["at"]; a = key(dict(ck, **{k: 0.0})); b = key(dict(ck, **{k: at}))
+            lo, hi = float(sp.get("min_level_db", -0.5)), float(sp.get("max_level_db", 0.5)); mx = float(sp.get("max_shape_db", LIMITS["switch_in_shape_db"])); em = float(sp.get("each_margin_db", emg0))
+            bad = []; txt = []
+            dt = rs[b][2] - rs[a][2]
             if dt < sp.get("min_thd_db", -1.0): bad.append(f"THD {dt:+.1f} dB (min {sp.get('min_thd_db', -1.0)})")
-            if ds > sp.get("max_shape_db", 99): bad.append(f"shape {ds:.1f} dB (max {sp['max_shape_db']})")
-            R.check("switch_in", f"{k} 0 -> {sp.get('at', 0.1)} ({cn})", not bad, "; ".join(bad) if bad else f"level {dl:+.1f} LU, THD {dt:+.1f} dB, shape {ds:.1f} dB")
+            sdl = PM.loud_delta(rs[b][0], rs[a][0]); sds = float(np.max(np.abs(rs[b][1] - rs[a][1]))); senv = rs[b][3] - rs[a][3]
+            if not np.isfinite(sdl) or not np.isfinite(sds): bad.append("NaN on the synthetic DI")
+            if lds:
+                dl = [PM.loud_delta(rr[(b, d)][0], rr[(a, d)][0]) for d in range(len(lds))]; ds = [float(np.max(np.abs(rr[(b, d)][1] - rr[(a, d)][1]))) for d in range(len(lds))]
+                if not all(np.isfinite(dl + ds)): bad.append("NaN on a real DI")
+                else:
+                    ml, ms = float(np.mean(dl)), float(np.mean(ds))
+                    if ml < lo - 1e-9 or ml > hi + 1e-9: bad.append(f"loudness {ml:+.2f} LU on average over the real DIs (within {lo:+g} to {hi:+g})")
+                    out = [f"{lds[d][0].split(' ')[0]} {dl[d]:+.2f}" for d in range(len(lds)) if dl[d] < lo - em - 1e-9 or dl[d] > hi + em + 1e-9]
+                    if out: bad.append(f"loudness on one real DI out of {lo - em:+g} to {hi + em:+g} LU: {', '.join(out)}")
+                    if ms > mx + 1e-9: bad.append(f"shape {ms:.2f} dB on average over the real DIs (max {mx:g})")
+                    outs = [f"{lds[d][0].split(' ')[0]} {ds[d]:.2f}" for d in range(len(lds)) if ds[d] > mx + em + 1e-9]
+                    if outs: bad.append(f"shape on one real DI over {mx + em:g} dB: {', '.join(outs)}")
+                    txt.append(f"real DIs: loudness mean {ml:+.2f} LU (" + ", ".join(f"{x:+.2f}" for x in dl) + f"), shape mean {ms:.2f} dB (" + ", ".join(f"{x:.2f}" for x in ds) + ")")
+            elif not CI["on"]:   # locally without the DIs the synthetic DI judges (with the WARN above)
+                if sdl < lo - 1e-9 or sdl > hi + 1e-9: bad.append(f"loudness {sdl:+.2f} LU on the synthetic DI (within {lo:+g} to {hi:+g}; no real DI here)")
+                if sds > mx + 1e-9: bad.append(f"shape {sds:.2f} dB on the synthetic DI (max {mx:g}; no real DI here)")
+            txt.append(f"THD {dt:+.1f} dB; synthetic DI (diagnostic): loudness {sdl:+.2f} LU, top-15-dB envelope {senv:+.2f} dB, shape {sds:.2f} dB")
+            R.check("switch_in", f"{k} 0 -> {at:g} ({cn})" + (" [auto: a switched knob of the spec]" if k in auto else ""), not bad, "; ".join(bad + txt) if bad else "; ".join(txt))
+    t_switch_dead(amp, R, pool, si, clip, cl)
+
+def t_switch_dead(amp, R, pool, si, clip, cl):
+    """(2026-12-01, the lead's ruling) no dead stretch after a switch: from the switch point to dead_to (default at + 2.5) the knob
+    moves a quarter's worth by the quarters rule (the comment above t_switch_in)"""
+    def dead_to(k, sp):   # a quarter of the travel past the switch; a half for a character Clip judged by halves (audibility_steps 2)
+        half = cc and k == cck and int(cc.get("audibility_steps", 4)) == 2
+        return float(sp.get("dead_to", sp["at"] + (5.0 if half else 2.5)))
+    PM = _perceptual(); ch = held_chord(); ov = amp.s.get("quarter_overlay", {}); xm = dict(amp.s.get("quarter_extra_measures", {}), **amp.s.get("quarters", {}).get("extra_measures", {}))
+    cc = amp.s.get("clip_character"); cck = cc.get("knob", "clip") if cc else None; lvks = amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
+    sk = amp.s.get("pump_supply_knob", "sag"); rk = amp.s.get("range_knobs", {}).get(sk, {})
+    supply_ctx = [(", ".join(f"{a} {b}" for a, b in c.items() if a != "_limits"), {a: b for a, b in c.items() if a != "_limits"}) for c in rk.get("contexts", [])] if rk.get("measure") == "supply" else None
+    jobs = []; qk = amp.s.get("quarter_knobs") or amp.s["knobs"]
+    for k in [k for k in si if k not in qk]:   # the quarters do not judge it (an effect, or a knob another check owns): no rule to apply
+        R.check("switch_dead", f"{k} after its switch", False, f"[not covered] {k} is not a quarter knob (spec quarter_knobs / knobs), so the quarters rule does not apply to it", warn_only=True)
+    for k, sp in [(k, sp) for k, sp in si.items() if k in qk]:
+        ctxs = supply_ctx if (k == sk and supply_ctx) else cl; to = dead_to(k, sp)
+        for cn, ck in ctxs: jobs += [(k, cn, json.dumps(dict(ck, **ov.get(k, {})), sort_keys=True), v) for v in (sp["at"], to)]
+    def run(j):
+        k, cn, ckz, v = j; kn = dict(json.loads(ckz), **{k: v}); y = amp.render(clip, kn)
+        return j, (y, shape_of(y), medium_thd(amp, kn), attack_db(amp.render(ch, kn, cab=False)), loud_level(y), quarter_extra(amp, kn) if k in xm else None)
+    res = dict(pool.map(run, jobs)); done = set()
+    for k, cn, ckz, v in jobs:
+        if (k, cn) in done: continue
+        done.add((k, cn)); sp = si[k]; to = dead_to(k, sp); a = res[(k, cn, ckz, sp["at"])]; b = res[(k, cn, ckz, to)]
+        s_ = float(np.max(np.abs(b[1] - a[1]))); t_ = abs(b[2] - a[2]) if max(a[2], b[2]) >= LIMITS["quarter_thd_floor_db"] else 0.0
+        at_ = max(abs(b[3][0] - a[3][0]), abs(b[3][1] - a[3][1])); lu = abs(b[4] - a[4]) if k in lvks else 0.0
+        fs_, ft_, fa_ = quarter_floor(amp, k, cn); moved = s_ >= fs_ or t_ >= ft_ or at_ >= fa_ or lu >= LIMITS["quarter_level_db"]; extra = ""
+        if k in xm and a[5] is not None:
+            dsu = abs(b[5]["sustain"] - a[5]["sustain"]) if "sustain" in xm[k] else 0.0; dc6 = abs(b[5]["comp6"] - a[5]["comp6"]) if "comp6" in xm[k] else 0.0
+            moved |= dsu >= QUARTER_SUSTAIN_DBS or dc6 >= QUARTER_COMP6_DB; extra = f", sustain {dsu:.2f} dB/s, comp6 {dc6:.1f} dB"
+        if k == cck and cc:   # a character Clip: by clip_character's measure, as the quarters judge it (R alone, by halves with audibility_steps 2)
+            kn0 = clip_preamp_kn(cc, dict(json.loads(ckz), **{cck: 0})); alin = 10 ** (cc.get("linear_db", -40.0) / 20)
+            w = clip_weight(cc, PM.pdl_of(amp.render(clip, kn0), amp.render(clip * alin, kn0) / alin))
+            if cc.get("clean_thd_max") is not None and clip_clean_thd(amp, cc, json.loads(ckz))[1]: w = 0.0
+            if w <= 0.0:
+                R.check("switch_dead", f"{k} {sp['at']:g} -> {to:g} ({cn})", True, "skipped: clean by clip_character's rule (as the quarters)"); continue
+            r_ = PM.difference_R(a[0], b[0]); aud = cc.get("audible_r", LIMITS["cc_audible_r"]); moved = r_ < 1 - w * (1 - aud); extra += f", difference R {r_:.4f} (under {1 - w * (1 - aud):.4f} at weight {w:.2f}; R is the measure here)"
+        R.check("switch_dead", f"{k} {sp['at']:g} -> {to:g} ({cn})", moved, ("dead after the switch: " if not moved else "") + f"shape {s_:.1f} (floor {fs_:g}), THD {t_:.1f} (floor {ft_:g}), attack or decay {at_:.1f} dB (floor {fa_:g})"
+                + (f", loudness {lu:.1f} LU (floor {LIMITS['quarter_level_db']:g})" if k in lvks else "") + extra)
 
 def quarter_floor(amp, k, cn):
     """(2026-11-28, UH-20) the quarters check's floors for knob k at the context named cn: LIMITS quarter_shape_db, quarter_thd_db and
@@ -1687,6 +1793,102 @@ def std_music_selftest(verbose=True):
     a, b = out[0.003], out[0.3]
     chk("tone rows over the 32x, masked on the real DIs: WARN", a and a[0]["status"] == "WARN" and "alias_music passes" in a[0]["detail"], (a[0]["status"] + ": " + a[0]["detail"][:60] + " ... " + a[0]["detail"][-120:]) if a else "no row")
     chk("tone rows over the 32x, audible on the real DIs: FAIL", b and b[0]["status"] == "FAIL", (b[0]["status"] + ": " + b[0]["detail"][-140:]) if b else "no row")
+    return fails
+
+def spice_os1_selftest(verbose=True):
+    """(2026-12-01, the lead's ruling) spice_null compares circuit to circuit. A mock "circuit" (a soft clipper and a 1 kHz shelf,
+    run at 384 kHz on the band-limited input) stands for ngspice; the mock engine runs the same circuit, at 384 kHz with OS 1
+    directly, and at 48 kHz through converters like the engines' (zero-stuffing and an 8th-order Butterworth at 17 kHz up, the
+    same down): (a) against the OS-1 engine the worst judged band reads under -60 dB (PASS at max_band_db -30); (b) the
+    converter path, now the row's diagnostic, reads over -30 dB (the old comparison: it would FAIL); (c) a kind with no OS-1
+    route (the UH-20 without spec engine.cli) FAILs rather than comparing through converters. Returns the number of failures."""
+    import io, contextlib, re
+    from scipy.signal import butter, sosfilt, lfilter
+    try:
+        import spice_null as SN
+    except ImportError:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import spice_null as SN
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    hi = SN.UP * SR; sh = butter(1, 1000, "hp", fs=hi, output="sos"); aa = butter(8, 17000, fs=hi, output="sos")
+    def circuit(u): u = np.tanh(2 * u) / 2; return u + 0.5 * sosfilt(sh, u)
+    def via_converters(x):
+        u = np.zeros(len(x) * SN.UP); u[::SN.UP] = x * SN.UP; u = sosfilt(aa, u); return sosfilt(aa, circuit(u))[::SN.UP]
+    class Mock:
+        def __init__(s): s.s = {"knobs": ["g"], "gain_knobs": ["g"], "base": {"g": 5}, "fixed": {}}
+        def render(s, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            x = np.asarray(x, float); y = circuit(x) if sr == hi else via_converters(x); return np.stack([y, y], 1) if keep_channels else y
+    def fake_render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=0):   # ngspice's stand-in: the circuit at UP x fs on its own input
+        return SN.engine_output(circuit(SN.engine_input(x, fs)), len(x))
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    old = (SN.render, globals()["amp32"]); SN.render = fake_render; globals()["amp32"] = lambda a: None; rows = {}
+    try:
+        for kind, eng in (("hanwell", {}), ("uh20", {})):
+            m = Mock(); m.s["spice_null"] = {"kind": kind, "max_band_db": -30.0, "signals": [{"multitone": True, "seconds": 0.5, "hi_hz": 16000}], "engine": eng}; Rp = Report()
+            with contextlib.redirect_stdout(io.StringIO()): t_spice_null(m, Rp, Pool(), False)
+            rows[kind] = [r for r in Rp.rows if r["test"] == "spice_null"]
+    finally: SN.render, globals()["amp32"] = old
+    h = next((r for r in rows["hanwell"] if r["case"].startswith("base")), None)
+    wv = re.search(r"worst judged third octave ([-+0-9.]+) dB", h["detail"]) if h else None; dv = re.search(r"through its converters: worst ([-+0-9.]+) dB", h["detail"]) if h else None
+    w, d = (float(wv.group(1)) if wv else 0.0), (float(dv.group(1)) if dv else -999.0)
+    chk("circuit to circuit: the OS-1 engine against the netlist", h is not None and h["status"] == "PASS" and w < -60, (h["status"] + f": worst {w:+.1f} dB") if h else "no row")
+    chk("the converter path (the old comparison) is the diagnostic, and would fail", d > -30, f"through the converters: worst {d:+.1f} dB (limit -30)")
+    u = rows["uh20"]
+    chk("no OS-1 route: FAIL, never a comparison through converters", len(u) == 1 and u[0]["status"] == "FAIL" and "OS" in u[0]["case"], (u[0]["status"] + ": " + u[0]["detail"][:140]) if u else "no row")
+    return fails
+
+def switch_in_real_selftest(verbose=True):
+    """(2026-12-01, the lead's ruling) switch_in on the real DIs, and switch_dead. Mocks with a Drive switch at 0.1 whose travel
+    tilts the top end (a 2 kHz high-pass blended in by drive / 10):
+    (a) "jump": past the switch, +2.8 dB of gain where the input's 100 ms level is under -24 dBFS, fading to none at -20 (Clay's
+        DIs play there, the synthetic DI's loud envelope mostly above): on the real DIs the switch reads about +2 LU and FAILs,
+        while the synthetic DI's top-15-dB envelope moves well under 0.5 dB (the old rule's measure: it passed);
+    (b) "clean": no jump: switch_in PASSes and the stretch 0.1 -> 2.6 moves (switch_dead PASS);
+    (c) "dead": no jump, the tilt starts only at drive 4: switch_dead FAILs;
+    (d) a switches entry fx 0 -> 0.06 joins switch_in automatically. Returns the number of failures."""
+    import io, contextlib
+    from scipy.signal import lfilter, butter, sosfilt
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    if not switch_in_dis(type("A", (), {"s": {}})(), 6.0)[0]:
+        if verbose: print("  SKIP  switch_in on the real DIs: no real DI here")
+        return 0
+    hp = butter(1, 2000, "hp", fs=SR, output="sos"); al = np.exp(-1 / (0.1 * SR))
+    class Mock:
+        def __init__(s, kind):
+            s.kind = kind; s.s = {"knobs": ["drive", "fx"], "gain_knobs": ["drive"], "base": {"drive": 0, "fx": 0}, "fixed": {}, "contexts": [{"name": "ctx", "knobs": {}}],
+                                  "switch_in": {"drive": {"at": 0.1, "min_level_db": -0.5, "max_level_db": 0.5}}, "switches": [{"knob": "fx", "from": 0, "to": 0.06}], "switch_in_seconds": 8}
+        def render(s, x, kn, cab=True, sr=SR, **a):
+            x = np.asarray(x, float); d = dict(s.s["base"], **kn)["drive"]
+            t = (max(d - 4, 0) / 6) if s.kind == "dead" else d / 10
+            y = x + t * sosfilt(hp, x)
+            if s.kind == "jump" and d >= 0.1:
+                e = 10 * np.log10(lfilter([1 - al], [1, -al], x ** 2) + 1e-20); y = y * 10 ** (2.8 * np.clip((-20 - e) / 4, 0, 1) / 20)
+            return np.tanh(y)
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    out = {}
+    di = guitar_di()
+    for kind in ("jump", "clean", "dead"):
+        Rp = Report()
+        with contextlib.redirect_stdout(io.StringIO()): t_switch_in(Mock(kind), Rp, Pool(), True, di)
+        out[kind] = Rp.rows
+    def row(kind, test, start): return next((r for r in out[kind] if r["test"] == test and r["case"].startswith(start)), None)
+    j = row("jump", "switch_in", "drive 0 -> 0.1"); m = Mock("jump"); c = di[:int(9 * SR)]
+    env = loud_level(m.render(c, {"drive": 0.1})) - loud_level(m.render(c, {"drive": 0}))
+    chk("a +2 LU jump on music, not on the synthetic envelope: FAIL", j is not None and j["status"] == "FAIL" and "real DIs" in j["detail"] and abs(env) < 0.5,
+        f"synthetic top-15-dB envelope {env:+.2f} dB (the old measure, limit 0.5); " + ((j["status"] + ": " + j["detail"][:230]) if j else "no row"))
+    c_ = row("clean", "switch_in", "drive 0 -> 0.1"); cd = row("clean", "switch_dead", "drive 0.1 -> 2.6")
+    chk("no jump, a moving stretch: PASS", c_ is not None and c_["status"] == "PASS" and cd is not None and cd["status"] == "PASS", ((c_["detail"][:120] + " | " + cd["detail"]) if c_ and cd else "no row"))
+    dd = row("dead", "switch_dead", "drive 0.1 -> 2.6")
+    chk("a dead stretch after the switch: FAIL", dd is not None and dd["status"] == "FAIL", (dd["status"] + ": " + dd["detail"]) if dd else "no row")
+    fx = row("clean", "switch_in", "fx 0 -> 0.06")
+    chk("a switched knob named in switches joins switch_in", fx is not None and "[auto" in fx["case"], fx["case"] if fx else "no row")
     return fails
 
 def alias_music_mute_selftest(verbose=True):
@@ -4188,7 +4390,8 @@ def spice_signals(sp, fs):
     out = []
     for s in sigs:
         if s.get("multitone"):
-            out.append((f"multitone 80 Hz-8 kHz, {s.get('rms_dbfs', -26.0):g} dBFS rms", spice_multitone(fs, s.get("seconds", 1.0), s.get("rms_dbfs", -26.0))))
+            hz = float(s.get("hi_hz", 8000.0))   # (2026-12-01) the top tone (default 8 kHz)
+            out.append((f"multitone 80 Hz-{hz / 1000:g} kHz, {s.get('rms_dbfs', -26.0):g} dBFS rms", spice_multitone(fs, s.get("seconds", 1.0), s.get("rms_dbfs", -26.0), hi=hz)))
         else:
             d, f0 = sf.read(os.path.expanduser(s["di"]), dtype="float64"); d = d if d.ndim == 1 else d[:, 0]
             if f0 != fs: raise ValueError(f"{s['di']}: {f0} Hz, expected {fs}")
@@ -4196,8 +4399,10 @@ def spice_signals(sp, fs):
     return out
 
 def t_spice_null(amp, R, pool, quick):
-    """(deep tier) the amp's own netlist, run by ngspice, against the 32x engine (the shipping one if there is no 32x build),
-    cab off. Spec spice_null: {kind: hanwell | uh20 | rindu, repo (default "."), settings [{name, knobs}] (default base),
+    """(deep tier) the amp's own netlist, run by ngspice, against the engine circuit to circuit (2026-12-01): the engine at
+    spice_null.UP x the host rate with its oversampling factor 1, fed the samples ngspice integrates (spice_null.OS1 per kind;
+    spec engine {cli, rate} for a build with the factor fixed at 1), so neither side has converters; the 32x engine through its
+    converters is each row's diagnostic. Cab off. Spec spice_null: {kind: hanwell | uh20 | rindu, repo (default "."), settings [{name, knobs}] (default base),
     signals (default: the puzzle lead's DI from 18 s, 1 s, and a 1 s guitar-level multitone, flat in third octaves 80 Hz -
     8 kHz; see spice_signals), dt_us (1.3: 768 kHz, twice the engines' 8x rate), max_band_db}. Per signal and setting: the
     least-squares gain and the best alignment (to a twentieth of a sample, within +/-64), the residual in all; and per third
@@ -4217,11 +4422,21 @@ def t_spice_null(amp, R, pool, quick):
         import spice_null as SN
     except ImportError:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import spice_null as SN
-    a32 = amp32(amp) or amp; which = "32x" if a32 is not amp else "shipping (no 32x build)"; fs = SR
+    a32 = amp32(amp) or amp; which32 = "32x" if a32 is not amp else "shipping (no 32x build)"; fs = SR
+    # (2026-12-01, the lead's ruling) circuit to circuit: the engine at SN.UP x the host rate with OS 1, fed the samples ngspice
+    # gets (spice_null.OS1 says per kind how the converters are bypassed; spec engine {cli, rate} overrides). The old comparison
+    # (the 32x build at the host rate, through its converters) stays as a diagnostic in each row.
+    eng = sp.get("engine", {}); erate = int(eng.get("rate", SN.UP * fs))
+    if eng.get("cli"): e1 = Amp(amp.s, eng["cli"]); how = f"{eng['cli']} (spec engine.cli, OS 1)"
+    elif SN.OS1.get(sp["kind"]) or eng.get("shipping_os1"): e1 = amp; how = SN.OS1.get(sp["kind"]) or "the shipping build (spec engine.shipping_os1)"
+    else:
+        R.check("spice_null", "engine with OS 1", False, f"{sp['kind']}: no engine build with its oversampling fixed at 1 (spec spice_null.engine.cli; for the UH-20 a build with -DUH20_OS=1): the netlist has no converters, so the engine is compared without them, never through them"); return
+    if eng.get("cli") and not os.path.exists(e1.cli):
+        R.check("spice_null", "engine with OS 1", False, f"spec engine.cli {eng['cli']} does not exist: build it (OS fixed at 1)"); return
     sigs = spice_signals(sp, fs)
     sets = [(c["name"], c["knobs"]) for c in sp.get("settings", [{"name": "base", "knobs": {}}])]
     lim = sp.get("max_band_db")
-    print(f"spice_null: {sp['kind']} netlist in ngspice (step {sp.get('dt_us', 1.3)} us) on {len(sigs)} signals x {len(sets)} settings, against the {which} engine, cab off")
+    print(f"spice_null: {sp['kind']} netlist in ngspice (step {sp.get('dt_us', 1.3)} us) on {len(sigs)} signals x {len(sets)} settings, against the engine at {erate / 1000:g} kHz with OS 1 ({how}), the same input; diagnostic: the {which32} engine at {fs / 1000:g} kHz, cab off")
     jobs = [(si, c) for si in range(len(sigs)) for c in sets]; misses = []
     def run(j):
         si, (n, kn) = j; x = sigs[si][1]; full = {**amp.s.get("fixed", {}), **amp.s["base"], **kn}
@@ -4234,12 +4449,35 @@ def t_spice_null(amp, R, pool, quick):
             ys = SN.render(sp["kind"], sp.get("repo", "."), full, x, fs, sp.get("dt_us", 1.3))
         except Exception as e:   # a netlist that does not generate or run is a FAIL, not a crash
             return j, f"{type(e).__name__}: {str(e).strip().splitlines()[-1] if str(e).strip() else ''}"[:400], None
-        ye = a32.render(x * w5, kn, cab=False, sr=fs, keep_channels=True)[:, 0]
-        return j, ys, ye
-    for (si, (n, kn)), ys, ye in pool.map(run, jobs):
+        ye = SN.engine_output(e1.render(SN.engine_input(x, fs), kn, cab=False, sr=erate, keep_channels=True)[:, 0], len(x)) if erate == SN.UP * fs else None
+        if ye is None: raise ValueError(f"spice_null engine rate {erate} must be {SN.UP} x {fs} (the rate ngspice's input is given at)")
+        yo = a32.render(x * w5, kn, cab=False, sr=fs, keep_channels=True)[:, 0]   # (diagnostic: through the converters)
+        return j, ys, (ye, yo)
+    for (si, (n, kn)), ys, eo in pool.map(run, jobs):
         nm = f"{n}, {sigs[si][0]}"
-        if ye is None: R.check("spice_null", nm, False, f"the netlist did not run: {ys}"); continue
+        if eo is None: R.check("spice_null", nm, False, f"the netlist did not run: {ys}"); continue
+        ye, yo = eo
         if not (np.all(np.isfinite(ys)) and np.all(np.isfinite(ye))): R.check("spice_null", nm, False, "NaN/Inf"); continue
+        res = spice_bands(ys, ye, fs); old = spice_bands(ys, yo, fs) if np.all(np.isfinite(yo)) else None
+        cs, lv, nl, bl, e, dlt, g = res
+        live = np.isfinite(nl) & (bl > bl.max() - SPICE_LIVE_DB) & (cs <= SPICE_TOP_HZ)
+        wi = int(np.nanargmax(np.where(live, nl, np.nan))); worst = nl[wi]
+        ow = float(np.nanmax(np.where(live, old[2], np.nan))) if old is not None else float("nan")
+        ok = lim is not None and worst <= lim
+        hot = sp_hot(amp, kn); tgt = SPICE_TARGET_DB["hot" if hot else "clean"]
+        miss = [(c_, v) for c_, v, k_ in zip(cs, nl, live) if k_ and v > tgt]
+        misses.append((n, sigs[si][0], "hot" if hot else "clean/moderate", tgt, miss))
+        R.check("spice_null", nm, ok, f"worst judged third octave {worst:+.1f} dB at {cs[wi]:.0f} Hz after its own gain/phase/delay ({int(live.sum())} bands within {SPICE_LIVE_DB:g} dB of the loudest)"
+                + (f", limit {lim:+.1f} dB" if lim is not None else ", reported: no max_band_db in the spec")
+                + f"; residual {10 * np.log10(e):.1f} dB in all (engine x {g:.4g}, delay {-dlt:+.2f} samples); by judged band (level difference / residual): "
+                + ", ".join(f"{c_:.0f} {l_:+.1f}/{v:+.0f}" for c_, l_, v, k_ in zip(cs, lv, nl, live) if k_)
+                + f"; diagnostic, the {which32} engine through its converters: worst {ow:+.1f} dB", warn_only=lim is None)
+    if misses: _spice_targets(R, misses)
+
+def spice_bands(ys, ye, fs):
+    """the netlist output ys against an engine output ye (host rate): (third-octave centres, level difference, residual after each
+    band's own gain/phase/delay, the netlist's band levels, the broadband residual ratio, the delay, the gain)"""
+    if True:
         skip = int(SPICE_PREROLL_S * fs); a, b = ys[skip:] - ys[skip:].mean(), ye[skip:] - ye[skip:].mean()
         L = 1 << int(np.ceil(np.log2(2 * len(a)))); A = np.fft.rfft(a, L); B = np.fft.rfft(b, L); w = np.fft.rfftfreq(L) * 2 * np.pi
         xc = np.fft.irfft(B * np.conj(A), L); lags = np.r_[0:65, -64:0]; k = lags[np.argmax(np.abs(xc[lags]))]
@@ -4262,17 +4500,8 @@ def t_spice_null(amp, R, pool, quick):
                 Bs = Bb * np.exp(1j * wb * (dlt + dd)); H = np.sum(np.conj(Bs) * Ab) / np.sum(np.abs(Bs) ** 2)
                 bestb = min(bestb, np.sum(np.abs(Ab - H * Bs) ** 2) / pa)
             nl.append(10 * np.log10(bestb + 1e-30))
-        lv, nl, bl = np.array(lv), np.array(nl), np.array(bl); live = np.isfinite(nl) & (bl > bl.max() - SPICE_LIVE_DB) & (cs <= SPICE_TOP_HZ)
-        wi = int(np.nanargmax(np.where(live, nl, np.nan))); worst = nl[wi]
-        ok = lim is not None and worst <= lim
-        hot = sp_hot(amp, kn); tgt = SPICE_TARGET_DB["hot" if hot else "clean"]
-        miss = [(c_, v) for c_, v, k_ in zip(cs, nl, live) if k_ and v > tgt]
-        misses.append((n, sigs[si][0], "hot" if hot else "clean/moderate", tgt, miss))
-        R.check("spice_null", nm, ok, f"worst judged third octave {worst:+.1f} dB at {cs[wi]:.0f} Hz after its own gain/phase/delay ({int(live.sum())} bands within {SPICE_LIVE_DB:g} dB of the loudest)"
-                + (f", limit {lim:+.1f} dB" if lim is not None else ", reported: no max_band_db in the spec")
-                + f"; residual {10 * np.log10(e):.1f} dB in all (engine x {g:.4g}, delay {-dlt:+.2f} samples); by judged band (level difference / residual): "
-                + ", ".join(f"{c_:.0f} {l_:+.1f}/{v:+.0f}" for c_, l_, v, k_ in zip(cs, lv, nl, live) if k_), warn_only=lim is None)
-    if misses: _spice_targets(R, misses)
+        lv, nl, bl = np.array(lv), np.array(nl), np.array(bl)
+        return cs, lv, nl, bl, e, dlt, g
 
 def sp_hot(amp, kn):
     """a hot setting for the spice target: any gain knob (or hot_context knob) at 8 or more in the setting (with base)"""
@@ -4606,7 +4835,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:
