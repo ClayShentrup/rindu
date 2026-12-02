@@ -18,27 +18,34 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 10
         with:
           submodules: recursive
       - name: Configure (macOS, universal)
+        timeout-minutes: 20
         if: runner.os == 'macOS'
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
       - name: Configure (Windows)
+        timeout-minutes: 20
         if: runner.os == 'Windows'
         run: cmake -S . -B build
       - name: Build
+        timeout-minutes: 90
         run: cmake --build build --config Release --parallel 4 --target Rindu_All Rindu_CLAP
       - name: Tests
+        timeout-minutes: 45
         run: |
           cmake --build build --config Release --target rindu_tests rindu_tests_reference
           ctest --test-dir build -C Release --output-on-failure
       - name: pluginval (strictness 10, every host rate 44.1-192 kHz, block sizes 32-1024; state save and restore)
+        timeout-minutes: 60
         if: runner.os == 'macOS'
         run: |
           curl -sL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
           unzip -q pluginval.zip
           pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --sample-rates 44100,48000,88200,96000,176400,192000 --block-sizes 32,64,128,256,512,1024 --validate-in-process --validate build/Rindu_artefacts/Release/VST3/Rindu.vst3
       - name: pluginval (Windows, strictness 10)
+        timeout-minutes: 60
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -51,12 +58,14 @@ jobs:
           Write-Host "pluginval exit code $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Sanity suite, CI smoke tier (stability, NaN recovery, random settings, every rate and block size, clicks, switches, presets, mono, speaker DC)
+        timeout-minutes: 90
         if: runner.os == 'macOS'
         run: |
           cmake --build build --config Release --target rindu_cli rindu_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
           python3 tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli --tier ci --ci --jobs 3 --json sanity.json
       - name: Reference set (tone, loudness, masked aliasing and PEAQ against the 32x reference engine; touch and sweep)
+        timeout-minutes: 90
         if: runner.os == 'macOS'
         run: |
           cmake --build build --config Release --target rindu_cli rindu_cli_ref32
@@ -64,6 +73,7 @@ jobs:
           python3 tools/reference_check.py --cli build/rindu_cli_ref32 --tight --no-sanity
           python3 tools/reference_check.py --cli build/rindu_cli --ref-cli build/rindu_cli_ref32 --quick
       - name: Sample files (format, channels, loudness, true peak, holes, length)
+        timeout-minutes: 20
         if: runner.os == 'macOS'
         run: |
           command -v ffmpeg >/dev/null || brew install ffmpeg
@@ -72,6 +82,7 @@ jobs:
           cmake --build build --config Release --target rindu_cli
           python3 tools/render_samples.py --check-labels
       - name: Browser engine (the committed WebAssembly matches the source and the native renderer)
+        timeout-minutes: 30
         if: runner.os == 'macOS'
         run: |
           tools/build_web.sh --check
@@ -83,19 +94,23 @@ jobs:
           node tools/web_parity.mjs --cli build/rindu_cli --wasm docs/play/rindu.wasm --in parity_in.wav
           node tools/web_parity.mjs --cli build/rindu_cli_nofma --wasm docs/play/rindu.wasm --in parity_in.wav --limit -135
       - name: Browser player's audio thread (knob changes reach the engine within 100 ms; buffered playback is exact)
+        timeout-minutes: 20
         if: runner.os == 'macOS'
         run: node tools/worklet_test.mjs --wasm docs/play/rindu.wasm
       - uses: mymindstorm/setup-emsdk@v14
+        timeout-minutes: 20
         if: runner.os == 'macOS'
         with:
           version: 7.0.1
       - name: Browser engine (a fresh build from the source matches the native renderer too)
+        timeout-minutes: 40
         if: runner.os == 'macOS'
         run: |
           OUT=fresh.wasm tools/build_web.sh
           node tools/web_parity.mjs --cli build/rindu_cli_nofma --wasm fresh.wasm --in parity_in.wav --limit -135
           if cmp -s fresh.wasm docs/play/rindu.wasm; then echo "fresh build is byte-identical to docs/play/rindu.wasm"; else echo "fresh build differs in bytes from docs/play/rindu.wasm (another compiler build); both pass parity"; fi
       - name: Package (macOS installer)
+        timeout-minutes: 20
         if: runner.os == 'macOS'
         run: |
           A="build/Rindu_artefacts/Release"
@@ -114,11 +129,15 @@ jobs:
           # on the disk (a build tree, the app, another format) instead of installing the AU in Components
           pkgbuild --analyze --root "$R" comp.plist
           n=$(/usr/libexec/PlistBuddy -c "Print" comp.plist | grep -c RootRelativeBundlePath)
-          for i in $(seq 0 $((n - 1))); do /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" comp.plist; done
+          test "$n" -eq 4 || { echo "FAIL pkgbuild --analyze found $n bundles, not 4"; exit 1; }
+          # (--analyze doesn't always write the key: delete it where it is, then add it false)
+          for i in $(seq 0 $((n - 1))); do /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" comp.plist 2>/dev/null || true; /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" comp.plist; done
+          test "$(/usr/libexec/PlistBuddy -c "Print" comp.plist | grep -c 'BundleIsRelocatable = false')" -eq 4 || { echo "FAIL not every bundle is BundleIsRelocatable false"; exit 1; }
           pkgbuild --root "$R" --component-plist comp.plist --install-location / --identifier com.rindu.amp.pkg --version "$V" dist/Rindu.pkg
           mkdir -p "dist/Rindu-macOS" && cp dist/Rindu.pkg "dist/Rindu-macOS/" && cp docs/INSTALL-macOS.txt "dist/Rindu-macOS/INSTALL.txt"
           cd dist && ditto -c -k --keepParent Rindu-macOS Rindu-macOS.zip
       - name: Install check (macOS, the pkg's payload, installed for real, auval on the AU, pluginval on the installed VST3)
+        timeout-minutes: 40
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
@@ -136,6 +155,7 @@ jobs:
           auval -v aufx Rndu Rndu
           pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --validate /Library/Audio/Plug-Ins/VST3/Rindu.vst3
       - name: Package (Windows installer)
+        timeout-minutes: 30
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -149,6 +169,7 @@ jobs:
           Copy-Item docs/INSTALL-Windows.txt dist/Rindu-Windows/INSTALL.txt
           Compress-Archive -Path dist/Rindu-Windows -DestinationPath dist/Rindu-Windows.zip
       - uses: actions/upload-artifact@v4
+        timeout-minutes: 15
         with:
           name: Rindu-${{ matrix.name }}
           path: |
@@ -164,10 +185,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
+        timeout-minutes: 15
         with:
           path: dist
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
+        timeout-minutes: 15
         with:
           files: |
             dist/Rindu.pkg
