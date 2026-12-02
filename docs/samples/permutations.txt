@@ -22,5 +22,5 @@
 22 Heavy crunch, fuzz - drive 6, fuzz 10 - no effects|volume=3 treble=5 bass=2 body=5 cut=2.7 master=7 glass=2 clip=0 drive=6 fuzz=10 level=5
 23 Edge of breakup, honey and fuzz - drive 6, fuzz 5, body 5 - chorus 3, echo 4 at 480 ms, age 6, reverb 5|volume=3 treble=5 bass=2 body=5 cut=2.7 master=7 glass=2 clip=0 drive=6 fuzz=5 level=5 chorus=3 rate=3 echo=4 time=480 repeats=5 age=6 reverb=5 decay=6
 24 Crunch, clip 0 - volume 9, treble 5, body 4, master 8, glass 1 - no effects|volume=9 treble=5 bass=2 body=4 cut=2 master=8 glass=1 clip=0|group=clip
-25 Crunch, clip 5 - volume 9, treble 5, body 4, master 8, glass 1 - no effects|volume=9 treble=5 bass=2 body=4 cut=2 master=8 glass=1 clip=5|group=clip
+25 Edge of breakup, clip 5 - volume 9, treble 5, body 4, master 8, glass 1 - no effects|volume=9 treble=5 bass=2 body=4 cut=2 master=8 glass=1 clip=5|group=clip
 26 Crunch, clip 10 - volume 9, treble 5, body 4, master 8, glass 1 - no effects|volume=9 treble=5 bass=2 body=4 cut=2 master=8 glass=1 clip=10|group=clip
