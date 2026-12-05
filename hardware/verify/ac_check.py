@@ -5,7 +5,7 @@ capacitances removed, to show what they do. Every band limit the netlist has mus
 the check. Usage: ac_check.py [knob=value ...]. SPDX-License-Identifier: AGPL-3.0-or-later"""
 import os, re, sys, subprocess, tempfile, numpy as np
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
-import verify_rindu as vr
+import verify_rindu as vr, fresh   # (fresh: the stale-binary guard)
 FR = np.array([1000, 2000, 5000, 8000, 10000, 12500, 16000, 20000, 25000, 31500, 40000])
 
 def spice(knobs, caps=True):
@@ -28,7 +28,7 @@ def engine(knobs):
     k = dict(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0); k.update(knobs)
     fs = 384000; n = 1 << 20; x = np.random.default_rng(5).normal(0, 1e-3, n)
     d = tempfile.mkdtemp(); x.astype(np.float64).tofile(os.path.join(d, "in.f64"))
-    subprocess.run([os.path.join(H, "plugin_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(k[a]) for a in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag")], check=True)
+    fresh.require(os.path.join(H, "plugin_nodes")); subprocess.run([os.path.join(H, "plugin_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(k[a]) for a in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag")], check=True)
     y = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 11)[:, 8]
     seg = 1 << 14; win = np.hanning(seg); X = Y = 0
     for i in range(seg, n - seg, seg // 2):   # (the first segment skipped: the start-up)
@@ -37,6 +37,7 @@ def engine(knobs):
     return np.interp(FR, fr, g) - np.interp(1000, fr, g)
 
 if __name__ == "__main__":
+    fresh.require(os.path.join(H, "plugin_nodes"))   # (before ngspice runs: a stale engine FAILs, it is never measured)
     knobs = {a: float(b) for a, b in (x.split("=") for x in sys.argv[1:])}
     s, s0, e = spice(knobs), spice(knobs, caps=False), engine(knobs)
     print("speaker re 1 kHz, small signal " + (" ".join(f"{a}={b:g}" for a, b in knobs.items()) or "(base)"))

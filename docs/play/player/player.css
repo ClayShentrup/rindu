@@ -18,6 +18,8 @@
 .amp-player .toggle:hover{border-color:rgba(230,216,184,.45)}
 .amp-player .toggle .dot{width:6px;height:6px;border-radius:50%;background:var(--steel);flex:none}
 .amp-player .toggle.on{color:var(--ink);border-color:rgba(230,216,184,.75);background:rgba(230,216,184,.10)}
+.amp-player .toggle.choice select{appearance:none;-webkit-appearance:none;background:transparent;border:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;padding:0 4px 0 0}
+.amp-player .toggle.choice select option{background:var(--black);color:var(--ink)}
 .amp-player .toggle.on .dot{background:var(--glow);box-shadow:0 0 8px 2px rgba(255,179,71,.55)}
 .amp-player .toggle:focus-visible,.amp-player .knob-face:focus-visible,.amp-player .btn:focus-visible,.amp-player select:focus-visible,.amp-player input:focus-visible{outline:1px solid var(--glow);outline-offset:3px}
 .amp-player .rows{display:flex;flex-direction:column;gap:6px;margin-top:16px}

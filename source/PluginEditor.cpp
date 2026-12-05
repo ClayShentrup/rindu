@@ -68,7 +68,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     help = kIdleHelp;
     struct Def { const char* id; const char* label; int row, col; const char* help; };
     const Def defs[] = {
-        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 6 its edges start to tear, and it still cleans up when you play softly."},
+        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Up to about 4.6 it rings clean even when you dig in; past 5.5 its edges start to tear, and it still cleans up when you play softly."},
         {"treble", "treble", 0, 1, "Treble: the top of the Top Boost tone stack. Treble and bass lean on each other, so move them slowly."},
         {"bass", "bass", 0, 2, "Bass: the low end of the stack. High bass with high volume blooms into a soft growl."},
         {"body", "body", 0, 3, "Body: the tone stack's mid resistor, made variable. Low = the scooped chime of a Top Boost (about 3 is the classic); up = fuller, flatter, thicker mids, the warm British clean."},
@@ -105,6 +105,14 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         if (auto* prm = apvts.getParameter(d.id)) k.s->setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
         knobs.push_back(std::move(k));
     }
+    cab = std::make_unique<Selector>(juce::StringArray{"Line", "Cab", "Mic (classic)", "Mic (SM57)"});
+    cab->index = [this] { return juce::jlimit(0, 3, (int)std::lround(apvts.getRawParameterValue("cabmode")->load())); };
+    cab->onPick = [this](int i) { if (auto* prm = apvts.getParameter("cabmode")) { prm->beginChangeGesture(); prm->setValueNotifyingHost(prm->convertTo0to1((float)i)); prm->endChangeGesture(); } };
+    cab->help = "Speaker out: Line is the speaker terminals, for your own cabinet IR (the speaker still loads the power stage, so the feel and Glass stay). Cab estimates the cabinet heard from in front, no mic. Mic (classic) is the original sound. Mic (SM57) is Cab with a modelled SM57 on the cone. The chorus, echo and reverb come after it, so an IR after Rindu filters them too.";
+    cab->setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    cab->addMouseListener(this, false);
+    addAndMakeVisible(*cab);
+    apvts.addParameterListener("cabmode", this);
     buildArt();
     setSize(W, H);
     handleAsyncUpdate();
@@ -112,10 +120,33 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
 }
 
 Panel::~Panel() {
+    apvts.removeParameterListener("cabmode", this);
     for (auto& k : knobs) k.s->setLookAndFeel(nullptr);
 }
 
 void Panel::handleAsyncUpdate() { repaint(); }
+
+void Selector::paint(juce::Graphics& g) {
+    const bool hover = isMouseOver(); const int i = index ? index() : 2;
+    auto b = getLocalBounds().toFloat().reduced(1);
+    g.setColour(kGold.withAlpha(0.10f)); g.fillRoundedRectangle(b, b.getHeight() / 2);
+    g.setColour(kGold.withAlpha(hover ? 0.85f : 0.6f)); g.drawRoundedRectangle(b, b.getHeight() / 2, 1.f);
+    const float dx = b.getX() + 12, dy = b.getCentreY();
+    juce::ColourGradient glow(kGoldHi.withAlpha(0.55f), dx, dy, kGoldHi.withAlpha(0.f), dx + 9, dy, true); g.setGradientFill(glow); g.fillEllipse(dx - 9, dy - 9, 18, 18);
+    g.setColour(kGoldHi); g.fillEllipse(dx - 3, dy - 3, 6, 6);
+    g.setFont(sans(10.5f, true));
+    spaced(g, kIvory.withAlpha(0.9f), names[i].toUpperCase(), b.withTrimmedLeft(22).withTrimmedRight(16), juce::Justification::left, 2.0f);
+    juce::Path caret; const float cx = b.getRight() - 12, cy = dy; caret.addTriangle(cx - 3.5f, cy - 2, cx + 3.5f, cy - 2, cx, cy + 2.5f);
+    g.setColour(kGold.withAlpha(hover ? 0.9f : 0.6f)); g.fillPath(caret);
+}
+void Selector::mouseUp(const juce::MouseEvent& e) {
+    if (!e.mouseWasClicked()) return;
+    juce::PopupMenu m; const int cur = index ? index() : 2;
+    m.addSectionHeader("Speaker out");
+    for (int i = 0; i < names.size(); ++i) m.addItem(i + 1, names[i], true, i == cur);
+    juce::Component::SafePointer<Selector> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [self](int r) { if (self != nullptr && r > 0 && self->onPick) { self->onPick(r - 1); self->repaint(); } });
+}
 
 void Panel::timerCallback() {
     if (still) return;
@@ -138,6 +169,7 @@ void Panel::resized() {
         const auto c = knobCentre(k.row, k.col); const int d = knobSize(k.row);
         k.s->setBounds(c.x - d / 2, c.y - d / 2, d, d);
     }
+    if (cab) cab->setBounds(W - 50 - 150, 180, 150, 22);   // at the end of the amp's rule
 }
 
 // the ground, and the mend: a few cracks crossing the lacquer, seeded so the panel is always the same panel
@@ -217,13 +249,13 @@ void Panel::paint(juce::Graphics& g) {
     spaced(g, kMist, "THREE LOVES, ONE AMP", juce::Rectangle<float>(50, 104, 400, 16), juce::Justification::left, 2.6f);
 
     // section marks
-    auto mark = [&](const juce::String& s, float y) {
+    auto mark = [&](const juce::String& s, float y, float end) {
         g.setFont(sans(11.f, true));
         spaced(g, kGold.withAlpha(0.9f), s, juce::Rectangle<float>(50, y, 300, 14), juce::Justification::left, 3.4f);
-        g.setColour(kGold.withAlpha(0.28f)); g.drawHorizontalLine((int)y + 7, 168.f, (float)W - 50);
+        g.setColour(kGold.withAlpha(0.28f)); g.drawHorizontalLine((int)y + 7, 168.f, end);
     };
-    mark("THE AMP", 184);
-    mark("THE AIR", 364);
+    mark("THE AMP", 184, cab ? (float)cab->getX() - 12 : (float)W - 50);   // (the rule stops short of the output switch)
+    mark("THE AIR", 364, (float)W - 50);
     {   // the pedal, in the header's right side
         g.setFont(sans(11.f, true));
         spaced(g, kGold.withAlpha(0.9f), "THE PEDAL", juce::Rectangle<float>(600, 22, 300, 14), juce::Justification::left, 3.4f);
@@ -264,10 +296,11 @@ void Panel::paint(juce::Graphics& g) {
 
 void Panel::mouseEnter(const juce::MouseEvent& e) {
     for (auto& k : knobs) if (e.eventComponent == k.s.get()) { help = k.help; repaint(0, kBand, W, H - kBand); return; }
+    if (cab && e.eventComponent == cab.get()) { help = cab->help; cab->repaint(); repaint(0, kBand, W, H - kBand); return; }
     if (auto* c = dynamic_cast<juce::SettableTooltipClient*>(e.eventComponent)) { help = c->getTooltip(); }
     repaint(0, kBand, W, H - kBand);
 }
-void Panel::mouseExit(const juce::MouseEvent&) { help = kIdleHelp; repaint(0, kBand, W, H - kBand); }
+void Panel::mouseExit(const juce::MouseEvent& e) { if (cab && e.eventComponent == cab.get()) cab->repaint(); help = kIdleHelp; repaint(0, kBand, W, H - kBand); }
 
 } // namespace kui
 

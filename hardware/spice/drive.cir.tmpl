@@ -37,10 +37,10 @@ XJFB vdd db fb J201MX
 RFB fb 0 10k
 RLO fb lo {820+__RLO2__}
 CLO lo 0 4.7n
-* fuzz (2.2 voicing, Royal Jelly-style: the same at every Drive): its own first stage from the input follower, 1u -> 82k / 18k ->
+* fuzz (2.2 voicing, Royal Jelly-style): its own first stage from the input follower, 1u -> 82k / (11k + Drive's third gang, 8k lin) ->
 * 10k -> 1n -> gate (1M) -> J201 15k / 470R -> follower; a TL072 inverter (ideal, AC-coupled 1u / 100k) -> 10k -> 1n -> gate F (1M)
 * -> J201, 33k drain, source grounded -> follower -> 10k + 6.8n; the output's TL072 inverting makeup (x4 at Drive 6, a Drive gang) is in
-* EOUT; the divider's bottom is 18k + Drive's third gang (22k lin)
+* EOUT (2.2, review: re-staged after Level, below; the fuzz's TL072 inverts back at unity)
 CFD s0 ftop 1u
 RFD1 ftop fw 82k
 RFD2 fw 0 __RFD2__
@@ -80,7 +80,10 @@ RDF2 lfd 0 100k
 ESB lsb 0 lod 0 1
 RSH lsb lps 10k
 CSH lps 0 680n
-EOUT out 0 VALUE={__LEVEL__*((1-__BLEND__)*__KOD__*(V(lod)+__KSH__*V(lps))-__BLEND__*__KFZ__*V(lfd))}
+* (2.2, review) re-staged: a Drive gang divides the overdrive's side by KFZ ahead of its summer, the blend and Level pots, then the
+* output stage's gain KFZ: a TL072 on the pedal's 18 V (a charge pump from 9 V), its +/-8 V swing rounded within 20 mV
+.func pswing(u) {u - 0.02*ln(1+exp((u-8)/0.02)) + 0.02*ln(1+exp((-u-8)/0.02))}
+EOUT out 0 VALUE={pswing(__KFZ__*__LEVEL__*((1-__BLEND__)*__KOD__*(V(lod)+__KSH__*V(lps))/__KFZ__-__BLEND__*V(lfd)))}
 .options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control

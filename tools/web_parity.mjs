@@ -75,6 +75,8 @@ let metaBad = 0;
   const defs = {};
   for (const m of src.matchAll(/knob\("(\w+)",\s*"[^"]*",\s*([-\d.]+)f\)/g)) defs[m[1]] = Number(m[2]);
   for (const m of src.matchAll(/ParameterID\{"(\w+)", 1\}, "[^"]*", NormalisableRange<float>\(([-\d.]+)f, ([-\d.]+)f[^)]*\), ([-\d.]+)f\)/g)) defs[m[1]] = Number(m[4]);
+  for (const m of src.matchAll(/AudioParameterBool>\(ParameterID\{"(\w+)", 1\}, "[^"]*", (true|false)\)/g)) defs[m[1]] = m[2] === 'true' ? 1 : 0;
+  for (const m of src.matchAll(/AudioParameterChoice>\(ParameterID\{"(\w+)", 1\}, "[^"]*", StringArray\{[^}]*\}, (\d+)\)/g)) defs[m[1]] = Number(m[2]);   // (2.2.0: "Speaker out")
   for (const [k, v] of Object.entries(defs)) {
     const p = amp.params.find(q => q.key === k);
     if (!p) { console.log(`FAIL defaults: the plug-in's ${k} is not in docs/play/amp.js`); metaBad++; }

@@ -15,6 +15,19 @@ public:
     void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
 };
 
+// (2.2.0) "Speaker out", the output switch: a small lit pill at the end of the amp's rule naming the position; a click opens
+// the four positions
+class Selector : public juce::Component {
+public:
+    explicit Selector(juce::StringArray positions) : names(std::move(positions)) {}
+    std::function<int()> index;
+    std::function<void(int)> onPick;
+    juce::String help;
+    void paint(juce::Graphics&) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+    juce::StringArray names;
+};
+
 class Panel : public juce::Component, private juce::AudioProcessorValueTreeState::Listener, private juce::AsyncUpdater, private juce::Timer {
 public:
     Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* level);
@@ -32,6 +45,7 @@ private:
     KnobLook look;
     struct Knob { juce::String id, label, help; std::unique_ptr<juce::Slider> s; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> a; int row = 0, col = 0; };
     std::vector<Knob> knobs;
+    std::unique_ptr<Selector> cab;
     juce::String help;
     juce::Image ground, seamsDim, seamsGlow;
     double glow = 0, phase = 0; bool still = false;

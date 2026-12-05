@@ -199,6 +199,46 @@
         "volume": 7,
         "master": 9
       }
+    },
+    {
+      "name": "Speaker out: Line (2.2.0's output switch), crunch with the air",
+      "knobs": {
+        "cabmode": 0,
+        "volume": 6.4,
+        "treble": 3.6,
+        "body": 3,
+        "cut": 2.7,
+        "master": 8
+      }
+    },
+    {
+      "name": "Speaker out: Line, the pedal and Clip 10",
+      "knobs": {
+        "cabmode": 0,
+        "drive": 5,
+        "fuzz": 5,
+        "clip": 10,
+        "volume": 5
+      }
+    },
+    {
+      "name": "Speaker out: Cab, glass 9 with the air",
+      "knobs": {
+        "cabmode": 1,
+        "volume": 3.8,
+        "treble": 7.2,
+        "glass": 9
+      }
+    },
+    {
+      "name": "Speaker out: Mic (SM57), the pedal and Clip 10",
+      "knobs": {
+        "cabmode": 3,
+        "drive": 5,
+        "fuzz": 5,
+        "clip": 10,
+        "volume": 5
+      }
     }
   ]
 }

@@ -1,0 +1,1322 @@
+{
+ "ref": "88a805d",
+ "about": "the pre-taper knob numbers (each one its circuit position on 2.2's laws), the baseline of tools/check_knob_numbers.py",
+ "presets_h": {
+  "Kintsugi Station": {
+   "volume": "3",
+   "bass": "2",
+   "body": "3",
+   "sag": "0",
+   "drive": "0"
+  },
+  "Dimension Wash": {
+   "volume": "3",
+   "bass": "2",
+   "body": "3",
+   "sag": "0",
+   "drive": "0"
+  },
+  "Blue Cascade": {
+   "volume": "3",
+   "bass": "2",
+   "body": "3",
+   "sag": "0",
+   "drive": "0"
+  },
+  "Underwater Glass": {
+   "volume": "3.9",
+   "bass": "2",
+   "body": "6",
+   "sag": "0",
+   "drive": "0"
+  },
+  "Tape and Embers": {
+   "volume": "3.9",
+   "bass": "2.9",
+   "body": "7",
+   "sag": "2",
+   "drive": "3"
+  },
+  "Honey and Fuzz": {
+   "volume": "3",
+   "bass": "2",
+   "body": "5",
+   "sag": "0",
+   "drive": "5.6"
+  },
+  "Swell and Cathedral": {
+   "volume": "3.9",
+   "bass": "2",
+   "body": "6",
+   "sag": "0",
+   "drive": "0"
+  },
+  "Bare Chime": {
+   "volume": "2",
+   "bass": "2",
+   "body": "2",
+   "sag": "0",
+   "drive": "0"
+  }
+ },
+ "amp_js": {
+  "Kintsugi Station": {
+   "volume": "3",
+   "drive": "0",
+   "bass": "2",
+   "body": "3",
+   "sag": "0"
+  },
+  "Dimension Wash": {
+   "volume": "3",
+   "drive": "0",
+   "bass": "2",
+   "body": "3",
+   "sag": "0"
+  },
+  "Blue Cascade": {
+   "volume": "3",
+   "drive": "0",
+   "bass": "2",
+   "body": "3",
+   "sag": "0"
+  },
+  "Underwater Glass": {
+   "volume": "3.9",
+   "drive": "0",
+   "bass": "2",
+   "body": "6",
+   "sag": "0"
+  },
+  "Tape and Embers": {
+   "volume": "3.9",
+   "drive": "3",
+   "bass": "2.9",
+   "body": "7",
+   "sag": "2"
+  },
+  "Honey and Fuzz": {
+   "volume": "3",
+   "drive": "5.6",
+   "bass": "2",
+   "body": "5",
+   "sag": "0"
+  },
+  "Swell and Cathedral": {
+   "volume": "3.9",
+   "drive": "0",
+   "bass": "2",
+   "body": "6",
+   "sag": "0"
+  },
+  "Bare Chime": {
+   "volume": "2",
+   "drive": "0",
+   "bass": "2",
+   "body": "2",
+   "sag": "0"
+  }
+ },
+ "reference_check": {
+  "preset Kintsugi Station": {
+   "volume": "3",
+   "bass": "2",
+   "body": "3",
+   "sag": "0",
+   "drive": "0"
+  },
+  "preset Dimension Wash": {
+   "volume": "3",
+   "bass": "2",
+   "body": "3",
+   "sag": "0",
+   "drive": "0"
+  },
+  "preset Underwater Glass": {
+   "volume": "3.9",
+   "bass": "2",
+   "body": "6",
+   "sag": "0",
+   "drive": "0"
+  },
+  "preset Tape and Embers": {
+   "volume": "3.9",
+   "bass": "2.9",
+   "body": "7",
+   "sag": "2",
+   "drive": "3"
+  },
+  "preset Honey and Fuzz": {
+   "volume": "3",
+   "bass": "2",
+   "body": "5",
+   "sag": "0",
+   "drive": "5.6"
+  },
+  "preset Swell and Cathedral": {
+   "volume": "3.9",
+   "bass": "2",
+   "body": "6",
+   "sag": "0",
+   "drive": "0"
+  }
+ },
+ "samples": {
+  "01": {
+   "settings": {
+    "volume": "2",
+    "bass": "2",
+    "body": "2"
+   },
+   "name": "01 Clean, bare chime - volume 2, treble 5, bass 2, body 2, cut 1.1, glass 0 - no effects",
+   "named": {
+    "volume": "2",
+    "bass": "2",
+    "body": "2"
+   }
+  },
+  "02": {
+   "settings": {
+    "volume": "4",
+    "bass": "1.2",
+    "body": "7"
+   },
+   "name": "02 Clean, bright glass - volume 4, treble 7.2, bass 1.2, body 7, cut 0, master 5, glass 9 - no effects",
+   "named": {
+    "volume": "4",
+    "bass": "1.2",
+    "body": "7"
+   }
+  },
+  "03": {
+   "settings": {
+    "volume": "4",
+    "bass": "2.9",
+    "body": "9"
+   },
+   "name": "03 Clean, ember - volume 4, treble 3.6, bass 2.9, body 9, cut 2.7, master 9 - no effects",
+   "named": {
+    "volume": "4",
+    "bass": "2.9",
+    "body": "9"
+   }
+  },
+  "04": {
+   "settings": {
+    "volume": "4",
+    "bass": "2",
+    "body": "5"
+   },
+   "name": "04 Clean, clip 5 - volume 4, treble 5, body 5 - no effects",
+   "named": {
+    "volume": "4",
+    "body": "5"
+   }
+  },
+  "05": {
+   "settings": {
+    "volume": "6",
+    "bass": "2",
+    "body": "4"
+   },
+   "name": "05 Clean, chime pushed - volume 6, treble 5, body 4, master 8, glass 1 - no effects",
+   "named": {
+    "volume": "6",
+    "body": "4"
+   }
+  },
+  "06": {
+   "settings": {
+    "volume": "5",
+    "bass": "4.2",
+    "body": "9"
+   },
+   "name": "06 Edge of breakup, dark ember - volume 5, treble 1.9, bass 4.2, body 9, cut 5.8, master 9 - no effects",
+   "named": {
+    "volume": "5",
+    "bass": "4.2",
+    "body": "9"
+   }
+  },
+  "07": {
+   "settings": {
+    "volume": "7",
+    "bass": "2",
+    "body": "3",
+    "sag": "0"
+   },
+   "name": "07 Edge of breakup, torn chime, sag 0 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects",
+   "named": {
+    "volume": "7",
+    "body": "3"
+   }
+  },
+  "08": {
+   "settings": {
+    "volume": "7",
+    "bass": "2",
+    "body": "3",
+    "sag": "3"
+   },
+   "name": "08 Crunch, torn chime, sag 3 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects",
+   "named": {
+    "volume": "7",
+    "body": "3"
+   }
+  },
+  "09": {
+   "settings": {
+    "volume": "7",
+    "bass": "2",
+    "body": "3",
+    "sag": "6"
+   },
+   "name": "09 Crunch, torn chime, sag 6 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects",
+   "named": {
+    "volume": "7",
+    "body": "3"
+   }
+  },
+  "10": {
+   "settings": {
+    "volume": "7",
+    "bass": "2",
+    "body": "3",
+    "sag": "10"
+   },
+   "name": "10 Crunch, torn chime, sag 10 - volume 7, treble 3.6, body 3, cut 2.7, master 8 - no effects",
+   "named": {
+    "volume": "7",
+    "body": "3"
+   }
+  },
+  "11": {
+   "settings": {
+    "volume": "7",
+    "bass": "2.9",
+    "body": "9",
+    "sag": "0"
+   },
+   "name": "11 Crunch, ember pushed, sag 0 - volume 7, body 9, master 10 - no effects",
+   "named": {
+    "volume": "7",
+    "body": "9"
+   }
+  },
+  "12": {
+   "settings": {
+    "volume": "7",
+    "bass": "2.9",
+    "body": "9",
+    "sag": "5"
+   },
+   "name": "12 Crunch, ember pushed, sag 5 - volume 7, body 9, master 10 - no effects",
+   "named": {
+    "volume": "7",
+    "body": "9"
+   }
+  },
+  "13": {
+   "settings": {
+    "volume": "7",
+    "bass": "2.9",
+    "body": "9",
+    "sag": "10"
+   },
+   "name": "13 Crunch, ember pushed, sag 10 - volume 7, body 9, master 10 - no effects",
+   "named": {
+    "volume": "7",
+    "body": "9"
+   }
+  },
+  "14": {
+   "settings": {
+    "volume": "3",
+    "bass": "2",
+    "body": "3"
+   },
+   "name": "14 Clean, Kintsugi Station - the default - chorus 3, echo 3 at 380 ms, age 3, reverb 4",
+   "named": {}
+  },
+  "15": {
+   "settings": {
+    "volume": "3",
+    "bass": "2",
+    "body": "3"
+   },
+   "name": "15 Clean, Dimension wash - glass 3 - chorus 4 at rate 2, echo 2 at 420 ms, reverb 6, decay 7",
+   "named": {}
+  },
+  "16": {
+   "settings": {
+    "volume": "3",
+    "bass": "2",
+    "body": "3"
+   },
+   "name": "16 Clean, blue cascade - body 3 - chorus 5, feedback 2, echo 6 at 440 ms, repeats 6, age 2, reverb 6, decay 8, shimmer 2",
+   "named": {
+    "body": "3"
+   }
+  },
+  "17": {
+   "settings": {
+    "volume": "4",
+    "bass": "2",
+    "body": "6"
+   },
+   "name": "17 Clean, underwater glass - volume 4, body 6, master 6, glass 7 - chorus 8 at rate 2.5, feedback 6, echo 3 at 300 ms, reverb 4",
+   "named": {
+    "volume": "4",
+    "body": "6"
+   }
+  },
+  "18": {
+   "settings": {
+    "volume": "4",
+    "bass": "2.9",
+    "body": "5"
+   },
+   "name": "18 Clean, tape echoes - volume 4, body 5 - echo 6 at 360 ms, repeats 6, age 9, reverb 3",
+   "named": {
+    "volume": "4",
+    "body": "5"
+   }
+  },
+  "19": {
+   "settings": {
+    "volume": "4",
+    "bass": "2",
+    "body": "6"
+   },
+   "name": "19 Clean, swell and cathedral - volume 4, body 6, glass 6, clip 3 - swell 6, chorus 3, echo 5 at 520 ms, reverb 8, decay 9, shimmer 4",
+   "named": {
+    "volume": "4",
+    "body": "6"
+   }
+  },
+  "20": {
+   "settings": {
+    "volume": "3",
+    "drive": "8.5",
+    "bass": "2",
+    "body": "3"
+   },
+   "name": "20 Edge of breakup, overdrive - drive 8.5, level 6 - no effects",
+   "named": {
+    "drive": "8.5"
+   }
+  },
+  "21": {
+   "settings": {
+    "volume": "3",
+    "drive": "6",
+    "bass": "2",
+    "body": "5"
+   },
+   "name": "21 Edge of breakup, overdrive and fuzz - drive 6, fuzz 5 - no effects",
+   "named": {
+    "drive": "6"
+   }
+  },
+  "22": {
+   "settings": {
+    "volume": "3",
+    "drive": "6",
+    "bass": "2",
+    "body": "5"
+   },
+   "name": "22 Heavy crunch, fuzz - drive 6, fuzz 10 - no effects",
+   "named": {
+    "drive": "6"
+   }
+  },
+  "23": {
+   "settings": {
+    "volume": "3",
+    "drive": "6",
+    "bass": "2",
+    "body": "5"
+   },
+   "name": "23 Edge of breakup, honey and fuzz - drive 6, fuzz 5, body 5 - chorus 3, echo 4 at 480 ms, age 6, reverb 5",
+   "named": {
+    "drive": "6",
+    "body": "5"
+   }
+  },
+  "24": {
+   "settings": {
+    "volume": "9",
+    "bass": "2",
+    "body": "4"
+   },
+   "name": "24 Crunch, clip 0 - volume 9, treble 5, body 4, master 8, glass 1 - no effects",
+   "named": {
+    "volume": "9",
+    "body": "4"
+   }
+  },
+  "25": {
+   "settings": {
+    "volume": "9",
+    "bass": "2",
+    "body": "4"
+   },
+   "name": "25 Edge of breakup, clip 5 - volume 9, treble 5, body 4, master 8, glass 1 - no effects",
+   "named": {
+    "volume": "9",
+    "body": "4"
+   }
+  },
+  "26": {
+   "settings": {
+    "volume": "9",
+    "bass": "2",
+    "body": "4"
+   },
+   "name": "26 Crunch, clip 10 - volume 9, treble 5, body 4, master 8, glass 1 - no effects",
+   "named": {
+    "volume": "9",
+    "body": "4"
+   }
+  }
+ },
+ "spec": [
+  [
+   "/base/volume",
+   "volume",
+   "3"
+  ],
+  [
+   "/base/bass",
+   "bass",
+   "2"
+  ],
+  [
+   "/base/body",
+   "body",
+   "3"
+  ],
+  [
+   "/base/sag",
+   "sag",
+   "0"
+  ],
+  [
+   "/std_contexts[1]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/std_contexts[3]/knobs/volume",
+   "volume",
+   "9.5"
+  ],
+  [
+   "/std_contexts[4]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/std_contexts[5]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/std_contexts[7]/knobs/sag",
+   "sag",
+   "10"
+  ],
+  [
+   "/presets[0]/knobs/volume",
+   "volume",
+   "6.3"
+  ],
+  [
+   "/presets[0]/knobs/bass",
+   "bass",
+   "2"
+  ],
+  [
+   "/presets[0]/knobs/body",
+   "body",
+   "3"
+  ],
+  [
+   "/presets[0]/knobs/sag",
+   "sag",
+   "0"
+  ],
+  [
+   "/presets[1]/knobs/volume",
+   "volume",
+   "4.6"
+  ],
+  [
+   "/presets[2]/knobs/volume",
+   "volume",
+   "6.3"
+  ],
+  [
+   "/presets[2]/knobs/sag",
+   "sag",
+   "10"
+  ],
+  [
+   "/alive_context/sag/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/pedal/sensible[0]/drive",
+   "drive",
+   "3"
+  ],
+  [
+   "/pedal/sensible[1]/drive",
+   "drive",
+   "5"
+  ],
+  [
+   "/pedal/sensible[2]/drive",
+   "drive",
+   "4"
+  ],
+  [
+   "/pedal/sensible[3]/drive",
+   "drive",
+   "3"
+  ],
+  [
+   "/pedal/contexts[0]/knobs/volume",
+   "volume",
+   "4"
+  ],
+  [
+   "/pedal/contexts[0]/knobs/body",
+   "body",
+   "7"
+  ],
+  [
+   "/pedal/contexts[1]/knobs/volume",
+   "volume",
+   "4"
+  ],
+  [
+   "/pedal/contexts[1]/knobs/bass",
+   "bass",
+   "1.2"
+  ],
+  [
+   "/pedal/contexts[1]/knobs/body",
+   "body",
+   "7"
+  ],
+  [
+   "/range_knobs/sag/contexts[0]/volume",
+   "volume",
+   "6.3"
+  ],
+  [
+   "/range_knobs/sag/contexts[1]/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/range_knobs/sag/contexts[1]/body",
+   "body",
+   "9"
+  ],
+  [
+   "/pump_fx/contexts[0]/volume",
+   "volume",
+   "3"
+  ],
+  [
+   "/pump_fx/contexts[1]/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/pump_fx/contexts[2]/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/pump_fx/contexts[2]/body",
+   "body",
+   "9"
+  ],
+  [
+   "/pump_fx/contexts[3]/volume",
+   "volume",
+   "5"
+  ],
+  [
+   "/pump_fx/contexts[4]/volume",
+   "volume",
+   "5"
+  ],
+  [
+   "/pump_fx/contexts[4]/drive",
+   "drive",
+   "6"
+  ],
+  [
+   "/fx_max[7]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/fx_max[7]/knobs/sag",
+   "sag",
+   "10"
+  ],
+  [
+   "/fx_max[7]/knobs/drive",
+   "drive",
+   "10"
+  ],
+  [
+   "/tone_contexts[0]/body",
+   "body",
+   "8"
+  ],
+  [
+   "/tone_contexts[1]/volume",
+   "volume",
+   "6"
+  ],
+  [
+   "/dynamics_contexts[0]/knobs/volume",
+   "volume",
+   "5"
+  ],
+  [
+   "/dynamics_contexts[1]/knobs/volume",
+   "volume",
+   "6"
+  ],
+  [
+   "/dynamics_contexts[2]/knobs/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/clip_character/contexts[1]/knobs/volume",
+   "volume",
+   "4"
+  ],
+  [
+   "/clip_character/contexts[2]/knobs/volume",
+   "volume",
+   "5"
+  ],
+  [
+   "/clip_character/contexts[3]/knobs/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/clip_character/contexts[4]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/clip_character/contexts[5]/knobs/volume",
+   "volume",
+   "6.3"
+  ],
+  [
+   "/clip_character/contexts[6]/knobs/volume",
+   "volume",
+   "8"
+  ],
+  [
+   "/gain_map/points[1]/knobs/volume",
+   "volume",
+   "3"
+  ],
+  [
+   "/gain_map/points[1]/knobs/bass",
+   "bass",
+   "1.2"
+  ],
+  [
+   "/gain_map/points[1]/knobs/body",
+   "body",
+   "7"
+  ],
+  [
+   "/gain_map/points[2]/knobs/volume",
+   "volume",
+   "3"
+  ],
+  [
+   "/gain_map/points[2]/knobs/bass",
+   "bass",
+   "1.2"
+  ],
+  [
+   "/gain_map/points[2]/knobs/body",
+   "body",
+   "7"
+  ],
+  [
+   "/gain_map/points[3]/knobs/volume",
+   "volume",
+   "4"
+  ],
+  [
+   "/gain_map/points[3]/knobs/body",
+   "body",
+   "7"
+  ],
+  [
+   "/gain_map/points[4]/knobs/volume",
+   "volume",
+   "5"
+  ],
+  [
+   "/gain_map/points[5]/knobs/volume",
+   "volume",
+   "6.5"
+  ],
+  [
+   "/gain_map/points[6]/knobs/volume",
+   "volume",
+   "7.5"
+  ],
+  [
+   "/gain_map/points[7]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/gain_map/points[8]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/gain_map/points[9]/knobs/volume",
+   "volume",
+   "6.5"
+  ],
+  [
+   "/gain_map/points[10]/knobs/volume",
+   "volume",
+   "7.5"
+  ],
+  [
+   "/gain_map/points[11]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/gain_map/points[12]/knobs/drive",
+   "drive",
+   "3"
+  ],
+  [
+   "/gain_map/points[13]/knobs/drive",
+   "drive",
+   "6"
+  ],
+  [
+   "/gain_map/points[14]/knobs/drive",
+   "drive",
+   "8"
+  ],
+  [
+   "/gain_map/points[15]/knobs/drive",
+   "drive",
+   "10"
+  ],
+  [
+   "/gain_map/points[16]/knobs/drive",
+   "drive",
+   "1"
+  ],
+  [
+   "/gain_map/points[17]/knobs/drive",
+   "drive",
+   "5"
+  ],
+  [
+   "/gain_map/points[18]/knobs/drive",
+   "drive",
+   "10"
+  ],
+  [
+   "/spice_null/settings[1]/knobs/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/touch_contexts[0]/knobs/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/touch_contexts[1]/knobs/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/touch_contexts[2]/knobs/volume",
+   "volume",
+   "8"
+  ],
+  [
+   "/touch_contexts[3]/knobs/volume",
+   "volume",
+   "8"
+  ],
+  [
+   "/touch_contexts[4]/knobs/volume",
+   "volume",
+   "9"
+  ],
+  [
+   "/touch_contexts[5]/knobs/volume",
+   "volume",
+   "9"
+  ],
+  [
+   "/touch_contexts[6]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/touch_contexts[7]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/touch_contexts[8]/knobs/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/touch_contexts[9]/knobs/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/touch_contexts[10]/knobs/volume",
+   "volume",
+   "8"
+  ],
+  [
+   "/touch_contexts[11]/knobs/volume",
+   "volume",
+   "8"
+  ],
+  [
+   "/touch_contexts[12]/knobs/volume",
+   "volume",
+   "9"
+  ],
+  [
+   "/touch_contexts[13]/knobs/volume",
+   "volume",
+   "9"
+  ],
+  [
+   "/touch_contexts[14]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/touch_contexts[15]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/touch_contexts[16]/knobs/volume",
+   "volume",
+   "6.3"
+  ],
+  [
+   "/touch_contexts[16]/knobs/sag",
+   "sag",
+   "10"
+  ],
+  [
+   "/touch_contexts[17]/knobs/volume",
+   "volume",
+   "6.3"
+  ],
+  [
+   "/touch_contexts[17]/knobs/sag",
+   "sag",
+   "10"
+  ],
+  [
+   "/touch_contexts[18]/knobs/volume",
+   "volume",
+   "6.3"
+  ],
+  [
+   "/touch_contexts[18]/knobs/bass",
+   "bass",
+   "2"
+  ],
+  [
+   "/touch_contexts[18]/knobs/body",
+   "body",
+   "3"
+  ],
+  [
+   "/touch_contexts[19]/knobs/volume",
+   "volume",
+   "6.3"
+  ],
+  [
+   "/touch_contexts[19]/knobs/bass",
+   "bass",
+   "2"
+  ],
+  [
+   "/touch_contexts[19]/knobs/body",
+   "body",
+   "3"
+  ],
+  [
+   "/contexts[1]/knobs/volume",
+   "volume",
+   "7"
+  ],
+  [
+   "/contexts[2]/knobs/volume",
+   "volume",
+   "9.5"
+  ],
+  [
+   "/contexts[3]/knobs/volume",
+   "volume",
+   "10"
+  ],
+  [
+   "/contexts[6]/knobs/sag",
+   "sag",
+   "10"
+  ],
+  [
+   "/contexts[7]/knobs/volume",
+   "volume",
+   "1.5"
+  ]
+ ],
+ "spec_extra": [
+  [
+   "onset grid drive[0]",
+   "drive",
+   "0"
+  ],
+  [
+   "onset grid drive[1]",
+   "drive",
+   "5"
+  ],
+  [
+   "onset grid drive[2]",
+   "drive",
+   "10"
+  ],
+  [
+   "onset grid sag[0]",
+   "sag",
+   "0"
+  ],
+  [
+   "onset grid sag[1]",
+   "sag",
+   "5"
+  ],
+  [
+   "onset grid sag[2]",
+   "sag",
+   "10"
+  ],
+  [
+   "onset point #0 drive",
+   "drive",
+   "0"
+  ],
+  [
+   "onset point #0 sag",
+   "sag",
+   "0"
+  ],
+  [
+   "onset point #1 drive",
+   "drive",
+   "0"
+  ],
+  [
+   "onset point #1 sag",
+   "sag",
+   "5"
+  ],
+  [
+   "onset point #2 drive",
+   "drive",
+   "0"
+  ],
+  [
+   "onset point #2 sag",
+   "sag",
+   "10"
+  ],
+  [
+   "onset point #3 drive",
+   "drive",
+   "5"
+  ],
+  [
+   "onset point #3 sag",
+   "sag",
+   "0"
+  ],
+  [
+   "onset point #4 drive",
+   "drive",
+   "5"
+  ],
+  [
+   "onset point #4 sag",
+   "sag",
+   "5"
+  ],
+  [
+   "onset point #5 drive",
+   "drive",
+   "5"
+  ],
+  [
+   "onset point #5 sag",
+   "sag",
+   "10"
+  ],
+  [
+   "onset point #6 drive",
+   "drive",
+   "10"
+  ],
+  [
+   "onset point #6 sag",
+   "sag",
+   "0"
+  ],
+  [
+   "onset point #7 drive",
+   "drive",
+   "10"
+  ],
+  [
+   "onset point #7 sag",
+   "sag",
+   "5"
+  ],
+  [
+   "onset point #8 drive",
+   "drive",
+   "10"
+  ],
+  [
+   "onset point #8 sag",
+   "sag",
+   "10"
+  ],
+  [
+   "onset point #9 drive",
+   "drive",
+   "0"
+  ],
+  [
+   "onset point #9 sag",
+   "sag",
+   "0"
+  ],
+  [
+   "onset point #10 drive",
+   "drive",
+   "0"
+  ],
+  [
+   "onset point #10 sag",
+   "sag",
+   "5"
+  ],
+  [
+   "onset point #11 drive",
+   "drive",
+   "0"
+  ],
+  [
+   "onset point #11 sag",
+   "sag",
+   "10"
+  ],
+  [
+   "onset point #12 drive",
+   "drive",
+   "5"
+  ],
+  [
+   "onset point #12 sag",
+   "sag",
+   "0"
+  ],
+  [
+   "onset point #13 drive",
+   "drive",
+   "5"
+  ],
+  [
+   "onset point #13 sag",
+   "sag",
+   "5"
+  ],
+  [
+   "onset point #14 drive",
+   "drive",
+   "5"
+  ],
+  [
+   "onset point #14 sag",
+   "sag",
+   "10"
+  ],
+  [
+   "onset point #15 drive",
+   "drive",
+   "10"
+  ],
+  [
+   "onset point #15 sag",
+   "sag",
+   "0"
+  ],
+  [
+   "onset point #16 drive",
+   "drive",
+   "10"
+  ],
+  [
+   "onset point #16 sag",
+   "sag",
+   "5"
+  ],
+  [
+   "onset point #17 drive",
+   "drive",
+   "10"
+  ],
+  [
+   "onset point #17 sag",
+   "sag",
+   "10"
+  ],
+  [
+   "onset point #18 drive",
+   "drive",
+   "0"
+  ],
+  [
+   "onset point #18 sag",
+   "sag",
+   "0"
+  ],
+  [
+   "onset point #19 drive",
+   "drive",
+   "0"
+  ],
+  [
+   "onset point #19 sag",
+   "sag",
+   "5"
+  ],
+  [
+   "onset point #20 drive",
+   "drive",
+   "0"
+  ],
+  [
+   "onset point #20 sag",
+   "sag",
+   "10"
+  ],
+  [
+   "onset point #21 drive",
+   "drive",
+   "5"
+  ],
+  [
+   "onset point #21 sag",
+   "sag",
+   "0"
+  ],
+  [
+   "onset point #22 drive",
+   "drive",
+   "5"
+  ],
+  [
+   "onset point #22 sag",
+   "sag",
+   "5"
+  ],
+  [
+   "onset point #23 drive",
+   "drive",
+   "5"
+  ],
+  [
+   "onset point #23 sag",
+   "sag",
+   "10"
+  ],
+  [
+   "onset point #24 drive",
+   "drive",
+   "10"
+  ],
+  [
+   "onset point #24 sag",
+   "sag",
+   "0"
+  ],
+  [
+   "onset point #25 drive",
+   "drive",
+   "10"
+  ],
+  [
+   "onset point #25 sag",
+   "sag",
+   "5"
+  ],
+  [
+   "onset point #26 drive",
+   "drive",
+   "10"
+  ],
+  [
+   "onset point #26 sag",
+   "sag",
+   "10"
+  ],
+  [
+   "cap fade #0",
+   "drive",
+   "3"
+  ],
+  [
+   "cap fade #1",
+   "drive",
+   "3"
+  ]
+ ]
+}

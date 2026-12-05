@@ -1,0 +1,30 @@
+{
+ "about": "Rindu's idle noise floors at Clip 0 (8 ohm x the speaker's current, A-weighted, dBV, ngspice .noise, 20 Hz - 20 kHz, the guitar 10k + 3 H) in the circuit BEFORE the 2.2.0 noise fixes: the 82k input pad and the 39k / 470R Clip drive. The noise gate (clip_noise.py) holds every clip_wide context at every Clip step at or under these (the lead's ruling (b), 2026-12-03)",
+ "provenance": "hardware/verify/clip_noise.py --write-ref on the tree at 88a805d plus the uncommitted 2.2.0 work, 2026-12-03 (Clip 0 bypasses the drive, so only the pad matters here)",
+ "floors_dbv_a": {
+  "crunch (volume 6.41, master 9), treble 0": -33.41,
+  "crunch (volume 6.41, master 9), treble 10": -18.13,
+  "crunch (volume 6.41, master 9), bass 0": -28.1,
+  "crunch (volume 6.41, master 9), bass 10": -22.48,
+  "crunch (volume 6.41, master 9), body 0": -27.72,
+  "crunch (volume 6.41, master 9), body 10": -24.41,
+  "crunch (volume 6.41, master 9), cut 0": -24.3,
+  "crunch (volume 6.41, master 9), cut 10": -41.86,
+  "crunch (volume 6.41, master 9), glass 0": -26.66,
+  "crunch (volume 6.41, master 9), glass 10": -31.2,
+  "crunch (volume 6.41, master 9), master 3": -46.76,
+  "lead (volume 9.15, master 8), treble 0": -31.01,
+  "lead (volume 9.15, master 8), treble 10": -16.9,
+  "lead (volume 9.15, master 8), bass 0": -26.37,
+  "lead (volume 9.15, master 8), bass 10": -20.46,
+  "lead (volume 9.15, master 8), body 0": -25.97,
+  "lead (volume 9.15, master 8), body 10": -22.48,
+  "lead (volume 9.15, master 8), cut 0": -22.56,
+  "lead (volume 9.15, master 8), cut 10": -39.11,
+  "lead (volume 9.15, master 8), glass 0": -24.8,
+  "lead (volume 9.15, master 8), glass 10": -30.02,
+  "lead (volume 9.15, master 8), master 3": -43.6,
+  "lead (volume 9.15, master 8), volume 5": -32.74,
+  "volume 10, master 10": -20.34
+ }
+}

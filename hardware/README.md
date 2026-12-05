@@ -6,16 +6,18 @@ Rindu is designed as a circuit you could build. The plug-in ([`source/dsp/Rindu.
 
 The signal runs from left to right. The valve stage that each JFET stage replaces is in brackets.
 
-1. **Input.** A 0.168 pad into a J201 common-source stage: 22k drain, 100R source bypassed by 470u, 24 V. [The bright channel's first 12AX7 triode.]
+1. **Input.** A buffer (an OPA1641-class JFET op-amp, 1M in, so the pickup is loaded as before) and a 0.164 pad, 6.8k over 1.33k, into a J201 common-source stage, with 2.7n across the gate to the pad's ground leg (2.2.0, the noise audit: the pad was passive, 82k Thevenin at the gate, and its 36.8 nV/√Hz, 218 nV/√Hz referred to the input, was 95% of the idle hiss at the speaker; the buffered pad's 1.11k is 4.3 nV/√Hz. V1's gate conducts at most 0.3 µA, on the hottest pedal settings, so the 82k's limiting made no difference: difference R 1.0000 against it at Drive/Fuzz 10, Level 10, every Volume, [`verify/pad_sweep.py`](verify/pad_sweep.py); the 2.7n keeps the pole the 82k made with V1's input capacitance, about 50 kHz): 22k drain, 100R source bypassed by 470u, 24 V. [The bright channel's first 12AX7 triode.] Glass (step 11) puts an unbypassed rheostat between the source and the 100R (0 below Glass 3, up to 360R at 10, a digital pot on the law in [`Rindu.h`](../source/dsp/Rindu.h) kGlRsLaw), so the stage is degenerated progressively toward the JC-120's clean input (its 2SK117 stage has an unbypassed 1K), and a third digital pot trims the stage's gate bias with it: the pad's ground leg goes to Vb = 0.417 mA × the rheostat's resistance (kV1Trim), so the stage keeps its Glass-0 current (0.417 mA) and its drain stays at 14.8 V at every Glass. (2.2.0's first design let the drain move from 14.8 to 19.1 V with the gang; through the 10u coupling and the 5n into Volume that drift thumped, -42 dBFS in ngspice at the lead setting on a 20 ms move.) At the higher current the stage keeps more gain at a given distortion, so the rheostat's law is fitted to the first design's distortion at every Glass (the JC-120 point, 0.65% at -18 dBFS) and the buffer's makeup gang takes back the extra gain (kGlV1Db, up to 4.2 dB at 10): what reaches Volume is as before, within 0.3 dB on the shipped settings.
 2. **Volume.** A buffer (×1.066), then 5.1k, then 5n into a 47k pot with 1n across its top. [500p into 470k log, scaled ÷10.] Its law is the exponential (31^x − 1) / 30 from 3 up (0.06 of the way at 3, the default) and, below 3 (2.2), that law's slope at 3 carried on, an even 4.64 dB per number: a digital pot, or a 47k log pot with 560R under it. The plain law turned straight near 0, so its bottom two numbers moved the level 5-6 dB a number and the spectrum's lowest band 15 dB in half a number. Volume 0 is 38 dB under Volume 10, not silent; Master fades to off. The wiper drives the next gate directly, so when that gate conducts, it loads the wiper, as a valve grid does.
 3. **Top Boost stage.** A J201 with an 82k drain and 3.3k source bypassed by 10u, DC-coupled into a J201 source follower (100k). [The Top Boost gain triode and cathode follower.]
-4. **Clip** (2.2): a character knob. Volume sets how much the amp distorts; Clip sets how, holding the amount (as heard) while it hands it from the JFET stages' soft squash to red LEDs. A production-style controller sets three digital pots (MCP41HV51 class, as the preset recall already uses) from Clip and Volume, by measured tables (`tools/clip_calibrate.py`, [`RinduClipTables.h`](../source/dsp/RinduClipTables.h)):
-   - **Gang B, the stage gain**: a divider at the input of the buffer between V1 and the Volume network. As Clip rises it drives the Top Boost stage less, so that stage squashes less; by Clip 10 it is driven no harder than at Volume 1.5 (at most 24 dB less). Volume's own network, and so its tone, is untouched.
-   - **Gang A, the LED drive**: a TL072 buffer on the follower (a J201 follower can only pull down through its 100k, so it cannot drive the stage), 10u into 39k over 470R (×0.0119, so the silicon side stays out of the signal until the drive rises: over 1.1k its rectification cancelled the low swell the Top Boost stage rectifies, a 2 dB step at 62-79 Hz on Clip's first number at Volume 3; 10u, so its 0.36 Hz high-pass passes the low swell the hot Top Boost stage rectifies, as the bypass does: with 1u, switching Clip in at Volume 9.5 and Master 10 stepped 0.6 dB at 50-60 Hz), then a high-voltage op-amp (OPA445 class, on the power amp's ±35 V rails: 32 V of swing) as a non-inverting stage whose gain rises with Clip, 4.7k into node K (on an OPA2134's ±16.5 V the drive reached its rail at Volume 10, Clip 10, where it needs up to 27 V), with two strings to ground: two red LEDs in series one way (3.04 V at 1 mA) and one 1N4007 the other (0.555 V), Hanwell's strings, so the clipping is strongly one-sided: the silicon diode flattens the negative swings, the LEDs only the biggest positive peaks. (The first 2.2 strings, a red LED with one 1N4007 one way and two the other, 2.15 / 2.75 V, were too nearly symmetric for Clip's top half to change the texture audibly at every setting.)
-   - **The makeup**, in three places. Gang B and the divider are given back (small-signal unity, so anything the strings leave alone reaches the stack at Clip 0's level) by an OPA2134, as much as keeps its output inside 15 V on the LEDs' knee (k of it, a fifth digital pot on its feedback; never less than gang B's share, and all of it at the switch), and by a TL072 stage after the stack's 0.18 divider, the rest (1/k, up to ×2.8; it swings under 12 V there). With all of it on the OPA2134, the LEDs' 3.2 V knee times a makeup of up to ×13 was 40 V: the ±16.5 V rail clipped the positive peaks hard before the LEDs could (Volume 10, Clip 10: 15% of the samples). Its output is AC-coupled, 1u into 8.2k (19.4 Hz, -0.24 dB at the low E) and a buffer, after the pot's switch, so Clip 0 has the same couplings (10u into the divider's 39.47k ahead of the switch too) and the stage leaves the path without a step (with the coupling on the stage's side alone, Clip back to 0 clicked): the strings clip one way, so a hot pick leaves a rectified step, and DC-coupled into the stack and the phase inverter it shifted their operating point (a blocking dip after the pick at all gain 10: 11.7 dB in the netlist). The rest, which brings Clip's loudness back to Clip 0's, is a fourth digital pot in the output path after the power section, carried by every output. Ahead of the power stage it lifted Clip's compressed soft notes into a breaking-up power stage: at Volume 10 and Master 10, soft picks were 3.4 dB dirtier at Clip 5 than at Clip 0.
+4. **Clip** (2.2): a character knob. Volume sets how much the amp distorts; Clip sets how, holding the amount (as heard) while it hands it from the JFET stages' soft squash to red LEDs. A production-style controller sets four digital pots (MCP41HV51 class, as the preset recall already uses) from Clip and Volume, by measured tables (`tools/clip_calibrate.py`, [`RinduClipTables.h`](../source/dsp/RinduClipTables.h)):
+   - **Gang B, the stage gain**: a divider at the input of the buffer between V1 and the Volume network. As Clip rises it drives the Top Boost stage less, so that stage squashes less; by Clip 10 it is driven no harder than at Volume 1.24 (at most 24 dB less). Volume's own network, and so its tone, is untouched.
+   - **Gang A, the LED drive**: 100n into 3.947M (a 0.40 Hz high-pass, light enough not to load the follower's 100k pull-down: 1u into 394.7k did, and sagged it on hot swings; so it passes the low swell the hot Top Boost stage rectifies; the follower rests at +16 V, which the buffer couldn't follow DC-coupled) and a TL072 buffer (a J201 follower can only pull down through its 100k, so it cannot drive the stage; the buffer drives the stage and its bypass, so both see the same coupling), then the drive: a 20k digital-pot attenuator (AD5292 class: 1024 taps, ±16.5 V terminals) ahead of a high-voltage op-amp (OPA445 class, on the power amp's ±35 V rails: 32 V of swing) at a fixed ×4.76 (3.76k over 1k), the pot set to a = 0.0119 G / 4.76 so the stage's gain is 0.0119 G, G rising with Clip from 1 at the switch to at most 400 (×0.0119 at G = 1, so the silicon side stays out of the signal until the drive rises: over 1.1k its rectification cancelled the low swell the Top Boost stage rectifies, a 2 dB step at 62-79 Hz on Clip's first number at Volume 3). (The attenuator's input is the TL072 buffer's, at most 15.08 V: the J201 follower saturates on its 24 V rail, 1.0 to 23.9 V, so no input goes past that. Measured in ngspice at Volume 10, Master 10 and 7, Clip 10, the input calibration at 4.0 V per full scale, on bursts to −4 dBFS, the puzzle lead and the Red Rocks riff normalised to full scale, and Fuzz 10 / Level 10: 14.87 to 15.08 V, 1.4 V inside the AD5292's ±16.5 V. Analog Devices' data sheet could not be fetched for its absolute-maximum table when this was written (2026-12-03); the operating range above is from its summary.) (2.2.0, the noise audit: until then the stage was 39k over 470R and then the op-amp at a gain of G, up to ×400, which amplified the op-amp's own 15 nV/√Hz by G; the same transfer, the op-amp's noise now ×4.76: hardware/verify/clip_noise.py), 4.7k into node K (on an OPA2134's ±16.5 V the drive reached its rail at Volume 10, Clip 10, where it needs up to 27 V), with two strings to ground: two red LEDs in series one way (3.04 V at 1 mA) and one 1N4007 the other (0.555 V), Hanwell's strings, so the clipping is strongly one-sided: the silicon diode flattens the negative swings, the LEDs only the biggest positive peaks. (The first 2.2 strings, a red LED with one 1N4007 one way and two the other, 2.15 / 2.75 V, were too nearly symmetric for Clip's top half to change the texture audibly at every setting.)
+   - **The makeup**, in three places. Gang B and the divider are given back (small-signal unity, so anything the strings leave alone reaches the stack at Clip 0's level) by an OPA2134, as much as keeps its output inside 15 V on the LEDs' knee (k of it, a fifth digital pot on its feedback; never less than gang B's share, and all of it at the switch), and by a TL072 stage after the stack's 0.18 divider, the rest (1/k, up to ×2.8; it swings under 12 V there). With all of it on the OPA2134, the LEDs' 3.2 V knee times a makeup of up to ×13 was 40 V: the ±16.5 V rail clipped the positive peaks hard before the LEDs could (Volume 10, Clip 10: 15% of the samples). Its output is AC-coupled, 1u into 8.2k (19.4 Hz, -0.24 dB at the low E) and a buffer, after the pot's switch, so Clip 0 has the same couplings (the 100n into 3.947M ahead of the buffer too) and the stage leaves the path without a step (with the coupling on the stage's side alone, Clip back to 0 clicked): the strings clip one way, so a hot pick leaves a rectified step, and DC-coupled into the stack and the phase inverter it shifted their operating point (a blocking dip after the pick at all gain 10: 11.7 dB in the netlist). The rest, which brings Clip's loudness back to Clip 0's, is on that TL072 stage's gain too (its digital pot set to the product of the two), ahead of Master's drive into the phase inverter (2.2.0: 2.2 had it in the output path after the power section, which no part could be at speaker level). Ahead of the power stage it can lift Clip's compressed soft notes into a breaking-up power stage (in 2.2's first fit, soft picks 3.4 dB dirtier at Volume 10 and Master 10, Clip 5), so the tables are fitted with the power section in the loop and soft picks judged at the high-Master settings.
    - The tables hold the perceived distortion (Rnonlin, Tan et al. 2004, as the master sanity suite's clip_character check measures it) and the loudness where Clip 0 has them at every Volume. Where the amp is clean there is little distortion to hand over, so there Clip is subtle: up to Volume 3 (gang B at unity) the strings' drive rises to 24 dB at Clip 10, past the silicon side's onset, so Clip adds a little edge on hot picks (the four DIs' mean pdl +2.2 dB at Volume 3) and nothing on soft ones; the four DIs' mean loudness holds within 0.3 LU at every setting (each DI within about 1.3 LU). At 0 a switch on the pot sets gang B to unity and bypasses the LED stage. The makeup's OPA2134 runs on ±18 V (16.5 V of swing), the drive on the ±35 V rails (32 V): at every setting and on hard picking neither reaches its rail (the makeup at most 14.6 V, the drive 27 V).
    - 2.0 and 2.1 had the LED string clamping the node between the follower and the stack (it starved the stages after it); the first 2.2 designs were a fixed 2-23× drive and then an overdrive that added the same LED distortion at every Volume. Both are superseded.
-5. **Tone stack.** A buffer, then the Top Boost treble/bass stack scaled ÷10: 100R source, 500p, a 100k treble pot, 124k from its bottom to node W, two 220n caps, a 10k slope resistor and a 40k load. Below the bass cap, node W goes to ground through **Bass** (a 7.5k rheostat: 24R at 0, 500R at 2, 7.5k at 10) and then **Body** (a 2.5k rheostat: 32R at 0, 330R at 3, 2.3k at 10), Bass the larger share of that resistance, so each spreads its effect over its whole travel. Until 2.2.0 Body shunted the bass pot's wiper: Bass did nearly all its work in its first quarter, and at full Bass the treble pot's bottom shorted to Body. The treble, bass, body and cut laws (2.2) are measured so each knob's change of tone is spread evenly over its travel; each pins its old default to a round number (Treble 6 → 5, Bass 4 → 2, Cut 3 → 2, the same circuit values, so the same sound). In a production run the laws are digital pots.
+5. **Tone stack.** A buffer, then the Top Boost treble/bass stack scaled ÷10: 100R source, 500p, a 100k treble pot, 124k from its bottom to node W, two 220n caps, a 10k slope resistor and a 40k load. Below the bass cap, node W goes to ground through **Bass** (a 5k digital rheostat, on the knob's law: 24R at 0, 500R at 2, 5.0k at 10; until 2.2.0 a 7.5k rheostat: its 5.0k-7.5k top did up to 1.7 dB of the tone's shape at clean settings and 0.3-0.6 hot, and with it no taper could keep both halves of the knob under 60% of its work) and then **Body** (a 2.5k rheostat: 32R at 0, 330R at 3, 2.3k at 10), Bass the larger share of that resistance, so each spreads its effect over its whole travel. Until 2.2.0 Body shunted the bass pot's wiper: Bass did nearly all its work in its first quarter, and at full Bass the treble pot's bottom shorted to Body. The treble, bass, body and cut laws (2.2) are measured so each knob's change of tone is spread evenly over its travel; each pins its old default to a round number (Treble 6 → 5, Bass 4 → 2, Cut 3 → 2, the same circuit values, so the same sound). In a production run the laws are digital pots.
+
+   **The knobs' tapers** (2.2.0): Volume, Drive, Bass, Body and Sag reach the positions x their laws are written on (here and below) through one more table each, the digital pot's own lookup ([`Rindu.h`](../source/dsp/Rindu.h) kVolKnob, kDriveKnob, kBassKnob, kBodyKnob, kSagKnob, a monotone cubic through eleven points), so each knob's main effect (the breakup's onset for Volume and Drive, the tone for Bass and Body, soft-pick distortion for Sag) is spread over its travel, neither half doing more than 60% of it. The defaults stay where they were (Volume 3, Bass 2, Body 3: the tables are the identity there), and the presets and samples were renumbered to the same circuit settings. Bass's table ends at x = 0.916: 5.0k, the end of the 5k rheostat.
 6. **Master.** A 100k pot with a custom law (the usual 10% log law from 7 up; below 7, an even 4 dB per number (5 in 2.1), fading to off below 1; in a production run the digital pot follows it), then a 0.18 divider (0.395 in v2.0, 0.28 in 2.1: at 0.28 the power section already shaved the loudest picks at the default; the LM3886's gain rose by the same 3.8 dB), then 0.53u into the first gate of the phase inverter, with 100k to the 4 V bias.
 7. **Phase inverter.** A J201 long-tailed pair: 47k drains, 47R per side, 47k tail, gates at 4 V. [The AC30's long-tailed pair.]
 8. **Cut.** A TL072 stage on each side that attenuates by 0.6 (it gained 2.14 in v2.0, which drove the power pair ten times past its knee, so even soft picking was torn), then 7.32k per side into a 100k pot in series with 25.4n (two 50.8n in series) across the two sides: each side sees rc/2 and 50.8n to the midpoint, a shelf. This is 2.1's 22k and 16.9n scaled by three (the same shelf at the default), so the pot covers four times the default's resistance; its law (2.2) is an even ratio per step, from 101k down to 1k (2.1's did 12 of its 13 dB in its last quarter).
@@ -35,7 +37,7 @@ The signal runs from left to right. The valve stage that each JFET stage replace
 
 ## The pedal in front (2.2)
 
-Drive, Fuzz and Level. It sits between the input jack and the amp's input pad, all J201s on a 9 V rail (a 78L09 from the 24 V rail), every pot 100k or less. A relay takes it out of the path when Drive is at 0. Netlist: [`spice/drive.cir.tmpl`](spice/drive.cir.tmpl).
+Drive, Fuzz and Level. It sits between the input jack and the amp's input pad, all J201s on a 9 V rail (a 78L09 from the 24 V rail), every pot 100k or less. A relay takes it out of the path when Drive is at 0. Netlist: [`spice/drive.cir.tmpl`](spice/drive.cir.tmpl). Below, "Drive n" is the pot's position n/10, as its laws are written; the knob reaches it through its taper (kDriveKnob, above): position 5 is the knob's 3.7, 7.5 its 6.75, and 0 and 10 are the same.
 
 1. **Input follower.** 100n into a J201 follower (gate 1M to a 4.5 V divider, 10k source), so the guitar sees 1M.
 2. **Drive.** 1u into a 100k pot over 2k to ground (a digital pot in a production run, on a custom law), the wiper taken off between them. From Drive 5 up the divide is 2.2.0's (-14.8 dB at 5 to 0 dB at 10); below 5 it rises evenly in dB (a little faster at first) from -34.2 dB at the bottom of the knob, where the stages are clean even on a hard pick (1 V peaks: 1.8% THD at the pedal's output). Over 15k, the 2.2.0 pot's floor (-17.7 dB), the stages already clipped a real pick at Drive 0.1 (14-22% THD at 0.6-1 V peaks), the first three numbers moved the divide only 0.9 dB, and four real guitar recordings came out 1.5-2.2 LU over bypass. A fifth gang (the bass-restoration summer's gain, step 4) gives back what the lower divide takes, so the pedal at Drive 0.1 is level with bypass: on the four recordings, each one's loudest 20 s, within 0.11 LU at all twelve contexts measured (the sanity suite's six, the three presets and three more).
@@ -51,14 +53,14 @@ The plug-in simulates this at the amp's 384 kHz inner rate. A J201 stage whose s
 
 | Setting | Residual, seven nodes | Output: level, THD (4 levels) |
 |---|---|---|
-| drive 0.1 | -36 to -43 dB | within 0.03 dB, 0.1 points (THD up to 20%) |
-| drive 3 | -36 to -43 dB | within 0.04 dB, 0.1 points (up to 23%) |
-| drive 5 | -36 to -43 dB | within 0.04 dB, 0.1 points (up to 29%) |
-| drive 10 | -32 to -41 dB | within 0.04 dB, 0.2 points (up to 46%) |
-| drive 6, fuzz 5 | -34 to -43 dB | within 0.09 dB, 0.3 points (up to 41%) |
-| drive 5, fuzz 10 | -33 to -43 dB | within 0.13 dB, 0.4 points (up to 54%) |
-| drive 10, fuzz 10, level 10 | -33 to -41 dB | within 0.07 dB, 0.5 points (up to 47%) |
-| drive 6, fuzz 5, a plucked string | -11 to -20 dB | |
+| drive 0.06 (just past 0) | -37 to -42 dB | within 0.03 dB, 0.0 points (THD up to 2%) |
+| drive 1.93 | -36 to -42 dB | within 0.04 dB, 0.1 points (up to 19%) |
+| drive 3.7 | -35 to -42 dB | within 0.04 dB, 0.2 points (up to 30%) |
+| drive 10 | -31 to -40 dB | within 0.04 dB, 0.2 points (up to 46%) |
+| drive 4.86, fuzz 5 | -34 to -43 dB | within 0.09 dB, 0.3 points (up to 42%) |
+| drive 3.7, fuzz 10 | -33 to -42 dB | within 0.13 dB, 0.4 points (up to 54%) |
+| drive 10, fuzz 10, level 10 | -33 to -40 dB | within 0.07 dB, 0.5 points (up to 47%) |
+| drive 4.86, fuzz 5, a plucked string | -11 to -20 dB | |
 
 The fuzz at 10 is the loosest in its gating knee, where the starved stage's level and distortion turn fastest with the signal: on finer 196 Hz bursts, +0.33 dB at -19 dBFS (drive 10, fuzz 10), ~0 at 100 Hz and 0.2-0.4 dB at 0.5-1 kHz. There the netlist's Miller capacitance follows the starved stage's gain as it swings through its gating; the plug-in's is fixed at its resting value. Everywhere else the pedal is within 0.05 dB of the netlist (before 2.2's review it ran 0.2-0.3 dB hot, and up to 1.6 dB in that knee, without the gates' input capacitance and the followers' loads). The plucked string is the loosest because its excitation reaches far above the audio band at 384 kHz, where the junction capacitances the plug-in leaves out of the stages themselves act; in the plug-in the input is band-limited to 19 kHz first.
 
@@ -95,15 +97,19 @@ Digital in hardware too: they run on the head's DSP (a Daisy Seed), and the plug
 | J201 used as a gate-junction diode | 8 | the power-stage limiter, four each way |
 | TL072 dual op-amp | 9 | the volume (with Clip's gang B at its input), Clip and stack buffers, Clip's second makeup after the stack's divider, the two phase-inverter stages, the two Cut buffers, the Sag rectifier, the Sag droop diode, the Sag converter and the bias follower |
 | OPA2134 dual op-amp | 1 | Clip: the makeup (±18 V) |
+| OPA1641 JFET op-amp | 1 | the input buffer ahead of the pad (1M input) |
 | OPA445 high-voltage op-amp | 1 | Clip: the LED drive (on the ±35 V rails) |
-| MCP41HV51 digital pot | 5 | Clip: gang B, the drive's gain, the makeup's two (on the OPA2134 and after the divider), and the output makeup after the power section, set from Clip and Volume by the controller |
+| MCP41HV51 digital pot | 3 | Clip: gang B, the OPA2134's share of the makeup, and the gain of the TL072 after the stack's divider (the rest of the makeup and the loudness makeup, one pot set to their product), set from Clip and Volume by the controller |
+| AD5292 digital pot (20k, 1024 taps) | 1 | Clip: the LED drive's attenuator ahead of the OPA445's fixed ×4.76, set by the controller; on its own ±16.5 V (the top of its dual-supply range, ±10.5 to ±16.5 V; its terminals must stay between its rails) |
+| LT3045 / LT3094 low-noise regulators | 1 each | the AD5292's +16.5 V and −16.5 V, from the ±18 V rails |
+| Digital pots, Glass's V1 gangs | 2 | the source rheostat (a 1k part, used to 360R) and the gate-bias trim (a divider from an LM4040-2.5 reference into the input pad's ground leg, 0 to 0.15 V, kV1Trim × the rheostat), both set by the controller from Glass with its law |
 | Red LED | 2 | Clip, two in series in one string |
 | 1N4007 | 1 | Clip: the other string |
 | LM3886 | 2 | one per speaker |
 | LM317 | 1 | the power pair's rail (Sag) |
 | BC550 | 1 | the Sag converter |
 | LM4040-2.5 | 1 | the Sag converter's limit (through the Sag pot's second gang) |
-| Pots | 9 | Volume 47k (custom law), Treble 100k (custom law), Bass 7.5k rheostat (custom law), Body 2.5k rheostat (custom law), Clip 100k lin (with a switch at 0; it is read by the controller, which sets the three digital pots), Master 100k custom law, Cut 100k, Glass 100k (custom law), Sag 100k on the law 1 − (1 − x)² |
+| Pots | 9 | Volume 47k (custom law), Treble 100k (custom law), Bass 5k digital rheostat (custom law), Body 2.5k rheostat (custom law), Clip 100k lin (with a switch at 0; it is read by the controller, which sets the four digital pots), Master 100k custom law, Cut 100k, Glass 100k (custom law, with two more digital-pot gangs: V1's source rheostat, 360R, and its gate-bias trim), Sag 100k on the law 1 − (1 − x)² |
 | TL072 dual op-amp | 2 | the pedal: the fuzz's inverter and makeup; the overdrive's bass restoration (buffer and summer) |
 | 78L09 | 1 | the pedal's 9 V rail |
 | Relay (DPDT signal relay) | 1 | the pedal in or out (out at Drive 0) |
@@ -142,43 +148,47 @@ You need [ngspice](https://ngspice.sourceforge.io/) with XSPICE code models (`br
 ```
 cd hardware/verify
 clang++ -std=c++20 -O3 plugin_nodes.cpp -o plugin_nodes
+(cd ../.. && python3 tools/amp_sanity.py --stamp hardware/verify/plugin_nodes --spec tests/sanity/rindu.json)
 python3 verify_rindu.py volume=3
-python3 verify_rindu.py volume=5 clip=6
+python3 verify_rindu.py volume=4.62 clip=6
 python3 verify_rindu.py volume=3 clip=10
-python3 verify_rindu.py volume=8 clip=3
-python3 verify_rindu.py volume=4 bass=10
-python3 verify_rindu.py volume=5 master=8 sag=10
-python3 verify_rindu.py volume=4 body=7 master=5 glass=9
-python3 verify_rindu.py volume=8 master=9
-python3 verify_rindu.py volume=7 treble=5 cut=4 master=9 sag=10
-python3 verify_rindu.py pluck volume=7 treble=5 cut=4 master=9 sag=10
+python3 verify_rindu.py volume=7.4 clip=3
+python3 verify_rindu.py volume=3.78 bass=10
+python3 verify_rindu.py volume=4.62 master=8 sag=10
+python3 verify_rindu.py volume=3.78 body=6.57 master=5 glass=9
+python3 verify_rindu.py volume=7.4 master=9
+python3 verify_rindu.py volume=6.41 treble=5 cut=4 master=9 sag=10
+python3 verify_rindu.py pluck volume=6.41 treble=5 cut=4 master=9 sag=10
 python3 verify_rindu.py volume=10 treble=10 bass=10 body=10 master=10 clip=10 glass=10 sag=10
 clang++ -std=c++20 -O3 drive_nodes.cpp -o drive_nodes
-python3 verify_drive.py drive=0.1
-python3 verify_drive.py drive=5
-python3 verify_drive.py drive=6 fuzz=5
+(cd ../.. && python3 tools/amp_sanity.py --stamp hardware/verify/drive_nodes --spec tests/sanity/rindu.json)
+python3 verify_drive.py drive=0.06
+python3 verify_drive.py drive=3.7
+python3 verify_drive.py drive=4.86 fuzz=5
 python3 verify_drive.py drive=10 fuzz=10 level=10
-python3 verify_drive.py pluck drive=6 fuzz=5
+python3 verify_drive.py pluck drive=4.86 fuzz=5
 ```
+
+Each binary built from the engine's sources carries a build stamp (the digest of the files the sanity spec lists as engine_sources); every script here checks it first (fresh.py) and stops with a FAIL if the binary was built from other sources, so a stale build is never measured.
 
 Each run feeds 440 Hz tone bursts (-40, -22, -10 and -4 dBFS), or with `pluck` a plucked string at 196 Hz, through ngspice running [`spice/rindu.cir.tmpl`](spice/rindu.cir.tmpl), and through the plug-in's circuit at its internal 384 kHz rate. It prints the residual at eight nodes: the V1 drain, the follower, the Clip node, the stack output, both phase-inverter drains, the power pair across its limiter, and the speaker. Then, for each burst, the speaker's fundamental and THD in both, and, with Sag on, the rail: its lowest point, how long it takes to droop and to recover. The netlist runs to the speaker: the LM3886 is a behavioural block with the plug-in's own definition (input coupling, bandwidth, current drive through 70 Ω, rails), into the speaker's electrical model, with the Glass network and the Sag circuit.
 
 | Setting | Residual, eight nodes | Speaker: fundamental, THD | Sag rail, lowest (ngspice / plug-in) |
 |---|---|---|---|
-| volume 3 | -40 to -48 dB | within 0.09 dB, 0.1 points |  |
-| volume 5, clip 6 | -41 to -50 dB | within 0.09 dB, 0.2 points |  |
-| volume 3, clip 10 | -41 to -50 dB | within 0.09 dB, 0.1 points |  |
-| volume 8, clip 3 | -32 to -45 dB | within 0.10 dB, 0.4 points |  |
-| volume 4, body 7, master 5, glass 9 | -38 to -44 dB | within 0.09 dB, 0.0 points |  |
-| volume 4, bass 10 | -42 to -49 dB | within 0.09 dB, 0.2 points |  |
-| volume 8, master 9 | -24 to -45 dB | within 0.10 dB, 0.3 points |  |
-| volume 7, treble 5, cut 4, master 9 | -33 to -45 dB | within 0.10 dB, 0.1 points |  |
-| the same, sag 5 | -34 to -45 dB | within 0.09 dB, 0.2 points | 19.83 / 19.83 V |
-| the same, sag 10 | -34 to -45 dB | within 0.09 dB, 0.3 points | 18.34 / 18.34 V |
+| volume 3 | -40 to -47 dB | within 0.10 dB, 0.1 points |  |
+| volume 4.62, clip 6 | -40 to -52 dB | within 0.10 dB, 0.1 points |  |
+| volume 3, clip 10 | -41 to -48 dB | within 0.10 dB, 0.1 points |  |
+| volume 7.4, clip 3 | -29 to -45 dB | within 0.11 dB, 0.3 points |  |
+| volume 3.78, body 6.57, master 5, glass 9 | -40 to -45 dB | within 0.08 dB, 0.1 points |  |
+| volume 3.78, bass 10 | -42 to -48 dB | within 0.10 dB, 0.2 points |  |
+| volume 7.4, master 9 | -25 to -45 dB | within 0.11 dB, 0.3 points |  |
+| volume 6.41, treble 5, cut 4, master 9 | -34 to -45 dB | within 0.10 dB, 0.1 points |  |
+| the same, sag 4.16 | -35 to -45 dB | within 0.10 dB, 0.2 points | 19.83 / 19.83 V |
+| the same, sag 10 | -35 to -45 dB | within 0.10 dB, 0.2 points | 18.34 / 18.34 V |
 | the same, sag 10, plucked | -10 to -19 dB |  | 18.34 / 18.34 V |
-| volume 5, master 8, sag 10 | -40 to -47 dB | within 0.09 dB, 0.2 points | 18.34 / 18.34 V |
-| everything on 10, clip 10 | -23 to -45 dB | within 0.11 dB, 0.2 points |  |
-| everything on 10, glass 10, sag 10 | -23 to -41 dB | within 0.07 dB, 0.2 points | 18.34 / 18.34 V |
+| volume 4.62, master 8, sag 10 | -40 to -47 dB | within 0.10 dB, 0.2 points | 18.34 / 18.34 V |
+| everything on 10, clip 10 | -32 to -48 dB | within 0.12 dB, 0.2 points |  |
+| everything on 10, glass 10, sag 10 | -30 to -49 dB | within 0.09 dB, 0.1 points | 18.34 / 18.34 V |
 
 With Sag on, the rail's droop reaches 63% within 1 to 12 ms of each burst in both (later for the softer ones), and on the hard plucked string the rail reaches its floor, 5.66 V down, and is still there 0.5 s after the pluck in both. The plug-in's Clip stage runs at twice the inner rate, through two linear-phase half-bands (also with Clip out, so the delay never jumps), which delay it 2.6 to 3.0 inner samples; the script measures that latency on the Clip node and aligns the nodes after it (unaligned, it alone reads as a -33 dB residual at 440 Hz). Everything on 10 is the loosest, and so is the hard pluck: with every stage clipping, small timing differences between the two solvers add up as residual, while the speaker's level, THD and the rail still agree.
 

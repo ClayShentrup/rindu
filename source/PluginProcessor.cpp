@@ -17,6 +17,7 @@ RinduProcessor::RinduProcessor()
         {"hall", &rnd::Params::hallMix}, {"decay", &rnd::Params::decay}, {"shimmer", &rnd::Params::shimmer}, {"swell", &rnd::Params::swell},
         {"sag", &rnd::Params::sag}, {"output", &rnd::Params::trimDb}, {"involts", &rnd::Params::inputVolts}};
     for (const auto& [id, f] : ids) { raw.push_back(apvts.getRawParameterValue(id)); field.push_back(f); jassert(raw.back() != nullptr); }
+    cabRaw = apvts.getRawParameterValue("cabmode"); jassert(cabRaw != nullptr);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout() {
@@ -51,12 +52,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout
     knob("chfb", "Chorus feedback", 0.f);
     knob("age", "Echo age", 3.f);
     knob("shimmer", "Shimmer", 0.f);
+    // v2.2.0: "Speaker out", the output switch (Line / Cab / Mic (classic) / Mic (SM57); default Mic (classic), the sound of
+    // every earlier version; last, as above)
+    l.add(std::make_unique<AudioParameterChoice>(ParameterID{"cabmode", 1}, "Speaker out", StringArray{"Line", "Cab", "Mic (classic)", "Mic (SM57)"}, 2));
     return l;
 }
 
 rnd::Params RinduProcessor::readParams() const {
     rnd::Params p;
     for (size_t i = 0; i < raw.size(); ++i) p.*field[i] = (double)raw[i]->load();
+    p.cabMode = juce::jlimit(0, 3, (int)std::lround(cabRaw->load()));
     return p;
 }
 

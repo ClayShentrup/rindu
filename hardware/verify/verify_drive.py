@@ -5,9 +5,10 @@ drive.cir.tmpl), node by node.
 Prints each node's residual (after removing DC) relative to that node's signal, then, at the pedal's output, the fundamental and
 THD of each burst in both simulations."""
 import numpy as np, subprocess, os, sys, tempfile
+import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard)
 H = os.path.dirname(os.path.abspath(__file__)); SP = os.path.join(H, "..", "spice")
-sys.path.insert(0, H); from verify_rindu import pluck as amp_pluck, _table, law11
-DRIVEMAP, FZMAKE = _table("kDriveMap"), _table("kFzMakeDb")
+sys.path.insert(0, H); from verify_rindu import pluck as amp_pluck, _table, law11, knob_map
+DRIVEMAP, FZMAKE, LEVELLAW = _table("kDriveMap"), _table("kFzMakeDb"), _table("kLevelLaw")
 import re as _re
 from verify_rindu import _SRC
 FZB = [float(v) for v in _re.search(r"fzBottom\(double x\) \{ return ([0-9.e]+) \+ ([0-9.e]+) \* clampd", _SRC).groups()]   # Rindu.h Pedal::fzBottom   # Rindu.h Pedal: Drive's law read through this map (2.2 voicing)
@@ -42,22 +43,24 @@ def odMake(x):
 
 def build_net(drive=5, fuzz=0, level=5, tend=1.0):
     """the netlist (drive.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt)"""
-    x = clamp(drive / 10, 0, 1); a = 10 ** (divDb(x) / 20); t = (a * (RPOT + RLEG) - RLEG) / RPOT   # the Drive pot's wiper for that divide
+    x = clamp(knob_map("drive", drive) / 10, 0, 1)   # (Rindu.h's knob map, then the law)
+    a = 10 ** (divDb(x) / 20); t = (a * (RPOT + RLEG) - RLEG) / RPOT   # the Drive pot's wiper for that divide
     rt, rb = RPOT * (1 - t) + 1e-3, RLEG + RPOT * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
     ar = aRef(x); ksh = (1 - ar) * (1e6 / (115e3 + 1e6)) / ar   # the bass restoration's gain (Rindu.h, the shelf after the stages)
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, KOD=odMake(x), BLEND=clamp(fuzz / 10, 0, 1), RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=taperA(clamp(level / 10, 0, 1))).items():
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, KOD=odMake(x), BLEND=clamp(fuzz / 10, 0, 1), RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=law11(LEVELLAW, clamp(level / 10, 0, 1))).items():
         net = net.replace(f"__{k}__", str(v))
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
 
 def run(mode="bursts", drive=5, fuzz=0, level=5):
+    fresh.require(os.path.join(H, "drive_nodes"))   # (before ngspice runs)
     d = tempfile.mkdtemp()
     u, spans = amp_pluck(F0, 0.5, 0.75) if mode == "pluck" else bursts()
     np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(u)) / FS, u], fmt="%.9e"); u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
     open(os.path.join(d, "d.cir"), "w").write(build_net(drive, fuzz, level, len(u) / FS))
     subprocess.run(["ngspice", "-b", "d.cir"], capture_output=True, timeout=6000, cwd=d)
     sv = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1::2]
-    subprocess.run([os.path.join(H, "drive_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64"), str(drive), str(fuzz), str(level)], check=True)
+    fresh.require(os.path.join(H, "drive_nodes")); subprocess.run([os.path.join(H, "drive_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64"), str(drive), str(fuzz), str(level)], check=True)
     pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 7)
     n = min(len(sv), len(pl)); sv, pl = sv[:n], pl[:n]
     pre = slice(int(0.05 * FS), int(0.14 * FS)); act = np.arange(n) >= int(0.15 * FS)

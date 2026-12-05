@@ -8,6 +8,7 @@ and deepens with Drive. The spec's reference-derived limit for Drive at Fuzz 10 
   fuzz_expansion.py [--cli build/rindu_cli] [--jobs N]
 """
 import argparse, json, os, sys
+import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard)
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(H, "..", "..")
@@ -25,7 +26,7 @@ def main():
     def net(j):
         dr, l = j; return j, D.amp(P[l](dr), {})[n0:]
     with ThreadPoolExecutor(a.jobs) as pp: ys = dict(pp.map(net, [(d, l) for d in STEPS for l in lv]))
-    amp = A.Amp(spec, a.cli); kn = lambda d: {"drive": d, "fuzz": 10, "level": 5}
+    fresh.require(a.cli); amp = A.Amp(spec, a.cli); kn = lambda d: {"drive": d, "fuzz": 10, "level": 5}
     for d in STEPS:
         en = {l: amp.render(A.sine(196, l), kn(d), cab=False) for l in lv}
         cn = 20 - (A.fund_db(ys[(d, 0.1)], 196) - A.fund_db(ys[(d, 0.01)], 196)); ce = 20 - (A.fund_db(en[0.1], 196) - A.fund_db(en[0.01], 196))

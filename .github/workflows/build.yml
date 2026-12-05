@@ -5,8 +5,86 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# (2026-12-03, the CI audit) every run step in bash with -e and pipefail (pwsh steps say so); a gate never ends in || true
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  # Prose-only pushes (Markdown, the page's HTML, the licence) skip the build and x86_rates
+  # (2026-12-03, Clay: simple text changes don't trigger the full CI; the pattern of Hanwell 53fab97): they can't change a sample of the amp. Anything else, every tag and every manual run, gets the full CI.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.c.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: c
+        name: Did anything besides prose change?
+        env:
+          EVT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          full() { echo "code=true" >> "$GITHUB_OUTPUT"; echo "full CI: $1"; exit 0; }
+          [ "$EVT" = push ] || full "a $EVT run"
+          case "$REF" in refs/tags/*) full "a tag" ;; esac
+          # A branch is prose-only only if EVERYTHING on it since main is prose (compared with the merge base, never with the
+          # previous push: otherwise a red code commit followed by a README fix would report green checks for the code).
+          # main itself compares with its previous tip, which got here through the same checks.
+          if [ "$REF" = refs/heads/main ]; then
+            [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null || full "no previous main"
+            BASE=$BEFORE
+          else
+            BASE=$(git merge-base origin/main HEAD 2>/dev/null) || full "no merge base with main"
+          fi
+          [ "$BASE" != "$(git rev-parse HEAD)" ] || full "nothing to compare"
+          git diff --name-only "$BASE" HEAD > changed.txt
+          cat changed.txt
+          n=$(grep -c -v -E '(\.md$|^docs/index\.html$|^LICENSE)' changed.txt || [ $? -eq 1 ])
+          [ "$n" -gt 0 ] && full "$n non-prose file(s) changed"
+          echo "code=false" >> "$GITHUB_OUTPUT"; echo "prose only: the code jobs are skipped"
+
+  # The branch rule requires the two build checks by name, so a prose-only push reports them from here (a page sanity check
+  # on ubuntu: the HTML parses and every local link and audio file it names exists)
+  build_prose:
+    needs: changes
+    if: needs.changes.outputs.code != 'true'
+    name: build (${{ matrix.os }}, ${{ matrix.name }})
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+          - os: windows-latest
+            name: Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: The page parses and its local links resolve
+        run: |
+          python3 - <<'PY'
+          import html.parser, os, re, sys, urllib.parse
+          src = open("docs/index.html", encoding="utf-8").read()
+          class P(html.parser.HTMLParser):
+              pass
+          P().feed(src)
+          bad = []
+          for ref in re.findall(r'(?:src|href)="([^"#]+)"', src):
+              if re.match(r'[a-z]+:', ref) or ref.startswith("//"):
+                  continue
+              if not os.path.exists(os.path.join("docs", urllib.parse.unquote(ref))):
+                  bad.append(ref)
+          print("\n".join(f"missing: {b}" for b in bad) or "every local link resolves")
+          sys.exit(1 if bad else 0)
+
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -21,6 +99,7 @@ jobs:
         timeout-minutes: 10
         with:
           submodules: recursive
+          fetch-depth: 0   # (the knob-number check reads the pre-taper text at its baseline's ref)
       - name: Configure (macOS, universal)
         timeout-minutes: 20
         if: runner.os == 'macOS'
@@ -63,6 +142,7 @@ jobs:
         run: |
           cmake --build build --config Release --target rindu_cli rindu_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          python3 tools/amp_sanity.py --stamp build/rindu_cli build/rindu_cli_ref32 --spec tests/sanity/rindu.json
           python3 tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli --tier ci --ci --jobs 3 --json sanity.json
       - name: Reference set (tone, loudness, masked aliasing and PEAQ against the 32x reference engine; touch and sweep)
         timeout-minutes: 90
@@ -70,8 +150,32 @@ jobs:
         run: |
           cmake --build build --config Release --target rindu_cli rindu_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          python3 tools/amp_sanity.py --stamp build/rindu_cli build/rindu_cli_ref32 --spec tests/sanity/rindu.json
+          python3 tools/reference_check.py --selftest
           python3 tools/reference_check.py --cli build/rindu_cli_ref32 --tight --no-sanity
           python3 tools/reference_check.py --cli build/rindu_cli --ref-cli build/rindu_cli_ref32 --quick
+      - name: The suite's own self-test (its must-catch mocks FAIL their bad cases; tags and release branches only, about 50 CPU-minutes)
+        timeout-minutes: 150
+        if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release'))
+        run: |
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          python3 tools/amp_sanity.py --selftest
+      - name: Knob numbers (every stored Volume, Drive, Bass, Body and Sag number is its circuit position on 2.2's tapers)
+        timeout-minutes: 10
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m pip install --quiet --break-system-packages numpy
+          python3 tools/check_knob_numbers.py
+      - name: The renderer refuses an unknown setting (a typo must not render the default)
+        timeout-minutes: 5
+        if: runner.os == 'macOS'
+        run: |
+          python3 -c "import struct,wave; w=wave.open('t.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000); w.writeframes(b'\\0\\0'*4800); w.close()"
+          RINDU_CLI_TAIL=0 build/rindu_cli t.wav o.wav volume=5 cab=0
+          set +e; RINDU_CLI_TAIL=0 build/rindu_cli t.wav o.wav volum=5; rc=$?; set -e
+          [ "$rc" = 2 ] || { echo "FAIL: an unknown setting exited $rc, not 2"; exit 1; }
+          set +e; RINDU_CLI_TAIL=0 build/rindu_cli t.wav o.wav volme@0.5=4; rc=$?; set -e
+          [ "$rc" = 2 ] || { echo "FAIL: an unknown setting in a move exited $rc, not 2"; exit 1; }
       - name: Sample files (format, channels, loudness, true peak, holes, length)
         timeout-minutes: 20
         if: runner.os == 'macOS'
@@ -128,11 +232,11 @@ jobs:
           # relocatable by default, and the installer then "upgrades" whatever bundle with that identifier it finds elsewhere
           # on the disk (a build tree, the app, another format) instead of installing the AU in Components
           pkgbuild --analyze --root "$R" comp.plist
-          n=$(/usr/libexec/PlistBuddy -c "Print" comp.plist | grep -c RootRelativeBundlePath)
+          n=$(/usr/libexec/PlistBuddy -c "Print" comp.plist | awk '/RootRelativeBundlePath/ { c++ } END { print c + 0 }')   # (a count of 0 is a value, not a failed step)
           test "$n" -eq 4 || { echo "FAIL pkgbuild --analyze found $n bundles, not 4"; exit 1; }
           # (--analyze doesn't always write the key: delete it where it is, then add it false)
           for i in $(seq 0 $((n - 1))); do /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" comp.plist 2>/dev/null || true; /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" comp.plist; done
-          test "$(/usr/libexec/PlistBuddy -c "Print" comp.plist | grep -c 'BundleIsRelocatable = false')" -eq 4 || { echo "FAIL not every bundle is BundleIsRelocatable false"; exit 1; }
+          test "$(/usr/libexec/PlistBuddy -c "Print" comp.plist | awk '/BundleIsRelocatable = false/ { c++ } END { print c + 0 }')" -eq 4 || { echo "FAIL not every bundle is BundleIsRelocatable false"; exit 1; }
           pkgbuild --root "$R" --component-plist comp.plist --install-location / --identifier com.rindu.amp.pkg --version "$V" dist/Rindu.pkg
           mkdir -p "dist/Rindu-macOS" && cp dist/Rindu.pkg "dist/Rindu-macOS/" && cp docs/INSTALL-macOS.txt "dist/Rindu-macOS/INSTALL.txt"
           cd dist && ditto -c -k --keepParent Rindu-macOS Rindu-macOS.zip
@@ -143,7 +247,7 @@ jobs:
           set -euo pipefail
           P=$(pkgutil --payload-files dist/Rindu.pkg)
           for f in ./Library/Audio/Plug-Ins/VST3/Rindu.vst3/Contents/MacOS/Rindu ./Library/Audio/Plug-Ins/Components/Rindu.component/Contents/MacOS/Rindu ./Library/Audio/Plug-Ins/CLAP/Rindu.clap/Contents/MacOS/Rindu ./Applications/Rindu.app/Contents/MacOS/Rindu; do
-            echo "$P" | grep -qxF "$f" || { echo "FAIL payload is missing $f"; exit 1; }
+            grep -qxF "$f" <<< "$P" || { echo "FAIL payload is missing $f"; exit 1; }
           done
           sudo installer -pkg dist/Rindu.pkg -target /
           V=$(sed -n 's/^project(Rindu VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -177,9 +281,44 @@ jobs:
             dist/Rindu.pkg
             dist/Rindu-Setup.exe
 
+  x86_rates:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    # (2026-12-03, the lead's ruling, from the suite's release-gate template) every host rate and the knob walks on an x86_64 host:
+    # there a NaN cast to an int table index is an out-of-bounds read; on arm64 the cast saturates and the guard hid one (Hanwell
+    # 1.3.0). Guard trips FAIL (the CLI reports them on stderr)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: the runner is x86_64
+        timeout-minutes: 5
+        run: test "$(uname -m)" = x86_64 || { echo "::error::not an x86_64 runner ($(uname -m))"; exit 1; }
+      - uses: actions/checkout@v4
+        timeout-minutes: 10
+        with:
+          submodules: recursive
+      - name: build the CLIs (the engine at 8x and 32x) and stamp them
+        timeout-minutes: 30
+        run: |
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          mkdir -p build
+          g++ -std=c++20 -O3 -DNDEBUG tools/rindu_cli.cpp -o build/rindu_cli
+          g++ -std=c++20 -O3 -DNDEBUG -DRND_OS=32 tools/rindu_cli.cpp -o build/rindu_cli_ref32
+          python3 tools/amp_sanity.py --stamp build/rindu_cli build/rindu_cli_ref32 --spec tests/sanity/rindu.json
+      - name: every host rate (8 kHz to 192 kHz) and the knob walks at every rate, guard trips counted
+        timeout-minutes: 120
+        run: python3 tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli --cli32 build/rindu_cli_ref32 --tier full --ci --jobs 4 --only rates_all,automation --json x86_rates.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 10
+        with:
+          name: x86-rates
+          path: x86_rates.json
+          retention-days: 7
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, x86_rates]
     runs-on: ubuntu-latest
     permissions:
       contents: write

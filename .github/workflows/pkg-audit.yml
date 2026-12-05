@@ -6,6 +6,11 @@ on:
   push:
     paths: [".github/workflows/pkg-audit.yml"]
   workflow_dispatch:
+# (2026-12-03, the CI audit) every run step in bash with -e and pipefail (pwsh steps say so); a gate never ends in || true
+defaults:
+  run:
+    shell: bash
+
 jobs:
   audit:
     runs-on: macos-latest

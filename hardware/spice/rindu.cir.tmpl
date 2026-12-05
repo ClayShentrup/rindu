@@ -1,6 +1,6 @@
 * Rindu: the whole amp to the speaker, as built (J201 (the smooth-cutoff Parker-Skellern card, j201_ps.lib's J201MX, the measured knee: the vendor model's channel above threshold, its gate junctions), ideal op-amp buffers, LED and junction diodes; the LM3886
 * is a behavioural block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
-* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBASS, RBODY, CLIPIN (the Clip stage's lines), MAS,
+* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBASS (the Bass rheostat, 5k), RBODY, CLIPIN (the Clip stage's lines), MAS,
 * RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off), GCLAMP (its second gang: the converter's clamp, a fraction of 1.25 V); input is a file read by
 * the XSPICE filesource.
 .include j201_ps.lib
@@ -13,9 +13,15 @@ VB4 b4 0 DC 4
 AIN %vd([in 0]) insrc
 .model insrc filesource (file="__PWL__" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)
 * input pad (0.168, Thevenin 82k) and V1 (22k / 100R || 470u)
-EPAD g1p 0 in 0 __KPAD__
-* the pad's Thevenin resistance (82k), so V1's gate conducts into it as in the plug-in (Rindu.h kPadR)
-RPAD g1p g1 82k
+* (2.2.0) Glass's bias trim: a third digital pot of the controller's sets the pad's ground leg to Vb = kV1Trim x Rs1 (VB), so V1
+* keeps its Glass-0 current and its drain stays put as the gang moves (Rindu.h kV1Trim)
+VVB vbg 0 DC __VB__
+EPAD g1p vbg in 0 __KPAD__
+* (2.2.0, the noise audit) the pad is buffered: an OPA1641-class op-amp (1M in) drives 6.8k over 1.33k (EPAD: its ratio; the gate's
+* Thevenin resistance 1.11k, so V1's gate conducts into it as in the plug-in, Rindu.h kPadR), and 2.7n across the gate to the pad's
+* ground leg (Rindu.h kPadC) keeps the pole the passive pad's 82k made with V1's input capacitance. Until 2.2.0: a passive pad, 82k
+RPAD g1p g1 1112.4
+CPAD g1 vbg 2.7n
 XJ1 d1 g1 s1 J201MX
 RD1 dd d1 22k
 * (2.2 voicing) Glass's second gang: an unbypassed source resistance (0.001 ohm at Glass 0), above the bypassed 100R || 470u
@@ -41,11 +47,16 @@ CS2 s2 0 10u
 XJ3 dd d2 f J201MX
 RF f 0 100k
 * Clip (v2.2), substituted by verify_rindu.py: CLIPIN is the stage (Clip above 0) or its bypass (Clip 0: the pot's switch
-* bypasses the stage, between the same couplings: 10u into the divider's 39.47k, 1u into 8.2k). The stage: TL072 buffer -> 10u -> 39k / 470R -> the drive (a high-voltage op-amp, OPA445 class, on the +/-35 V rails: 32 V of swing; its
+* bypasses the stage, between the same couplings: 100n into 3.947M ahead of the buffer, 1u into 8.2k). The stage: TL072 buffer -> 39k / 470R -> the drive (a high-voltage op-amp, OPA445 class, on the +/-35 V rails: 32 V of swing; its
 * gain G set by digital pots from Clip and Volume, +/-16.5 V swing; gang B, the stage gain ahead of Volume, comes down as G rises) -> 4.7k -> node K: the strings to ground (LEDU: two red LEDs in series, 1 mA at 3.04 V; LEDD: one 1N4007 the other way, 1 mA at 0.555 V) -> the makeup (M,
 * the same way; its gain k of the makeup, the rest given back after the divider, in EMX: the makeup's output inside 15 V) -> 1u into 8.2k
 * and a buffer (the output AC-coupled: one-sided clipping leaves a rectified step) -> node X, into the stack
-EBUF3 fb 0 f 0 1
+* (2.2, review) the Top Boost follower rests at +16 V: a TL072 on +/-18 V can't follow it DC-coupled, so 100n into 3.947M (0.40 Hz,
+* the corner the Clip stage's 10u into 39.47k had) couples it (3.9M, so it hardly loads the follower's 100k: 394.7k under 1u
+* did, and the follower then sagged on hot swings, -18 dB off the plug-in at Volume 6), and the buffer drives Clip's stage and its bypass
+CCL f clc 100n
+RCLB clc 0 3.947Meg
+EBUF3 fb 0 clc 0 1
 __CLIPIN__
 EBUF2 sb 0 x 0 1
 * stack (scaled, 2.2): 100R in; 500p; treble 100k log; 124k from its bottom to W; 220n x2; 10k slope; 40k load; W -> Bass -> Body -> ground
@@ -54,14 +65,16 @@ C1 s0 s1t 500p
 RT1 s1t s5 {100k*(1-__TT__)}
 RT2 s5 s2t {100k*__TT__}
 RB1x s2t s4 124k
+* Bass (2.2.0): a 5k digital rheostat, its setting from the knob's law (0 to 5.0k)
 RB2x s4 s6b __RBASS__
 C2 s2t s3 220n
 C3 s3 s4 220n
 RBODY s6b 0 __RBODY__
 RSL s3 s0 10k
 RLD s5 0 40k
-* Master and the divider (x kMix, 0.18 since 2.2; x Glass's makeup gang B, the rest of V1's lost gain; / k, the rest of Clip's
-* makeup, a TL072 stage after the divider: KMIX carries all three), 3 Hz
+* Master and the divider (x kMix, 0.18 since 2.2; x Glass's makeup gang B, the rest of V1's lost gain; / k, the share of Clip's
+* stage makeup the OPA2134 doesn't give back; x Clip's loudness makeup (Rindu.h clipO, 2.2.0: a digital pot on this stage, where
+* 2.2 had it after the power section): a TL072 stage after the divider, KMIX carries all four), 3 Hz
 * coupling into the first gate of the phase inverter
 EMX mx 0 s5 0 {__MAS__*__KMIX__}
 CMX mx gpi 0.53u
@@ -110,10 +123,10 @@ VM15 m15 0 DC -15
 RBA vsg b4n 100k
 RBB m15 b4n 95k
 BB4S b4s 0 V=V(b4n)
-* sense (v2.2): the power amp's output current, precision-rectified x50 (5 V per amp); an ideal diode into 1u through 2.2k
+* sense (v2.2): the power amp's output current, precision-rectified x66.7 (6.67 V per amp: 2.2 review, 5 V over the LM3886's 0.75 pad); an ideal diode into 1u through 2.2k
 * (the droop), bled by 100k (the recovery); the Sag pot's wiper (GSAG of it) into a V-to-I converter (1k emitter, input
 * clamped by the Sag pot's second gang, at most 1.25 V: 5.6 V of droop at Sag 10)
-BREC rec 0 V=5*__KAMPA__*abs(I(VSNS))*V(railf)
+BREC rec 0 V=__KREC__*__KAMPA__*abs(I(VSNS))*V(railf)
 BCHG 0 env I=max(V(rec)-V(env),0)/2.2k
 CENV env 0 1u
 RENV env 0 100k
@@ -158,9 +171,6 @@ CES spb 0 {5/(2*3.14159265358979*75*35.5556)}
 BX spx 0 V=V(spk)*__SPKN__
 Brailf railf 0 V=1/pow(1+pow(abs(V(spx))/__KRAIL__,8),0.125)
 BVS vs 0 V=V(spx)*V(railf)
-* (2.2) the output: Clip's loudness makeup after the power section (a digital pot in the output path, which every output
-* carries; Rindu.h clipO), KOUT = 1 with Clip off
-EOUTJ outj 0 vs 0 __KOUT__
 * Glass (2.2): speaker -> 1.47k + 100k (a digital pot on Rindu.h glassR's law) -> node gfb -> 100R || 470n
 RGL vs gfb __RGLASS__
 RFB gfb 0 100

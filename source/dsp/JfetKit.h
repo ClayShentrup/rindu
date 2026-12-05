@@ -4,10 +4,18 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <limits>
 // the J201's channel: Rootstock's Parker-Skellern model (ngspice JFET level 2, the smooth-cutoff card j201::kSmooth)
 #include "../../extern/rootstock/include/rootstock/dsp/jfet.h"
 
 namespace jk {
+// (2.2.0, the Rootstock review's principle) NaN stays visible. Every solver here is a bracketed Newton whose bisection fallback
+// turns a NaN input or state into a finite answer (every comparison with NaN is false, so the bracket closes on one end): a
+// stuck NaN upstream would come out as a finite value, a silent DC the divergence guard never sees. So each runtime solve
+// checks its inputs and states first: one not finite, and the stage's states and its output are NaN, until the guard resets
+// the engine (guard_trips counts it). Finite inputs take exactly the path they always did
+inline bool fin(double a) { return std::abs(a) < HUGE_VAL; }   // false for NaN and +/-Inf
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 // (2.2) exp in plain arithmetic: Cody-Waite reduction by ln 2 and a degree-13 Taylor polynomial (|r| <= 0.35: error under
 // 2e-17 relative before rounding), scaled by ldexp. Every IEEE double machine without fused multiply-add computes it to the
 // same bit, where each platform's libm differs in the last bit; the native renderer and the WebAssembly engine must agree
@@ -330,6 +338,7 @@ template <int n, class FJ> double newtonJ(FJ&& fj, double* x, const double* scal
 // bracketed Newton for a strictly monotone residual f on [lo, hi] (f(lo), f(hi) of opposite signs); x is the start
 template <class F> inline double solve1(F&& f, double lo, double hi, double x, double tol, double h) {
     double flo = f(lo); const bool inc = flo < 0;   // increasing if f(lo) < 0
+    if (flo != flo || x != x || lo != lo || hi != hi) return kNaN;   // (2.2.0: a NaN input or warm start stays NaN; see fin)
     x = std::clamp(x, lo, hi);
     for (int it = 0; it < 80; ++it) {
         const double fx = f(x);
@@ -407,6 +416,7 @@ inline double diodeString(double voc, double rt, double isUp, double nvtUp, doub
 // a gate fed from a Thevenin source (vth, rth): the J201 gate junction conducts once forward-biased against the source.
 // Solve (vth - vg)/rth = Ig(vg - vs) by bracketed Newton (monotone; always converges).
 inline double gateClamp(double vth, double rth, double vs) {
+    if (!(fin(vth) && fin(vs))) return kNaN;
     if (J201::ig(vth - vs) * rth < 1e-9) return vth;
     // (vth - g)/rth - Ig(g - vs) falls as g rises
     return solve1([&](double g) { return (vth - g) / rth - J201::ig(g - vs); }, std::min(vth, vs) - 1, vth, std::min(vth, vs + 0.5), 1e-10, 1e-7);
@@ -415,6 +425,7 @@ inline double gateClamp(double vth, double rth, double vs) {
 // the same clamp with its opening test precomputed (vopen = J201::openBelow(rth)) and the exact slope in the solve
 inline double gateClampFast(double vth, double rth, double vs, double vopen) {
     if (vth - vs < vopen) return vth;
+    if (!(fin(vth) && fin(vs))) return kNaN;
     const double gr = 1 / rth;
     double lo = std::min(vth, vs) - 1, hi = vth, g = std::clamp(std::min(vth, vs + 0.5), lo, hi);
     for (int it = 0; it < 80; ++it) {   // (vth - g)/rth - Ig(g - vs) falls as g rises
@@ -458,7 +469,9 @@ struct CSStage {
         jc = gc * vc;   // capacitor at rest: i_c = gc*v - jc = 0
     }
     // vg: gate voltage; G, J: the drain load's port (i = G vd - J). Returns the drain voltage.
+    inline double poison() { id = vd = vs = vc = jc = kNaN; return kNaN; }
     inline double tick(double vg, double G, double J) {
+        if (!(fin(vg) && fin(J) && fin(jc))) return poison();
         const double gr = 1 / Rs2, reff = Rs1 + 1 / (gr + gc), voff = jc / (gr + gc);
         const double gd = 1 / Rd + G, vdk = (Vdd / Rd + J) / gd;   // vd = vdk - Id/gd
         auto f = [&](double I) { const double s = reff * I + voff, d = vdk - I / gd; return J201::id(vg - s, d - s) - I; };
@@ -478,6 +491,7 @@ struct CSStage {
     double grc = 1, rgc = 1, reffc = 0, gdc = 1, rgd = 1, pid = 0;
     void constants() { grc = 1 / Rs2 + gc; rgc = 1 / grc; reffc = Rs1 + rgc; gdc = 1 / Rd; rgd = Rd; pid = id; }
     inline double tickFast(double vg) {   // no drain load (G = J = 0)
+        if (!(fin(vg) && fin(jc))) return poison();
         const double voff = jc * rgc, vdk = Vdd;   // vd = Vdd - Rd I
         // started from the last two samples' currents, extrapolated; the stopping rule (a step under 1e-13 A) is tick()'s
         double lo = 0, hi = Vdd / Rd + 1e-6, I = std::clamp(2 * id - pid, lo, hi); pid = id;
@@ -512,6 +526,7 @@ struct SourceFollower {
     double Vdd = 18, Rs = 10e3, vs = 0, vs0 = 0;
     void settle(double vgDC) { double lo = 0, hi = Vdd; for (int it = 0; it < 80; ++it) { const double m = 0.5 * (lo + hi); if (J201::id(vgDC - m, Vdd - m) > m / Rs) lo = m; else hi = m; } vs = vs0 = 0.5 * (lo + hi); }
     inline double tick(double vg, double G, double J) {
+        if (!(fin(vg) && fin(J) && fin(vs))) return vs = kNaN;
         auto f = [&](double s) { return J201::id(vg - s, Vdd - s) - s / Rs - (G * s - J); };
         double lo = -1, hi = Vdd, s = std::clamp(vs, lo, hi);
         for (int it = 0; it < 60; ++it) {
@@ -539,7 +554,9 @@ struct GainFollower {
         vf = vf0 = x[2];
         pId = a.id; pVd = a.vd; pVf = vf;
     }
+    inline double poison() { a.poison(); return vf = kNaN; }
     inline double tick(double vg, double G, double J) {
+        if (!(fin(vg) && fin(J) && fin(a.jc) && fin(vf))) return poison();
         const double gr = 1 / a.Rs2, reff = a.Rs1 + 1 / (gr + a.gc), voff = a.jc / (gr + a.gc);
         double I = a.id, vd = a.vd, sf = vf;
         auto F = [&](const double* x, double* f) {
@@ -573,6 +590,7 @@ struct GainFollower {
     // newton()'s (residuals under 1e-11, scaled by 1e4), met either by evaluating it or, after a full step small enough, by the
     // bound above (kSmallStep2). The robust path is tick()'s.
     inline double tickFast(double vg) {
+        if (!(fin(vg) && fin(a.jc) && fin(vf))) return poison();
         const double reff = a.reffc, voff = a.jc * a.rgc, rRd = 1 / a.Rd, rRf = 1 / Rf;
         double x[3] = {2 * a.id - pId, 2 * a.vd - pVd, 2 * vf - pVf};
         pId = a.id; pVd = a.vd; pVf = vf;
@@ -630,6 +648,7 @@ struct JStage {
         id = 0.5 * (lo + hi); src.initDC(0, id); vs = vsFor(id); vd = vd0 = Vdd - Rd * id;
     }
     template <class L> inline double tick(double vg, L&& load) {
+        if (!(fin(vg) && fin(id) && fin(vd) && fin(src.injV(0)))) { id = vs = kNaN; return vd = kNaN; }
         {   // fast path: Newton on (I, vd) from last sample's solution
             double x[2] = {id, vd}; const double sc[2] = {1e-4, 1.0};
             auto F = [&](const double* y, double* r) { const double sv = vsFor(y[0]); r[0] = (J201::id(vg - sv, y[1] - sv) - y[0]) * 1e4; r[1] = ((Vdd - y[1]) / Rd - y[0] - load(y[1])) * 1e4; };
@@ -660,6 +679,7 @@ struct LongTailPair {
         newton<3>(F, x, sc, 200); vt = x[0]; i1 = x[1]; i2 = x[2]; d2 = d20 = Vp - Rd * i2;
     }
     inline double tick(double g1, double g2, double G, double J) {
+        if (!(fin(g1) && fin(g2) && fin(J) && fin(vt))) { vt = i1 = i2 = kNaN; return d2 = kNaN; }
         const double gd = 1 / Rd + G, imax = 4e-3;
         {   // fast path
             double x[3] = {vt, i1, i2}; const double sc[3] = {1.0, 1e-4, 1e-4};

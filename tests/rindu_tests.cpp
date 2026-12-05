@@ -48,8 +48,17 @@ static std::vector<float> sine(double f, double dbfs, double seconds) {
     for (size_t i = 0; i < s.size(); ++i) s[i] = (float)(a * std::sin(2 * kPi * f * i / FS)); return s;
 }
 struct Out { std::vector<double> L, R; };
+// (2.2, review) an engine started at a setting: the knobs set before prepare (which applies them at once; set after it, 2.2's glide
+// only moves them as samples are ticked, so a test that drives amp() directly stayed at the defaults), then read back: a test that
+// did not get the setting it asked for is counted and fails the run (startFailures, checked at the end)
+static int startFailures = 0;
+static void start(Engine& e, double rate, const Params& q) {
+    e.setParams(q); e.prepare(rate);
+    if (!(e.p == q) || !(e.params() == q)) { ++startFailures; std::printf("  (a test's engine did not start at its setting)\n"); }
+}
+
 static Out render(const Params& p, const std::vector<float>& in, double scale = 1.0) {
-    Engine e; e.prepare(FS); e.setParams(p); Out o; o.L.resize(in.size()); o.R.resize(in.size());
+    Engine e; start(e, FS, p); Out o; o.L.resize(in.size()); o.R.resize(in.size());
     for (size_t i = 0; i < in.size(); ++i) e.tick(in[i] * scale, o.L[i], o.R[i]);
     return o;
 }
@@ -92,7 +101,7 @@ static Params P(std::initializer_list<std::pair<const char*, double>> kv) {
         else if (s == "feedback") p.feedback = v; else if (s == "hallmix") p.hallMix = v; else if (s == "decay") p.decay = v; else if (s == "swell") p.swell = v; else if (s == "sag") p.sag = v;
         else if (s == "drive") p.drive = v; else if (s == "fuzz") p.fuzz = v; else if (s == "level") p.level = v; else if (s == "chfb") p.chorusFb = v;
         else if (s == "age") p.age = v; else if (s == "shimmer") p.shimmer = v;
-        else if (s == "cab") p.cabOn = v > 0.5;
+        else if (s == "cab") p.cabMode = v > 0.5 ? 2 : 0; else if (s == "cabmode") p.cabMode = (int)v;
     }
     return p;
 }
@@ -259,7 +268,7 @@ int main(int argc, char** argv) {
 
     std::printf("behaviour\n");
     for (int which = 0; which < 8; ++which) {
-        Engine e; e.prepare(FS); Params p = P({{"volume", 5}, {"treble", 6}, {"glass", 5}, {"clip", which == 4 ? 3.0 : 0.0}, {"sag", which == 5 || which == 7 ? 5.0 : 0.0}}); e.setParams(p);
+        Engine e; Params p = P({{"volume", 5}, {"treble", 6}, {"glass", 5}, {"clip", which == 4 ? 3.0 : 0.0}, {"sag", which == 5 || which == 7 ? 5.0 : 0.0}}); start(e, FS, p);
         double prev = 0, normal = 0, atMove = 0;
         for (int i = 0; i < 96000; ++i) {
             if (i == 48123) { if (which == 0) p.treble = 6.2; else if (which == 1) p.body = p.body + 0.3; else if (which == 2) p.glass = 5.5; else if (which == 3) p.volume = 5.1; else if (which == 4) p.clip = 3.3;
@@ -270,12 +279,43 @@ int main(int argc, char** argv) {
         const char* kn[8] = {"a treble nudge", "a body nudge", "a glass nudge", "a volume nudge", "a clip nudge", "a sag nudge", "sag switched in (0 to 3)", "sag switched out (5 to 0)"};
         check(atMove / normal < 2.5, (std::string(kn[which]) + " mid-note does not click").c_str(), "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
     }
+    // (2.2.0) "Speaker out", every ordered pair of its four positions: switched mid-note it doesn't click; once its glide is over,
+    // the engine switched is the one that started there (every path's filters always run, so nothing restarts; within 1e-12, the
+    // converter's and the base-rate filters' fading memory of the glide). With the pedal and Clip in (the pedal's core), too.
+    {
+        const char* nm[4] = {"Line", "Cab", "Mic (classic)", "Mic (SM57)"};
+        for (int core = 0; core < 2; ++core) for (int from = 0; from < 4; ++from) for (int to = 0; to < 4; ++to) {
+            if (from == to) continue;
+            Params p = core ? P({{"volume", 5}, {"treble", 6}, {"glass", 5}, {"drive", 4}, {"fuzz", 3}, {"clip", 6}}) : P({{"volume", 5}, {"treble", 6}, {"glass", 5}});
+            Engine e, ref; p.cabMode = from; start(e, FS, p); Params q = p; q.cabMode = to; start(ref, FS, q);
+            double prev = 0, normal = 0, atMove = 0, after = 0, d = 0;
+            for (int i = 0; i < 96000; ++i) {
+                if (i == 24000) { p.cabMode = to; e.setParams(p); }
+                const double x = 0.3 * std::sin(2 * kPi * 110 * i / FS); double l, r, l2, r2; e.tick(x, l, r); ref.tick(x, l2, r2); const double st = std::abs(l - prev); prev = l;
+                if (i > 12000 && i < 24000) normal = std::max(normal, st); if (i >= 24000 && i < 25000) atMove = std::max(atMove, st);
+                if (i > 36000 && i < 48000) after = std::max(after, st); if (i >= 72000) d = std::max(d, std::abs(l - l2));
+            }
+            const std::string n = std::string("speaker out ") + nm[from] + " -> " + nm[to] + (core ? " (the pedal and Clip in)" : "");
+            check(atMove / std::max(normal, after) < 2.5, (n + " mid-note does not click").c_str(), "%.2fx a normal step (limit %.1f)", atMove / std::max(normal, after), 2.5);
+            check(d < 1e-12, (n + ": then the same as an engine started there").c_str(), "%.2g (limit %.0g)", d, 1e-12);
+        }
+        // a reversal mid-glide (Line -> SM57, back to Cab 5 ms in) is as smooth, and ends where an engine started at Cab is
+        Params p = P({{"volume", 5}, {"treble", 6}, {"glass", 5}}); Engine e, ref; p.cabMode = 0; start(e, FS, p); Params q = p; q.cabMode = 1; start(ref, FS, q);
+        double prev = 0, normal = 0, atMove = 0, d = 0;
+        for (int i = 0; i < 96000; ++i) {
+            if (i == 24000) { p.cabMode = 3; e.setParams(p); } if (i == 24240) { p.cabMode = 1; e.setParams(p); }
+            const double x = 0.3 * std::sin(2 * kPi * 110 * i / FS); double l, r, l2, r2; e.tick(x, l, r); ref.tick(x, l2, r2); const double st = std::abs(l - prev); prev = l;
+            if (i > 12000 && i < 24000) normal = std::max(normal, st); if (i >= 24000 && i < 26000) atMove = std::max(atMove, st); if (i >= 72000) d = std::max(d, std::abs(l - l2));
+        }
+        check(atMove / normal < 2.5, "speaker out reversed mid-glide does not click", "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
+        check(d < 1e-12, "speaker out reversed mid-glide: then the same as an engine started there", "%.2g (limit %.0g)", d, 1e-12);
+    }
     // Sag: the power pair's rail droops under load (never below its floor), recovers, and at 0 the supply is stiff again
     {
         const auto tone = sine(196, -12, 0.4); std::vector<float> x = tone; x.resize((size_t)(0.9 * FS), 0.f);
         double lo[3] = {24, 24, 24}, back[3] = {0, 0, 0}, settled[3] = {0, 0, 0}; int k = 0; bool stiff = true;
         for (double sg : {0.0, 5.0, 10.0}) {
-            Engine e; e.prepare(FS); e.setParams(P({{"volume", 7}, {"treble", 5}, {"cut", 4}, {"master", 9}, {"sag", sg}})); double s2 = 0;
+            Engine e; start(e, FS, P({{"volume", 7}, {"treble", 5}, {"cut", 4}, {"master", 9}, {"sag", sg}})); double s2 = 0;
             for (size_t i = 0; i < x.size(); ++i) { double l, r; e.tick(x[i], l, r); lo[k] = std::min(lo[k], e.vSag); if (i > 0.25 * FS && i < 0.4 * FS) s2 += l * l; if (sg == 0) stiff = stiff && e.vSag == 24 && !e.sagRun; }
             back[k] = e.vSag; settled[k] = 10 * std::log10(s2); ++k;
         }
@@ -284,25 +324,56 @@ int main(int argc, char** argv) {
         check(lo[2] > 24 - 4.53e3 * 1.25 / 1000 - 1e-6, "the rail never falls below its floor (18.3 V)", "%.3f V (limit %.3f)", lo[2], 24 - 4.53e3 * 1.25 / 1000);
         check(back[2] > 23.9, "the rail recovers within 0.5 s of the note (to 0.1 V)", "%.3f V (limit %.2f)", back[2], 23.9);
         check(settled[1] < settled[0] && settled[2] < settled[1], "more sag, more give: the held note settles lower", "%.2f dB at sag 10 vs sag 0 (limit < 0)", settled[2] - settled[0], 0);
-        Engine e; e.prepare(FS); Params p = P({{"volume", 7}, {"master", 9}, {"sag", 6}}); e.setParams(p);
+        Engine e; Params p = P({{"volume", 7}, {"master", 9}, {"sag", 6}}); start(e, FS, p);
         for (int i = 0; i < (int)(0.3 * FS); ++i) { double l, r; e.tick(tone[(size_t)i], l, r); }
         p.sag = 0; e.setParams(p); for (int i = 0; i < (int)(0.5 * FS); ++i) { double l, r; e.tick(0.0, l, r); }
         check(!e.sagRun && e.vSag == 24, "turned back to 0, the circuit switches out once the rail has recovered", "%.0f (limit %.0f)", !e.sagRun ? 1.0 : 0.0, 1);
         // the rail's equation: a steady sense current settles the hold capacitor at its divider (2.2k charging, 47k bleeding) and
         // the rail at 24 V - R2 x the sink current
-        Engine q; q.prepare(FS); q.setParams(P({{"sag", 5}})); for (int i = 0; i < 400000; ++i) q.sagStep(0.25);
-        const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), want = 24 - q.kSagR2 * std::min(q.sagLaw(0.5) * env, q.kSagVmax * std::pow(0.5, q.kSagClampLaw)) / q.kSagRE;   // (the clamp: its second gang, 0.5^kSagClampLaw)
+        Engine q; start(q, FS, P({{"sag", 5}})); for (int i = 0; i < 400000; ++i) q.sagStep(0.25);
+        const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), s5 = rnd::knobMap(rnd::kSagKnob, 5) / 10, want = 24 - q.kSagR2 * std::min(q.sagLaw(s5) * env, q.kSagVmax * std::pow(s5, q.kSagClampLaw)) / q.kSagRE;   // (Sag 5 on its knob map; the clamp: its second gang, x^kSagClampLaw)
         check(std::abs(q.vSag - want) < 1e-6, "sag rail: steady state matches its equation", "%.2g V (limit %.0g)", std::abs(q.vSag - want), 1e-6);
         // the droop is fast and the recovery slow (30-150 ms): a step of load current on, then off
         {
-            Engine w; w.prepare(FS); w.setParams(P({{"sag", 10}})); const int n = (int)w.FSI; double t63 = -1, r37 = -1;
+            Engine w; start(w, FS, P({{"sag", 10}})); const int n = (int)w.FSI; double t63 = -1, r37 = -1;
             for (int i = 0; i < n / 2; ++i) w.sagStep(0.25);   // settled under the load
-            const double d0 = 24 - w.vSag; Engine u; u.prepare(FS); u.setParams(P({{"sag", 10}}));
+            const double d0 = 24 - w.vSag; Engine u; start(u, FS, P({{"sag", 10}}));
             for (int i = 0; i < n / 2 && t63 < 0; ++i) { u.sagStep(0.25); if (24 - u.vSag >= 0.63 * d0) t63 = i / w.FSI; }
             for (int i = 0; i < n && r37 < 0; ++i) { w.sagStep(0); if (24 - w.vSag <= 0.37 * d0) r37 = i / w.FSI; }
             check(t63 > 0 && t63 < 0.012, "sag: the rail droops within milliseconds of a load", "%.1f ms to 63%% (limit %.0f)", 1000 * t63, 12.0);
             check(r37 > 0.03 && r37 < 0.15, "sag: and recovers over 30-150 ms", "%.0f ms to 37%% (limits 30, 150)", 1000 * r37, 30.0);
         }
+    }
+    // (2.2.0) the converters' FIR stage under 32 kHz (FirHalfband): linear phase (symmetric taps), flat to 0.4535 fs, at the
+    // cascade's attenuation from 0.5465 fs (100 dB; 130 for the reference), a whole 38 host samples each way (48), reported with the
+    // latency; and off (the elliptic cascade alone, as in every version) from 32 kHz up
+    for (double att : {100.0, 130.0}) {
+        FirHalfband f; f.design(att); const int M = f.M, N = 2 * M; double sym = 0;
+        for (int k = 0; k < N; ++k) sym = std::max(sym, std::abs(f.h1[(size_t)k] - f.h1[(size_t)(N - 1 - k)]));
+        double pass = 0, stop = -400;   // |H| of the interpolator, in dB, over frequency as a fraction of the host rate
+        for (int i = 0; i <= 2000; ++i) {
+            const double fr = i / 2000.0, w = 2 * kPi * fr / 2;   // radians per 2x-rate sample
+            double re = 0.5 * std::cos(w * 2 * M), im = -0.5 * std::sin(w * 2 * M);
+            for (int k = 0; k < N; ++k) { const int m = 2 * k + 1; re += f.h1[(size_t)k] * std::cos(w * m); im -= f.h1[(size_t)k] * std::sin(w * m); }
+            const double g = 20 * std::log10(std::max(1e-30, std::hypot(re, im)));
+            if (fr <= 0.4535) pass = std::max(pass, std::abs(g)); else if (fr >= 0.5465) stop = std::max(stop, g);
+        }
+        char nm[96]; std::snprintf(nm, sizeof nm, "converter FIR (%.0f dB): linear phase, flat to 0.4535 fs", att);
+        check(sym < 1e-15 && pass < 0.001, nm, "%.5f dB passband ripple (limit 0.001)", pass, 0.001);
+        std::snprintf(nm, sizeof nm, "converter FIR (%.0f dB): stopband from 0.5465 fs", att);
+        check(stop <= -att, nm, "%.1f dB (limit %.0f)", stop, -att);
+        // up then down: a band-limited pulse comes back exactly 2M host samples later, unchanged
+        {   const int n = 800; std::vector<double> x(n), y(n); double err = 0;
+            for (int i = 0; i < n; ++i) { const double u = i - 150.0, v = 0.4 * kPi * u; x[i] = 0.4 * (u == 0 ? 1 : std::sin(v) / v) * std::exp(-u * u / 800); }
+            for (int i = 0; i < n; ++i) { double a, b; f.up(x[i], a, b); y[i] = f.down(a, b); }
+            for (int i = 0; i + 2 * M < n; ++i) err = std::max(err, std::abs(y[i + 2 * M] - x[i]));
+            std::snprintf(nm, sizeof nm, "converter FIR (%.0f dB): up and down = a delay of exactly 2M samples", att);
+            check(err < 1e-5, nm, "%.2g max error (limit 1e-5)", err, 1e-5); }
+    }
+    for (double rate : {8000.0, 11025.0, 12000.0, 16000.0, 22050.0, 32000.0, 44100.0}) {
+        Engine e; start(e, rate, P({})); const int want = Engine::swLookahead(rate) + (rate < Engine::kFirBelow ? (RND_REFERENCE ? 96 : 76) : 0);
+        char nm[96]; std::snprintf(nm, sizeof nm, "latency at %.3f kHz: the lookahead plus the converters' FIR stage", rate / 1000);
+        check(e.latencySamples() == want && e.ovs.firOn == (rate < Engine::kFirBelow), nm, "%.0f samples (want the same)", e.latencySamples(), want);
     }
     // (2.2, review) the swell's lookahead: the reported latency is 0.25 ms in whole samples at every rate, and a pick into a loud
     // ringing note is shut out: from the engine's own 0.2 ms after the detector fires (plus the lookahead), its first 3 ms come
@@ -317,7 +388,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < n - t1; ++i) { const int q2 = (q + 1) % len; v[i] = buf[q]; buf[q] = 0.4993 * (buf[q] + buf[q2]); q = q2; m = std::max(m, std::abs(v[i])); }
             for (int i = 0; i < n - t1; ++i) x[t1 + i] += v[i] / m * 0.5; }
         auto run = [&](double sw, int& fire, int& lat) {
-            Engine e; e.prepare(rate); e.setParams(P({{"swell", sw}})); lat = e.latencySamples(); std::vector<double> y(n); fire = -1;
+            Engine e; start(e, rate, P({{"swell", sw}})); lat = e.latencySamples(); std::vector<double> y(n); fire = -1;
             for (int i = 0; i < n; ++i) { double l, r; e.tick(x[i], l, r); y[i] = l; if (fire < 0 && i >= t1 - 10 && e.swClosing) fire = i; }
             return y;
         };
@@ -331,13 +402,13 @@ int main(int argc, char** argv) {
     }
     // the LM3886 never reaches its rails: the speaker voltage before the rails stays inside them, everything on 10
     {
-        Engine e; e.prepare(FS); e.setParams(max10()); double pr[11] = {}; e.probe = pr; double pk = 0; const auto x = plucks(1.0, 1.0);
+        Engine e; start(e, FS, max10()); double pr[11] = {}; e.probe = pr; double pk = 0; const auto x = plucks(1.0, 1.0);
         for (size_t i = 0; i < x.size(); ++i) { double hi[kMaxOS]; e.ovs.upsample(x[i] * 1.6, hi); for (int k = 0; k < e.OS; ++k) { hi[k] = e.amp(hi[k]); pk = std::max(pk, std::abs(pr[7])); } e.ovs.downsample(hi); }
         check(pk < 0.8 * e.kRail, "everything on 10, hard plucks: the LM3886 stays off its rails", "%.2f (limit %.2f)", pk, 0.8 * e.kRail);
     }
     // the feedback loop must not ring above the audio band (the 48 kHz output would hide it): primary voltage after an impulse
     for (double gl : {0.0, 5.0, 10.0}) for (double cut : {0.0, 10.0}) for (double mas : {3.0, 10.0}) {
-        Engine e; e.prepare(FS); e.setParams(P({{"glass", gl}, {"cut", cut}, {"master", mas}, {"volume", 5}}));
+        Engine e; start(e, FS, P({{"glass", gl}, {"cut", cut}, {"master", mas}, {"volume", 5}}));
         const int n = (int)e.FSI; double tot = 0;
         for (int i = 0; i < n; i += e.OS) { double hi[kMaxOS]; e.ovs.upsample(i == 800 ? 0.05 : 0.0, hi); for (int k = 0; k < e.OS; ++k) { e.amp(hi[k]); if (i + k > n / 2) { const double v = (e.pp.d1() - e.pp.d2()) - (e.pp.q1 - e.pp.q2); tot += v * v; } } }
         char nm[96]; std::snprintf(nm, sizeof nm, "glass %.0f, cut %.0f, master %.0f: loop settles after an impulse", gl, cut, mas);
@@ -381,7 +452,7 @@ int main(int argc, char** argv) {
         check(ge < 1e-8, "pedal gate-conduction tables: within 10 nV of the exact clamp", "%.2g V (limit %.0g)", ge, 1e-8);
         // knob moves mid-note: no click
         for (int which = 0; which < 3; ++which) {
-            Engine en; en.prepare(FS); Params pp = P({{"drive", 5}, {"fuzz", 3}}); en.setParams(pp); double prev = 0, normal = 0, atMove = 0;
+            Engine en; Params pp = P({{"drive", 5}, {"fuzz", 3}}); start(en, FS, pp); double prev = 0, normal = 0, atMove = 0;
             for (int i = 0; i < 96000; ++i) {
                 if (i == 48123) { if (which == 0) pp.drive = 5.3; else if (which == 1) pp.fuzz = 3.3; else pp.level = 5.3; en.setParams(pp); }
                 double l, r; en.tick(0.3 * std::sin(2 * kPi * 110 * i / FS), l, r); const double st = std::abs(l - prev); prev = l;
@@ -422,14 +493,14 @@ int main(int argc, char** argv) {
             check(fin && pk < 2 && a40 < 0.05 * a2, (std::string(name) + ": bounded, and dying away").c_str(), "%.1f dB from 2 s to 40 s (limit -26)", 20 * std::log10(a40 / a2 + 1e-300), -26);
         }
         // switched in again, an effect starts from rest (no stale tail from the last time it was on)
-        Engine en; en.prepare(FS); Params pp = P({{"hallmix", 6}, {"delaymix", 6}, {"chorus", 5}}); en.setParams(pp); const auto x = plucks(0.5);
+        Engine en; Params pp = P({{"hallmix", 6}, {"delaymix", 6}, {"chorus", 5}}); start(en, FS, pp); const auto x = plucks(0.5);
         for (float v : x) { double l, r; en.tick(v, l, r); }
         pp.hallMix = pp.delayMix = pp.chorus = 0; en.setParams(pp); for (int i = 0; i < 4800; ++i) { double l, r; en.tick(0, l, r); }
         pp.hallMix = pp.delayMix = 6; en.setParams(pp); double st = 0; for (int i = 0; i < 48000; ++i) { double l, r; en.tick(0, l, r); st = std::max(st, std::abs(l)); }
         check(st < 1e-6, "echo and reverb switched back in start from rest (only the amp's own decay)", "%.2g (limit %.0g)", st, 1e-6);
         // knob moves mid-note: no click (the chorus's sweep and level glide)
         for (int which = 0; which < 5; ++which) {
-            Engine e2; e2.prepare(FS); Params q = P({{"chorus", 5}, {"chfb", 3}, {"delaymix", 4}, {"hallmix", 4}}); e2.setParams(q); double prev = 0, normal = 0, atMove = 0;
+            Engine e2; Params q = P({{"chorus", 5}, {"chfb", 3}, {"delaymix", 4}, {"hallmix", 4}}); start(e2, FS, q); double prev = 0, normal = 0, atMove = 0;
             for (int i = 0; i < 96000; ++i) {
                 if (i == 48123) { if (which == 0) q.chorus = 5.5; else if (which == 1) q.chorusFb = 3.5; else if (which == 2) q.age = 3.5; else if (which == 3) q.decay = 5.5; else q.shimmer = 0.5; e2.setParams(q); }
                 double l, r; e2.tick(0.3 * std::sin(2 * kPi * 110 * i / FS), l, r); const double s2 = std::abs(l - prev); prev = l;
@@ -451,7 +522,7 @@ int main(int argc, char** argv) {
                 best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() + 0 * acc); }
             return best; };
         const Params p = P({{"volume", 6}, {"master", 8}, {"clip", 5}, {"sag", 7}, {"drive", 4}, {"fuzz", 3}, {"chorus", 5}, {"chfb", 4}, {"delaymix", 4}, {"feedback", 6}, {"hallmix", 5}, {"decay", 6}, {"shimmer", 3}});
-        Engine e; e.prepare(FS); e.setParams(p); const auto play = sine(196, -12, 2.0);
+        Engine e; start(e, FS, p); const auto play = sine(196, -12, 2.0);
         const double tp = timeIt(e, play);
         const std::vector<float> quiet((size_t)(2 * FS), 0.f); for (int k = 0; k < 10; ++k) { double l, r; for (float v : quiet) e.tick(v, l, r); }
         const double ts = timeIt(e, quiet);
@@ -479,15 +550,44 @@ int main(int argc, char** argv) {
             check(fin && worst < 1, std::isnan(bad) ? "a NaN input sample: back to the clean render 100 ms on" : "an infinite input sample: the same",
                   "worst 10 ms frame %.3f dB off (limit %.0f)", fin ? worst : 1e9, 1);
         }
-        Engine e; e.prepare(FS); e.setParams(p); double l = 0, r = 0;
+        Engine e; start(e, FS, p); double l = 0, r = 0;
         for (size_t i = 0; i < x.size(); ++i) {
             if (i == (size_t)(0.5 * FS)) e.reverb.zd[0] = std::nan("");   // a reverb line's absorbent filter
             e.tick(x[i], l, r);
         }
         check(std::isfinite(l) && std::isfinite(r) && e.divergenceResets() >= 1, "a NaN in the reverb: every state reset, the output finite again",
               "%.0f resets (limit >= %.0f)", (double)e.divergenceResets(), 1);
+        // (2.2.0, the Rootstock review's principle) a NaN stuck in the amp's own states reaches the guard, is counted, and clears:
+        // nothing on the way maps it to a finite value (clampd passes it, every table index goes through cellOf, a table read of
+        // a NaN is NaN). Each state alone, mid-note; the output NaN-free from 100 ms after, and guardTrips counts the reset
+        {
+            // poke(outer engine, the running core: with Clip or the pedal on, the 2x one)
+            struct Site { const char* name; bool pedal; std::function<void(Engine&, Engine&)> poke; };
+            const Params pp2 = P({{"volume", 6}, {"master", 8}, {"drive", 8}, {"fuzz", 6}, {"delaymix", 4}, {"hallmix", 3}});
+            const Site sites[] = {
+                {"V1's bypass capacitor", false, [](Engine&, Engine& c) { c.v1.jc = std::nan(""); }},
+                {"the Top Boost stage's bypass capacitor", false, [](Engine&, Engine& c) { c.tb.a.jc = std::nan(""); }},
+                {"the power pair's gate coupling", false, [](Engine&, Engine& c) { c.ga.vc = std::nan(""); }},
+                {"the phase inverter's tail", false, [](Engine&, Engine& c) { c.pi.vt = std::nan(""); }},
+                {"the supply rail (sag)", false, [](Engine&, Engine& c) { c.vSag = std::nan(""); }},
+                {"V1's Glass rest reference", false, [](Engine&, Engine& c) { c.v1Ref = std::nan(""); }},
+                {"the pedal's input buffer gate", true, [](Engine&, Engine& c) { c.pedal.gA.vc = std::nan(""); }},
+                {"the pedal's overdrive coupling", true, [](Engine&, Engine& c) { c.pedal.odB.vc = std::nan(""); }},
+                {"the echo's delay time", true, [](Engine& o, Engine&) { o.echo.t = std::nan(""); }},
+            };
+            for (const auto& st : sites) {
+                Engine q; start(q, FS, st.pedal ? pp2 : p); double ql = 0, qr = 0; bool finAfter = true; const int before = q.guardTrips();
+                for (size_t i = 0; i < x.size(); ++i) {
+                    if (i == (size_t)(0.5 * FS)) st.poke(q, q.pc.p && q.xw >= 1 ? *q.pc.p : q);
+                    q.tick(x[i], ql, qr);
+                    if (i > (size_t)(0.6 * FS)) finAfter = finAfter && std::isfinite(ql) && std::isfinite(qr);
+                }
+                char nm[128]; std::snprintf(nm, sizeof nm, "a NaN in %s: reaches the guard, counted, the output finite again", st.name);
+                check(finAfter && q.divergenceResets() >= 1 && q.guardTrips() - before >= 1, nm, "%.0f trips (limit >= %.0f)", (double)(q.guardTrips() - before), 1);
+            }
+        }
         // the plug-in's blocks: parameters set before every block of any size give the renderer's output exactly
-        Engine e1, e2; e1.prepare(FS); e1.setParams(p); e2.prepare(FS); e2.setParams(p); double worst = 0;
+        Engine e1, e2; start(e1, FS, p); start(e2, FS, p); double worst = 0;
         std::vector<float> L1(x.size()), R1(x.size()), L2(x.size()), R2(x.size());
         e1.process(x.data(), L1.data(), R1.data(), (int)x.size());
         for (size_t i = 0; i < x.size(); i += 61) { const int n = (int)std::min<size_t>(61, x.size() - i); e2.setParams(p); e2.process(&x[i], &L2[i], &R2[i], n); }
@@ -495,6 +595,7 @@ int main(int argc, char** argv) {
         check(worst == 0, "blocks of 61 with the parameters set each time: identical", "%.2g (limit %.0f)", worst, 0);
     }
 
+    check(startFailures == 0, "every test's engine started at the setting it asked for (read back after prepare)", "%.0f not (limit %.0f)", startFailures, 0);
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

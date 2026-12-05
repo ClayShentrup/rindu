@@ -1,0 +1,357 @@
+{
+ "_about": "tools/check_knob_numbers.py's exceptions: numbers that are deliberately not their pre-taper circuit position read through the taper, each with its reason, and prose mentions that are not knob settings",
+ "samples": {
+  "24 volume": {
+   "value": "8.4",
+   "reason": "the Clip series sits clearly inside its label: at 8.5 (2.1's Volume 9 on the taper) Clip 5 measures within 0.1 point of the 15% Edge-of-breakup / Crunch edge (README, Samples)"
+  },
+  "25 volume": {
+   "value": "8.4",
+   "reason": "the Clip series (see 24)"
+  },
+  "26 volume": {
+   "value": "8.4",
+   "reason": "the Clip series (see 24)"
+  }
+ },
+ "spec": [
+  {
+   "path_prefix": "onset",
+   "knob": "drive",
+   "value": "3.71",
+   "reason": "the onset grid's middle Drive is the SPICE renders' own circuit point: they were rendered at the first taper's 3.92, law 5.004, which is 3.707 on the refitted taper (3.70 would be law 4.997)"
+  }
+ ],
+ "prose": [
+  {
+   "file": "README.md",
+   "snippet": "2.1's Volume 9 on 2.2",
+   "reason": "the 2.1 number, named as such"
+  },
+  {
+   "file": "README.md",
+   "snippet": "the Clip series is at Volume 8.4",
+   "reason": "the Clip series' deliberate setting (tools/knob_numbers_allow.json samples)",
+   "knob": "volume",
+   "law": 8.92
+  },
+  {
+   "file": "README.md",
+   "snippet": "Body 60-61%",
+   "reason": "a share, not a setting"
+  },
+  {
+   "file": "README.md",
+   "snippet": "fill at Bass 10 when clean",
+   "reason": "the knob's end (its circuit end moved: the 5k part)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Underwater Glass: Volume 3.7",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "README.md",
+   "snippet": "Body 5.56; Tape",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 6
+  },
+  {
+   "file": "README.md",
+   "snippet": "Tape and Embers: Volume 3.7",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "README.md",
+   "snippet": "Bass 3.67",
+   "reason": "a preset's new number",
+   "knob": "bass",
+   "law": 2.9
+  },
+  {
+   "file": "README.md",
+   "snippet": "Body 6.57",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 7
+  },
+  {
+   "file": "README.md",
+   "snippet": "Sag 1.67",
+   "reason": "a preset's new number",
+   "knob": "sag",
+   "law": 2
+  },
+  {
+   "file": "README.md",
+   "snippet": "Drive 1.93",
+   "reason": "a preset's new number",
+   "knob": "drive",
+   "law": 3
+  },
+  {
+   "file": "README.md",
+   "snippet": "Honey and Fuzz: Body 4.66",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 5
+  },
+  {
+   "file": "README.md",
+   "snippet": "Drive 4.36",
+   "reason": "a preset's new number",
+   "knob": "drive",
+   "law": 5.6
+  },
+  {
+   "file": "README.md",
+   "snippet": "Swell and Cathedral: Volume 3.7",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "README.md",
+   "snippet": "Body 5.56; Bare",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 6
+  },
+  {
+   "file": "README.md",
+   "snippet": "Bare Chime: Volume 1.75",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 2
+  },
+  {
+   "file": "README.md",
+   "snippet": "Volume 9.5 and Master 10 stepped",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Bass 9 and 10 (since 2.0)",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "README.md",
+   "snippet": "At Drive 0.1 the stages already clipped",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Drive 0.1 to 3 barely moved",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume=4 drive=5 chorus=5",
+   "reason": "an example command line, not a named setting"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "2.1's Volume 9 on 2.2",
+   "reason": "the 2.1 number, named as such"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "the Clip series is at Volume 8.4",
+   "reason": "the Clip series' deliberate setting",
+   "knob": "volume",
+   "law": 8.92
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "#play&volume=7",
+   "reason": "a code comment's example URL"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "the drive 27 V",
+   "reason": "a voltage, not a setting"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Treble 6 → 5, Bass 4 → 2",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "(Volume 3, Bass 2, Body 3",
+   "reason": "the defaults, where the tapers are the identity",
+   "knob": "volume",
+   "law": 3
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Volume 3, Bass 2, Body 3:",
+   "reason": "the defaults",
+   "knob": "bass",
+   "law": 2
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Bass 2, Body 3: the tables",
+   "reason": "the defaults",
+   "knob": "body",
+   "law": 3
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Sag 5 gave only a third",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "keeps Sag 5 where it was",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "From Drive 5 up the divide",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "real pick at Drive 0.1 (14-22%",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "pedal at Drive 0.1 is level",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "119 Hz at Drive 5",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "to ×1 at Drive 5",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "(×4 at Drive 6)",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "release notes",
+   "snippet": "up to Volume 3 it only",
+   "reason": "the default, where the taper is the identity",
+   "knob": "volume",
+   "law": 3
+  },
+  {
+   "file": "release notes",
+   "snippet": "fill at Bass 10 when clean",
+   "reason": "the knob's end"
+  },
+  {
+   "file": "release notes",
+   "snippet": "Underwater Glass is now Volume 3.7",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "release notes",
+   "snippet": "Body 5.56. Tape",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 6
+  },
+  {
+   "file": "release notes",
+   "snippet": "Tape and Embers is Volume 3.7",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "release notes",
+   "snippet": "Bass 3.67 (was 2.9)",
+   "reason": "a preset's new number",
+   "knob": "bass",
+   "law": 2.9
+  },
+  {
+   "file": "release notes",
+   "snippet": "Body 6.57",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 7
+  },
+  {
+   "file": "release notes",
+   "snippet": "Sag 1.67",
+   "reason": "a preset's new number",
+   "knob": "sag",
+   "law": 2
+  },
+  {
+   "file": "release notes",
+   "snippet": "Drive 1.93",
+   "reason": "a preset's new number",
+   "knob": "drive",
+   "law": 3
+  },
+  {
+   "file": "release notes",
+   "snippet": "Honey and Fuzz is Body 4.66",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 5
+  },
+  {
+   "file": "release notes",
+   "snippet": "Drive 4.36",
+   "reason": "a preset's new number",
+   "knob": "drive",
+   "law": 5.6
+  },
+  {
+   "file": "release notes",
+   "snippet": "Swell and Cathedral is Volume 3.7",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "release notes",
+   "snippet": "Body 5.56. Bare",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 6
+  },
+  {
+   "file": "release notes",
+   "snippet": "Bare Chime is Volume 1.75",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 2
+  },
+  {
+   "file": "release notes",
+   "snippet": "Bass 1.2 is now 1.3",
+   "reason": "the 2.1 number, named as such"
+  },
+  {
+   "file": "release notes",
+   "snippet": "Bass 2.9 and 4.2",
+   "reason": "the 2.1 numbers, named as such"
+  },
+  {
+   "file": "release notes",
+   "snippet": "old Bass 1.2",
+   "reason": "the old number, named as such"
+  }
+ ]
+}

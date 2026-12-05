@@ -26,11 +26,11 @@ export const amp = {
 
   // In the binding's id order. key: the plug-in's parameter id (and the name in the address); cli: tools/rindu_cli's
   // name for it; label: the panel's; def: the plug-in's default. Knobs are 0 to 10 in steps of 0.1 unless given.
-  // skew: JUCE's NormalisableRange skew (knob position = ((v - min) / (max - min)) ^ skew). kind: knob, or input (not on
-  // the panel: set by the recording or the live-input calibration).
+  // skew: JUCE's NormalisableRange skew (knob position = ((v - min) / (max - min)) ^ skew). kind: knob, toggle or choice (in the
+  // header; choice: options, one label per value from 0), or input (not on the panel: set by the recording or the live-input calibration).
   params: [
     { key: "volume", cli: "volume", label: "volume", min: 0, max: 10, step: 0.1, def: 3, fmt: one,
-      help: "Volume: how hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 6 its edges start to tear, and it still cleans up when you play softly." },
+      help: "Volume: how hard the first JFET stages are driven. Up to about 4.6 it rings clean even when you dig in; past 5.5 its edges start to tear, and it still cleans up when you play softly." },
     { key: "treble", cli: "treble", label: "treble", min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: "Treble: the top of the Top Boost tone stack. Treble and bass lean on each other, so move them slowly." },
     { key: "bass", cli: "bass", label: "bass", min: 0, max: 10, step: 0.1, def: 2, fmt: one,
@@ -78,6 +78,8 @@ export const amp = {
       help: "Age: 0 = a 1980s rack digital delay, dark and gently modulated; up = toward tape: darker and darker repeats, wow and flutter, a warm bass bump, and repeats that saturate." },
     { key: "shimmer", cli: "shimmer", label: "shimmer", min: 0, max: 10, step: 0.1, def: 0, fmt: one,
       help: "Shimmer: octaves gather in the reverb's tail, a soft halo above the note. 0 = none." },
+    { key: 'cabmode', cli: 'cabmode', label: 'speaker out', kind: 'choice', options: ['line', 'cab', 'mic (classic)', 'mic (SM57)'], min: 0, max: 3, step: 1, def: 2,
+      help: "Speaker out: Line is the speaker terminals, a line out for your own cabinet IR (the speaker still loads the power stage, so the feel and Glass stay). Cab estimates the cabinet heard from in front of it, with no mic. Mic (classic) is the original sound. Mic (SM57) is Cab with a modelled SM57 on the cone's centre. The chorus, echo and reverb come after the switch, so an IR after Rindu filters them too." },
   ],
 
   // the plug-in's panel: the pedal (in its header), the amp, then the air, in the plug-in's order
@@ -92,11 +94,11 @@ export const amp = {
     { name: "Kintsugi Station", values: { volume: 3, treble: 5, bass: 2, body: 3, cut: 2, master: 7, glass: 2, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 3, rate: 3, chfb: 0, echo: 3, time: 380, repeats: 4, age: 3, hall: 4, decay: 5, shimmer: 0, swell: 0, output: 0 } },
     { name: "Dimension Wash", values: { volume: 3, treble: 5, bass: 2, body: 3, cut: 2, master: 7, glass: 3, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 4, rate: 2, chfb: 0, echo: 2, time: 420, repeats: 3, age: 2, hall: 6, decay: 7, shimmer: 0, swell: 0, output: 0 } },
     { name: "Blue Cascade", values: { volume: 3, treble: 5, bass: 2, body: 3, cut: 2, master: 7, glass: 2, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 5, rate: 3, chfb: 2, echo: 6, time: 440, repeats: 6, age: 2, hall: 6, decay: 8, shimmer: 2, swell: 0, output: -1 } },
-    { name: "Underwater Glass", values: { volume: 3.9, treble: 5, bass: 2, body: 6, cut: 1.1, master: 6, glass: 7, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 8, rate: 2.5, chfb: 6, echo: 3, time: 300, repeats: 4, age: 4, hall: 4, decay: 6, shimmer: 0, swell: 0, output: 0 } },
-    { name: "Tape and Embers", values: { volume: 3.9, treble: 3.6, bass: 2.9, body: 7, cut: 2.7, master: 8, glass: 2, clip: 0, sag: 2, drive: 3, fuzz: 0, level: 5, chorus: 2, rate: 2, chfb: 0, echo: 4, time: 360, repeats: 5, age: 9, hall: 3, decay: 5, shimmer: 0, swell: 0, output: -7 } },
-    { name: "Honey and Fuzz", values: { volume: 3, treble: 5, bass: 2, body: 5, cut: 2.7, master: 7, glass: 2, clip: 0, sag: 0, drive: 5.6, fuzz: 1.5, level: 5, chorus: 3, rate: 3, chfb: 0, echo: 4, time: 480, repeats: 5, age: 6, hall: 5, decay: 6, shimmer: 0, swell: 0, output: -3 } },
-    { name: "Swell and Cathedral", values: { volume: 3.9, treble: 3.6, bass: 2, body: 6, cut: 2, master: 6, glass: 6, clip: 3, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 3, rate: 2, chfb: 0, echo: 5, time: 520, repeats: 6, age: 3, hall: 8, decay: 9, shimmer: 4, swell: 6, output: 1.5 } },
-    { name: "Bare Chime", values: { volume: 2, treble: 5, bass: 2, body: 2, cut: 1.1, master: 7, glass: 0, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 0, rate: 3, chfb: 0, echo: 0, time: 380, repeats: 4, age: 3, hall: 0, decay: 5, shimmer: 0, swell: 0, output: 4 } },
+    { name: "Underwater Glass", values: { volume: 3.7, treble: 5, bass: 2, body: 5.56, cut: 1.1, master: 6, glass: 7, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 8, rate: 2.5, chfb: 6, echo: 3, time: 300, repeats: 4, age: 4, hall: 4, decay: 6, shimmer: 0, swell: 0, output: 0 } },
+    { name: "Tape and Embers", values: { volume: 3.7, treble: 3.6, bass: 3.67, body: 6.57, cut: 2.7, master: 8, glass: 2, clip: 0, sag: 1.67, drive: 1.93, fuzz: 0, level: 5, chorus: 2, rate: 2, chfb: 0, echo: 4, time: 360, repeats: 5, age: 9, hall: 3, decay: 5, shimmer: 0, swell: 0, output: -7 } },
+    { name: "Honey and Fuzz", values: { volume: 3, treble: 5, bass: 2, body: 4.66, cut: 2.7, master: 7, glass: 2, clip: 0, sag: 0, drive: 4.36, fuzz: 1.5, level: 5, chorus: 3, rate: 3, chfb: 0, echo: 4, time: 480, repeats: 5, age: 6, hall: 5, decay: 6, shimmer: 0, swell: 0, output: -3 } },
+    { name: "Swell and Cathedral", values: { volume: 3.7, treble: 3.6, bass: 2, body: 5.56, cut: 2, master: 6, glass: 6, clip: 3, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 3, rate: 2, chfb: 0, echo: 5, time: 520, repeats: 6, age: 3, hall: 8, decay: 9, shimmer: 4, swell: 6, output: 1.5 } },
+    { name: "Bare Chime", values: { volume: 1.75, treble: 5, bass: 2, body: 2, cut: 1.1, master: 7, glass: 0, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 0, rate: 3, chfb: 0, echo: 0, time: 380, repeats: 4, age: 3, hall: 0, decay: 5, shimmer: 0, swell: 0, output: 4 } },
   ],
   idleHelp: 'Hover over anything to hear what it does.',
 

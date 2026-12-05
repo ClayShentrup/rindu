@@ -8,7 +8,7 @@
 //   anchor      the section's id: the knob settings are kept in the address as #anchor&key=value&...
 // Also exposes window.ampPlayer for tests (offline renders, the analysis tap, a main-thread benchmark).
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { createKnob, createToggle, snap, fmt } from './knob.js';
+import { createKnob, createToggle, createChoice, snap, fmt } from './knob.js';
 import { loadAmp } from './wasm-amp.js';
 
 const WORKLET = new URL('./worklet.js', import.meta.url);
@@ -70,12 +70,12 @@ export async function mountPlayer(root, amp, opts = {}) {
   };
   const ctl = (p, i) => {
     const o = { onChange: v => change(i, v), onFocus: showHelp, onBlur: () => showHelp(null) };
-    const c = p.kind === 'toggle' ? createToggle(p, values[i], o) : createKnob(p, values[i], o);
+    const c = p.kind === 'toggle' ? createToggle(p, values[i], o) : p.kind === 'choice' ? createChoice(p, values[i], o) : createKnob(p, values[i], o);
     controls[i] = c; return c.el;
   };
 
   const jewel = h('span', { class: 'jewel', 'aria-hidden': 'true' });
-  const switches = h('div', { class: 'sw' }, ...P.map((p, i) => (p.kind === 'toggle' ? ctl(p, i) : null)));
+  const switches = h('div', { class: 'sw' }, ...P.map((p, i) => (p.kind === 'toggle' || p.kind === 'choice' ? ctl(p, i) : null)));
   const rows = h('div', { class: 'rows' });
   const ncol = Math.max(...amp.layout.map(r => r.length));
   for (const row of amp.layout) {

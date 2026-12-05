@@ -6,6 +6,11 @@
 // block boundary (the sanity suite's knob-move click check). block=N renders in N-sample blocks as the plug-in's processBlock
 // does: the parameters are set before every block, and a move takes effect at the first block starting at or after its time
 // (without it, moves land on 64-sample boundaries and the parameters are set only when one moves).
+// pedal_tap=FILE also writes the amp's input as it sees it, after the pedal (the dry guitar while the pedal is out), in the
+// input's full scale and at the output's length and latency through the converters (stereo float32, both channels the
+// same): the sanity suite's blocking check judges the amp's output against it.
+// smooth=0 bypasses every parameter smoother (knob glides and ramps, switch crossfades) and nothing else: the knob_lag gate's
+// references (the circuit's own memory, its capacitors and supply, stays).
 #include "cli_params.h"
 #include "../source/Presets.h"
 #include <algorithm>
@@ -63,7 +68,7 @@ static rnd::Params parse(int argc, char** argv, int from) { return parseParams(a
 
 int main(int argc, char** argv) {
     if (argc >= 2 && !std::strcmp(argv[1], "--probe")) {
-        const rnd::Params p = parse(argc, argv, 2); const int sr = 48000;
+        const rnd::Params p = parse(argc, argv, 2); const int sr = 48000; int trips = 0;
         for (double db = -40; db <= 0.1; db += 6) {
             rnd::Engine e; e.setParams(p); e.prepare(sr);
             const double a = std::pow(10.0, db / 20), f0 = 220; const int n = sr; std::vector<double> y(n);
@@ -74,7 +79,9 @@ int main(int argc, char** argv) {
             const double thd = std::sqrt(h[2] * h[2] + h[3] * h[3] + h[4] * h[4] + h[5] * h[5]) / h[1];
             std::printf("in %6.1f dBFS  out %6.1f dB  gain %6.1f  THD %6.2f%%  H2 %6.1f  H3 %6.1f dB\n", db, 20 * std::log10(h[1] + 1e-12), 20 * std::log10(h[1] / a),
                         100 * thd, 20 * std::log10(h[2] / h[1] + 1e-12), 20 * std::log10(h[3] / h[1] + 1e-12));
+            trips += e.guardTrips();
         }
+        std::fprintf(stderr, "guard_trips=%d\n", trips);
         return 0;
     }
     if (argc >= 2 && !std::strcmp(argv[1], "--presets")) {
@@ -94,22 +101,29 @@ int main(int argc, char** argv) {
     if (!readWav(argv[1], x, sr, interleaved)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
     // key@seconds=value: knob moves during the render, applied at 64-sample block boundaries as a host would (block=N: at
     // the first N-sample block starting at or after the move)
-    std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed; int block = 0;
+    std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed; int block = 0; std::string tapPath; bool snapAll = false, symLeds = false;
     for (int i = 3; i < argc; ++i) {
         std::string a = argv[i]; const auto at = a.find('@'), eq = a.find('=');
         if (a.rfind("block=", 0) == 0) block = std::max(1, std::atoi(a.c_str() + 6));
         else if (at != std::string::npos && eq != std::string::npos && at < eq)
             moves.push_back({(size_t)std::llround(std::atof(a.substr(at + 1, eq - at - 1).c_str()) * sr), a.substr(0, at) + a.substr(eq)});
+        else if (a.rfind("pedal_tap=", 0) == 0) tapPath = a.substr(10);
+        else if (a == "smooth=0" || a == "smooth=1") snapAll = a == "smooth=0";
+        else if (a.rfind("design=", 0) == 0) {   // (2.2.0) test-only circuit variants for the sanity suite; any other value is an error
+            if (a == "design=symmetric_leds") symLeds = true;
+            else { std::fprintf(stderr, "rindu_cli: unknown design %s (known: symmetric_leds)\n", a.c_str() + 7); return 2; }
+        }
         else if (a != "stereo_in=1" && a != "stereo_in=0") fixed.push_back(argv[i]);
     }
+    { rnd::Params chk; for (auto& m : moves) applyKnob(chk, m.second); }   // (2.2.0: an unknown name in a move exits before rendering)
     if (!block) for (auto& m : moves) m.first = m.first / 64 * 64;
     std::vector<char*> av = {argv[0], argv[1], argv[2]}; av.insert(av.end(), fixed.begin(), fixed.end());
     rnd::Params p = parse((int)av.size(), av.data(), 3);
-    rnd::Engine e; e.setParams(p); e.prepare(sr);
+    rnd::Engine e; e.setPedalTap(!tapPath.empty()); e.setSnapSmoothing(snapAll); e.setSymmetricLeds(symLeds); e.setParams(p); e.prepare(sr);
     // the 6 s tail after the input (RINDU_CLI_TAIL=seconds sets it: a caller that keeps only the input's length, as the sanity
     // suite's renders and tools/clip_calibrate.py do, may set 0)
     const char* tenv = std::getenv("RINDU_CLI_TAIL"); const size_t tail = (size_t)(sr * (tenv ? std::max(0.0, std::atof(tenv)) : 6.0));
-    std::vector<float> L(x.size() + tail), R(x.size() + tail);
+    std::vector<float> L(x.size() + tail), R(x.size() + tail), T(tapPath.empty() ? 0 : x.size() + tail);
     if (block) {   // as processBlock: the moves due by this block's start, the parameters set, the block rendered
         std::vector<char> done(moves.size(), 0); std::vector<float> in((size_t)block);
         for (size_t i = 0; i < L.size(); i += (size_t)block) {
@@ -117,7 +131,8 @@ int main(int argc, char** argv) {
             e.setParams(p);
             const int n = (int)std::min<size_t>((size_t)block, L.size() - i);
             for (int j = 0; j < n; ++j) in[(size_t)j] = i + j < x.size() ? x[i + j] : 0.f;
-            e.process(in.data(), &L[i], &R[i], n);
+            if (T.empty()) e.process(in.data(), &L[i], &R[i], n);
+            else for (int j = 0; j < n; ++j) { double l, r; e.tick(in[(size_t)j], l, r); L[i + j] = (float)l; R[i + j] = (float)r; T[i + j] = (float)e.pedalTap(); }
         }
     } else
         for (size_t i = 0; i < L.size(); ++i) {
@@ -125,7 +140,10 @@ int main(int argc, char** argv) {
             for (auto& m : moves) if (m.first == i) { applyKnob(p, m.second); moved = true; }
             if (moved) e.setParams(p);
             double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r;
+            if (!T.empty()) T[i] = (float)e.pedalTap();
         }
     writeWav(argv[2], L, R, sr);
+    if (!T.empty()) writeWav(tapPath.c_str(), T, T, sr);
+    std::fprintf(stderr, "guard_trips=%d\n", e.guardTrips());   // (2.2.0: the sanity suite's guard report: inputs sanitized + divergence resets)
     return 0;
 }

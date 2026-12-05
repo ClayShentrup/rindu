@@ -55,6 +55,9 @@ SR = 48000
 
 sys.path.insert(0, os.path.join(ROOT, "hardware", "verify"))
 from verify_rindu import lawVolume as law   # Rindu.h lawVolume (its map above 3 read from Rindu.h)
+from verify_rindu import knob_inv
+def knob(v):   # (2.2, knob maps) the tables' rows sit on the law's positions (0-10); the Volume knob that reaches position v
+    return v if v in (0, 10) else round(knob_inv("volume", v), 6)
 def ramp(v):   # (2.2, the coordinator's rulings (d), 2026-11-29) gang B eases in from 0 at Volume RAMP0 to the full rule at RAMP1,
     # an ease-out (level at RAMP1): 0.67 of the rule at Volume 4, where a smoothstep's half left Clip under clip_character's
     # audibility (R 0.9929 for each half against 0.9921 at Volume 4's weight). Only the rows' Volumes matter: the engine
@@ -142,7 +145,7 @@ def edge_row(amp, di):
     Clip 10 crossed that null, 5.9 dB of shape (21 dB: 4.3; 22.5: 3.1; 24: 2.2). At Volume 3 Clip 10 then adds a little
     distortion (the four DIs' mean pdl +2.2 dB, inside one Volume unit there); at lower Volumes the same drive is further
     from the strings"""
-    base = {"volume": RAMP0}; H = Hold(amp, base)
+    base = {"volume": knob(RAMP0)}; H = Hold(amp, base)
     P0 = H(base); L0 = loud(amp, base); tgt = P0 + PDL_TOL
     def at(g, m):
         for k in range(4):
@@ -171,7 +174,7 @@ def edge_row(amp, di):
 def row(args):
     v, cli = args; PM._calibrate()
     spec = json.load(open(os.path.join(ROOT, "tests/sanity/rindu.json"))); amp = A.Amp(spec, cli)
-    base = {"volume": v}
+    base = {"volume": knob(v)}
     if ramp(v) == 0: return v, edge_row(amp, None)
     H = Hold(amp, base); P0 = H(base); L0 = loud(amp, base)
     out = {0: (0.0, 0.0, 0.0, P0, 0.0)}; g, m = 0.0, 0.0; cprev = 0
@@ -239,7 +242,7 @@ def row(args):
 def fix_row(args):   # (--fix) a row from an earlier run's JSON with low_ramp applied: the moved columns' makeup and pdl again
     v, cli, r = args
     if ramp(v) == 0: return v, r
-    PM._calibrate(); spec = json.load(open(os.path.join(ROOT, "tests/sanity/rindu.json"))); amp = A.Amp(spec, cli); base = {"volume": v}
+    PM._calibrate(); spec = json.load(open(os.path.join(ROOT, "tests/sanity/rindu.json"))); amp = A.Amp(spec, cli); base = {"volume": knob(v)}
     gs, ch = low_ramp([x[1] for x in r])
     if not ch: return v, r
     H = Hold(amp, base); P0 = H(base); L0 = loud(amp, base); r = [list(x) for x in r]

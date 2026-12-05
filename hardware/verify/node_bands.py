@@ -3,6 +3,7 @@ spice_null plays it, at 384 kHz) through the netlist in ngspice and through the 
 node the residual in each third octave after that band's own least-squares gain and delay (what no linear filter explains).
 Usage: node_bands.py [knob=value ...]. SPDX-License-Identifier: AGPL-3.0-or-later"""
 import os, sys, subprocess, tempfile, numpy as np, soundfile as sf
+import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard)
 from scipy.signal import resample_poly
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
 import verify_rindu as vr
@@ -16,7 +17,7 @@ d = tempfile.mkdtemp(); np.savetxt(os.path.join(d, "in.pwl"), np.c_[tv, u], fmt=
 open(os.path.join(d, "r.cir"), "w").write(vr.build_net(**k, tend=len(u) / vr.FS))
 subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=20000, cwd=d)
 sv = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1::2]
-subprocess.run([os.path.join(H, "plugin_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(k[a]) for a in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag")], check=True)
+fresh.require(os.path.join(H, "plugin_nodes")); subprocess.run([os.path.join(H, "plugin_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(k[a]) for a in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag")], check=True)
 pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 11); n = min(len(sv), len(pl)); sv, pl = sv[:n], pl[:n]
 nodes = {"V1 drain": (sv[:, 0], pl[:, 0]), "follower": (sv[:, 1], pl[:, 1]), "stack out": (sv[:, 3], pl[:, 3]), "PI d1": (sv[:, 4], pl[:, 4]),
          "power stage": (sv[:, 6] - sv[:, 7], pl[:, 6]), "speaker": (sv[:, 9], pl[:, 8])}

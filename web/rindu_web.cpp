@@ -12,7 +12,7 @@ namespace {
 // the `params` list in docs/play/amp.js. A new plug-in parameter goes on the end of both lists, with its line in
 // amp_set_param and its default in Amp().
 enum Id { VOLUME, TREBLE, BASS, BODY, CUT, MASTER, GLASS, CLIP, CHORUS, RATE, ECHO, TIME, REPEATS, HALL, DECAY, SWELL,
-          OUTPUT, INVOLTS, SAG, DRIVE, FUZZ, LEVEL, CHFB, AGE, SHIMMER, NPARAM };   // 19-24: 2.2's pedal, chorus feedback, echo age, shimmer
+          OUTPUT, INVOLTS, SAG, DRIVE, FUZZ, LEVEL, CHFB, AGE, SHIMMER, CABMODE, NPARAM };   // 19-24: 2.2's pedal, chorus feedback, echo age, shimmer; 25: 2.2.0's "Speaker out" (0 Line, 1 Cab, 2 Mic (classic), 3 Mic (SM57))
 constexpr int kMaxBlock = 4096;
 
 struct Amp {
@@ -22,7 +22,7 @@ struct Amp {
     Amp() {
         p.volume = 3; p.treble = 5; p.bass = 2; p.body = 3; p.cut = 2; p.master = 7; p.glass = 2; p.clip = 0;
         p.chorus = 3; p.rate = 3; p.delayMix = 3; p.delayMs = 380; p.feedback = 4; p.hallMix = 4; p.decay = 5; p.swell = 0;
-        p.trimDb = 0; p.inputVolts = 1.6; p.sag = 0; p.drive = 0; p.fuzz = 0; p.level = 5; p.chorusFb = 0; p.age = 3; p.shimmer = 0;
+        p.trimDb = 0; p.inputVolts = 1.6; p.sag = 0; p.drive = 0; p.fuzz = 0; p.level = 5; p.chorusFb = 0; p.age = 3; p.shimmer = 0; p.cabMode = 2;
     }
 };
 // the engine's whole state copied (the engine is copied by construction: the old copy is destroyed, a new one built in place)
@@ -61,7 +61,7 @@ EMSCRIPTEN_KEEPALIVE void amp_set_param(Amp* a, int id, double v) {
         case SWELL: p.swell = v; break;     case OUTPUT: p.trimDb = v; break;    case INVOLTS: p.inputVolts = v; break;
         case SAG: p.sag = v; break;         case DRIVE: p.drive = v; break;      case FUZZ: p.fuzz = v; break;
         case LEVEL: p.level = v; break;     case CHFB: p.chorusFb = v; break;    case AGE: p.age = v; break;
-        case SHIMMER: p.shimmer = v; break;
+        case SHIMMER: p.shimmer = v; break; case CABMODE: p.cabMode = v < 0.5 ? 0 : v < 1.5 ? 1 : v < 2.5 ? 2 : 3; break;
         default: return;
     }
     a->dirty = true;

@@ -16,6 +16,7 @@ Then the suite measures them into the JSON the spec reads (`measured:<json>#grid
   onset_spice.py --out DIR --stimulus STIM.wav --cli build/rindu_cli [--jobs 4] fuzz=5,drive=10,sag=0 ...
 """
 import argparse, hashlib, json, os, subprocess, sys, tempfile
+import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard)
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(H, "..", "..")
@@ -101,6 +102,7 @@ def main():
             if (i + 1) % 8 == 0: print(f"  {i + 1}/{len(jobs)}", flush=True)
     if a.only: return
     from scipy.signal import fftconvolve
+    fresh.require(a.cli)
     h = D.cab_ir(a.cli)
     for si, kn in enumerate(sets):
         for lv, suf in ((1.0, ""), (0.01, "_low")):

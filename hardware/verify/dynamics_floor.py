@@ -7,6 +7,7 @@ netlist does there (the reference-derived limits rule).
   dynamics_floor.py [--cli build/rindu_cli] [name]   name: a context of tests/sanity/rindu.json's presets (default "Sag 10, pushed")
 """
 import argparse, json, os, sys
+import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard)
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(H, "..", "..")
@@ -23,7 +24,7 @@ def main():
         x = np.concatenate([pre, A.sine(196, lv)]); return D.amp(D.up(x * D.SN.INVOLTS), kn)[n0:]
     with ThreadPoolExecutor(2) as pp: ys = list(pp.map(net, (0.03, 0.18)))
     dn = A.fund_db(ys[1], 196) - A.fund_db(ys[0], 196)
-    amp = A.Amp(spec, a.cli); de = A.fund_db(amp.render(A.sine(196, 0.18), kn, cab=False), 196) - A.fund_db(amp.render(A.sine(196, 0.03), kn, cab=False), 196)
+    fresh.require(a.cli); amp = A.Amp(spec, a.cli); de = A.fund_db(amp.render(A.sine(196, 0.18), kn, cab=False), 196) - A.fund_db(amp.render(A.sine(196, 0.03), kn, cab=False), 196)
     print(f"{nm}: a 15.6 dB pick difference comes out {dn:.2f} dB apart in the netlist, {de:.2f} dB in the engine")
 
 if __name__ == "__main__":

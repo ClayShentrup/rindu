@@ -30,7 +30,7 @@ def tables():   # gang B, the drive and the makeup [Volume unit][column], and th
 def cell(args):
     mi, v, cli = args
     spec = json.load(open(os.path.join(ROOT, "tests/sanity/rindu.json"))); amp = A.Amp(spec, cli)
-    B, G, M, cols = tables(); base = {"volume": float(v), "master": MASTERS[mi]}
+    B, G, M, cols = tables(); base = {"volume": CC.knob(float(v)), "master": MASTERS[mi]}
     L0 = CC.loud(amp, base); out = []
     for c in range(len(cols)):
         if cols[c] == 0 and B[v][c] == 0 and G[v][c] == 0 and M[v][c] == 0: out.append(0.0); continue   # (transparent: nothing to correct)

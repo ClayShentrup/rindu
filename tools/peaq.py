@@ -93,7 +93,10 @@ def _spread_raw(Pp):
     aUCE = A_UC[None, :] * Pp ** (0.2 * DZ)
     gIU = (1 - aUCE ** (NB - _idx[None, :])) / (1 - aUCE)
     En = Pp / (G_IL[None, :] + gIU - 1); Ene = En ** 0.4; aUe = aUCE ** 0.4
-    low = Ene @ _LOWM.T                                                # includes each band's own Ene
+    # (2026-12-03, the UH-20 builder's finding) einsum, not a BLAS matmul: Accelerate's matmul raises spurious divide/overflow/
+    # invalid FP flags on finite inputs (every run printed them, so a real FP fault would have been invisible); einsum gives the
+    # same result (6e-16 relative) and warns only on a real fault
+    low = np.einsum("fi,ji->fj", Ene, _LOWM)                           # includes each band's own Ene
     d = _idx[None, :] - _idx[:, None]                                  # [source i, target j]
     up = np.einsum("fi,fij->fj", Ene, np.where(d[None] > 0, aUe[:, :, None] ** np.maximum(d, 0)[None], 0.0))
     return (low + up) ** (1 / 0.4)
@@ -243,6 +246,13 @@ def odg(movs):
     sig = lambda v: 1 / (1 + np.exp(-v)); di = WYB + np.dot(WY, sig(WXB + m @ WX))
     return float(-3.98 + 4.2 * sig(di))
 
+def _spread_matmul(Pp):
+    """the spreading as it was computed before 2026-12-03 (a BLAS matmul for the lower slope), for the self-test's comparison"""
+    with np.errstate(all="ignore"):
+        aUCE = A_UC[None, :] * Pp ** (0.2 * DZ); gIU = (1 - aUCE ** (NB - _idx[None, :])) / (1 - aUCE)
+        Ene = (Pp / (G_IL[None, :] + gIU - 1)) ** 0.4; aUe = aUCE ** 0.4; low = Ene @ _LOWM.T; d = _idx[None, :] - _idx[:, None]
+        up = np.einsum("fi,fij->fj", Ene, np.where(d[None] > 0, aUe[:, :, None] ** np.maximum(d, 0)[None], 0.0)); return (low + up) ** (1 / 0.4)
+
 def selftest(verbose=True):
     """Known cases, on a guitar-like phrase through a cab-like band-pass (the signal reference_check compares):
     1. identical signals: ODG near the top of the scale (BS.1387's network gives about +0.17 to +0.2 for transparent items);
@@ -262,6 +272,10 @@ def selftest(verbose=True):
     def chk(name, ok, detail):
         nonlocal fails; fails += not ok
         if verbose: print(f"  {'PASS' if ok else 'FAIL'}  PEAQ {name}: {detail}")
+    with np.errstate(all="raise"):   # (2026-12-03) the spreading raises no FP flag on finite input (BLAS matmul did, spuriously)
+        try: sp_ = _spread_raw(np.ones((1, NB))); spok = bool(np.all(np.isfinite(sp_))); sperr = ""
+        except FloatingPointError as e: spok = False; sperr = str(e)
+    chk("spreading without FP flags", spok, sperr or f"finite under np.errstate(all='raise'); matches the matrix product within {float(np.max(np.abs(sp_ - _spread_matmul(np.ones((1, NB)))) / np.abs(sp_))):.1e} relative")
     o0, m0 = basic(cab, cab)
     chk("identical", 0.0 < o0 <= 0.22, f"ODG {o0:+.3f}, Total NMR {m0['TotalNMRB']:.1f} dB")
     res = []

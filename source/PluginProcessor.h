@@ -44,6 +44,6 @@ private:
     rnd::Params readParams() const;
     // the parameters' values, looked up once (getRawParameterValue by name builds a juce::String, which allocates: not on the
     // audio thread)
-    std::vector<std::atomic<float>*> raw; std::vector<double rnd::Params::*> field;
+    std::vector<std::atomic<float>*> raw; std::vector<double rnd::Params::*> field; std::atomic<float>* cabRaw = nullptr;   // (2.2.0) "Speaker out", the output switch (its index)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RinduProcessor)
 };
