@@ -61,7 +61,7 @@ EMSCRIPTEN_KEEPALIVE void amp_set_param(Amp* a, int id, double v) {
         case SWELL: p.swell = v; break;     case OUTPUT: p.trimDb = v; break;    case INVOLTS: p.inputVolts = v; break;
         case SAG: p.sag = v; break;         case DRIVE: p.drive = v; break;      case FUZZ: p.fuzz = v; break;
         case LEVEL: p.level = v; break;     case CHFB: p.chorusFb = v; break;    case AGE: p.age = v; break;
-        case SHIMMER: p.shimmer = v; break; case CABMODE: p.cabMode = v < 0.5 ? 0 : v < 1.5 ? 1 : v < 2.5 ? 2 : 3; break;
+        case SHIMMER: p.shimmer = v; break; case CABMODE: p.cabMode = !(v == v) ? 2 : v < 0.5 ? 0 : v < 1.5 ? 1 : v < 2.5 ? 2 : 3; break;   // (NaN: the default)
         default: return;
     }
     a->dirty = true;

@@ -17,7 +17,7 @@ roles), and the top contributors, grouped by stage.
 The gate (2.2.0, the lead's ruling (b)): at every clip_wide context and every Clip step, the floor no louder than that context's Clip 0
 floor in the circuit before the noise fixes (82k pad, 39k / 470R drive), stored with its provenance in clip_noise_ref.json.
     python3 hardware/verify/clip_noise.py [--contexts wide|crunch,lead,hot] [--clips 0,...,10] [--out current|spk] [--quiet-pad]
-                                          [--contributors] [--jobs N] [--write-ref]      (any other argument is an error)
+                                          [--contributors] [--vca-noise] [--ref FILE] [--jobs N] [--write-ref]      (any other argument, or an abbreviation, is an error)
 SPDX-License-Identifier: AGPL-3.0-or-later"""
 import os, re, sys, argparse, subprocess, tempfile
 import numpy as np
@@ -151,15 +151,27 @@ def main():
     input-referred noise are reported as information. Exit status: the number of failing (context, Clip) points"""
     import json
     from concurrent.futures import ThreadPoolExecutor
-    ap = argparse.ArgumentParser(); ap.add_argument("--contexts", default="wide", help="wide (clip_wide's) or roles, e.g. crunch,lead,hot")
+    ap = argparse.ArgumentParser(allow_abbrev=False); ap.add_argument("--contexts", default="wide", help="wide (clip_wide's) or roles, e.g. crunch,lead,hot")
     ap.add_argument("--out", choices=["current", "spk"], default="current"); ap.add_argument("--quiet-pad", action="store_true")
     ap.add_argument("--clips", default="0,1,2,3,4,5,6,7,8,9,10"); ap.add_argument("--write-ref", action="store_true"); ap.add_argument("--ref", default=REF)
     ap.add_argument("--vca-noise", action="store_true", help="(what-if) add a THAT2180-class VCA's output noise ahead of Clip's makeup")
     ap.add_argument("--contributors", action="store_true", help="the top contributors at Clip 0 and 10"); ap.add_argument("--jobs", type=int, default=6)
-    a = ap.parse_args(); ctx = contexts(a.contexts)
+    a = ap.parse_args()
+    # (builder 11, review) the reference and the gate are one measure: 8 ohm x the speaker's current, A-weighted, the real pad, no
+    # what-if VCA, at every clip_wide context. --write-ref is refused for anything else, and a gate run with a different measure
+    # or a subset of contexts is a report, not the gate
+    other = a.out != "current" or a.quiet_pad or a.vca_noise
+    if a.write_ref and (other or a.contexts != "wide"):
+        ap.error("--write-ref writes the gate's reference: only with --contexts wide and the default measure (no --out spk, --quiet-pad, --vca-noise)")
+    if a.jobs < 1: ap.error("--jobs must be 1 or more")
+    try: clips_in = [float(c) for c in a.clips.split(",")]
+    except ValueError: ap.error(f"--clips: numbers separated by commas, not {a.clips!r}")
+    try: ctx = contexts(a.contexts)
+    except KeyError as e: ap.error(f"--contexts: no context with the role {e}")
+    report_only = other or a.contexts != "wide"
     global VCA_EN
     if a.vca_noise: VCA_EN = 0.7746 * 10 ** (-98 / 20) / np.sqrt(20e3)
-    clips = [0.0] if a.write_ref else sorted({0.0, *(float(c) for c in a.clips.split(","))})
+    clips = [0.0] if a.write_ref else sorted({0.0, *clips_in})
     print(f"== the speaker's idle noise ({'8 ohm x its current' if a.out == 'current' else 'the coil voltage'}{', the pad noiseless (what-if)' if a.quiet_pad else ''}; ngspice .noise; "
           f"the guitar 10k + 3 H; op-amp and digital-pot noise added), 20 Hz - 20 kHz, {len(ctx)} contexts x Clip {', '.join(f'{c:g}' for c in clips)}")
     with ThreadPoolExecutor(a.jobs) as pp: res = dict(pp.map(floors, [(n, kn, c, a.out, a.quiet_pad) for n, kn in ctx for c in clips]))
@@ -187,6 +199,8 @@ def main():
                 for d_ in devices(v):
                     g = group(d_); con[g] = con.get(g, 0) + integ(f, v[d_], A) ** 2
                 print(f"      {n}, Clip {clip:g}, A-weighted contributors: " + "; ".join(f"{g} {dbv(np.sqrt(p)):.1f} dBV ({100 * p / aw ** 2:.0f} %)" for g, p in sorted(con.items(), key=lambda kv: -kv[1])[:6]))
+    if report_only:
+        print(f"clip_noise: REPORT ONLY (not the gate: {'a different measure' if other else 'a subset of the contexts'}): {fails} point(s) over the pre-fix floor"); return 0
     print(f"clip_noise: {fails} point(s) over the pre-fix floor")
     return min(fails, 100)
 

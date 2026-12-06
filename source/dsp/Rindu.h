@@ -1465,7 +1465,7 @@ public:
         tgt = np; Params q = np; q.volume = p.volume; q.treble = p.treble; q.bass = p.bass; q.body = p.body; q.cut = p.cut;
         q.glass = p.glass; q.clip = p.clip; q.decay = p.decay; q.sag = p.sag;
         if (!(q == p)) update(q, false);
-        gliding = !(q == np) || capS != capT;   // (2.2, review: glideN runs on: reset here, blocks of 1-2 samples froze the glide; 2.2.0: or Clip's cap moving)
+        gliding = !(q == np) || capS != capT || holdS != holdT;   // (2.2, review: glideN runs on: reset here, blocks of 1-2 samples froze the glide; 2.2.0: or Clip's cap moving)
         if (pc && xw > 0) pc->setParams(np);   // (an idle core takes the settings when it is switched in)
     }
     const Params& params() const { return tgt; }
@@ -1646,7 +1646,7 @@ private:
     void wakePc() {
         Engine& c = *pc.p;
         c.tgt = tgt; if (!(c.p == p)) c.update(p, false);
-        c.gliding = gliding; c.glideN = glideN; c.probe = probe; for (int i = 0; i < kNG; ++i) { c.gv[i] = gv[i]; c.gm[i] = gm[i]; } c.capT = capT; c.capS = capS; c.capM = capM; c.cabW = cabW;
+        c.gliding = gliding; c.glideN = glideN; c.probe = probe; for (int i = 0; i < kNG; ++i) { c.gv[i] = gv[i]; c.gm[i] = gm[i]; } c.capT = capT; c.capS = capS; c.capM = capM; c.holdT = holdT; c.holdS = holdS; c.holdM = holdM; c.cabW = cabW;
         c.wakeInner(); c.takeState(*this);
     }
     // the core coming in takes the running core's circuit state: the two simulate the same circuit, so its capacitors'
@@ -1981,9 +1981,6 @@ private:
     static constexpr int kCapFeatOff = kCapMaster, kCapFeatOn = kCapVolume;
     static constexpr CapTaper kClipCapOffT = {1.651, 1.70, 3.67, 5.675}, kClipCapOnT = {0.382, 0.85, 4.36, 7.125};
     static constexpr double kClipCapOff = 1.70, kClipCapOn = 0.85;   // (the tapers' tops: where the cap starts, at prepare)
-    // (2.2.0) a pedal-in makeup slope (dB per unit of the internal Clip), its share the hold law's complement; 0: the pedal-in
-    // failures were not a uniform loudness drop (the lead's ruling 2026-12-05)
-    static constexpr double kClipOnMakeDbPerC = 0.0;
     static double capTaper(const CapTaper& t, double f) { const double u = clampd((f - t.f0) / (t.f1 - t.f0), 0, 1); return t.lo + (t.hi - t.lo) * u * u * (3 - 2 * u); }
     // the feature: Master's knob, Volume's, or the power stage's drive in dB (the Volume network's law at the effective Volume,
     // the pedal's push in, times Master's taper)
@@ -1992,6 +1989,7 @@ private:
              : 20 * std::log10(std::max(lawVolume(clampd(kvC / 10, 0, 1)), 1e-6)) + 20 * std::log10(std::max(taperMaster(clampd(q.master / 10, 0, 1)), 1e-6));
     }
     double capT = kClipCapOff, capS = kClipCapOff, capM = kClipCapOff, capUsed = -1, capOffL = kClipCapOff, capOnL = kClipCapOn;
+    double holdT = 1, holdS = 1, holdM = 1, holdUsed = -1;   // the hold law's share (1: the pedal out), gliding with the cap
     double clipG = 1, clipM = 1, clipB = 1, sClipG = 1, sClipM = 1, sClipB = 1;   // the drive's gain, the makeup's, gang B; the same gliding (5 ms)
     double sClipK = 1;   // the makeup's split (clipSplit), from the gliding three
     // (2.2.0, the lead's ruling) the rest of Clip's loudness makeup, clipO, is a digital pot on the TL072 stage after the stack's
@@ -2002,7 +2000,7 @@ private:
     // take (small-signal unity through the stage). Gliding in dB (5 ms, at the inner rate)
     double clipO = 1, sClipO = 1, aClipO = 0.004;
     void snapSmoothers() {   // (snapSmoothing) every smoother to its target, after update()
-        if (capS != capT) { capS = capM = capT; update(p, false); }
+        if (capS != capT || holdS != holdT) { capS = capM = capT; holdS = holdM = holdT; update(p, false); }
         sClipG = clipG; sClipM = clipM; sClipB = clipB; sClipO = clipO; if (clipOn) clipRun = true; sClipK = clipRun ? clipSplit(sClipB, sClipG, sClipM) : 1.0;
         if (glRsS != glRsT || glRsM != glRsT) { glRsS = glRsM = glRsT; setRs1(glRsS); }
         sGlMkA = glMkA; sGlMkB = glMkB; fbP.b0 = fbT.b0; fbP.b1 = fbT.b1; fbP.a1 = fbT.a1; gFb = fbOn ? 1 : 0;
@@ -2048,6 +2046,8 @@ private:
         bool capMoved = false;
         if (std::abs(capT - capS) < 1e-6 && std::abs(capT - capM) < 1e-6) { if (capS != capT) capMoved = true; capS = capM = capT; }
         else { capM += 0.00819 * (capT - capM); capS += 0.00819 * (capM - capS); more = true; capMoved = true; }
+        if (std::abs(holdT - holdS) < 1e-6 && std::abs(holdT - holdM) < 1e-6) { if (holdS != holdT) capMoved = true; holdS = holdM = holdT; }
+        else { holdM += 0.00819 * (holdT - holdM); holdS += 0.00819 * (holdM - holdS); more = true; capMoved = true; }
         for (int i = 0; i < kNG; ++i) *glidedKnob(q, i) = gv[i];
         glideFast = more; inGlide = true; if (!(q == p) || capMoved) update(q, false); glideFast = false; inGlide = false;
         gliding = more;
@@ -2383,7 +2383,7 @@ private:
                        || np.master != p.master || np.glass != p.glass || np.clip != p.clip
                        || np.calOn != p.calOn || np.calB != p.calB || np.calG != p.calG || np.calM != p.calM
                        || np.drive != p.drive || np.fuzz != p.fuzz || np.level != p.level   // (2.2.0: the pedal's knobs move Clip's controller)
-                       || capS != capUsed;   // (2.2.0: Clip's travel cap gliding)
+                       || capS != capUsed || holdS != holdUsed;   // (2.2.0: Clip's travel cap and the hold law's share gliding)
         // (2.2, review) what each knob rebuilds (a glide steps every 62.5 us): Volume its network, Clip's controller and Glass's
         // makeup share; the stack's three knobs the stack; Cut its shelves; Master its pot and Clip's controller; Glass its
         // networks and makeups; Clip its controller. The LM3886's filters, the speaker and the cab are fixed (at prepare)
@@ -2409,22 +2409,25 @@ private:
           }
             // Clip: gang B, the LED drive and the makeup at this Volume and Clip (the controller's tables)
           {   const double sevC = clipSeverity(p.drive, p.fuzz, p.level), kvE = clipVeff(kvVol, sevC);
-              capOffL = capTaper(kClipCapOffT, capFeature(kCapFeatOff, p, kvE)); capOnL = std::min(capTaper(kClipCapOnT, capFeature(kCapFeatOn, p, kvE)), capOffL - 1e-3);
+              capOffL = capTaper(kClipCapOffT, capFeature(kCapFeatOff, p, kvE)); capOnL = capTaper(kClipCapOnT, capFeature(kCapFeatOn, p, kvE));
               capT = p.drive >= 0.05 ? capOnL : capOffL; }   // (the pedal's switch: Rindu.h pedalOn)
-          if (force) capS = capM = capT;
-          if (kVn || kMn || kKn || kPn || capS != capUsed) {
-            clipOn = p.clip >= 0.05; capUsed = capS;
+          holdT = p.drive >= 0.05 ? 0.0 : 1.0;   // (the hold law's share: 1 pedal out, 0 pedal in, gliding with the cap)
+          if (force) { capS = capM = capT; holdS = holdM = holdT; }
+          if (kVn || kMn || kKn || kPn || capS != capUsed || holdS != holdUsed) {
+            clipOn = p.clip >= 0.05; capUsed = capS; holdUsed = holdS;
             const double clipK = clampd(p.clip, 0, 10) * capS / 10;   // (the knob over the travel: 0..10 -> 0..cap)
             {   // the controller: the three laws at this Volume, Clip and pedal (p.calOn: given directly, for tools/clip_calibrate.py)
                 const double sev = clipSeverity(p.drive, p.fuzz, p.level), kvC = clipVeff(kvVol, sev);   // (2.2.0: the pedal's law, above)
                 const double cu = clipColumn(kvC, std::max(clipK, 0.05)), cw = (cu / 10) * (cu / 10);
                 const double bDb = p.calOn ? p.calB : tableVC(kClipAttenDb, kvC, cu);
                 // (the hold law runs with the pedal out; engaged, the tables as they are (the law's extrapolation broke the hold there,
-                // r25 capfinal): its share follows the gliding cap, so the switch between the two glides with it)
-                const double holdW = clampd((capS - capOnL) / (capOffL - capOnL), 0, 1);
+                // r25 capfinal): its share is the pedal's switch glided on the cap's two poles, so the switch between the two glides
+                // with the cap (builder 11, review: a share read off the cap positions leaked up to 0.32 of the law in while Volume
+                // moved the pedal-in cap, and stepped when Master moved the pedal-out one)
+                const double holdW = holdS;
                 double hf[kClipHoldNF]; clipHoldFeatures(kvC, sev, p, hf);
                 const double gDb = p.calOn ? p.calG : tableVC(kClipDriveDb, kvC, cu) + cw * clipPedTerm(kClipPedDriveDb, kvC, sev) + holdW * clipHoldTerm(kClipHoldG, hf, clipK);
-                const double mDb = p.calOn ? p.calM : tableVC(kClipMakeupDb, kvC, cu) + cw * clipPedTerm(kClipPedMakeDb, kvC, sev) + holdW * clipHoldTerm(kClipHoldM, hf, clipK) + (1 - holdW) * kClipOnMakeDbPerC * clipK;
+                const double mDb = p.calOn ? p.calM : tableVC(kClipMakeupDb, kvC, cu) + cw * clipPedTerm(kClipPedMakeDb, kvC, sev) + holdW * clipHoldTerm(kClipHoldM, hf, clipK);
                 clipB = clipOn ? std::pow(10.0, std::min(0.0, bDb) / 20) : 1.0;
                 clipG = clipOn ? clampd(std::pow(10.0, gDb / 20), 1, kClipGmax) : 1.0;
                 const double bLim = std::min(0.0, bDb);
@@ -2579,9 +2582,14 @@ private:
         f = Biquad::nyq(f, fs); const double A = std::pow(10.0, db / 40), w = 2 * kPi * f, sA = std::sqrt(A);
         b.secondOrder(A * w * w, A * sA / Q * w, A * A, A * w * w, sA / Q * w, 1, Biquad::prewarp(f, fs));
     }
+    // (builder 11, review) a section whose corner nears Nyquist fades out (its dB to 0, smoothly from 0.35 to 0.45 of the host
+    // rate) instead of being moved under it: clamped, D57's +9.7 dB 7 kHz peak sat at 3.6 kHz at an 8 kHz host. Nothing moves
+    // at 22.05 kHz and up
+    static double nyqFade(double f, double db, double fs) { const double r = f / fs, u = clampd((0.45 - r) / 0.10, 0, 1); return db * u * u * (3 - 2 * u); }
     void setMic() {
         auto set4 = [&](Biquad* b, const double* c) {
-            lowShelf(b[0], c[0], c[1], c[2], fs); highShelf(b[1], c[3], c[4], c[5], fs); b[2].mpeak(c[6], c[7], c[8], fs); b[3].mpeak(c[9], c[10], c[11], fs);
+            lowShelf(b[0], c[0], nyqFade(c[0], c[1], fs), c[2], fs); highShelf(b[1], c[3], nyqFade(c[3], c[4], fs), c[5], fs);
+            b[2].mpeak(c[6], nyqFade(c[6], c[7], fs), c[8], fs); b[3].mpeak(c[9], nyqFade(c[9], c[10], fs), c[11], fs);
         };
         set4(dCab, kDcab); set4(d57, kD57);
     }
