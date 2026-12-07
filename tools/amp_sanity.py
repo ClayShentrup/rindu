@@ -51,6 +51,16 @@ Spec fields (all optional unless marked):
                             cab_off) and move it (cabmode@t=v): switches moves between every ordered pair of positions at every
                             context, clicks makes one random position change at every tenth random setting. Any other cab
                             key used as a knob still raises; a malformed cab_switch is a [not covered] FAIL in both checks
+  clip_ceiling              (2026-12-06, the lead's rulings) Clip's internal caps: a fixed diagnostic upper bound and the shipped
+                            (certified) caps, with the renderer's test-only argument as a template, e.g. Rindu's
+                            {"arg": "clip_cap={pedal_out},{pedal_in}", "pedal_out": 2.0, "pedal_in": 1.0,
+                             "shipped": {"pedal_out": 1.5, "pedal_in": 0.5}} (top level, else under clip_character). Where a
+                            clip_character / clip_wide audibility rule fails at the shipped cap and the hold passes there, the
+                            suite finds the context's HOLD-LEGAL ceiling (the largest cap, shipped + t x (ceiling - shipped),
+                            whose hold still passes, the same hold rules, bisected to 0.05 of a cap) and judges audibility there:
+                            still inert = WARN "[inert at the ceiling]" (R at both, and that cap), audible = FAIL. Guards
+                            ([not covered], nothing waived): the shipped caps as the argument must reproduce the shipped render,
+                            Clip 0 must not change, and the ceiling must change Clip 10 somewhere
   knobs                     every knob, for continuity, alive and the random settings (required)
   gain_knobs                knobs that add gain: swept 0..10 in sweep, and the hot corners (required)
   hot_context               knobs set to 10 as extra sweep contexts
@@ -211,7 +221,8 @@ def spec_arg_names(spec):
     names |= set((cc.get("preamp_knobs") or {}).keys())
     for o in cc.get("heard_outputs", []): names |= set(o.keys())
     if spec.get("pedal_tap_arg"): names.add(spec["pedal_tap_arg"])
-    if (spec.get("stereo_input") or {}).get("arg"): names.add(str(spec["stereo_input"]["arg"]).split("=")[0])   # (2026-12-06) the suite supplies it (stereo_input)
+    if (spec.get("stereo_input") or {}).get("arg"): names.add(str(spec["stereo_input"]["arg"]).split("=")[0])
+    cca_, _ = clip_ceiling_args(spec); names |= set(cca_ or {})   # (2026-12-06) the Clip ceiling's test-only argument   # (2026-12-06) the suite supplies it (stereo_input)
     names |= set(((spec.get("knob_snap") or {}).get("arg") or {}).keys())
     if spec.get("block_arg"): names.add("block")
     return names
@@ -236,6 +247,65 @@ def cab_switch_spec(spec):
     miss = [f"{n_} {v}" for n_, v in (("cab_on", on_[param]), ("cab_off", off_[param])) if str(v) not in set(map(str, vals))]
     if miss: return param, pos, f"cab_switch '{param}': {', '.join(miss)} is not one of its positions {vals}"
     return param, pos, None
+
+def clip_ceiling_cfg(spec):
+    """(2026-12-06, the lead's rulings) the spec's clip_ceiling (top level, else clip_character.clip_ceiling): Clip's internal caps,
+    a fixed diagnostic upper bound, and the shipped (certified) caps, e.g. Rindu's
+    {"arg": "clip_cap={pedal_out},{pedal_in}", "pedal_out": 2.0, "pedal_in": 1.0, "shipped": {"pedal_out": 1.5, "pedal_in": 0.5}}.
+    ("arg" is the renderer's test-only argument, a template over the cap names.) (at, span, error): at(t) is the {name: value}
+    to lay over a render with every cap at shipped + t x (ceiling - shipped), t in [0, 1]; span the largest ceiling - shipped (for
+    the 0.05 bisection); (None, 0, None) without the field"""
+    cfg = spec.get("clip_ceiling") or (spec.get("clip_character") or {}).get("clip_ceiling")
+    if not cfg: return None, 0.0, None
+    if not isinstance(cfg, dict) or not cfg.get("arg"): return None, 0.0, "clip_ceiling needs 'arg', the renderer's test-only argument template (e.g. \"clip_cap={pedal_out},{pedal_in}\")"
+    ceil = {k: v for k, v in cfg.items() if k not in ("arg", "reason", "shipped", "lift_arg", "taper_min") and not str(k).startswith("_")}; sh = cfg.get("shipped")   # (keys starting "_" are notes)
+    if sh == "taper":   # (2026-12-06, Rindu: its shipped caps are C1 tapers of the context's knobs) the renderer interpolates from its own
+        # taper: lift_arg over the ceiling caps and t, e.g. "clip_lift={pedal_out},{pedal_in},{t}" (each cap = taper + t x (ceiling -
+        # taper) at the context; t 0 = the shipped render). The bisection's 0.05 is over the widest gap: ceiling - taper_min (the
+        # taper's lowest values, optional; else the ceiling itself, which only adds steps)
+        if not cfg.get("lift_arg"): return None, 0.0, "clip_ceiling 'shipped': \"taper\" needs 'lift_arg', the renderer's argument over the ceiling caps and {t} (e.g. \"clip_lift={pedal_out},{pedal_in},{t}\")"
+        try: ceil = {k: float(v) for k, v in ceil.items()}; tm = {k: float(v) for k, v in (cfg.get("taper_min") or {}).items()}
+        except (TypeError, ValueError) as e: return None, 0.0, f"clip_ceiling's caps must be numbers ({e})"
+        def at_l(t):
+            a = str(cfg["lift_arg"]).format(**ceil, t=round(float(t), 4)); n_, v_ = a.split("=", 1); return {n_.strip(): v_.strip()}
+        try: at_l(1.0)
+        except (KeyError, IndexError, ValueError) as e: return None, 0.0, f"clip_ceiling's lift_arg {cfg['lift_arg']!r} doesn't format from its caps and t ({e})"
+        return at_l, max(ceil[k] - tm.get(k, 0.0) for k in ceil), None
+    if not isinstance(sh, dict) or set(sh) != set(ceil): return None, 0.0, f"clip_ceiling needs 'shipped' with the same caps as its ceiling ({', '.join(sorted(ceil))}): the hold-legal ceiling is bisected between them"
+    try:
+        ceil = {k: float(v) for k, v in ceil.items()}; sh = {k: float(v) for k, v in sh.items()}
+    except (TypeError, ValueError) as e: return None, 0.0, f"clip_ceiling's caps must be numbers ({e})"
+    if any(sh[k] > ceil[k] for k in ceil): return None, 0.0, "clip_ceiling: a shipped cap is over its ceiling"
+    def at(t):
+        a = str(cfg["arg"]).format(**{k: round(sh[k] + t * (ceil[k] - sh[k]), 4) for k in ceil}); n_, v_ = a.split("=", 1); return {n_.strip(): v_.strip()}
+    try: a1 = at(1.0)
+    except (KeyError, IndexError, ValueError) as e: return None, 0.0, f"clip_ceiling's arg {cfg['arg']!r} doesn't format from its caps ({e})"
+    return at, max(ceil[k] - sh[k] for k in ceil), None
+
+def clip_ceiling_args(spec):
+    """the ceiling's argument at the full ceiling ({name: value}, error), for the knob-name check"""
+    at, _, err = clip_ceiling_cfg(spec)
+    if not at: return None, err
+    out = dict(at(1.0)); cfg = spec.get("clip_ceiling") or (spec.get("clip_character") or {}).get("clip_ceiling") or {}
+    if cfg.get("arg"): out.setdefault(str(cfg["arg"]).split("=")[0].strip(), None)   # (the absolute-cap argument's name is known too)
+    return out, err
+
+def clip_ceiling_guard(amp, cc, check, R, ctx_knobs, x):
+    """(2026-12-06) the ceiling is trusted only if (a) the shipped caps passed as the argument reproduce the shipped render (Clip 10,
+    the first context), (b) Clip 0 is the same at the ceiling (its renders are shared), and (c) the ceiling changes Clip 10 at some
+    context (else the renderer ignores the argument). Any miss: a [not covered] FAIL row and no waiver (returns None); else the at()"""
+    at, span, err = clip_ceiling_cfg(amp.s)
+    if err: R.check(check, "clip_ceiling", False, f"[not covered] {err}: the audibility rows gate as without it"); return None, 0.0
+    if not at: return None, 0.0
+    knob = cc.get("knob", "clip"); k0 = ctx_knobs[0]
+    def d(a, b): a, b = np.asarray(a, float), np.asarray(b, float); return float(np.max(np.abs(a - b))) / max(float(np.max(np.abs(b))), 1e-12)
+    ship10 = amp.render(x, dict(k0, **{knob: 10})); e_a = d(amp.render(x, dict(k0, **{knob: 10}, **at(0.0))), ship10)
+    e_b = d(amp.render(x, dict(k0, **{knob: 0}, **at(1.0))), amp.render(x, dict(k0, **{knob: 0})))
+    e_c = max(d(amp.render(x, dict(k_, **{knob: 10}, **at(1.0))), amp.render(x, dict(k_, **{knob: 10}))) for k_ in ctx_knobs)
+    why = ([f"the shipped caps as the argument ({at(0.0)}) differ from the shipped render by {e_a:.1e} (re peak)"] if e_a > 1e-6 else []) + \
+          ([f"Clip 0 changes at the ceiling ({e_b:.1e} re peak)"] if e_b > 1e-6 else []) + ([f"the ceiling ({at(1.0)}) changes Clip 10 at no context: the renderer ignores the argument"] if e_c <= 1e-7 else [])
+    if why: R.check(check, "clip_ceiling", False, "[not covered] " + "; ".join(why) + ": nothing is waived"); return None, 0.0
+    return at, span
 
 def check_knob_names(spec, knobs, extra=()):
     """raise ValueError on a knob name the spec doesn't declare (a typo renders the default silently), or one that collides with a
@@ -867,6 +937,38 @@ def pump_rise(y, t0=0.15, until=2.5):
     L = momentary_db(y); t = np.arange(len(L)) * 0.01; m = (t >= t0) & (t + 0.1 <= until)
     L = L[m]; k = int(np.argmax(L - np.minimum.accumulate(L))); return float((L - np.minimum.accumulate(L))[k]), float(t[m][k])
 
+PUMP_WET_WIN_S = 1.0    # (2026-12-06, ruled) the wet-gain rule's window length (s)
+PUMP_WET_MAX_S = 12.0   # the longest held chord the wet-gain rule renders; a context that can't settle by then is [not covered]
+
+def contour_rise(Ln, L0, until):
+    """(2026-12-06, ruled) the largest rise of delta = Ln - L0 (momentary dB, 10 ms hop) above its own running minimum, from the
+    start (no skip: the running minimum covers a droop of any length) to the windows ending by `until` s: (rise dB, at s)"""
+    n = min(len(Ln), len(L0)); t = np.arange(n) * 0.01; m = t + 0.1 <= until
+    d = (np.asarray(Ln[:n]) - np.asarray(L0[:n]))[m]; r = d - np.minimum.accumulate(d); k = int(np.argmax(r)); return float(r[k]), float(t[m][k])
+
+def settle_time(delta, until, tol=0.25):
+    """the earliest time (s) after which delta (dB, 10 ms hop) stays within tol of its final value (the mean of its last 0.3 s
+    before `until`), or None if it is still moving at the end"""
+    t = np.arange(len(delta)) * 0.01; m = t + 0.1 <= until; d = np.asarray(delta)[m]
+    if len(d) < 40: return None
+    fin = float(np.mean(d[-30:])); off = np.flatnonzero(np.abs(d - fin) > tol)
+    if not len(off): return 0.0
+    ts = float(t[m][off[-1]] + 0.01); return ts if ts < float(t[m][-1]) - 0.3 else None
+
+def attack_wet_time(y_att, y_flat, db=20.0):
+    """(2026-12-06, ruled) how long the effects' response to the pick attack takes to fall `db` under its own peak and stay there:
+    the envelope of (the held chord with its attack) - (the same chord without it), each the full mix less the dry (time effects
+    bypassed), at Sag 0. None if it never does"""
+    L = momentary_db(np.asarray(y_att, float) - np.asarray(y_flat, float)); k0 = int(np.argmax(L)); thr = L[k0] - db
+    above = np.flatnonzero(L[k0:] > thr)
+    if not len(above): return 0.0
+    last = k0 + int(above[-1]); return None if last >= len(L) - 30 else (last + 1) * 0.01
+
+def held_tones_flat(a, dur=2.5, f0=82.5):
+    """held_tones without the pick: the same steady chord from the first sample (a 2 ms fade-in), for attack_wet_time"""
+    t = np.arange(int(dur * SR)) / SR; x = a * np.minimum(1, t / 0.002) * sum(np.sin(2 * np.pi * f * t) for f in (f0, 1.5 * f0, 2 * f0))
+    return np.concatenate([x, np.zeros(int(0.3 * SR))])
+
 def t_pump_fx(amp, R, pool, quick):
     """no pumping: on a held chord (flat or decaying input, with a pick attack) the output's momentary level (100 ms windows)
     must not rise by more than pump_db after the first 150 ms, at any setting of the spec's pumping grid (default: Sag and
@@ -893,22 +995,68 @@ def t_pump_fx(amp, R, pool, quick):
         return j, [pump_rise(y[:, c]) for c in range(y.shape[1])]
     rises = dict(pool.map(run, jobs))
     k0 = names[0]; v0 = grid[k0][0]
+    # (2026-12-06, the lead's ruling) with effects in, a delay or reverb repeating the unsagged attack over a sagged sustain is what the
+    # hardware does: the old rule (each render's rise above its own running minimum from 150 ms, less Sag 0's) failed it, and so would
+    # the full-mix contour. The gates are now: (1) the dry, the time effects bypassed, its contour against the grid's first value
+    # (delta = Sag N - Sag 0, momentary dB) rising above its own running minimum by at most pump_db, from the start; (2) the wet gain:
+    # the full-mix / dry level ratio at Sag N less at Sag 0, its mean over a late window, may not rise past pump_db: the window
+    # (PUMP_WET_WIN_S) starts once the dry contour has settled (within 0.25 dB) and the wet's response to the pick attack has fallen
+    # 20 dB (on the Sag 0 render: with the attack less without it); the chord is held longer when the window needs it, up to
+    # PUMP_WET_MAX_S, past which the row is [not covered] (WARN). The old rise and the full-mix contour are information rows.
+    fx_time = {f: 0 for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_pre", [])}
+    flat = [sk for sk in sigs if sk[1] is None]; amps_ = {"hard": 0.15, "medium": 0.05}
+    def env(x, kn): y = amp.render(x, kn, cab=False, keep_channels=True); return [momentary_db(y[:, c]) for c in range(y.shape[1])]
+    def twet(j):   # the attack's wet decay at the grid's first value (per context, effect, other knobs, level)
+        ci, fi, p0, sk = j; kn = dict(ctxs[ci], **fxs[fi], **dict(p0)); a = amps_[sk[0]]
+        xa, xf = held_tones(a, None, dur=PUMP_WET_MAX_S), held_tones_flat(a, dur=PUMP_WET_MAX_S); kd = {**kn, **fx_time}   # (the effects' own response: full less dry)
+        ya, yf, da, df = (amp.render(x_, k_, cab=False, keep_channels=True) for x_, k_ in ((xa, kn), (xf, kn), (xa, kd), (xf, kd)))
+        tt = [attack_wet_time(ya[:, c] - da[:, min(c, da.shape[1] - 1)], yf[:, c] - df[:, min(c, df.shape[1] - 1)]) for c in range(ya.shape[1])]; return j, max(1e9 if v is None else v for v in tt)
+    p0s = lambda p: key(dict(dict(p), **{k0: v0}))
+    tw = dict(pool.map(twet, list({(ci, fi, p0s(p), sk) for ci in range(len(ctxs)) for fi in range(1, len(fxs)) for p in pts for sk in flat})))
+    def group(ci, fi, sk, dur):   # full and dry envelopes at every grid point, the chord held `dur` s
+        x = held_tones(amps_[sk[0]], None, dur=dur)
+        jobs_ = [(key(p), w) for p in pts for w in ("full", "dry")]
+        o = dict(pool.map(lambda jw: (jw, env(x, {**ctxs[ci], **fxs[fi], **dict(jw[0]), **(fx_time if jw[1] == "dry" else {})})), jobs_))   # (the dry: the time effects' levels laid over at 0)
+        return o
     for ci, c in enumerate(ctxs):
         for fi, fx in enumerate(fxs):
-            worst = (-1e9, "", 0.0); own = 0.0
-            for p in pts:
-                for sk in sigs:
-                    if fx and sk[1] is not None: continue   # with effects in, the flat chord only (a dying chord's echoes and
-                    # reverb rise over it by design, and by how much depends on the dry's decay, which Sag rightly changes)
-                    r = rises[(ci, fi, key(p), sk)]; r0 = rises[(ci, fi, key(dict(p, **{k0: v0})), sk)]
-                    for chn, (rise, at) in enumerate(r):
-                        v = rise if not fx else rise - r0[chn][0]
-                        if fx: own = max(own, r0[chn][0])
-                        if v > worst[0]: worst = (v, f"{', '.join(f'{a} {b}' for a, b in p.items())}, {sk[0]} {'flat' if sk[1] is None else 'decaying'}, channel {chn + 1}", at)
             nm = (", ".join(f"{k} {v}" for k, v in c.items()) or "base") + ("" if not fx else " + " + ", ".join(f"{k} {v}" for k, v in fx.items()))
-            what = "largest rise" if not fx else f"largest rise beyond {k0} {v0}'s"
-            R.check("pump_fx", nm, worst[0] <= LIMITS["pump_db"], f"{what} {worst[0]:.2f} dB (limit {LIMITS['pump_db']}) at {worst[2]:.2f} s, {worst[1]}"
-                    + (f"; the effects' own rise at {k0} {v0}: up to {own:.1f} dB" if fx else ""))
+            if not fx:   # effects off: the absolute rise of each render, as before
+                worst = (-1e9, "", 0.0)
+                for p in pts:
+                    for sk in sigs:
+                        for chn, (rise, at) in enumerate(rises[(ci, fi, key(p), sk)]):
+                            if rise > worst[0]: worst = (rise, f"{', '.join(f'{a} {b}' for a, b in p.items())}, {sk[0]} {'flat' if sk[1] is None else 'decaying'}, channel {chn + 1}", at)
+                R.check("pump_fx", nm, worst[0] <= LIMITS["pump_db"], f"largest rise {worst[0]:.2f} dB (limit {LIMITS['pump_db']}) at {worst[2]:.2f} s, {worst[1]}"); continue
+            dry_w = (-1e9, "", 0.0); wet_w = (-1e9, "", ""); old_w = (-1e9, ""); con_w = (-1e9, ""); own = 0.0; nc = []
+            for sk in flat:
+                need = max([tw[(ci, fi, p0s(p), sk)] for p in pts])
+                dur = 2.5 if need + PUMP_WET_WIN_S + 0.3 <= 2.5 else min(PUMP_WET_MAX_S, need + PUMP_WET_WIN_S + 0.4)
+                G = group(ci, fi, sk, dur); hold = dur
+                for p in pts:
+                    kp, kz = key(p), p0s(p); pl = f"{', '.join(f'{a} {b}' for a, b in p.items())}, {sk[0]} flat"
+                    for chn in range(len(G[(kp, "dry")])):
+                        Ld, Ld0, Lf, Lf0 = G[(kp, "dry")][chn], G[(kz, "dry")][chn], G[(kp, "full")][chn], G[(kz, "full")][chn]
+                        r_, at_ = contour_rise(Ld, Ld0, hold)
+                        if r_ > dry_w[0]: dry_w = (r_, f"{pl}, channel {chn + 1}", at_)
+                        rc_, atc = contour_rise(Lf, Lf0, 2.5)
+                        if rc_ > con_w[0]: con_w = (rc_, f"{pl}, channel {chn + 1}, at {atc:.2f} s")
+                        ro = rises[(ci, fi, kp, sk)][chn][0] - rises[(ci, fi, kz, sk)][chn][0]; own = max(own, rises[(ci, fi, kz, sk)][chn][0])
+                        if ro > old_w[0]: old_w = (ro, f"{pl}, channel {chn + 1}")
+                        if kp == kz: continue
+                        n_ = min(len(Ld), len(Ld0)); ts = settle_time((np.asarray(Ld[:n_]) - np.asarray(Ld0[:n_])), hold)
+                        t0w = tw[(ci, fi, kz, sk)]
+                        if ts is None or t0w >= 1e8 or max(ts, t0w) + PUMP_WET_WIN_S > hold - 0.1:
+                            nc.append(f"{pl}, channel {chn + 1}: " + ("the dry never settles" if ts is None else "the attack's wet never falls 20 dB" if t0w >= 1e8 else f"the window ({max(ts, t0w):.1f} s on) doesn't fit {hold:.1f} s") + f" within {PUMP_WET_MAX_S:g} s"); continue
+                        a_ = max(ts, t0w); ia, ib = int(round(a_ * 100)), int(round((a_ + PUMP_WET_WIN_S) * 100))
+                        g_ = float(np.mean((np.asarray(Lf) - np.asarray(Ld))[ia:ib]) - np.mean((np.asarray(Lf0) - np.asarray(Ld0))[ia:ib]))
+                        if g_ > wet_w[0]: wet_w = (g_, f"{pl}, channel {chn + 1}", f"window {a_:.2f}-{a_ + PUMP_WET_WIN_S:.2f} s (dry settled at {ts:.2f}, the attack's wet 20 dB down at {t0w:.2f}; held {hold:.1f} s)")
+            R.check("pump_fx", nm, dry_w[0] <= LIMITS["pump_db"], f"the dry (time effects bypassed) against {k0} {v0}: its contour rises {dry_w[0]:.2f} dB above its running minimum (limit {LIMITS['pump_db']}) at {dry_w[2]:.2f} s, {dry_w[1]}")
+            if wet_w[0] > -1e8: R.check("pump_fx", f"{nm}: wet gain", wet_w[0] <= LIMITS["pump_db"], f"the full-mix / dry ratio rises {wet_w[0]:+.2f} dB at its worst against {k0} {v0} (limit {LIMITS['pump_db']}), {wet_w[1]}, {wet_w[2]}"
+                                        + (f"; [not covered] at {len(nc)}: " + "; ".join(nc[:3]) if nc else ""))
+            if nc: R.check("pump_fx", f"{nm}: wet gain [not covered]", False, f"[not covered] the wet-gain window can't be measured at {len(nc)} grid point(s): " + "; ".join(nc[:4]) + (f" (+{len(nc) - 4} more)" if len(nc) > 4 else ""), warn_only=True)
+            R.check("pump_fx", f"{nm}: full mix (information)", True, f"the old rule, each render's rise from 150 ms less {k0} {v0}'s: {old_w[0]:+.2f} dB at {old_w[1]}; the full-mix contour against {k0} {v0}: {con_w[0]:.2f} dB at {con_w[1]}; "
+                    f"the effects' own rise at {k0} {v0}: up to {own:.1f} dB (not gates: a delay or reverb repeating the unsagged attack over a sagged sustain is the hardware's behaviour)")
 
 def t_range_limits(amp, R, pool, quick, di):
     """the range check, with per-context limits: a context in range_knobs may carry "_limits" ({field: value}, any of the
@@ -1349,6 +1497,17 @@ def t_mono(amp, R, pool, quick, di):
         ok = loss >= LIMITS["mono_loss_db"] and worst >= LIMITS["mono_comb_db"]
         R.check("mono", f["name"], ok, f"mono sum {loss:+.1f} dB (limit {LIMITS['mono_loss_db']}), worst third octave {worst:+.1f} dB at {wf:.0f} Hz (limit {LIMITS['mono_comb_db']})")
 
+def band_spl(y):
+    """(2026-12-06) third-octave band levels in dB SPL at the suite's design calibration: a full-scale sine (peak 1) = ALIAS_REF_SPL
+    (96 dB SPL, Clay's design playback level). (centres, levels)"""
+    PM = _perceptual(); cs, sh = third_octaves(y); y = np.asarray(y, float)
+    return cs, sh + 10 * np.log10(np.mean(y ** 2) / 0.5 + 1e-30) + PM.ALIAS_REF_SPL
+
+def audible_in_quiet(cs, *renders_spl):
+    """(2026-12-06, the lead's ruling, every amp) the bands whose level in the louder of the renders is over the threshold in quiet
+    (Terhardt's approximation of ISO 226, perceptual.threshold_quiet_db): (mask, louder levels, threshold)"""
+    PM = _perceptual(); L = np.max(np.vstack(renders_spl), 0); tq = PM.threshold_quiet_db(cs); return L > tq, L, tq
+
 def t_rates_all(amp, R, pool, quick, di):
     """every common host rate, 44.1 to 192 kHz: finite, the same level (rate_level_db) and spectrum (rate_band_db, 60 Hz -
     8 kHz) as 48 kHz, at the hot corners, the effects in, and a few random settings (effects included); the tail still dies"""
@@ -1388,7 +1547,7 @@ def t_rates_all(amp, R, pool, quick, di):
         if rl <= -LIMITS["mute_level_db"]:
             MUTE_SKIPS.append({"check": "rates_all", "setting": " ".join(f"{k}={v}" for k, v in sorted(kn.items()))[:160], "level_db": round(float(rl), 1)})
             R.check("rates_all", n, all(res[(n, sr)][0] for sr, _ in rates), f"silent setting ({rl:.0f} dB re the base, measured): finite at every rate"); continue
-        lowd = []
+        lowd = []; quiet_x = []
         for sr, _ in rates:
             fin, y, yl = res[(n, sr)]
             if not fin: bad.append(f"{sr / 1000:g} kHz NaN/Inf"); continue
@@ -1407,7 +1566,13 @@ def t_rates_all(amp, R, pool, quick, di):
                 bl0 = (cs >= 60) & (cs <= 0.4 * sr); ld = []; alw = amp.s.get("rate_low_band_allowance_db")
                 for c in range(y.shape[1]):
                     r48, r44, r88, r96 = (yl[k][:, min(c, yl[k].shape[1] - 1)] for k in (48000, 44100, 88200, 96000))
-                    B48, By = third_octaves(r48)[1], third_octaves(y[:, c])[1]; bl = bl0 & masked_bands(cs, B48, By)
+                    B48, By = third_octaves(r48)[1], third_octaves(y[:, c])[1]; bm = bl0 & masked_bands(cs, B48, By)
+                    # (2026-12-06, the lead's ruling, every amp) and only where the louder of the two renders puts the band over the
+                    # threshold in quiet at the design calibration (a band at -125 dBFS is no difference anyone hears)
+                    aq, Lq, tq = audible_in_quiet(cs, band_spl(y[:, c])[1], band_spl(r48)[1]); bl = bm & aq
+                    for b_ in np.flatnonzero(bm & ~aq):
+                        dq = abs(By[b_] - B48[b_])
+                        if alw is not None and dq > float(alw): quiet_x.append(f"{sr / 1000:g} kHz ch{c + 1} {cs[b_]:.0f} Hz: {dq:.1f} dB apart, at {Lq[b_]:.0f} dB SPL under the threshold in quiet {tq[b_]:.0f}")
                     T = lambda v: third_octaves(v)[1][bl]
                     dl = loud_level(y[:, c]) - loud_level(r48); sl = abs(loud_level(r44) - loud_level(r48))
                     if bl.any(): bd = float(np.max(np.abs(T(y[:, c]) - T(r48)))); sb = max(float(np.max(np.abs(T(r44) - T(r48)))), float(np.max(np.abs(T(r88) - T(r96)))))
@@ -1419,10 +1584,16 @@ def t_rates_all(amp, R, pool, quick, di):
                 lowd.append(f"{sr / 1000:g} kHz level {max(ld, key=lambda t: abs(t[0]))[0]:+.2f} dB (spread {max(t[2] for t in ld):.2f}), bands {max(t[1] for t in ld):.1f} dB (spread {max(t[3] for t in ld):.1f})")
                 continue
             for c in range(y.shape[1]):
-                dl = loud_level(y[:, c]) - loud_level(ref[:, c]); bd = np.max(np.abs(third_octaves(y[:, c])[1][band] - third_octaves(ref[:, c])[1][band]))
+                dl = loud_level(y[:, c]) - loud_level(ref[:, c]); By_, Br_ = third_octaves(y[:, c])[1], third_octaves(ref[:, c])[1]
+                aq, Lq, tq = audible_in_quiet(cs, band_spl(y[:, c])[1], band_spl(ref[:, c])[1])   # (2026-12-06, ruled) bands over the threshold in quiet only
+                bd = float(np.max(np.abs(By_ - Br_)[band & aq])) if (band & aq).any() else 0.0
+                for b_ in np.flatnonzero(band & ~aq):
+                    if abs(By_[b_] - Br_[b_]) > LIMITS["rate_band_db"]: quiet_x.append(f"{sr / 1000:g} kHz ch{c + 1} {cs[b_]:.0f} Hz: {abs(By_[b_] - Br_[b_]):.1f} dB apart, at {Lq[b_]:.0f} dB SPL under the threshold in quiet {tq[b_]:.0f}")
                 worst_l = max(worst_l, abs(dl)); worst_b = max(worst_b, bd)
                 if not (abs(dl) <= LIMITS["rate_level_db"] and bd <= LIMITS["rate_band_db"]): bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB, worst band {bd:.1f} dB")
-        R.check("rates_all", n, not bad, ("; ".join(bad[:4]) if bad else f"level within {worst_l:.2f} dB, bands within {worst_b:.1f} dB of 48 kHz") + ("; low rates against 48 kHz on their band-limited input: " + ", ".join(lowd) if lowd else ""))
+        R.check("rates_all", n, not bad, ("; ".join(bad[:4]) if bad else f"level within {worst_l:.2f} dB, bands within {worst_b:.1f} dB of 48 kHz") + ("; low rates against 48 kHz on their band-limited input: " + ", ".join(lowd) if lowd else "")
+                + (f"; {len(quiet_x)} band(s) past the limit but under the threshold in quiet, not counted (information)" if quiet_x else ""))
+        if quiet_x: R.check("rates_all", f"{n}: bands under the threshold in quiet (information)", True, "not counted (2026-12-06 ruling: Terhardt's threshold in quiet, full scale = 96 dB SPL): " + "; ".join(quiet_x[:12]) + (f" (+{len(quiet_x) - 12} more)" if len(quiet_x) > 12 else ""))
 
 def t_presets(amp, R, pool, quick, di):
     """every factory preset: finite, no DC, not silent, both channels alive, its tail dies away, its loudness near the other
@@ -3158,6 +3329,185 @@ def touch_clip_selftest(verbose=True):
     chk("names: stereo_input's argument and the renderer's preset parameters pass; undeclared and typos raise", isinstance(n1, list) and isinstance(n2, list) and str(n3).startswith("raised") and str(n4).startswith("raised"), f"{n1}; {n2}; {n3}; {n4}")
     return fails
 
+def clip_ceiling_selftest(verbose=True, which=("wide", "char")):
+    """(2026-12-06, the lead's rulings) clip_ceiling and the HOLD-LEGAL ceiling, on mocks whose Clip adds an allpass (phase
+    only: audible at the full effect, loudness and pdl held) scaled by Clip x the cap (the renderer's test-only clip_cap; shipped cap 0, so Clip is inert as
+    shipped): (a) the hold allows the audible cap (no coupling): FAIL "audible at the hold-legal ceiling but not at the shipped cap";
+    (b) the hold breaks before audibility (the level rises 30 dB per unit of the cap's effect): the bisected hold-legal ceiling
+    leaves Clip inert, WARN "[inert at the ceiling]" naming that cap, never PASS; (c) inert even at the full ceiling (1e-4): WARN;
+    (d) a hold failure at the shipped cap still FAILs; (e) a renderer that ignores the argument, and a clip_ceiling without
+    'shipped': [not covered], nothing waived; (f) without clip_ceiling, today's FAIL; the template formats (Rindu's clip_cap=2.0,1.0
+    at the ceiling, 1.5,0.5 shipped) and is a known name. Returns the number of failures."""
+    import contextlib, io
+    from scipy.signal import lfilter, butter, sosfilt
+    import re
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    rs = {"clip_ceiling": {"arg": "clip_cap={pedal_out},{pedal_in}", "pedal_out": 2.0, "pedal_in": 1.0, "shipped": {"pedal_out": 1.5, "pedal_in": 0.5}}}
+    at, span, err = clip_ceiling_cfg(rs); bad_ = clip_ceiling_cfg({"clip_ceiling": {"arg": "clip_cap={pedal_out}", "pedal_out": 2.0}})
+    lf = {"clip_ceiling": {"arg": "clip_cap={pedal_out},{pedal_in}", "lift_arg": "clip_lift={pedal_out},{pedal_in},{t}", "pedal_out": 2.0, "pedal_in": 1.0, "shipped": "taper", "taper_min": {"pedal_out": 1.651, "pedal_in": 0.382}, "_note": "a note"}}
+    lat, lspan, lerr = clip_ceiling_cfg(lf); nl = spec_arg_names(lf)
+    chk("the taper form (Rindu): lift_arg carries t, the span is the widest ceiling - taper_min, both names known", lat and lat(0.0) == {"clip_lift": "2.0,1.0,0.0"} and lat(0.5) == {"clip_lift": "2.0,1.0,0.5"} and abs(lspan - 0.618) < 1e-9
+        and lerr is None and "clip_lift" in nl and "clip_cap" in nl, f"{lat(0.5) if lat else lerr}, span {lspan}")
+    chk("the template formats from the caps (ceiling, shipped, between) and is a known name; no 'shipped' is an error", at and at(1.0) == {"clip_cap": "2.0,1.0"} and at(0.0) == {"clip_cap": "1.5,0.5"} and at(0.5) == {"clip_cap": "1.75,0.75"}
+        and span == 0.5 and err is None and bad_[2] and "clip_cap" in spec_arg_names(rs), f"{at(1.0) if at else '-'}, {at(0.0) if at else '-'}, span {span}; no shipped: {bad_[2]}")
+    class KMock:
+        def __init__(s_, ceil, fault=None, shipped=True):
+            s_.fault = fault
+            s_.s = {"knobs": ["gain", "middle", "master", "clip"], "gain_knobs": ["gain"], "level_knobs": ["master"], "base": {"gain": 5, "middle": 5, "master": 5, "clip": 0}, "fixed": {},
+                    "knob_class": {"gain": "gain", "middle": "tone", "master": "level"},
+                    "clip_character": {"knob": "clip", "gain_knob": "gain", "max_lu": 1.0, "symmetric_arg": {"sym": 1}, "exempt_pdl_db": -100.0, "contexts": [{"name": "ctx", "knobs": {"gain": 6}}],
+                                       "clean_hd_max_db": -200.0, "clean_hd_full_db": -199.0, "clean_hd_max_db_ci": -200.0, "clean_hd_full_db_ci": -199.0, "min_descriptors": 0},
+                    "contexts": [{"name": "crunch", "role": "crunch", "knobs": {"gain": 6}}, {"name": "lead", "role": "lead", "knobs": {"gain": 8}}]}
+            if ceil is not None: s_.s["clip_ceiling"] = dict({"arg": "clip_cap={cap}", "cap": ceil}, **({"shipped": {"cap": 0.0}} if shipped else {}))
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            k = dict(s_.s["base"], **kn); x = np.asarray(x, float); G = 10 ** ((float(k["gain"]) - 5) / 10) * 4; c = float(k["clip"]) / 10
+            cap = 0.0 if s_.fault == "ignore" else float(k.get("clip_cap", 0.0)); m = min(1.0, c * cap)
+            y = np.tanh(G * x) / max(G, 1)
+            if m > 0 and s_.fault == "shelf":   # (the first mock, kept as case 1: a treble shelf, RMS matched; audible at m 1 (R 0.978) but by then +1.0 LU and +0.6 dB pdl: clip_wide's pdl hold (0.4 each) breaks first)
+                y2 = y + m * 1.5 * sosfilt(butter(2, 3000, "hp", fs=sr, output="sos"), y); y = y2 * np.sqrt(np.mean(y ** 2) / max(np.mean(y2 ** 2), 1e-30))
+            elif m > 0:   # (a second-order allpass at 800 Hz, pole radius 0.9 m: audible at m 1 (R 0.957), not at 0.3 (0.990); loudness and pdl unmoved)
+                w0 = 2 * np.pi * 800 / sr; r_ = 0.9 * m; a1, a2 = -2 * r_ * np.cos(w0), r_ * r_; y = lfilter([a2, a1, 1.0], [1.0, a1, a2], y)
+                if s_.fault == "couple": y = y * 10 ** (30 * m / 20)
+            y = y * 10 ** (float(k["master"]) / 20 - 0.25)
+            if s_.fault == "loud": y = y * 10 ** (3 * c / 20)
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    t_ = np.arange(int(1.5 * SR)) / SR
+    def gnote(f): x = sum(np.sin(2 * np.pi * f * h * t_) / h ** 1.5 for h in range(1, 12)) * np.exp(-1.2 * t_) * np.minimum(1, t_ / 0.003); return 0.3 * x / np.abs(x).max()
+    hn = globals()["clip_held_notes"]; globals()["clip_held_notes"] = lambda cc: [("held low note (test)", gnote(82.41), 82.41)]
+    from concurrent.futures import ThreadPoolExecutor
+    def wide(m):
+        R_ = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_clip_wide(m, R_, Pool(), True, guitar_di(seed=2))
+        return R_.rows
+    def char(m):
+        R_ = _QuietReport()
+        with ThreadPoolExecutor(2) as pool, contextlib.redirect_stdout(io.StringIO()): t_clip_character(m, R_, pool, True, guitar_di(seed=2))
+        return R_.rows
+    mocks = {"legal": KMock(1.0), "shelf": KMock(1.0, "shelf"), "couple": KMock(1.0, "couple"), "inert": KMock(1e-4), "loud": KMock(1e-4, "loud"), "ignore": KMock(1.0, "ignore"), "noship": KMock(1.0, shipped=False), "none": KMock(None)}
+    out = {}
+    try:
+        for nm, m in mocks.items():
+            out[nm] = (wide(m) if "wide" in which else [], char(m) if ("char" in which and nm in ("legal", "couple", "inert")) else [])
+    finally: globals()["clip_held_notes"] = hn
+    CTX = ("crunch, middle 0", "crunch, middle 10", "lead, middle 0", "lead, middle 10")
+    W = lambda nm: [r for r in out[nm][0] if r["case"] in CTX]
+    C = lambda nm: [r for r in out[nm][1] if r["case"] == "ctx"]
+    st = lambda rr: [r["status"] for r in rr]
+    def caps(r):   # the hold-legal cap the row prints (clip_cap=...)
+        return [float(v) for v in re.findall(r"hold-legal ceiling[^0-9]*clip_cap=([0-9.]+)", r["detail"])]
+    sw = W("shelf")
+    chk("(1) audible only past a hold break (the shelf mock, clip_wide: its pdl hold breaks first): WARN, the bisected cap printed below the ceiling", bool(sw) and all(r["status"] == "WARN" and "[inert at the ceiling]" in r["detail"]
+        and "(where the hold still passes)" in r["detail"] and caps(r) and max(caps(r)) < 1.0 for r in sw), f"{st(sw)}; caps {[caps(r) for r in sw]}")
+    for nm, want, txt, title in (("legal", "FAIL", "audible at the hold-legal ceiling but not at the shipped cap", "(2) audible within the hold (the allpass): FAIL"),
+                                 ("couple", "WARN", "[inert at the ceiling]", "(1') audible only past a hold break (the allpass with its level rising 30 dB per unit), both checks: WARN, the bisected cap below the ceiling"),
+                                 ("inert", "WARN", "[inert at the ceiling]", "(3) inert everywhere (1e-4 at the full ceiling): WARN")):
+        rw, rc = W(nm), C(nm); rows_ = rw + rc
+        extra = (all("hold-legal ceiling" in r["detail"] and ("where the hold still passes" in r["detail"]) and caps(r) and max(caps(r)) < 1.0 for r in rows_) if nm == "couple" else
+                 all("(the full clip_ceiling)" in r["detail"] or "the full clip_ceiling" in r["detail"] for r in rows_) if nm == "inert" else True)
+        hl_ = lambda r: r["detail"][r["detail"].rfind("hold-legal ceiling") - 10:][:110]
+        chk(title, bool(rows_) and all(r["status"] == want and txt in r["detail"] for r in rows_) and extra and ("wide" not in which or bool(rw)) and ("char" not in which or bool(rc)),
+            f"wide {st(rw)}, char {st(rc)}; caps {[caps(r) for r in rows_]}: {hl_(rows_[0]) if rows_ else '-'}")
+    if "wide" in which:
+        lw = W("loud")
+        chk("(d) a hold failure at the shipped cap still FAILs where Clip is inert", bool(lw) and all(r["status"] == "FAIL" and "loudness" in r["detail"] and "[inert at the ceiling]" not in r["detail"] for r in lw), f"{st(lw)}")
+        gi = [r for r in out["ignore"][0] if r["case"] == "clip_ceiling"]; gn = [r for r in out["noship"][0] if r["case"] == "clip_ceiling"]
+        chk("(e) the argument ignored, or no 'shipped': [not covered] FAIL and nothing waived", bool(gi) and bool(gn) and all(r["status"] == "FAIL" and "not covered" in r["detail"] for r in gi + gn)
+            and all(r["status"] == "FAIL" for r in W("ignore") + W("noship")), f"{gi[0]['detail'][:90] if gi else '-'} | {gn[0]['detail'][:90] if gn else '-'}")
+        chk("(f) no clip_ceiling: today's FAIL", bool(W("none")) and all(r["status"] == "FAIL" and "inert at the" not in r["detail"] for r in W("none")), f"{st(W('none'))}")
+    return fails
+
+def rates_quiet_selftest(verbose=True):
+    """(2026-12-06, the lead's ruling) rates_all counts a band's rate difference only where the louder render puts it over the
+    threshold in quiet (Terhardt, full scale = 96 dB SPL): a linear mock whose 8 kHz render lifts the 99 Hz third octave 2 dB
+    FAILs at a normal level and PASSes when the whole amp plays 80 dB down (the band far under the threshold), the band reported
+    in an information row; band_spl puts a full-scale 1 kHz sine at 96 dB SPL in its band (the suite's convention). Returns the
+    number of failures."""
+    import contextlib, io
+    from scipy.signal import butter, sosfilt
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    cs, L = band_spl(np.sin(2 * np.pi * 1000 * np.arange(SR) / SR)); b1k = int(np.argmin(np.abs(cs - 1000)))
+    chk("band_spl: a full-scale 1 kHz sine reads 96 dB SPL in its band (the suite's convention: a full-scale sine = ALIAS_REF_SPL)", abs(L[b1k] - 96.0) < 0.5, f"{L[b1k]:.2f} dB SPL")
+    class QMock:
+        def __init__(s_, g): s_.g = g; s_.s = {"knobs": ["gain"], "gain_knobs": ["gain"], "base": {"gain": 5}, "fixed": {}, "mute_knobs": [], "rate_low_band_allowance_db": 1.0}
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            x = np.asarray(x, float); y = s_.g * x
+            if sr == 8000: y = y + s_.g * 0.26 * sosfilt(butter(2, [89, 110], "bandpass", fs=sr, output="sos"), x)   # (the 99 Hz third octave up about 2 dB)
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    def rows(m):
+        R_ = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_rates_all(m, R_, Pool(), True, guitar_di(seed=2))
+        return R_.rows
+    loud, quiet = rows(QMock(0.5)), rows(QMock(0.5e-4))
+    lb = [r for r in loud if r["case"] == "base"]; qb = [r for r in quiet if r["case"] == "base"]; qi = [r for r in quiet if r["case"] == "base: bands under the threshold in quiet (information)"]
+    chk("a 2 dB 99 Hz band at 8 kHz FAILs at a normal level", bool(lb) and lb[0]["status"] == "FAIL" and "worst band" in lb[0]["detail"], lb[0]["detail"][:140] if lb else "no row")
+    chk("the same 80 dB down PASSes, the band in an information row with its level vs the threshold", bool(qb) and qb[0]["status"] == "PASS" and bool(qi) and qi[0]["status"] == "PASS" and "99 Hz" in qi[0]["detail"] and "under the threshold in quiet" in qi[0]["detail"],
+        (qb[0]["detail"][:100] if qb else "no row") + " | " + (qi[0]["detail"][:160] if qi else "no info row"))
+    return fails
+
+def pump_fx_selftest(verbose=True, t_fn=None):
+    """(2026-12-06, the lead's ruling) pump_fx with effects in, on a mock amp (Sag 0/5/10; a post echo at 380 ms, 7 repeats, and a
+    post reverb of decaying noise, both linear): (1) a dip that swells back on the dry FAILs the dry gate; (2) a monotone slow sag
+    (1.5 dB at Sag 10, 250 ms) through the echo and through a 4 s reverb PASSes both rules (the old rule failed the echo case:
+    its repeats of the unsagged attack over the sagged sustain, reproduced by a single 380 ms slapback over a 4 dB, 200 ms sag); (3) a wet gain riding the rail (up 6 dB as it sags) FAILs the
+    wet-gain rule while the dry gate passes; (4) a 24 s reverb (its attack 20 dB down at about 8 s): the chord is held longer and the
+    verdict is right (PASS), and a 90 s reverb is [not covered] (WARN), never a FAIL or a silent PASS. t_fn: the check to run
+    (the old one, to show what it got wrong). Returns the number of failures."""
+    import contextlib, io
+    from scipy.signal import fftconvolve
+    fails = 0; t_fn = t_fn or t_pump_fx
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class PMock:
+        def __init__(s_, fx, sag_kind="slow", t60=4.0, rail=False, tau=0.25, depth=1.5, fb=0.6, reps=7):
+            s_.sag_kind, s_.t60, s_.rail, s_.tau, s_.depth, s_.fb, s_.reps = sag_kind, t60, rail, tau, depth, fb, reps
+            s_.s = {"knobs": ["sag", "master", "echo", "reverb"], "gain_knobs": ["master"], "base": {"sag": 0, "master": 5, "echo": 0, "reverb": 0}, "fixed": {}, "fx_knobs": ["echo", "reverb"],
+                    "pump_fx": {"grid": {"sag": [0, 5, 10]}, "contexts": [{}], "fx": [fx]}}
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            k = dict(s_.s["base"], **kn); x = np.asarray(x, float); t = np.arange(len(x)) / sr; sg = float(k["sag"]) / 10
+            D = s_.depth * (1 - np.exp(-t / s_.tau)) if s_.sag_kind == "slow" else 4.0 * (np.exp(-t / 0.5) - np.exp(-t / 0.06))   # dB the supply takes off
+            y = np.tanh(3 * x) / 3 * 10 ** (-sg * D / 20); wet = np.zeros_like(y)
+            if float(k["echo"]) > 0:
+                n = int(0.38 * sr)
+                for r in range(1, s_.reps + 1):
+                    if r * n < len(y): wet[r * n:] += float(k["echo"]) / 10 * (s_.fb ** (r - 1) if s_.reps == 1 else s_.fb ** r) * y[:len(y) - r * n]
+            if float(k["reverb"]) > 0:
+                L_ = min(len(y), int(min(s_.t60, 30.0) * sr)); ir = np.random.default_rng(5).normal(0, 1, L_) * np.exp(-np.arange(L_) / sr * 6.91 / s_.t60)
+                wet += float(k["reverb"]) / 10 * 0.5 * fftconvolve(y, ir / np.sqrt(np.sum(ir ** 2)))[:len(y)]
+            if s_.rail: wet = wet * 10 ** (6 * sg * (1 - np.exp(-t / 0.25)) / 20)
+            out = y + wet; return np.stack([out, out], 1) if keep_channels else out
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    def rows(m):
+        R_ = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_fn(m, R_, Pool(), True)
+        return {r["case"]: r for r in R_.rows}
+    E, V = {"echo": 5}, {"reverb": 5}
+    out = {nm: rows(m) for nm, m in (("swell", PMock(E, "swell")), ("echo", PMock(E)), ("reverb", PMock(V)), ("slap", PMock({"echo": 10}, tau=0.2, depth=4.0, reps=1, fb=1.0)), ("rail", PMock(E, rail=True)), ("long", PMock(V, t60=24.0)), ("vlong", PMock(V, t60=90.0)))}
+    g = lambda nm, c: out[nm].get(c, {"status": "-", "detail": "no row"})
+    sw = g("swell", "base + echo 5")
+    chk("(1) a dip that swells back on the dry FAILs the dry gate", sw["status"] == "FAIL", sw["detail"][:150])
+    C2 = (("echo", "echo 5"), ("reverb", "reverb 5"), ("slap", "echo 10"))
+    ok2 = all(g(nm, f"base + {fx_}")["status"] == "PASS" and g(nm, f"base + {fx_}: wet gain")["status"] == "PASS" for nm, fx_ in C2)
+    chk("(2) a monotone slow sag through the 380 ms echo (7 repeats), a 4 s reverb and a single 380 ms slapback (4 dB, 200 ms sag: the old rule's false FAIL) PASSes both rules", ok2,
+        " | ".join(f"{nm}: dry {g(nm, f'base + {fx_}')['status']}, wet {g(nm, f'base + {fx_}: wet gain')['status']} ({g(nm, f'base + {fx_}: full mix (information)')['detail'][:80]})" for nm, fx_ in C2))
+    rd, rw = g("rail", "base + echo 5"), g("rail", "base + echo 5: wet gain")
+    chk("(3) a wet gain riding the rail FAILs the wet-gain rule (the dry gate passes)", rd["status"] == "PASS" and rw["status"] == "FAIL", f"dry {rd['status']}; wet {rw['status']}: {rw['detail'][:140]}")
+    lw, ln_ = g("long", "base + reverb 5: wet gain"), g("vlong", "base + reverb 5: wet gain [not covered]")
+    chk("(4) a 24 s reverb: held longer, the right verdict (PASS); a 90 s reverb: [not covered] WARN, no FAIL", lw["status"] == "PASS" and "held" in lw["detail"] and ln_["status"] == "WARN"
+        and not any(r["status"] == "FAIL" for r in out["vlong"].values()), f"24 s: {lw['status']} {lw['detail'][-90:]}; 90 s: {ln_['status']} {ln_['detail'][:100]}")
+    return fails
+
 def stale_selftest(verbose=True):
     """(2026-12-02) the content guard: a matching stamp PASSes; a source edited after the build FAILs (with its mtime set back
     earlier than the CLI's, which an mtime check would pass); a missing stamp FAILs; a missing CLI FAILs; a spec without
@@ -4247,60 +4597,112 @@ def t_clip_character(amp, R, pool, quick, di):
             if (wr[0] <= 0.0) != (ws[0] <= 0.0): dis_.append(f"{n_}: real {'exempt' if wr[0] <= 0 else 'judged'} ({wr[1]:.1f} dB), CI {'exempt' if ws[0] <= 0 else 'judged'} ({ws[1]:.1f} dB)")
         R.check("clip_character", "CI clean verdicts", not dis_, (("; ".join(dis_) + ": set clean_hd_max_db_ci so the synthetic DI agrees") if dis_ else f"the synthetic DI (CI) gives the real DIs' exempt / judged verdict at all {len(allc_)} contexts")
                 + " | real/CI hd, weight: " + "; ".join(agree_))
-    for ci, (nm, ck, g) in enumerate(ctxs):
-        r = [res[("c", ci, v)] for v in steps]; r0, r10 = r[0], r[-1]
+    # (2026-12-06, the lead's rulings) clip_ceiling: where Clip is not audible at the shipped cap and the hold passes there, the
+    # audibility is judged again at the context's HOLD-LEGAL ceiling (the largest cap up to clip_ceiling at which this context's
+    # hold still passes, by the same hold rules; bisected between the shipped caps and the ceiling to 0.05): inert there = WARN
+    # "[inert at the ceiling]", audible there = FAIL (the cap leaves audibility on the table at a hold-legal setting)
+    cat, cspan = clip_ceiling_guard(amp, cc, "clip_character", R, [c_[1] for c_ in ctxs], clip)
+    def measure(ci, extra):   # the renders and measures of one context, every cap argument in extra laid over them
+        nm, ck, g = ctxs[ci]; J = [("c", v) for v in steps] + ([("d", v) for v in steps] if real is not None else []) + \
+            ([("L", (k_, v)) for k_ in range(len(lds)) for v in steps] if lds else []) + ([("P", (k_, v)) for k_ in range(len(pdis)) for v in steps] if pdis else [])
+        def rj(j):
+            kind, v = j
+            if kind == "d": return j, PM.loudness(amp.render(real, dict(ck, **{knob: v}, **extra)))
+            if kind == "L": return j, PM.loudness(amp.render(lds[v[0]][1], dict(ck, **{knob: v[1]}, **extra)))
+            if kind == "P": xp = pdis[v[0]][1]; kp = dict(ck, **{knob: v[1]}, **extra); return j, PM.pdl_of(amp.render(xp, kp), amp.render(xp * alin, kp) / alin)
+            kn = dict(ck, **{knob: v}, **extra); y = amp.render(clip, kn)
+            return j, (y, PM.clip_metrics(y, amp.render(clip * alin, kn) / alin, amp.render(sine(196, lvl), kn), amp.render(ch, kn)))
+        o = dict(pool.map(rj, J)); M = {"r": [o[("c", v)][1] for v in steps]}
+        y_ = {v: o[("c", v)][0] for v in steps}; M["R"] = (PM.difference_R(y_[steps[0]], y_[5]), PM.difference_R(y_[5], y_[steps[-1]]), PM.difference_R(y_[steps[0]], y_[steps[-1]]))
+        M["d"] = [o[("d", v)] for v in steps] if real is not None else None
+        M["L"] = [[o[("L", (k_, v))] for v in steps] for k_ in range(len(lds))] if lds else None
+        M["P"] = [[o[("P", (k_, v))] for v in steps] for k_ in range(len(pdis))] if pdis else None
+        return M
+    def shipped(ci):
+        return {"r": [res[("c", ci, v)] for v in steps], "R": (dres[(ci, 0, i5)], dres[(ci, i5, len(steps) - 1)], dres[(ci, 0, len(steps) - 1)]),
+                "d": [rendered[("d", ci, v)][0] for v in steps] if real is not None else None,
+                "L": [[rendered[("L", ci, (k_, v))][0] for v in steps] for k_ in range(len(lds))] if lds else None,
+                "P": [[res[("P", ci, (k_, v))] for v in steps] for k_ in range(len(pdis))] if pdis else None}
+    def hold(ci, M, emit):   # the hold rules (loudness, the pdl window): (bad, ltxt, ptxt, dl, dlr, win, unit, lo, hi); emit: the diagnostic rows (shipped only)
+        nm, ck, g = ctxs[ci]; r = M["r"]; r0 = r[0]
         lo, hi = gain_pair(ck, g); unit = abs(res[("g", ci, 1)] - res[("g", ci, 0)]) / (hi - lo)
         win = max(cc.get("window_units", 1.0) * unit, cc.get("pdl_floor_db", 1.0))
         dp = [x["pdl"] - r0["pdl"] for x in r]; wd = max(dp, key=abs)
         dl = [PM.loud_delta((x["lufs"], x["level"]), (r0["lufs"], r0["level"])) for x in r]; wl = max(dl, key=abs)
-        dlr = [PM.loud_delta(rendered[("d", ci, v)][0], rendered[("d", ci, steps[0])][0]) for v in steps] if real is not None else None
+        dlr = [PM.loud_delta(x, M["d"][0]) for x in M["d"]] if M["d"] is not None else None
         if dlr is not None and abs(max(dlr, key=abs)) > abs(wl): wl = max(dlr, key=abs)
-        wgt, chd, csrc = cw[ci]; exempt = wgt <= 0.0
-        aud_w = 1 - wgt * (1 - aud)
-        d05, d510, d010 = dres[(ci, 0, i5)], dres[(ci, i5, len(steps) - 1)], dres[(ci, 0, len(steps) - 1)]
-        dd = {"spread": r10["spread"] - r0["spread"], "crest": r10["crest"] - r0["crest"], "rough": r10["rough"] / max(r0["rough"], 1e-3) - 1,
-              "attack": r10["attack"] - r0["attack"], "sharp": r10["sharp"] / r0["sharp"] - 1}
-        moved = [k for k in dd if abs(dd[k]) >= wgt * mins[k]]
         bad = []; ltxt = ""
         if lds is not None and not lds:   # (CI mode, no real DI present) the demoted synthetic rule stays a diagnostic
-            ld = loudness_dis_spec(cc)
-            if abs(wl) > cc.get("max_lu", 1.0):
-                R.check("clip_character", f"{nm}: synthetic-DI loudness (diagnostic)", False, f"loudness moves {wl:+.1f} LU on the synthetic DI or the puzzle phrase (max {cc.get('max_lu', 1.0)}) [diagnostic: loudness_dis is the gate; no real DI here (CI)]", warn_only=True)
+            if abs(wl) > cc.get("max_lu", 1.0) and emit:
+                R.check("clip_character", f"{nm}: synthetic-DI loudness (diagnostic)", False, f"loudness moves {wl:+.1f} LU on the synthetic DI or the puzzle phrase (max {cc.get('max_lu', 1.0)}) [diagnostic: loudness_dis is the gate; no real DI here (CI mode)]", warn_only=True)
         elif lds is not None:
             ld = loudness_dis_spec(cc); mt, et = ld["mean"], ld["each"]
-            per = [[PM.loud_delta(rendered[("L", ci, (k, v))][0], rendered[("L", ci, (k, steps[0]))][0]) for v in steps] for k in range(len(lds))]
+            per = [[PM.loud_delta(M["L"][k][i], M["L"][k][0]) for i in range(len(steps))] for k in range(len(lds))]
             mean = [float(np.mean([p_[i] for p_ in per])) for i in range(len(steps))]; wm = max(mean, key=abs); we = max((x for p_ in per for x in p_), key=abs)
             if abs(wm) > mt + 1e-9: bad.append(f"loudness on the real DIs moves {wm:+.2f} LU on average (max {mt:g})")
             if abs(we) > et + 1e-9: bad.append(f"loudness on one real DI moves {we:+.2f} LU (max {et:g} each)")
             ltxt = (f"loudness on {len(lds)} real DIs (loudness_dis: mean within {mt:g}, each within {et:g} LU): mean {' / '.join(f'{x:+.2f}' for x in mean)}; "
                     + "; ".join(f"{lds[k][0]} {' / '.join(f'{x:+.1f}' for x in per[k])}" for k in range(len(lds))) + "; ")
             if abs(wl) > cc.get("max_lu", 1.0) and ld["synthetic"] == "fail": bad.append(f"loudness moves {wl:+.1f} LU on the synthetic DI or the puzzle phrase (max {cc.get('max_lu', 1.0)}; synthetic: fail)")
-            elif abs(wl) > cc.get("max_lu", 1.0):
+            elif abs(wl) > cc.get("max_lu", 1.0) and emit:
                 R.check("clip_character", f"{nm}: synthetic-DI loudness (diagnostic)", False, f"loudness moves {wl:+.1f} LU on the synthetic DI or the puzzle phrase (max {cc.get('max_lu', 1.0)}) [diagnostic: loudness_dis is the gate]", warn_only=True)
         elif abs(wl) > cc.get("max_lu", 1.0): bad.append(f"loudness moves {wl:+.1f} LU (max {cc.get('max_lu', 1.0)})")
         ptxt = ""
         if pdis:
-            per_ = [[res[("P", ci, (k_, v))] - res[("P", ci, (k_, steps[0]))] for v in steps] for k_ in range(len(pdis))]
+            per_ = [[M["P"][k_][i_] - M["P"][k_][0] for i_ in range(len(steps))] for k_ in range(len(pdis))]
             mp = [float(np.mean([p_[i_] for p_ in per_])) for i_ in range(len(steps))]; wr = max(mp, key=abs)
             if abs(wr) > win: bad.append(f"apparent distortion moves {wr:+.1f} dB pdl on the real DIs (mean), more than one {g} unit here ({win:.1f} dB)")
-            if abs(wd) > win: R.check("clip_character", f"{nm}: synthetic-DI pdl (diagnostic)", False, f"apparent distortion moves {wd:+.1f} dB pdl on the synthetic DI (window {win:.1f} dB) [diagnostic: pdl_window real]", warn_only=True)
+            if abs(wd) > win and emit: R.check("clip_character", f"{nm}: synthetic-DI pdl (diagnostic)", False, f"apparent distortion moves {wd:+.1f} dB pdl on the synthetic DI (window {win:.1f} dB) [diagnostic: pdl_window real]", warn_only=True)
             ptxt = f"pdl on {len(pdis)} real DIs (pdl_window real; mean) {' / '.join(f'{x:+.1f}' for x in mp)} dB; "
         elif abs(wd) > win and not (cc.get("pdl_window") == "real" and CI["on"]): bad.append(f"apparent distortion moves {wd:+.1f} dB pdl, more than one {g} unit here ({win:.1f} dB)")
-        if not exempt:
-            if d05 > aud_w: bad.append(f"Clip 0 -> 5 not audible (difference R {d05:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})")
-            if d510 > aud_w: bad.append(f"Clip 5 -> 10 not audible (difference R {d510:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})")
-            if int(cc.get("audibility_steps", 0)) == 2 and cc.get("half_rule", "R") != "R":
-                # (2026-11-29, Clay's ruling; half_rule "R+desc") by halves: each of 0-5 and 5-10 a change of texture too
-                rm = r[i5]
-                for (ra, rb, nm_) in ((r0, rm, "0 -> 5"), (rm, r10, "5 -> 10")):
-                    dh = {"spread": rb["spread"] - ra["spread"], "crest": rb["crest"] - ra["crest"], "rough": rb["rough"] / max(ra["rough"], 1e-3) - 1,
-                          "attack": rb["attack"] - ra["attack"], "sharp": rb["sharp"] / max(ra["sharp"], 1e-9) - 1}
-                    mh = [k_ for k_ in dh if abs(dh[k_]) >= wgt * mins[k_]]
-                    if len(mh) < cc.get("min_descriptors", 1): bad.append(f"Clip {nm_}: no texture descriptor reaches {wgt:.2f} of its JND (audibility_steps 2)")
-            elif int(cc.get("audibility_steps", 0)) == 2:   # (half_rule "R") the whole-travel descriptor, its JND fraction continuous in R 0-10
-                fr_ = clip_desc_fraction(d010); mv2 = [k_ for k_ in dd if abs(dd[k_]) >= fr_ * wgt * mins[k_]]
-                if fr_ > 0 and len(mv2) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {fr_ * wgt:.2f} of its JND over 0-10 (audibility_steps 2: halves on R; the fraction {fr_:.2f} from R 0-10 {d010:.4f})")
-            elif len(moved) < cc.get("min_descriptors", 1): bad.append(f"no texture descriptor reaches {wgt:.2f} of its JND")
+        return bad, ltxt, ptxt, dl, dlr, win, unit, lo, hi
+    def aud_fail(M, wgt):   # the audibility rules as (key, message) pairs, at one cap
+        aud_w = 1 - wgt * (1 - aud); r0_, rm_, r10_ = M["r"][0], M["r"][i5], M["r"][-1]; a05, a510, a010 = M["R"]; out = []
+        dd_ = {"spread": r10_["spread"] - r0_["spread"], "crest": r10_["crest"] - r0_["crest"], "rough": r10_["rough"] / max(r0_["rough"], 1e-3) - 1,
+               "attack": r10_["attack"] - r0_["attack"], "sharp": r10_["sharp"] / max(r0_["sharp"], 1e-9) - 1}
+        if a05 > aud_w: out.append(("0-5", f"Clip 0 -> 5 not audible (difference R {a05:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})"))
+        if a510 > aud_w: out.append(("5-10", f"Clip 5 -> 10 not audible (difference R {a510:.4f}, audible under {aud_w:.4f} at weight {wgt:.2f})"))
+        if int(cc.get("audibility_steps", 0)) == 2 and cc.get("half_rule", "R") != "R":
+            # (2026-11-29, Clay's ruling; half_rule "R+desc") by halves: each of 0-5 and 5-10 a change of texture too
+            for (ra, rb, nm_) in ((r0_, rm_, "0 -> 5"), (rm_, r10_, "5 -> 10")):
+                dh = {"spread": rb["spread"] - ra["spread"], "crest": rb["crest"] - ra["crest"], "rough": rb["rough"] / max(ra["rough"], 1e-3) - 1,
+                      "attack": rb["attack"] - ra["attack"], "sharp": rb["sharp"] / max(ra["sharp"], 1e-9) - 1}
+                if len([k_ for k_ in dh if abs(dh[k_]) >= wgt * mins[k_]]) < cc.get("min_descriptors", 1): out.append((f"desc {nm_}", f"Clip {nm_}: no texture descriptor reaches {wgt:.2f} of its JND (audibility_steps 2)"))
+        elif int(cc.get("audibility_steps", 0)) == 2:   # (half_rule "R") the whole-travel descriptor, its JND fraction continuous in R 0-10
+            fr_ = clip_desc_fraction(a010); mv2 = [k_ for k_ in dd_ if abs(dd_[k_]) >= fr_ * wgt * mins[k_]]
+            if fr_ > 0 and len(mv2) < cc.get("min_descriptors", 1): out.append(("desc", f"no texture descriptor reaches {fr_ * wgt:.2f} of its JND over 0-10 (audibility_steps 2: halves on R; the fraction {fr_:.2f} from R 0-10 {a010:.4f})"))
+        elif len([k_ for k_ in dd_ if abs(dd_[k_]) >= wgt * mins[k_]]) < cc.get("min_descriptors", 1): out.append(("desc", f"no texture descriptor reaches {wgt:.2f} of its JND"))
+        return out
+    def hold_legal(ci):   # (t, M at t): the largest t in [0, 1] whose caps keep this context's hold, to 0.05 of a cap (t 0 = shipped, whose hold passed)
+        M1 = measure(ci, cat(1.0))
+        if not hold(ci, M1, False)[0]: return 1.0, M1
+        lo_, hi_, Mlo = 0.0, 1.0, None
+        while (hi_ - lo_) * cspan > 0.05:
+            mid = (lo_ + hi_) / 2; Mm = measure(ci, cat(mid))
+            if hold(ci, Mm, False)[0]: hi_ = mid
+            else: lo_, Mlo = mid, Mm
+        return lo_, Mlo
+    for ci, (nm, ck, g) in enumerate(ctxs):
+        M0 = shipped(ci); r = M0["r"]; r0, r10 = r[0], r[-1]; d05, d510, d010 = M0["R"]
+        bad, ltxt, ptxt, dl, dlr, win, unit, lo, hi = hold(ci, M0, True)
+        wgt, chd, csrc = cw[ci]; exempt = wgt <= 0.0
+        dd = {"spread": r10["spread"] - r0["spread"], "crest": r10["crest"] - r0["crest"], "rough": r10["rough"] / max(r0["rough"], 1e-3) - 1,
+              "attack": r10["attack"] - r0["attack"], "sharp": r10["sharp"] / r0["sharp"] - 1}
+        moved = [k for k in dd if abs(dd[k]) >= wgt * mins[k]]
+        inert = []; ctxt = ""
+        af = [] if exempt else aud_fail(M0, wgt)
+        if af and cat and not bad:
+            t_, Mt = hold_legal(ci); cvals = cat(t_)
+            if Mt is None:   # (the hold breaks just past the shipped caps: the hold-legal ceiling is the shipped cap itself)
+                inert = [m_ for _, m_ in af]; ctxt = f"hold-legal ceiling = the shipped caps ({', '.join(f'{k}={v}' for k, v in cat(0.0).items())}): the hold breaks within 0.05 past them; R at the shipped cap 0->5 {d05:.4f}, 5->10 {d510:.4f}, 0->10 {d010:.4f}"
+            else:
+                cf = {k_ for k_, _ in aud_fail(Mt, wgt)}; c05, c510, c010 = Mt["R"]
+                ctxt = (f"R at the shipped cap 0->5 {d05:.4f}, 5->10 {d510:.4f}, 0->10 {d010:.4f}; at the hold-legal ceiling ({', '.join(f'{k}={v}' for k, v in cvals.items())}"
+                        + (", the full clip_ceiling" if t_ >= 1.0 else ", where the hold still passes") + f") {c05:.4f}, {c510:.4f}, {c010:.4f}")
+                for k_, m_ in af:
+                    if k_ in cf: inert.append(m_)
+                    else: bad.append(m_ + ": audible at the hold-legal ceiling but not at the shipped cap (the cap leaves audibility on the table at a hold-legal setting: justify it with a hold failure, or fix it)")
+        else: bad += [m_ for _, m_ in af]
         fmt = {"spread": "{:+.1f} dB", "crest": "{:+.2f} dB", "rough": "{:+.0%}", "attack": "{:+.1f} dB", "sharp": "{:+.0%}"}
         detail = (f"pdl {' / '.join('%.1f' % x['pdl'] for x in r)} dB at {knob} {'/'.join(f'{v:g}' for v in steps)} (window +/-{win:.1f}: one {g} unit "
                   f"{lo:g}->{hi:g} moves {unit:.1f}); LUFS {' / '.join(f'{x:+.1f}' for x in dl)}; "
@@ -4311,7 +4713,10 @@ def t_clip_character(amp, R, pool, quick, di):
                   + f" (* = past its JND: spread {mins['spread']} dB, crest {mins['crest']} dB, roughness {mins['rough']:.0%}, attack {mins['attack']} dB, sharpness {mins['sharp']:.0%}); "
                   f"reported: Aures {r0['aures']:.2f} -> {r10['aures']:.2f}, high harmonics {r0['hh']:.1f} -> {r10['hh']:.1f} dB, THD {r0['thd']:.1f} -> {r10['thd']:.1f} dB, "
                   f"Rnonlin {r0['R']:.3f} -> {r10['R']:.3f}, rating {r0['rating']:.1f} -> {r10['rating']:.1f}")
-        R.check("clip_character", nm, not bad, ("; ".join(bad) + " | " if bad else "") + detail)
+        if bad: R.check("clip_character", nm, False, "; ".join(bad) + (" | inert at the hold-legal ceiling too: " + "; ".join(inert) if inert else "") + (" | " + ctxt if ctxt else "") + " | " + detail)
+        elif inert: R.check("clip_character", nm, False, "[inert at the ceiling] not audible at the shipped cap and still not at the hold-legal ceiling, so no hold-legal cap makes it audible (reported, not gating): "
+                            + "; ".join(inert) + " | " + ctxt + " | " + detail, warn_only=True)
+        else: R.check("clip_character", nm, True, detail)
 
 def t_range_cc(amp, R, pool, quick, di):
     """the range check without the clip_character knob (its old saturation-range and gain-tracking rules are replaced)"""
@@ -5661,27 +6066,67 @@ def t_clip_wide(amp, R, pool, quick, di):
                 r["w_clean"] = clip_clean_weight(amp, cc, ck, x)[0]   # (2026-12-03, ruled: the clean weight from Clip 0's playing distortion)
         return j, r
     res = dict(pool.map(run, jobs))
+    # (2026-12-06, the lead's rulings) clip_ceiling, as in clip_character: a half not audible at the shipped cap (hold passing there) is
+    # judged again at the context's HOLD-LEGAL ceiling (the largest cap up to clip_ceiling keeping this context's loudness and pdl
+    # hold, the same rules, bisected to 0.05): inert there = WARN "[inert at the ceiling]", audible there = FAIL
+    cat, cspan = clip_ceiling_guard(amp, cc, "clip_wide", R, [dict(c_[1], **seed) for c_ in ctxs], stims[0][2])
+    def wide_hold(ci, get):   # the hold rules at one cap (get(si, oi): its Clip 10 result; Clip 0 and the windows are the shipped renders')
+        cn, ck, gc = ctxs[ci]; hb = []; pd = []
+        for si, (sn, f, _) in enumerate(stims):
+            io_ = sn in info_only; sp_ = sn in soft_names
+            if io_: continue
+            for oi, (on, _, _) in enumerate(outs_soft if sp_ else outs):
+                if res[(ci, si, oi, "c0")]["lu"] is not None:
+                    dl = PM.loud_delta(get(si, oi)["lu"], res[(ci, si, oi, "c0")]["lu"])
+                    if not abs(dl) <= maxlu: hb.append(f"{sn} ({on}): loudness {dl:+.1f} LU (max {maxlu:g})")
+            if not sp_: pd.append((sn, get(si, 0)["pdl"] - res[(ci, si, 0, "c0")]["pdl"], abs(res[(ci, si, 0, "g+")]["pdl"] - res[(ci, si, 0, "g-")]["pdl"])))
+        return hb + clip_wide_pdl_verdict(pd, gc)
+    def wide_measure(ci, extra):   # Clip 10 (every judged stimulus and output) and the first DI's Clip 5 and 10, the caps in extra
+        cn, ck, gc = ctxs[ci]; J = [(si, oi) for si, (sn, f, _) in enumerate(stims) if sn not in info_only for oi in range(len(outs_soft if sn in soft_names else outs))]
+        def rj(j):
+            si, oi = j; x = stims[si][2]; kn = dict(ck, **seed, **outs_soft[oi][1], **{knob: 10}, **extra); y = amp.render(x, kn, cab=outs_soft[oi][2])
+            r = {"lu": PM.loudness(y)}
+            if oi == 0: r["pdl"] = PM.pdl_of(y, amp.render(x * alin, kn) / alin)
+            return j, r
+        o = dict(pool.map(rj, J)); x0 = stims[0][2]; kn0 = dict(ck, **seed, **outs_soft[0][1], **extra)
+        return (lambda si, oi: o[(si, oi)]), (amp.render(x0, dict(kn0, **{knob: 5})), amp.render(x0, dict(kn0, **{knob: 10})))
     for ci, (cn, ck, gc) in enumerate(ctxs):
-        bad = []; info = []; pd = []; asym = []
+        info = []; asym = []; inert = []; ctxt = ""
+        bad = wide_hold(ci, lambda si, oi: res[(ci, si, oi, "c10")])
         # (2026-12-03, ruled) the kind change, as clip_character's halves: each half's difference R under 1 - w (1 - audible_r), w the
-        # clean weight from Clip 0's pdl at the preamp (clip_weight), on the first DI
-        r0 = res[(ci, 0, 0, "c0")]
+        # clean weight (2026-12-03: from Clip 0's playing distortion), on the first DI
+        r0 = res[(ci, 0, 0, "c0")]; af = []
         if "y5" in r0:
             w_ = r0["w_clean"]; lim_r = 1 - w_ * (1 - cc.get("audible_r", LIMITS["cc_audible_r"]))
             for a_, b_, nm_ in (("y0", "y5", "0-5"), ("y5", "y10", "5-10")):
                 rr = float(PM.difference_R(r0[a_], r0[b_]))
-                if not rr < lim_r: bad.append(f"Clip {nm_}: no audible change of kind (difference R {rr:.3f}, needs under {lim_r:.3f})")
-                else: info.append(f"Clip {nm_} R {rr:.3f}")
+                if rr < lim_r: info.append(f"Clip {nm_} R {rr:.3f}")
+                else: af.append((nm_, rr, f"Clip {nm_}: no audible change of kind (difference R {rr:.3f}, needs under {lim_r:.3f})"))
+        if af and cat and not bad:
+            def legal(t_):
+                g_, h_ = wide_measure(ci, cat(t_)); return not wide_hold(ci, g_), h_
+            ok1, h1 = legal(1.0); tl, hl = (1.0, h1) if ok1 else (0.0, None)
+            if not ok1:
+                lo_, hi_ = 0.0, 1.0
+                while (hi_ - lo_) * cspan > 0.05:
+                    mid = (lo_ + hi_) / 2; okm, hm = legal(mid)
+                    if okm: lo_, hl = mid, hm
+                    else: hi_ = mid
+                tl = lo_
+            if hl is None:
+                inert = [m_ for _, _, m_ in af]; ctxt = f"hold-legal ceiling = the shipped caps ({', '.join(f'{k}={v}' for k, v in cat(0.0).items())}): the hold breaks within 0.05 past them"
+            else:
+                rc = {"0-5": float(PM.difference_R(r0["y0"], hl[0])), "5-10": float(PM.difference_R(hl[0], hl[1]))}
+                ctxt = f"hold-legal ceiling {', '.join(f'{k}={v}' for k, v in cat(tl).items())}" + (" (the full clip_ceiling)" if tl >= 1.0 else " (where the hold still passes)")
+                for nm_, rr, m_ in af:
+                    if rc[nm_] < lim_r: bad.append(m_ + f"; R at the hold-legal ceiling {rc[nm_]:.3f} ({ctxt}): audible at the hold-legal ceiling but not at the shipped cap (the cap leaves audibility on the table at a hold-legal setting: justify it with a hold failure, or fix it)")
+                    else: inert.append(m_ + f"; R at the hold-legal ceiling {rc[nm_]:.3f}")
+        else: bad += [m_ for _, _, m_ in af]
         for si, (sn, f, _) in enumerate(stims):
             io_ = sn in info_only; sp_ = sn in soft_names
-            for oi, (on, _, _) in enumerate(outs_soft if sp_ else outs):
-                if res[(ci, si, oi, "c0")]["lu"] is not None and not io_:
-                    dl = PM.loud_delta(res[(ci, si, oi, "c10")]["lu"], res[(ci, si, oi, "c0")]["lu"])
-                    if not abs(dl) <= maxlu: bad.append(f"{sn} ({on}): loudness {dl:+.1f} LU (max {maxlu:g})")
             d = res[(ci, si, 0, "c10")]["pdl"] - res[(ci, si, 0, "c0")]["pdl"]; w = abs(res[(ci, si, 0, "g+")]["pdl"] - res[(ci, si, 0, "g-")]["pdl"])
             if io_: info.append(f"{sn}: pdl {d:+.1f} dB (window {w:.1f})")
             elif sp_: info.append(f"{sn}: pdl {d:+.1f} dB (window {w:.1f}; information: a soft pick is judged on loudness only)")
-            else: pd.append((sn, d, w))
             if f is not None:
                 hr = res[(ci, si, 0, "c10")]["ev"] - res[(ci, si, 0, "c0")]["ev"]; dt = res[(ci, si, 0, "c10")]["thd"] - res[(ci, si, 0, "c0")]["thd"]; h2 = res[(ci, si, 0, "c10")]["h2"] - res[(ci, si, 0, "c0")]["h2"]
                 cf = res[(ci, si, 0, "c10")].get("ev_sym"); marg = None if cf is None else res[(ci, si, 0, "c10")]["ev"] - cf
@@ -5689,9 +6134,11 @@ def t_clip_wide(amp, R, pool, quick, di):
                 if not io_ and marg is not None:
                     asym.append(marg); M = LIMITS["clip_wide_asym_margin_db"]
                     if M is not None and not marg >= M: bad.append(f"{sn}: even-order share at Clip 10 only {marg:+.1f} dB over the same amp with symmetric strings (needs {M:g}): the strings' asymmetry doesn't reach the output")
-        bad += clip_wide_pdl_verdict(pd, gc)
         if asym and LIMITS["clip_wide_asym_margin_db"] is None: R.check("clip_wide", f"{cn}: asymmetry (reported)", False, f"even-order share over symmetric strings: {', '.join(f'{m_:+.1f}' for m_ in asym)} dB (the margin M is not set yet: reported, not judged)", warn_only=True)
-        R.check("clip_wide", cn, not bad, ("; ".join(bad[:4]) + (f" (+{len(bad) - 4} more)" if len(bad) > 4 else "")) if bad else "loudness and apparent distortion held; " + ", ".join(info))
+        if bad: R.check("clip_wide", cn, False, "; ".join(bad[:4]) + (f" (+{len(bad) - 4} more)" if len(bad) > 4 else "") + (" | inert at the hold-legal ceiling too: " + "; ".join(inert) if inert else ""))
+        elif inert: R.check("clip_wide", cn, False, "[inert at the ceiling] not audible at the shipped cap and still not at the hold-legal ceiling, so no hold-legal cap makes it audible (reported, not gating): "
+                            + "; ".join(inert) + " | " + ctxt + " | loudness and apparent distortion held; " + ", ".join(info), warn_only=True)
+        else: R.check("clip_wide", cn, True, "loudness and apparent distortion held; " + ", ".join(info))
 
 TESTS["clip_wide"] = t_clip_wide
 NEEDS_DI.add("clip_wide")
@@ -7421,7 +7868,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:

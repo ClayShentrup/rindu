@@ -113,10 +113,12 @@ RGB cb2 gbb 4.7k
 CGB gbb gb 0.39u
 RLB gb b4s 100k
 * the pair's own rail (Sag): an LM317 (out = adjust + 1.25 V); R1 249R carries a fixed current into the adjust node, which is
-* R2 4.53k || 1u to ground, so the rail rests at 24 V; the Sag converter sinks current from the adjust node
+* R2 4.53k || 22u to ground, so the rail rests at 24 V; the Sag converter sinks current from the adjust node. (2.2.0, the lead's
+* ruling 2026-12-06) 22u, not 1u: the rail follows the converter with a 100 ms time constant, fitted to six cranked amps' gain
+* trajectories after a pick (the suite's onset stimulus): with 1u it drooped 63% within ~6 ms, a fast dip after the attack
 ISET 0 adj DC {22.75/4530}
 RADJ adj 0 4530
-CADJ adj 0 1u IC=22.75
+CADJ adj 0 22u IC=22.75
 BREG vsg 0 V=V(adj)+1.25
 * the pair's bias (v2.2): 100k from the rail and 95k from -15 V into a TL072 follower (4.0 V at 24 V)
 VM15 m15 0 DC -15

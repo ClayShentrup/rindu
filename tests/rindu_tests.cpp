@@ -312,7 +312,7 @@ int main(int argc, char** argv) {
     }
     // Sag: the power pair's rail droops under load (never below its floor), recovers, and at 0 the supply is stiff again
     {
-        const auto tone = sine(196, -12, 0.4); std::vector<float> x = tone; x.resize((size_t)(0.9 * FS), 0.f);
+        const auto tone = sine(196, -12, 0.4); std::vector<float> x = tone; x.resize((size_t)(1.9 * FS), 0.f);   // (2.2.0: the 22u reservoir recovers over about a second)
         double lo[3] = {24, 24, 24}, back[3] = {0, 0, 0}, settled[3] = {0, 0, 0}; int k = 0; bool stiff = true;
         for (double sg : {0.0, 5.0, 10.0}) {
             Engine e; start(e, FS, P({{"volume", 7}, {"treble", 5}, {"cut", 4}, {"master", 9}, {"sag", sg}})); double s2 = 0;
@@ -322,26 +322,27 @@ int main(int argc, char** argv) {
         check(stiff, "sag 0: the rail stays exactly 24 V (the circuit is out)", "%.0f (limit %.0f)", stiff ? 1.0 : 0.0, 1);
         check(lo[1] < 22 && lo[2] < lo[1], "sag 5 and 10 droop the rail under a hard note", "%.2f V at sag 10 (limit below sag 5's)", lo[2], lo[1]);
         check(lo[2] > 24 - 4.53e3 * 1.25 / 1000 - 1e-6, "the rail never falls below its floor (18.3 V)", "%.3f V (limit %.3f)", lo[2], 24 - 4.53e3 * 1.25 / 1000);
-        check(back[2] > 23.9, "the rail recovers within 0.5 s of the note (to 0.1 V)", "%.3f V (limit %.2f)", back[2], 23.9);
+        check(back[2] > 23.9, "the rail recovers within 1.5 s of the note (to 0.1 V)", "%.3f V (limit %.2f)", back[2], 23.9);
         check(settled[1] < settled[0] && settled[2] < settled[1], "more sag, more give: the held note settles lower", "%.2f dB at sag 10 vs sag 0 (limit < 0)", settled[2] - settled[0], 0);
         Engine e; Params p = P({{"volume", 7}, {"master", 9}, {"sag", 6}}); start(e, FS, p);
         for (int i = 0; i < (int)(0.3 * FS); ++i) { double l, r; e.tick(tone[(size_t)i], l, r); }
-        p.sag = 0; e.setParams(p); for (int i = 0; i < (int)(0.5 * FS); ++i) { double l, r; e.tick(0.0, l, r); }
+        p.sag = 0; e.setParams(p); for (int i = 0; i < (int)(2.5 * FS); ++i) { double l, r; e.tick(0.0, l, r); }
         check(!e.sagRun && e.vSag == 24, "turned back to 0, the circuit switches out once the rail has recovered", "%.0f (limit %.0f)", !e.sagRun ? 1.0 : 0.0, 1);
         // the rail's equation: a steady sense current settles the hold capacitor at its divider (2.2k charging, 47k bleeding) and
         // the rail at 24 V - R2 x the sink current
-        Engine q; start(q, FS, P({{"sag", 5}})); for (int i = 0; i < 400000; ++i) q.sagStep(0.25);
+        Engine q; start(q, FS, P({{"sag", 5}})); for (int i = 0; i < (int)(4 * q.FSI); ++i) q.sagStep(0.25);
         const double env = q.kSagRect * 0.25 * q.kSagRR / (q.kSagRA + q.kSagRR), s5 = rnd::knobMap(rnd::kSagKnob, 5) / 10, want = 24 - q.kSagR2 * std::min(q.sagLaw(s5) * env, q.kSagVmax * std::pow(s5, q.kSagClampLaw)) / q.kSagRE;   // (Sag 5 on its knob map; the clamp: its second gang, x^kSagClampLaw)
         check(std::abs(q.vSag - want) < 1e-6, "sag rail: steady state matches its equation", "%.2g V (limit %.0g)", std::abs(q.vSag - want), 1e-6);
-        // the droop is fast and the recovery slow (30-150 ms): a step of load current on, then off
+        // (2.2.0, the lead's ruling 2026-12-06) the droop is a sponge, not a dip: 63% of it in 50-150 ms of a step of load current
+        // (the 22u reservoir, fitted to six cranked amps; it was under 12 ms), and the recovery slower still (150-400 ms to 37%)
         {
             Engine w; start(w, FS, P({{"sag", 10}})); const int n = (int)w.FSI; double t63 = -1, r37 = -1;
-            for (int i = 0; i < n / 2; ++i) w.sagStep(0.25);   // settled under the load
+            for (int i = 0; i < 3 * n; ++i) w.sagStep(0.25);   // settled under the load
             const double d0 = 24 - w.vSag; Engine u; start(u, FS, P({{"sag", 10}}));
-            for (int i = 0; i < n / 2 && t63 < 0; ++i) { u.sagStep(0.25); if (24 - u.vSag >= 0.63 * d0) t63 = i / w.FSI; }
-            for (int i = 0; i < n && r37 < 0; ++i) { w.sagStep(0); if (24 - w.vSag <= 0.37 * d0) r37 = i / w.FSI; }
-            check(t63 > 0 && t63 < 0.012, "sag: the rail droops within milliseconds of a load", "%.1f ms to 63%% (limit %.0f)", 1000 * t63, 12.0);
-            check(r37 > 0.03 && r37 < 0.15, "sag: and recovers over 30-150 ms", "%.0f ms to 37%% (limits 30, 150)", 1000 * r37, 30.0);
+            for (int i = 0; i < 2 * n && t63 < 0; ++i) { u.sagStep(0.25); if (24 - u.vSag >= 0.63 * d0) t63 = i / w.FSI; }
+            for (int i = 0; i < 2 * n && r37 < 0; ++i) { w.sagStep(0); if (24 - w.vSag <= 0.37 * d0) r37 = i / w.FSI; }
+            check(t63 > 0.05 && t63 < 0.15, "sag: the rail droops over 50-150 ms of a load (a sponge, not a dip)", "%.1f ms to 63%% (limits 50, 150)", 1000 * t63, 50.0);
+            check(r37 > 0.15 && r37 < 0.40, "sag: and recovers over 150-400 ms", "%.0f ms to 37%% (limits 150, 400)", 1000 * r37, 150.0);
         }
     }
     // (2.2.0) the converters' FIR stage under 32 kHz (FirHalfband): linear phase (symmetric taps), flat to 0.4535 fs, at the

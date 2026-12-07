@@ -1381,7 +1381,7 @@ public:
         // reference engines, run the pedal in their one core)
         if (!sub && kFixedOS == 0 && 2 * OS <= kMaxOS) {
             if (!pc) pc.p = std::make_unique<Engine>();
-            pc->tgt = tgt; pc->tapOn = tapOn; pc->symLeds = symLeds; pc->capOvOff = capOvOff; pc->capOvOn = capOvOn; pc->prepareAt(fs, 2 * OS, true);
+            pc->tgt = tgt; pc->tapOn = tapOn; pc->symLeds = symLeds; pc->capOvOff = capOvOff; pc->capOvOn = capOvOn; pc->capCeilOff = capCeilOff; pc->capCeilOn = capCeilOn; pc->capLiftT = capLiftT; pc->prepareAt(fs, 2 * OS, true);
         } else pc.p.reset();
         if (sub) { update(p, true); resetInner(); return; }
         reset(); update(p, true); if (pc) { pc->probe = probe; xw = hiRate() ? 1 : 0; } settle();
@@ -1588,7 +1588,10 @@ public:
     // pedal in) in place of the tapers, so the suite can render Clip at the pooled ceiling from this build; not a plug-in parameter.
     // Set before prepare; <= 0: the tapers (the default)
     void setClipCapOverride(double off, double on) { capOvOff = off; capOvOn = on; }
-    double capOvOff = 0, capOvOn = 0;
+    // (test only, the suite's hold-legal ceiling) each state's cap lifted from its taper toward a ceiling: taper + t (ceiling - taper)
+    // at the context's own knobs (t 0: exactly the shipped tapers; t 1: the ceiling). Set before prepare; t < 0: off
+    void setClipCapLift(double ceilOff, double ceilOn, double t) { capCeilOff = ceilOff; capCeilOn = ceilOn; capLiftT = t; }
+    double capOvOff = 0, capOvOn = 0, capCeilOff = 0, capCeilOn = 0, capLiftT = -1;
     bool symLeds = false; double lIsD = ledIsD, lNvtD = ledNvtD;
     double pedalTap() const { return tapD; }
 
@@ -2083,8 +2086,13 @@ private:
     // dipped 3.8 dB below the amp's own static curve 20 ms after the pick, deeper than any of six real cranked amps on that pick
     // (the sanity suite's onset_duck cap); the 5 V tried first left three of Sag's quarters dead. Each quarter still moves the
     // steady level 1.0-1.6 LU (its quarters pass on level alone: shape, THD and attack stay at 0.1-0.9)
+    // (2.2.0, the lead's ruling 2026-12-06) the adjust node's capacitor 22u, not 1u: the rail now follows the converter with a 100 ms
+    // time constant (4.53k x 22u), the value that best fits six cranked amps' gain trajectories after the suite's onset picks (r25
+    // sagfit.py: the shape 15-150 ms after the pick within 1.15 dB rms of their median, against 2.18 at 1u, 1.25 at 15u, 1.34 at
+    // 33u). With 1u the rail drooped 63% within ~6 ms of a hard pick: a fast dip right after the attack (4.0 dB at all gain 10,
+    // the netlist 4.6) where real supplies squash and sponge
     static constexpr double kSagClampLaw = 0.44;
-    static constexpr double kSagR2 = 4.53e3, kSagC = 1e-6, kSagVmax = 1.25, kSagRect = 5.0 / kLmPad, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 1000;
+    static constexpr double kSagR2 = 4.53e3, kSagC = 22e-6, kSagVmax = 1.25, kSagRect = 5.0 / kLmPad, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 1000;
     static constexpr double kBiasS = 95e3 / (100e3 + 95e3), kBiasN = 100e3 / (100e3 + 95e3) * 15;   // rail x 95k / 195k - 15 V x 100k / 195k   // rail x 95k / 195k - 15 V x 100k / 195k
     // the Sag pot's wiper (100k lin, a divider), as a fraction of the top
     // (2.2, second pass: 1 - (1 - x)^2, a digital pot on that law: with the straight law Sag 5 gave a third to a half of
@@ -2415,6 +2423,7 @@ private:
             // Clip: gang B, the LED drive and the makeup at this Volume and Clip (the controller's tables)
           {   const double sevC = clipSeverity(p.drive, p.fuzz, p.level), kvE = clipVeff(kvVol, sevC);
               capOffL = capOvOff > 0 ? capOvOff : capTaper(kClipCapOffT, capFeature(kCapFeatOff, p, kvE)); capOnL = capOvOn > 0 ? capOvOn : capTaper(kClipCapOnT, capFeature(kCapFeatOn, p, kvE));
+              if (capLiftT >= 0) { capOffL += capLiftT * (capCeilOff - capOffL); capOnL += capLiftT * (capCeilOn - capOnL); }
               capT = p.drive >= 0.05 ? capOnL : capOffL; }   // (the pedal's switch: Rindu.h pedalOn)
           holdT = p.drive >= 0.05 ? 0.0 : 1.0;   // (the hold law's share: 1 pedal out, 0 pedal in, gliding with the cap)
           if (force) { capS = capM = capT; holdS = holdM = holdT; }

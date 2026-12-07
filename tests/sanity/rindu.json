@@ -1546,7 +1546,13 @@
   "pedal_out": 2.0,
   "pedal_in": 1.0,
   "arg": "clip_cap={pedal_out},{pedal_in}",
-  "_note": "2026-12-06, the lead's ruling: Clip's pooled ceiling (the largest travel the poscap pool searched, 2.0 of the tables pedal out, 1.0 pedal in); rindu_cli clip_cap=OFF,ON holds the travel there (test only). An audibility row is a PASS if audible at the shipped cap, a WARN (both R printed) if inert even at the ceiling, a FAIL if audible at the ceiling but not at the shipped cap"
+  "lift_arg": "clip_lift={pedal_out},{pedal_in},{t}",
+  "shipped": "taper",
+  "taper_min": {
+   "pedal_out": 1.651,
+   "pedal_in": 0.382
+  },
+  "_note": "2026-12-06, the lead's rulings: Clip's pooled ceiling (the largest travel the poscap pool searched, 2.0 of the tables pedal out, 1.0 pedal in). The shipped caps are tapers per context (Rindu.h kClipCapOffT / kClipCapOnT), so the suite lifts them toward the ceiling with rindu_cli clip_lift=CEIL_OFF,CEIL_ON,T (taper + T (ceiling - taper); T 0 bit-identical to the plain render; test only). An audibility row is a PASS if audible at the shipped cap; else, at each context's hold-legal ceiling (the largest lift whose hold still passes), a WARN [inert at the ceiling] if still inert there, a FAIL if audible there"
  },
  "render_args": [
   "design"
