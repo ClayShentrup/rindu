@@ -1381,7 +1381,7 @@ public:
         // reference engines, run the pedal in their one core)
         if (!sub && kFixedOS == 0 && 2 * OS <= kMaxOS) {
             if (!pc) pc.p = std::make_unique<Engine>();
-            pc->tgt = tgt; pc->tapOn = tapOn; pc->symLeds = symLeds; pc->prepareAt(fs, 2 * OS, true);
+            pc->tgt = tgt; pc->tapOn = tapOn; pc->symLeds = symLeds; pc->capOvOff = capOvOff; pc->capOvOn = capOvOn; pc->prepareAt(fs, 2 * OS, true);
         } else pc.p.reset();
         if (sub) { update(p, true); resetInner(); return; }
         reset(); update(p, true); if (pc) { pc->probe = probe; xw = hiRate() ? 1 : 0; } settle();
@@ -1584,6 +1584,11 @@ public:
     // Clip 10's even-order share against the same circuit without the asymmetry. Set before prepare(); measurement only, never
     // in the plug-in
     void setSymmetricLeds(bool on) { symLeds = on; }
+    // (2.2.0, test only: the sanity suite's clip_ceiling, the lead's ruling 2026-12-06) Clip's travel held at fixed caps (pedal out,
+    // pedal in) in place of the tapers, so the suite can render Clip at the pooled ceiling from this build; not a plug-in parameter.
+    // Set before prepare; <= 0: the tapers (the default)
+    void setClipCapOverride(double off, double on) { capOvOff = off; capOvOn = on; }
+    double capOvOff = 0, capOvOn = 0;
     bool symLeds = false; double lIsD = ledIsD, lNvtD = ledNvtD;
     double pedalTap() const { return tapD; }
 
@@ -2409,7 +2414,7 @@ private:
           }
             // Clip: gang B, the LED drive and the makeup at this Volume and Clip (the controller's tables)
           {   const double sevC = clipSeverity(p.drive, p.fuzz, p.level), kvE = clipVeff(kvVol, sevC);
-              capOffL = capTaper(kClipCapOffT, capFeature(kCapFeatOff, p, kvE)); capOnL = capTaper(kClipCapOnT, capFeature(kCapFeatOn, p, kvE));
+              capOffL = capOvOff > 0 ? capOvOff : capTaper(kClipCapOffT, capFeature(kCapFeatOff, p, kvE)); capOnL = capOvOn > 0 ? capOvOn : capTaper(kClipCapOnT, capFeature(kCapFeatOn, p, kvE));
               capT = p.drive >= 0.05 ? capOnL : capOffL; }   // (the pedal's switch: Rindu.h pedalOn)
           holdT = p.drive >= 0.05 ? 0.0 : 1.0;   // (the hold law's share: 1 pedal out, 0 pedal in, gliding with the cap)
           if (force) { capS = capM = capT; holdS = holdM = holdT; }

@@ -211,6 +211,7 @@ def spec_arg_names(spec):
     names |= set((cc.get("preamp_knobs") or {}).keys())
     for o in cc.get("heard_outputs", []): names |= set(o.keys())
     if spec.get("pedal_tap_arg"): names.add(spec["pedal_tap_arg"])
+    if (spec.get("stereo_input") or {}).get("arg"): names.add(str(spec["stereo_input"]["arg"]).split("=")[0])   # (2026-12-06) the suite supplies it (stereo_input)
     names |= set(((spec.get("knob_snap") or {}).get("arg") or {}).keys())
     if spec.get("block_arg"): names.add("block")
     return names
@@ -236,10 +237,10 @@ def cab_switch_spec(spec):
     if miss: return param, pos, f"cab_switch '{param}': {', '.join(miss)} is not one of its positions {vals}"
     return param, pos, None
 
-def check_knob_names(spec, knobs):
+def check_knob_names(spec, knobs, extra=()):
     """raise ValueError on a knob name the spec doesn't declare (a typo renders the default silently), or one that collides with a
     render keyword or the cab_on / cab_off keys (Rindu: cab=0 as a knob was overridden by cab_on, the cab stayed on)"""
-    allowed = spec_arg_names(spec); cabk = set((spec.get("cab_on") or {}).keys()) | set((spec.get("cab_off") or {}).keys())
+    allowed = spec_arg_names(spec) | set(extra); cabk = set((spec.get("cab_on") or {}).keys()) | set((spec.get("cab_off") or {}).keys())
     cs, _, cerr = cab_switch_spec(spec); cs = None if cerr else cs; cabk -= {cs}   # (2026-12-04) the declared cab switch is a plug-in parameter: set and moved as a knob
     for k in knobs:
         name = str(k).split("@")[0]
@@ -254,7 +255,7 @@ class Amp:
         self.s = spec; self.cli = os.path.expanduser(cli or spec["cli"]); self.tmp = tempfile.mkdtemp(prefix="ampsan_")
         self.n = 0
     def args(self, knobs, cab=True):
-        check_knob_names(self.s, knobs)   # (2026-12-03) an unknown or colliding name raises: it used to render the default silently
+        check_knob_names(self.s, knobs, getattr(self, "extra_names", ()))   # (2026-12-03; 2026-12-06: plus the renderer's own preset parameters, extra_names) an unknown or colliding name raises: it used to render the default silently
         k = dict(self.s.get("fixed", {})); k.update(self.s["base"]); k.update(knobs); cs, _, cerr = cab_switch_spec(self.s); cs = None if cerr else cs
         k.update({a: b for a, b in (self.s["cab_on"] if cab else self.s["cab_off"]).items() if not (a == cs and a in knobs)})   # (2026-12-04: a cab_switch value set as a knob wins)
         return [f"{a}={b}" for a, b in k.items()]
@@ -439,12 +440,34 @@ def hot_corners(amp):
     c += [(f"{p['name']}", p["knobs"]) for p in amp.s.get("presets", [])]
     return c
 
+def touch_clip_rows(amp, rows):
+    """(2026-12-06, ruled) (rows, info, comp) for the touch check: info {row name: the gated Clip 0 row's name} for each row whose
+    character Clip (clip_character.knob, base laid under) is above 0; comp {companion name: its row's name} for the "<row> at
+    Clip 0" rows added where no row already has those settings at Clip 0. Without clip_character, rows unchanged"""
+    cck = (amp.s.get("clip_character") or {}).get("knob", "clip") if amp.s.get("clip_character") else None
+    if not cck: return rows, {}, {}
+    eff = lambda k: json.dumps({**amp.s.get("base", {}), **k}, sort_keys=True, default=str)
+    out = list(rows); info = {}; comp = {}
+    for n, k in rows:
+        try: cv = float({**amp.s.get("base", {}), **k}.get(cck, 0) or 0)
+        except (TypeError, ValueError): cv = 0.0
+        if cv <= 0: continue
+        k0 = dict(k, **{cck: 0}); hit = [n2 for n2, k2 in out if eff(k2) == eff(k0)]
+        if hit: info[n] = hit[0]
+        else: nn = f"{n} at Clip 0"; out.append((nn, k0)); comp[nn] = n; info[n] = nn
+    return out, info, comp
+
 def t_touch(amp, R, pool, quick):
     print("touch: the amp cleans up with softer picking, and soft-picking distortion stays under the spec's ceiling")
     ceil = amp.s.get("soft_thd_max_db", -6.0)
     # (2026-11-29) touch_contexts [{"name", "knobs"}]: extra touch rows, e.g. the settings aimed at a reference capture, where
     # touch_min_cleanup puts that capture's floor (the UH-20's "drive=8" at Dusty Bite, "volume=7.5, master=7.5" at the JTM45 crunch)
     rows = hot_corners(amp) + [(c["name"], c["knobs"]) for c in amp.s.get("touch_contexts", [])]
+    # (2026-12-06, the lead's ruling, every amp) touch is gated at Clip 0. A row with the character Clip (clip_character.knob)
+    # above 0 is information: soft picks under Clip are gated by clip_wide's soft-pick loudness rule (<= max_lu; the 2026-12-03
+    # ruling: a fixed-drive hard clipper dirtying soft notes is the change of kind itself). Each such row gets a gated Clip 0
+    # companion ("<row> at Clip 0", the same knobs with Clip 0) unless a row already has those settings, so nothing loses coverage
+    rows, info, comp = touch_clip_rows(amp, rows)
     jobs = [(n, k, f, a) for n, k in rows for f in (110, 196) for a in (0.03, 0.2)]
     res = dict(pool.map(lambda j: ((j[0], j[2], j[3]), harmonic_shares(amp.render(sine(j[2], j[3]), j[1]), j[2])[0]), jobs))
     # (2026-11-29, UH-20; approved) touch_min_cleanup {context: dB | {"floor_db"} | {"reference_cleanup_db", "margin_db" (0.5),
@@ -465,9 +488,12 @@ def t_touch(amp, R, pool, quick):
             R.check("touch", f"touch_min_cleanup {k!r}", False, f"names no touch row this floor can apply to (rows: {', '.join(n for n in names if n != 'all gain 10')})")
     for n, _ in rows:
         soft = max(res[(n, f, 0.03)] for f in (110, 196)); clean = min(res[(n, f, 0.2)] - res[(n, f, 0.03)] for f in (110, 196))
-        maxed = n == "all gain 10"
-        if not maxed and n in tmc:
-            fl, src = tfloor(tmc[n])
+        if n in info:
+            R.check("touch", f"{n} (information: Clip > 0)", True, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil} applies at Clip 0), cleans up by "
+                    f"{clean:.1f} dB from hard to soft; not gated: touch is judged at Clip 0 (row {info[n]!r}), soft picks under Clip by clip_wide's soft-pick loudness"); continue
+        nb = comp.get(n, n); maxed = nb == "all gain 10"   # (a Clip 0 companion keeps its row's floor and rule)
+        if not maxed and nb in tmc:
+            fl, src = tfloor(tmc[nb])
             R.check("touch", n, clean >= fl and soft <= ceil, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil}), cleans up by {clean:.1f} dB "
                     f"from hard to soft (min {fl:.1f}, touch_min_cleanup{src})"); continue
         # (round 2, UH-20 review 11) at all gain 10 the soft-picking ceiling and the 3 dB clean-up are waived, but the amp must
@@ -1405,11 +1431,17 @@ def t_presets(amp, R, pool, quick, di):
     if not amp.s.get("presets_cli"):
         R.check("presets", "factory presets", False, "[not covered] the renderer cannot list its presets (spec presets_cli)", warn_only=True); return
     ps = json.loads(subprocess.run([amp.cli, "--presets"], capture_output=True, text=True, check=True).stdout)
+    # (2026-12-06, the lead) a factory preset carries every plug-in parameter the renderer has (Rindu's output, stereo_in): the
+    # renderer's own names, not the spec's, so the knob-name check accepts them for this amp (a typo can't come from the renderer)
+    amp.extra_names = set(getattr(amp, "extra_names", ())) | {str(k_) for p_ in ps for k_ in p_.get("knobs", {})}
     print(f"presets: all {len(ps)} factory presets rendered and checked")
     fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}; x = np.concatenate([di[:int(12 * SR)], np.zeros(8 * SR)])
+    pcck = (amp.s.get("clip_character") or {}).get("knob", "clip") if amp.s.get("clip_character") else None
     def run(p):
         kn = p["knobs"]; y = amp.render(x, kn, keep_channels=True)
         soft = [harmonic_shares(amp.render(sine(f, a), dict(kn, **fx_off)), f)[0] for f in (110, 196) for a in (0.03, 0.2)]
+        if pcck and float({**amp.s.get("base", {}), **kn}.get(pcck, 0) or 0) > 0:   # (2026-12-06, ruled) touch gated at Clip 0: the preset's own touch is information
+            soft = ([harmonic_shares(amp.render(sine(f, a), dict(kn, **fx_off, **{pcck: 0})), f)[0] for f in (110, 196) for a in (0.03, 0.2)], soft)
         alias = max(harmonic_shares(amp.render(sine(f, 0.2), dict(kn, **fx_off)), f)[1] for f in (880, 1318))
         pump = rise_db(amp.render(held_chord(), dict(kn, **fx_off), cab=False)) if "rise_db" in globals() else 0.0
         fx_time = {f: 0 for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_pre", [])}   # (2026-12-01, ruled) blocking's scope
@@ -1432,13 +1464,17 @@ def t_presets(amp, R, pool, quick, di):
             yb_ = ybs[p["name"]]
             ms = blocking_dips(yb_[:n_play, min(c, yb_.shape[1] - 1)], x[:n_play], loud)   # (2026-12-01) the amp's output, time-based effects bypassed
             if ms >= LIMITS["fuzz_block_ms"]: bad.append(f"ch{c + 1} blocking {ms:.0f} ms" + (" (time-based effects bypassed)" if yb_ is not y else ""))
+        tinfo = ""
+        if isinstance(soft, tuple):   # (2026-12-06, ruled) Clip > 0: touch judged at the preset's settings with Clip 0; its own is information
+            s1 = soft[1]; soft = soft[0]
+            tinfo = f"; at its Clip (information): soft-picking distortion {max(s1[0], s1[2]):.1f} dB, cleans up {min(s1[1] - s1[0], s1[3] - s1[2]):.1f} dB (touch judged at Clip 0)"
         clean = min(soft[1] - soft[0], soft[3] - soft[2]); sd = max(soft[0], soft[2])
-        if clean < LIMITS["touch_db"]: bad.append(f"cleans up only {clean:.1f} dB from hard to soft picking")
-        if sd > amp.s.get("soft_thd_max_db", -6.0): bad.append(f"soft-picking distortion {sd:.1f} dB")
+        if clean < LIMITS["touch_db"]: bad.append(f"cleans up only {clean:.1f} dB from hard to soft picking" + (" (at Clip 0)" if tinfo else ""))
+        if sd > amp.s.get("soft_thd_max_db", -6.0): bad.append(f"soft-picking distortion {sd:.1f} dB" + (" (at Clip 0)" if tinfo else ""))
         # (round 3) the raw aliasing share is a diagnostic here (in the detail); alias_masked judges every preset by audibility
         if pump > LIMITS.get("pump_db", 1.0): bad.append(f"pumps {pump:.2f} dB on a held chord")
-        R.check("presets", p["name"], not bad, "; ".join(bad) if bad else f"loudness {lv[p['name']] - med:+.1f} dB from the median, peak {pk:.1f} dBFS, "
-                f"soft-picking distortion {sd:.1f} dB, cleans up {clean:.1f} dB, raw aliasing share {alias:.0f} dB (diagnostic), held chord rises {pump:.2f} dB")
+        R.check("presets", p["name"], not bad, ("; ".join(bad) if bad else f"loudness {lv[p['name']] - med:+.1f} dB from the median, peak {pk:.1f} dBFS, "
+                f"soft-picking distortion {sd:.1f} dB{' at Clip 0' if tinfo else ''}, cleans up {clean:.1f} dB, raw aliasing share {alias:.0f} dB (diagnostic), held chord rises {pump:.2f} dB") + tinfo)
 
 TESTS.update({"pedal": t_pedal, "pump_fx": t_pump_fx, "range": t_range_limits, "fuzz": t_fuzz, "cpu": t_cpu, "clicks": t_clicks, "fxmax": t_fxmax, "mono": t_mono, "rates_all": t_rates_all, "presets": t_presets})
 TESTS["tone"] = t_tone
@@ -3074,6 +3110,52 @@ def cab_switch_selftest(verbose=True):
     nc = lambda rr: [r for r in rr if "not covered" in r["detail"]]
     chk("[not covered]: a switches entry on an undeclared cab key; cab_switch's param not a cab key; cab_on's value not a position", len(und) == 1 and und[0]["status"] == "FAIL" and "not covered" in und[0]["detail"]
         and len(nc(bad1)) == 1 and nc(bad1)[0]["status"] == "FAIL" and len(nc(bad2)) == 1 and nc(bad2)[0]["status"] == "FAIL", f"{und[0]['detail'][:60] if und else '-'} | {nc(bad1)[0]['detail'][:70] if nc(bad1) else '-'} | {nc(bad2)[0]['detail'][:90] if nc(bad2) else '-'}")
+    return fails
+
+def touch_clip_selftest(verbose=True):
+    """(2026-12-06, the lead's ruling) touch is gated at Clip 0: on a mock whose Clip > 0 hard-clips soft notes at a fixed level
+    (soft-picking distortion over the ceiling) and is clean at Clip 0, a touch row at Clip 10 is information (PASS), with a gated
+    "<row> at Clip 0" companion added when no row has those settings, or pointing at the row that has them; with a ceiling the
+    Clip 0 settings miss too, the companion FAILs (no lost coverage). A factory preset at Clip 10 is judged on touch at Clip 0
+    (its own in the detail). The knob-name check accepts the spec's stereo_input argument and the renderer's own preset
+    parameters (extra_names) and still raises on a typo. Returns the number of failures."""
+    import contextlib, io, tempfile, stat
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class TMock:
+        def __init__(s_, ceil, cli=None):
+            s_.cli = cli; s_.s = {"knobs": ["gain", "clip"], "gain_knobs": ["gain"], "base": {"gain": 5, "clip": 0}, "fixed": {}, "soft_thd_max_db": ceil, "presets_cli": bool(cli),
+                                  "clip_character": {"knob": "clip"}, "touch_contexts": [{"name": "hot clip", "knobs": {"gain": 10, "clip": 10}}, {"name": "mid clip", "knobs": {"gain": 7, "clip": 10}}]}
+        def render(s_, x, kn, cab=True, keep_channels=False, **a):
+            k = dict(s_.s["base"], **kn); x = np.asarray(x, float); g = 4 * 10 ** ((float(k["gain"]) - 5) / 20); c = float(k["clip"]) / 10
+            y = np.tanh(g * x) / g; y = (1 - c) * y + c * np.clip(x, -0.01, 0.01)
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    def rows(m, fn, *a):
+        R_ = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): fn(m, R_, Pool(), True, *a)
+        return {r["case"]: r for r in R_.rows}
+    r = rows(TMock(-20.0), t_touch)
+    ih, im, cm = r.get("hot clip (information: Clip > 0)"), r.get("mid clip (information: Clip > 0)"), r.get("mid clip at Clip 0")
+    chk("touch: Clip 10 rows are information (PASS); a gated Clip 0 companion is added, or the existing row with those settings named", bool(ih and im and cm) and ih["status"] == "PASS" and im["status"] == "PASS" and cm["status"] == "PASS"
+        and "'gain=10'" in ih["detail"] and "hot clip at Clip 0" not in r, f"{sorted(r)}; hot clip -> {ih['detail'][-120:] if ih else '-'}")
+    r2 = rows(TMock(-60.0), t_touch); c2 = r2.get("mid clip at Clip 0")
+    chk("touch: the Clip 0 companion is gated (a ceiling it misses FAILs it)", bool(c2) and c2["status"] == "FAIL" and r2.get("mid clip (information: Clip > 0)", {}).get("status") == "PASS", c2["detail"][:120] if c2 else "no row")
+    d = tempfile.mkdtemp(prefix="tclip_"); cli = os.path.join(d, "amp_cli")
+    open(cli, "w").write("#!/bin/sh\necho '[{\"name\": \"P clip\", \"knobs\": {\"gain\": 7, \"clip\": 10, \"output\": 0}}]'\n"); os.chmod(cli, os.stat(cli).st_mode | stat.S_IEXEC)
+    rp = rows(TMock(-20.0, cli), t_presets, guitar_di(seed=2)).get("P clip")
+    chk("presets: a preset at Clip 10 is judged on touch at Clip 0 (its own in the detail)", bool(rp) and rp["status"] == "PASS" and "at its Clip (information)" in rp["detail"], (rp["detail"][:200] if rp else "no row"))
+    sp = {"name": "m", "knobs": ["gain"], "base": {"gain": 5}, "cab_on": {}, "cab_off": {}, "io": "f32", "stereo_input": {"arg": "stereo_in=1"}}
+    def args(spec, kn, extra=None):
+        a_ = Amp(spec, "/usr/bin/true")
+        if extra: a_.extra_names = extra
+        try: return a_.args(kn)
+        except ValueError as e: return "raised: " + str(e)[:50]
+    n1, n2, n3, n4 = args(sp, {"stereo_in": "1"}), args(sp, {"output": 0}, {"output"}), args(sp, {"output": 0}), args(sp, {"gian": 3}, {"output"})
+    chk("names: stereo_input's argument and the renderer's preset parameters pass; undeclared and typos raise", isinstance(n1, list) and isinstance(n2, list) and str(n3).startswith("raised") and str(n4).startswith("raised"), f"{n1}; {n2}; {n3}; {n4}")
     return fails
 
 def stale_selftest(verbose=True):
@@ -7339,7 +7421,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:

@@ -3,6 +3,6 @@
   "emscripten": "7.0.1",
   "flags": "-std=c++20 -O3 -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
   "sources": "source/dsp/Rindu.h source/dsp/RinduClipTables.h source/dsp/JfetKit.h extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/adaa.h extern/rootstock/include/rootstock/dsp/guards.h extern/rootstock/include/rootstock/dsp/halfband_designs.h extern/rootstock/include/rootstock/dsp/jfet.h extern/rootstock/include/rootstock/dsp/knobs.h extern/rootstock/include/rootstock/dsp/oversampling.h extern/rootstock/include/rootstock/dsp/polyblamp.h extern/rootstock/include/rootstock/dsp/zdf.h web/rindu_web.cpp tools/build_web.sh",
-  "sources_sha256": "dc68a6379af85377373f376d0e329311e3658cf7b1ab252523fe9d44e3007252",
-  "wasm_sha256": "41e1eddf361327a6b4a5b35cb1b54df919add1ae88ae527285cb7a99b7b4901d"
+  "sources_sha256": "467e043031eae42eaaaa3a9a74cbe94c705a9b776bcea83664951fa0eead944d",
+  "wasm_sha256": "3197564a970aaee7af4debe8e0c60b4a278558c51af1dbeaf5bac4372dfc8558"
 }

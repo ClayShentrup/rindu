@@ -145,7 +145,7 @@ jobs:
           python3 tools/amp_sanity.py --stamp build/rindu_cli build/rindu_cli_ref32 --spec tests/sanity/rindu.json
           python3 tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli --tier ci --ci --jobs 3 --json sanity.json
       - name: Reference set (tone, loudness, masked aliasing and PEAQ against the 32x reference engine; touch and sweep)
-        timeout-minutes: 90
+        timeout-minutes: 180   # (2.2.0: the tight pass alone took 38 min on the hosted runner, the quick pass about twice its local 31 min)
         if: runner.os == 'macOS'
         run: |
           cmake --build build --config Release --target rindu_cli rindu_cli_ref32

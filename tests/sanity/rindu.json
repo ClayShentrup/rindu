@@ -640,8 +640,9 @@
   ],
   "loudness_dis": {
    "seconds": 20,
-   "mean_tol_lu": 0.3,
-   "each_tol_lu": 1.5,
+   "mean_tol_lu": 1.0,
+   "each_tol_lu": 1.0,
+   "_tol_2026_12_06_note": "2026-12-06, the lead's ruling: Rindu's Clip loudness criterion is the certified one, the same for the whole amp (not an exception): each stimulus within 1 LU of Clip 0 at all four Speaker out positions, Line's through a bright speaker band (r25 poscap.py; certified on seed 7373, 32 + 32 contexts, 0 failures). Here, on the four real DIs: each within 1.0 LU (was 1.5), so the mean is within 1.0 too (was 0.3: a mean tolerance tighter than the per-stimulus one judged the four DIs' average to a third of the certified limit)",
    "_note": "the lead's ruling (2026-11-29): Clip's loudness on Clay's four DIs (the web-recordings, each one's loudest 20 s); the synthetic DI's and the puzzle phrase's loudness are WARN diagnostics",
    "_each_tol_note": "2026-11-30, the lead's ruling (accepted on the record): with the 2.2 strings (two red LEDs against one 1N4007) Clip's one-sided knee is level-dependent: at Volume 4 and 5, Clip 7.5-10 compresses the hottest DI (the puzzle lead) by -1.19 / -1.29 LU and lifts the quietest (the rhythm) by up to +0.8, while the four DIs' mean holds within 0.2 LU (one makeup can only hold the mean). Each DI within 1.5 LU (was 1.0); the mean stays at 0.3. Evidence: amp_sanity clip_character on the 2.2 tables, per-DI rows in the commit"
   },
@@ -1541,10 +1542,14 @@
  "_pedal_tap_note": "(2026-12-02, ruled) blocking is judged against the amp's own input: rindu_cli pedal_tap=FILE writes the signal after the pedal (the dry guitar while it is out), and a dip counts only where the amp's output falls by more than that does (the fuzz's netlist-verified gating is the pedal's, covered by fuzz_expansion)",
  "rate_low_band_allowance_db": 1.5,
  "_rate_low_band_allowance_note": "2026-12-03 (the lead's ruling): 1.5 dB over each row's natural 44.1/48 and 88.2/96 spread, from Rindu's post-fix healthy data (dry rows <= 0.6 dB after the linear-phase FIR stage, effects <= 0.8); the shimmer must-catch (14.8 dB before the air oversampling) stays 13 dB over it",
+ "clip_ceiling": {
+  "pedal_out": 2.0,
+  "pedal_in": 1.0,
+  "arg": "clip_cap={pedal_out},{pedal_in}",
+  "_note": "2026-12-06, the lead's ruling: Clip's pooled ceiling (the largest travel the poscap pool searched, 2.0 of the tables pedal out, 1.0 pedal in); rindu_cli clip_cap=OFF,ON holds the travel there (test only). An audibility row is a PASS if audible at the shipped cap, a WARN (both R printed) if inert even at the ceiling, a FAIL if audible at the ceiling but not at the shipped cap"
+ },
  "render_args": [
-  "design",
-  "output",
-  "stereo_in"
+  "design"
  ],
- "_render_args_note": "2026-12-03: rindu_cli arguments beyond the knobs: design (test-only circuit variants; symmetric_leds is clip_wide's point-symmetric counterfactual); any unknown name or design value exits 2. 2026-12-05 (builder 11): output, the plug-in's Output (dB), which the factory presets carry (rindu_cli --presets) and the presets check renders; stereo_in, stereo_input's argument (the suite's knob-name check doesn't take it from stereo_input.arg)"
+ "_render_args_note": "2026-12-03: rindu_cli arguments beyond the knobs: design (test-only circuit variants; symmetric_leds is clip_wide's point-symmetric counterfactual); any unknown name or design value exits 2."
 }

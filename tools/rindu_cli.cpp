@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
     if (!readWav(argv[1], x, sr, interleaved)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
     // key@seconds=value: knob moves during the render, applied at 64-sample block boundaries as a host would (block=N: at
     // the first N-sample block starting at or after the move)
-    std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed; int block = 0; std::string tapPath; bool snapAll = false, symLeds = false;
+    std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed; int block = 0; std::string tapPath; bool snapAll = false, symLeds = false; double capOff = 0, capOn = 0;
     for (int i = 3; i < argc; ++i) {
         std::string a = argv[i]; const auto at = a.find('@'), eq = a.find('=');
         if (a.rfind("block=", 0) == 0) block = std::max(1, std::atoi(a.c_str() + 6));
@@ -109,6 +109,9 @@ int main(int argc, char** argv) {
             moves.push_back({(size_t)std::llround(std::atof(a.substr(at + 1, eq - at - 1).c_str()) * sr), a.substr(0, at) + a.substr(eq)});
         else if (a.rfind("pedal_tap=", 0) == 0) tapPath = a.substr(10);
         else if (a == "smooth=0" || a == "smooth=1") snapAll = a == "smooth=0";
+        else if (a.rfind("clip_cap=", 0) == 0) {   // (2.2.0, test only: the suite's clip_ceiling) clip_cap=OFF,ON: Clip's travel held at these caps (pedal out, pedal in)
+            if (std::sscanf(a.c_str() + 9, "%lf,%lf", &capOff, &capOn) != 2 || !(capOff > 0) || !(capOn > 0) || capOn >= capOff) { std::fprintf(stderr, "rindu_cli: clip_cap=OFF,ON (both > 0, ON < OFF): %s\n", a.c_str()); return 2; }
+        }
         else if (a.rfind("design=", 0) == 0) {   // (2.2.0) test-only circuit variants for the sanity suite; any other value is an error
             if (a == "design=symmetric_leds") symLeds = true;
             else { std::fprintf(stderr, "rindu_cli: unknown design %s (known: symmetric_leds)\n", a.c_str() + 7); return 2; }
@@ -119,7 +122,7 @@ int main(int argc, char** argv) {
     if (!block) for (auto& m : moves) m.first = m.first / 64 * 64;
     std::vector<char*> av = {argv[0], argv[1], argv[2]}; av.insert(av.end(), fixed.begin(), fixed.end());
     rnd::Params p = parse((int)av.size(), av.data(), 3);
-    rnd::Engine e; e.setPedalTap(!tapPath.empty()); e.setSnapSmoothing(snapAll); e.setSymmetricLeds(symLeds); e.setParams(p); e.prepare(sr);
+    rnd::Engine e; e.setPedalTap(!tapPath.empty()); e.setSnapSmoothing(snapAll); e.setSymmetricLeds(symLeds); e.setClipCapOverride(capOff, capOn); e.setParams(p); e.prepare(sr);
     // the 6 s tail after the input (RINDU_CLI_TAIL=seconds sets it: a caller that keeps only the input's length, as the sanity
     // suite's renders and tools/clip_calibrate.py do, may set 0)
     const char* tenv = std::getenv("RINDU_CLI_TAIL"); const size_t tail = (size_t)(sr * (tenv ? std::max(0.0, std::atof(tenv)) : 6.0));
