@@ -838,11 +838,82 @@ struct JPair {
 // the last input, and the antiderivative there. The curve is handed over at each call, not kept, since an engine is copied
 // (the browser player's snapshots). After a reset (the stage solved exactly outside its table) the first output is the curve
 // at the input itself. (The cubic cells beside them serve the stages' plain lookups.)
+// (2.2 fidelity, item 1) THE CURVES ARE CUBIC. Joined linearly, a table's error is periodic in the cell (h^2 f''/8 at its middle,
+// a kink at every knot), and a note sweeping the cells reads it as a comb of false harmonics far above the true ones (the
+// UH-20's and Hanwell's fid finding; Catmull-Rom's three-point slopes, exact to h^3, still sat 54 dB over ngspice at Hanwell's
+// clean speaker). CubicCurve joins the same samples by cubic Hermite cells whose slopes at the knots are the five-point
+// (fourth-order) central difference, (y[k-2] - 8 y[k-1] + 8 y[k+1] - y[k+2]) / 12h (within two knots of an end, the
+// three-point), so the interpolant is C1 and exact to h^4; its mean over a step is the cells' quartic antiderivative, exact,
+// with no cancellation (inside one cell, the mean of the cubic in closed form). The ends as Rootstock's: held, or extended
+// with the end slope. Same interface as rsd::TabulatedCurve (build, f, mean), so the stages and Adaa read either.
+struct CubicCurve {
+    enum class Ends { Hold, Extend };
+    void build(const double* s, int n, double xmin, double xmax, Ends ends = Ends::Hold) {
+        n = std::max(n, 3); N = n - 1; x0 = xmin; h = (xmax - xmin) / N; ih = 1 / h; e = ends;
+        std::vector<double> m((size_t)n);   // slopes per cell (h times d/dx)
+        for (int k = 0; k < n; ++k) {
+            if (k >= 2 && k + 2 < n) m[(size_t)k] = (s[k - 2] - 8 * s[k - 1] + 8 * s[k + 1] - s[k + 2]) / 12.0;
+            else if (k == 0) m[0] = (-3 * s[0] + 4 * s[1] - s[2]) / 2.0;
+            else if (k == n - 1) m[(size_t)k] = (3 * s[k] - 4 * s[k - 1] + s[k - 2]) / 2.0;
+            else m[(size_t)k] = 0.5 * (s[k + 1] - s[k - 1]);
+        }
+        c.assign((size_t)N, {}); P.assign((size_t)N + 1, 0.0);
+        for (int k = 0; k < N; ++k) {
+            const double y0 = s[k], y1 = s[k + 1], m0 = m[(size_t)k], m1 = m[(size_t)k + 1];
+            c[(size_t)k] = {y0, m0, 3 * (y1 - y0) - 2 * m0 - m1, 2 * (y0 - y1) + m0 + m1};
+            const auto& q = c[(size_t)k]; P[(size_t)k + 1] = P[(size_t)k] + h * (q[0] + q[1] / 2 + q[2] / 3 + q[3] / 4);
+        }
+        y0e = s[0]; y1e = s[N]; sl0 = m[0] * ih; sl1 = m[(size_t)N] * ih;
+    }
+    int size() const { return N + 1; }
+    double xmin() const { return x0; }
+    double xmax() const { return x0 + h * N; }
+    inline double f(double x) const {
+        const double u = (x - x0) * ih;
+        if (!(u > 0)) return u != u ? u : y0e + (e == Ends::Extend ? sl0 * (x - x0) : 0.0);
+        if (u >= N) return y1e + (e == Ends::Extend ? sl1 * (x - xmax()) : 0.0);
+        const int i = (int)u; const double t = u - i; const auto& q = c[(size_t)i];
+        return ((q[3] * t + q[2]) * t + q[1]) * t + q[0];
+    }
+    // the mean of the interpolant over [a, b]: inside one cell (or one end region) in closed form, else the partial cells'
+    // integrals and the whole cells' between, over the length
+    inline double mean(double a, double b) const {
+        if (a == b) return f(a);
+        if (b < a) std::swap(a, b);
+        if (a != a || b != b) return a + b;   // (a NaN stays NaN)
+        const double ua = (a - x0) * ih, ub = (b - x0) * ih;
+        const int ca = cellOf(ua), cb = cellOf(ub);
+        if (ca == cb) return cellMean(ca, ua, ub);
+        const double ea = ca + 1.0, eb = (double)cb;   // the right edge of a's cell, the left edge of b's (in cells)
+        double sum = (ea - ua) * cellMean(ca, ua, ea) + (ub - eb) * cellMean(cb, eb, ub);
+        if (cb > ca + 1) sum += (P[(size_t)cb] - P[(size_t)(ca + 1)]) * ih;
+        return sum / (ub - ua);
+    }
+private:
+    // -1 below the table, N above it, else the cell
+    inline int cellOf(double u) const { return u < 0 ? -1 : (u >= N ? N : (int)u); }
+    // the mean over [ua, ub] (table units) inside cell k: the cubic's mean in closed form; the end regions held or extended
+    inline double cellMean(int k, double ua, double ub) const {
+        if (k < 0) return y0e + (e == Ends::Extend ? sl0 * h * 0.5 * (ua + ub) : 0.0);
+        if (k >= N) return y1e + (e == Ends::Extend ? sl1 * h * (0.5 * (ua + ub) - N) : 0.0);
+        const double ta = ua - k, tb = ub - k; const auto& q = c[(size_t)k];
+        return q[0] + q[1] * 0.5 * (ta + tb) + q[2] * (ta * ta + ta * tb + tb * tb) / 3 + q[3] * (ta + tb) * (ta * ta + tb * tb) * 0.25;
+    }
+    std::vector<std::array<double, 4>> c; std::vector<double> P;
+    double x0 = 0, h = 1, ih = 1, y0e = 0, y1e = 0, sl0 = 0, sl1 = 0; int N = 1; Ends e = Ends::Hold;
+};
+// first-order ADAA through a CubicCurve (as rsd::TabulatedAdaa1: the state is the last input)
+struct CubicAdaa1 {
+    double x1 = 0;
+    void reset(double x0 = 0) { x1 = x0; }
+    inline double process(const CubicCurve& t, double x) { const double y = t.mean(x1, x); x1 = x; return y; }
+    double previousInput() const { return x1; }
+};
 struct Adaa {
-    rsd::TabulatedAdaa1 a, b; bool on = false;
+    CubicAdaa1 a, b; bool on = false;
     void reset() { on = false; }
-    inline double one(const rsd::TabulatedCurve& c, double x) { if (!on) { a.reset(x); on = true; } return a.process(c, x); }
-    inline void two(const rsd::TabulatedCurve& c, const rsd::TabulatedCurve& d, double x, double& y, double& z) {
+    inline double one(const CubicCurve& c, double x) { if (!on) { a.reset(x); on = true; } return a.process(c, x); }
+    inline void two(const CubicCurve& c, const CubicCurve& d, double x, double& y, double& z) {
         if (!on) { a.reset(x); b.reset(x); on = true; } y = a.process(c, x); z = b.process(d, x);
     }
 };
@@ -905,10 +976,10 @@ struct CoupledGate {
         // voltage (a volt of zeros, then held), the exact solve's above, to the table's end
         std::vector<double> cv((size_t)n + 1 + 256, 0.0);
         for (int i = 0; i <= n; ++i) cv[(size_t)(256 + i)] = (vopen + i * kTh) - y[(size_t)i];
-        gc.build(cv.data(), (int)cv.size(), vopen - 1, vopen + n * kTh, rsd::TabulatedCurve::Ends::Hold);
+        gc.build(cv.data(), (int)cv.size(), vopen - 1, vopen + n * kTh, CubicCurve::Ends::Hold);
         gEnd = vopen + n * kTh;
     }
-    rsd::TabulatedCurve gc; double gEnd = 0;   // the junction's conduction (for tickAdaa) and where its table ends
+    CubicCurve gc; double gEnd = 0;   // the junction's conduction (for tickAdaa) and where its table ends
     // (2.2) tickTable with antiderivative antialiasing of the junction: the gate's voltage above its source is a memoryless
     // function of u, u itself less what the conducting junction takes off it (0 below the opening voltage), taken as its mean
     // over the last step (Adaa): u's mean is (u + its last value) / 2, the conduction's from its table. (Averaging only the
@@ -955,7 +1026,7 @@ struct StageTable {
     // float coefficients (each cell's own polynomial, so their rounding stays near 1e-7 of the swing), to keep the tables small
     std::vector<std::array<float, 4>> cy, cs;
     double rest = 0;                      // the output at the resting gate voltage (0, or the middle of a follower's range)
-    rsd::TabulatedCurve ly;               // the output as a Rootstock curve (for Adaa)
+    CubicCurve ly;               // the output as a Rootstock curve (for Adaa)
     // vdd, rd, rs: the gain stage (rs unbypassed; 0 = the source grounded); rf: the follower's source resistor; the gate-voltage
     // range [lo, hi]. Follower only (rd < 0): the table is the follower's source voltage against its gate.
     // rl (2.2, review): what the follower drives through its coupling capacitors, a resistance to the follower's resting voltage
@@ -988,7 +1059,7 @@ struct StageTable {
         cy.resize(NC); if (src) cs.resize(NC);
         for (int i = 0; i < NC; ++i) { cy[i] = herm(y[i], y[i + 1], m[i], m[i + 1]); if (src) cs[i] = herm(s[i], s[i + 1], ms[i], ms[i + 1]); }
         double vs; rest = (*this)(rd < 0 ? 0.5 * (lo + hi) : 0, vs);
-        ly.build(y.data(), NC + 1, lo, hi, rsd::TabulatedCurve::Ends::Hold);   // (held at its ends, as the cells are)
+        ly.build(y.data(), NC + 1, lo, hi, CubicCurve::Ends::Hold);   // (held at its ends, as the cells are)
     }
     // the output with antiderivative antialiasing (vs as operator() gives it, at v itself: the gate-conduction tests use it)
     inline double adaa(double v, Adaa& a, double& vs) const {
@@ -1029,7 +1100,7 @@ struct BypassTable {
     static constexpr double h = 1.0 / 1024, rh = 1024;
     double lo = -6, hi = 3, voff0 = 0; int NC = 0;
     std::vector<std::array<double, 4>> ti, tf;   // the current; the follower's source (GainFollower) or the drain (CSStage)
-    rsd::TabulatedCurve cI, cF;                  // the same as Rootstock curves (for Adaa)
+    CubicCurve cI, cF;                  // the same as Rootstock curves (for Adaa)
     template <class Solve> void build(double vlo, double vhi, double v0, Solve&& solve) {   // solve(u, I&, out&)
         lo = vlo; hi = vhi; voff0 = v0; NC = (int)std::lround((hi - lo) * rh);
         std::vector<double> I(NC + 1), F(NC + 1), dI(NC + 1), dF(NC + 1);
@@ -1071,7 +1142,7 @@ struct StringTable {
         for (int k = 0; k < NC; ++k) c[k] = {y[k], m[k], 3 * (y[k + 1] - y[k]) - 2 * m[k] - m[k + 1], 2 * (y[k] - y[k + 1]) + m[k] + m[k + 1]};
         cy.build(y.data(), NC + 1, -lim, lim);
     }
-    rsd::TabulatedCurve cy;   // the current as a Rootstock curve (for Adaa)
+    CubicCurve cy;   // the current as a Rootstock curve (for Adaa)
     inline bool adaa(double v, Adaa& a, double& i) const {   // the current with antiderivative antialiasing
         const double p = (v + lim) * rh; if (!(p >= 0) || p >= NC) { a.reset(); return false; }
         i = a.one(cy, v); return true;
