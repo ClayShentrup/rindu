@@ -9,6 +9,7 @@ import numpy as np, subprocess, os, sys, tempfile
 import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard: plugin_nodes must match the checked-out engine)
 H = os.path.dirname(os.path.abspath(__file__)); SP = os.path.join(H, "..", "spice")
 FS = 384000.0
+VT27 = 0.0258649170   # kT/q at 27 C, ngspice's temperature (JfetKit.h jk::VT)
 # The plug-in's laws and tables, read from Rindu.h itself so the two cannot drift apart
 import re
 _SRC = open(os.path.join(H, "..", "..", "source", "dsp", "Rindu.h")).read() + open(os.path.join(H, "..", "..", "source", "dsp", "RinduClipTables.h")).read()
@@ -169,7 +170,8 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
     gl = clamp(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35; rglass = clamp((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12   # Rindu.h glassR
     gsag = 1 - (1 - clamp(sag / 10, 0, 1)) ** 2 if sag >= 0.05 else 0   # the Sag pot (2.2: a digital pot on the law 1 - (1 - x)^2, Rindu.h sagLaw)
-    nU, nD = 0.1878 / 0.025852, 0.04677 / 0.025852; isU, isD = 1e-3 / np.exp(3.04 / 0.1878), 1e-3 / np.exp(0.555 / 0.04677)   # Rindu.h's strings
+    nU, nD = 0.1878 / VT27, 0.04677 / VT27   # (2.2 fidelity, item 5) emission coefficients at ngspice's 27 C (were over 0.025852, kT/q at 300 K: 0.05% steep)
+    isU, isD = 1e-3 / np.exp(3.04 / 0.1878), 1e-3 / np.exp(0.555 / 0.04677)   # Rindu.h's strings
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
     mk, sh = law11(GLMAKE, gl), law11(GLSHARE, clamp(volume / 10, 0, 1))   # Glass's two makeup gangs (Rindu.h glMkA, glMkB)
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
