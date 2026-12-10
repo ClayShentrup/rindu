@@ -764,14 +764,21 @@ struct JPair {
     inline double d2() const { return Vp - Rd * i2; }
     inline double s1() const { return vt + Rs * i1; }
     inline double s2() const { return vt + Rs * i2; }
+    // (2.2 fidelity, item 2) each J201's channel sits behind the card's 1-ohm Rs and Rd (jk::J201::RS, RD): the equations below
+    // take the channel at its intrinsic nodes, the source RS and the drain RD further from the terminals (exact, folded into the
+    // pair's own resistances); d1(), s1() above are the terminals the networks see, s1i(), s2i() the intrinsic sources (a gate
+    // junction's reference)
+    static constexpr double kRS = jk::J201::RS, kRD = jk::J201::RD;
+    inline double s1i() const { return vt + (Rs + kRS) * i1; }
+    inline double s2i() const { return vt + (Rs + kRS) * i2; }
     // (2.2.0) a NaN gate or state: the pair's states and outputs NaN (its bracketed fallback would close on a finite answer)
     inline bool poisoned(double g1, double g2) { if (jk::fin(g1) && jk::fin(g2) && jk::fin(vt) && jk::fin(i1) && jk::fin(i2)) return false; vt = i1 = i2 = jk::kNaN; return true; }
     void solve(double g1, double g2) {
         if (poisoned(g1, g2)) return;
         auto F = [&](const double* y, double* r) {
-            const double a = y[0] + Rs * y[1], b = y[0] + Rs * y[2];
-            r[0] = (jk::J201::id(g1 - a, Vp - Rd * y[1] - a) - y[1]) * 1e4;
-            r[1] = (jk::J201::id(g2 - b, Vp - Rd * y[2] - b) - y[2]) * 1e4;
+            const double a = y[0] + (Rs + kRS) * y[1], b = y[0] + (Rs + kRS) * y[2];
+            r[0] = (jk::J201::chId(g1 - a, Vp - (Rd + kRD) * y[1] - a) - y[1]) * 1e4;
+            r[1] = (jk::J201::chId(g2 - b, Vp - (Rd + kRD) * y[2] - b) - y[2]) * 1e4;
             r[2] = (y[1] + y[2] - y[0] / Rt) * 1e4;
         };
         double x[3] = {vt, i1, i2}; const double sc[3] = {1.0, 1e-4, 1e-4};
@@ -780,33 +787,33 @@ struct JPair {
     }
     // the same equations by Newton with their exact Jacobian, eliminated in closed form (each drain current enters only its own
     // side's equation and the tail's): one model evaluation a step instead of four, the same step limit and stopping rule
-    double rRt = 1 / 47e3, kd = 47e3 + 47, pvt = 0, pi1 = 0, pi2 = 0;   // set by constants(); the previous solution
-    void constants() { rRt = 1 / Rt; kd = Rd + Rs; }
+    double rRt = 1 / 47e3, kd = 47e3 + 47, rsi = 48, rdi = 47e3 + 1, pvt = 0, pi1 = 0, pi2 = 0;   // set by constants(); the previous solution
+    void constants() { rRt = 1 / Rt; rsi = Rs + kRS; rdi = Rd + kRD; kd = rdi + rsi; }
     void solveFast(double g1, double g2) {
         if (poisoned(g1, g2)) return;
         // start from the last two samples' solutions, extrapolated (only the step count changes)
         double x0 = 2 * vt - pvt, x1 = 2 * i1 - pi1, x2 = 2 * i2 - pi2; pvt = vt; pi1 = i1; pi2 = i2;
         for (int it = 0; it <= 12; ++it) {
-            const double a = x0 + Rs * x1, b = x0 + Rs * x2, vd1 = Vp - Rd * x1 - a, vd2 = Vp - Rd * x2 - b; double gm1, gd1, gm2, gd2;
-            const double u0 = jk::J201::idd(g1 - a, vd1, gm1, gd1) - x1, u1 = jk::J201::idd(g2 - b, vd2, gm2, gd2) - x2;
+            const double a = x0 + rsi * x1, b = x0 + rsi * x2, vd1 = Vp - rdi * x1 - a, vd2 = Vp - rdi * x2 - b; double gm1, gd1, gm2, gd2;
+            const double u0 = jk::J201::chIdd(g1 - a, vd1, gm1, gd1) - x1, u1 = jk::J201::chIdd(g2 - b, vd2, gm2, gd2) - x2;
             const double u2 = x1 + x2 - x0 * rRt;
             if (std::max(std::abs(u0), std::max(std::abs(u1), std::abs(u2))) * 1e4 < 1e-11) {
                 if (x1 >= 0 && x2 >= 0) { vt = x0; i1 = x1; i2 = x2; return; }
                 break;
             }
             if (it == 12) break;
-            const double J00 = -(gm1 + gd1), J01 = -gm1 * Rs - gd1 * kd - 1, J10 = -(gm2 + gd2), J12 = -gm2 * Rs - gd2 * kd - 1;
+            const double J00 = -(gm1 + gd1), J01 = -gm1 * rsi - gd1 * kd - 1, J10 = -(gm2 + gd2), J12 = -gm2 * rsi - gd2 * kd - 1;
             const double r01 = 1 / J01, r12 = 1 / J12;   // both <= -1 (never zero)
             const double d0 = (-u2 + u0 * r01 + u1 * r12) / (-rRt - J00 * r01 - J10 * r12);
             const double d1 = (-u0 - J00 * d0) * r01, d2 = (-u1 - J10 * d0) * r12;
             const double lim = std::max(1.0, std::max(std::abs(d0) * 0.5, std::max(std::abs(d1), std::abs(d2)) * 0.5e4));
             x0 += d0 / lim; x1 += d1 / lim; x2 += d2 / lim;
             if (lim == 1 && x1 >= 0 && x2 >= 0) {   // a full step small enough that the bound (jk::kSmallStep2) meets the stopping rule
-                const double g1s = -(d0 + Rs * d1), g1d = -(kd * d1 + d0), g2s = -(d0 + Rs * d2), g2d = -(kd * d2 + d0);
-                const double na = x0 + Rs * x1, nb = x0 + Rs * x2;
+                const double g1s = -(d0 + rsi * d1), g1d = -(kd * d1 + d0), g2s = -(d0 + rsi * d2), g2d = -(kd * d2 + d0);
+                const double na = x0 + rsi * x1, nb = x0 + rsi * x2;
                 if (g1s * g1s + g1d * g1d < jk::kSmallStep2 && g2s * g2s + g2d * g2d < jk::kSmallStep2
                     && jk::jfetInBound(g1 - a, vd1) && jk::jfetInBound(g2 - b, vd2)
-                    && jk::jfetInBound(g1 - na, Vp - Rd * x1 - na) && jk::jfetInBound(g2 - nb, Vp - Rd * x2 - nb)) { vt = x0; i1 = x1; i2 = x2; return; }
+                    && jk::jfetInBound(g1 - na, Vp - rdi * x1 - na) && jk::jfetInBound(g2 - nb, Vp - rdi * x2 - nb)) { vt = x0; i1 = x1; i2 = x2; return; }
             }
         }
         robust(g1, g2);
@@ -814,7 +821,7 @@ struct JPair {
     void robust(double g1, double g2) {
         // for a tail voltage each side's current is a monotone 1-D solve, and the tail balance falls as the tail rises
         auto side = [&](double g, double t, double& ii) {
-            ii = jk::solve1([&](double i) { const double s = t + Rs * i; return jk::J201::id(g - s, Vp - Rd * i - s) - i; }, 0.0, Vp / Rd, ii, 1e-14, 1e-11);
+            ii = jk::solve1([&](double i) { const double s = t + (Rs + kRS) * i; return jk::J201::chId(g - s, Vp - (Rd + kRD) * i - s) - i; }, 0.0, Vp / Rd, ii, 1e-14, 1e-11);
             return ii;
         };
         vt = jk::solve1([&](double t) { return side(g1, t, i1) + side(g2, t, i2) - t / Rt; }, 0.0, Vp, vt, 1e-10, 1e-6);
@@ -1341,10 +1348,19 @@ public:
         FSL = FSI;
         aSm = 1 - std::exp(-1 / (0.005 * fs)); aSm2 = 1 - std::exp(-1 / (0.0025 * fs)); aCab = 1 - std::exp(-1 / (0.0076 * fs)); pedStep = 1 / (0.010 * FSI); aGlRs = 1 - std::exp(-1 / (kGlRsRamp * FSI)); aGlMk = 1 - std::exp(-1 / (0.001 * FSI)); fbStep = 1 / (0.010 * FSL); aFbC = 1 - std::exp(-1 / (0.0005 * FSL)); chStep = 1 / (0.020 * fs);
         swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
+        // (2.2 fidelity, item 2) the buffers' 10M input resistors load V1's drain and the phase inverter's through their 10u
+        // couplings (the netlist's RB1, RP1 and RP2): at audio each drain sees Rd in parallel with 10M, returned to the drain's own
+        // rest voltage q (the coupling holds it: no DC through the 10M). As a Thevenin source, Rd || 10M from q + (Vdd - q) x
+        // 10M / (Rd + 10M): the operating point is the unloaded one, the gain the loaded one. Left out until then, V1 and the
+        // phase inverter ran 0.019 and 0.041 dB over ngspice's gain (verify_rindu.py's per-node line)
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
-        { jk::CSStage t = v1; t.Rs1 = 0; t.prepare(FSI); v1Id0 = t.id; }   // V1's resting current with its source fully bypassed (Glass's gang at 0)
-        tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3;
+        { jk::CSStage t = v1; t.Rs1 = 0; t.prepare(FSI); v1Id0 = t.id; const double q = t.vd;   // V1's resting current with its source fully bypassed (Glass's gang at 0)
+          v1.Vdd = q + (24 - q) * kBufR / (22e3 + kBufR); v1.Rd = 22e3 * kBufR / (22e3 + kBufR); }
+        tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3; tb.Vr = 0;
+        // (the same for the follower: the Clip stage's 100n into 3.947M (CCL, RCLB) loads its 100k source resistor at audio)
+        { jk::GainFollower t = tb; t.prepare(FSI); const double q = t.vf; tb.Rf = 100e3 * kClipInR / (100e3 + kClipInR); tb.Vr = q * 100e3 / (100e3 + kClipInR); }
         pi.Vp = 24; pi.Rd = 47e3; pi.Rs = 47; pi.Rt = 47e3;
+        { JPair t = pi; t.settle(kPiBias); const double q = t.d1(); pi.Vp = q + (24 - q) * kBufR / (47e3 + kBufR); pi.Rd = 47e3 * kBufR / (47e3 + kBufR); }
         pp.Vp = 24; pp.Rd = 4.7e3; pp.Rs = 1000; pp.Rt = 6.8e3;
         for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSL); g->buildTable(); }
         // (2.2.0) the air at a host rate under 32 kHz runs at 2x or 4x it (32 kHz or more): the chorus's bucket brigades have their
@@ -1716,6 +1732,7 @@ private:
     // its knee, so a 15.6 dB difference in picking came out as 4 dB; the LM3886's gain rises by the same 3.8 dB, so the
     // speaker, the Sag current and the Glass loop see what they did at clean settings)
     static constexpr double kMix = 0.18;
+    static constexpr double kBufR = 10e6, kClipInR = 3.947e6;   // the TL072 buffers' input resistors after V1 and the phase inverter (AC loads on their drains)
     static constexpr double kLtpA = 0.0756;                 // phase inverter: J201 gate volts per valve-grid volt
     // TL072 between the pairs. v2.0 had x2.137 (0.0674 x 27.5, +1.24 dB), so the phase inverter's full swing drove the power
     // pair ten times past its knee and even soft picking was torn; v2.1 attenuates (x0.6, -11 dB) so the pair reaches its
@@ -1832,7 +1849,7 @@ private:
     static constexpr double kGlRs1 = 360.3, kGlRs1From = 0.3;
     static constexpr double kGlRsLaw[11] = {0, 0.02936, 0.10744, 0.21736, 0.34369, 0.47473, 0.60249, 0.72179, 0.82916, 0.92250, 1};
     static constexpr double kGlV1Db[11] = {0, 0, 0, 0, 0.246, 0.850, 1.614, 2.396, 3.115, 3.728, 4.211};
-    static constexpr double kV1Trim = 4.173311e-4;   // the trim's law, V per ohm: V1's Glass-0 resting current (A), so Vb = kV1Trim x Rs1
+    static constexpr double kV1Trim = 4.167966e-4;   // the trim's law, V per ohm: V1's Glass-0 resting current (A), so Vb = kV1Trim x Rs1 (2.2 fidelity: with the J201's 1-ohm Rd and Rs, was 4.173311e-4)
     // the degeneration's law: none up to Glass 3 (the presets and settings at low Glass unchanged), then half a smoothstep and
     // half a square to the whole of it at 10 (773R; 648 ohm at 9, where the glass point is judged, as with 2.2.0's smoothstep to 686R). (2.2, review) The smoothstep alone
     // arrived flat, so with the bypass's 19.4 Hz coupling Glass's last quarter moved the shape 14.4% of its total (the tone
@@ -2210,17 +2227,17 @@ private:
         // the J201 pair in place of the EL84s, its gates coupled and conducting like the valves' grids
         double gA, gB;
 #if RND_REFERENCE
-        if (!sagRun) { gA = ga.tick(oa, pp.s1()); gB = gb.tick(ob, pp.s2()); }
+        if (!sagRun) { gA = ga.tick(oa, pp.s1i()); gB = gb.tick(ob, pp.s2i()); }
 #else
-        if (!sagRun) { gA = ga.tickAdaa(oa, pp.s1()); gB = gb.tickAdaa(ob, pp.s2()); }
+        if (!sagRun) { gA = ga.tickAdaa(oa, pp.s1i()); gB = gb.tickAdaa(ob, pp.s2i()); }
 #endif
         else {   // on the sag rail: the bias (VS / 6) moves the leaks and the buffers' reference together
             const double vb = vSag * kBiasS - kBiasN, off = vb - kPpBias;
             ga.Vb = gb.Vb = vb; pp.Vp = vSag;
 #if RND_REFERENCE
-            gA = ga.tick(oa + off, pp.s1()); gB = gb.tick(ob + off, pp.s2());
+            gA = ga.tick(oa + off, pp.s1i()); gB = gb.tick(ob + off, pp.s2i());
 #else
-            gA = ga.tickAdaa(oa + off, pp.s1()); gB = gb.tickAdaa(ob + off, pp.s2());
+            gA = ga.tickAdaa(oa + off, pp.s1i()); gB = gb.tickAdaa(ob + off, pp.s2i());
 #endif
         }
         RND_LAP(GATES);
