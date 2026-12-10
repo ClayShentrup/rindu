@@ -53,13 +53,13 @@ The plug-in simulates this at the amp's 384 kHz inner rate. A J201 stage whose s
 
 | Setting | Residual, seven nodes | Output: level, THD (4 levels) |
 |---|---|---|
-| drive 0.06 (just past 0) | -37 to -42 dB | within 0.03 dB, 0.0 points (THD up to 2%) |
-| drive 1.93 | -36 to -42 dB | within 0.04 dB, 0.1 points (up to 19%) |
-| drive 3.7 | -35 to -42 dB | within 0.04 dB, 0.2 points (up to 30%) |
-| drive 10 | -31 to -40 dB | within 0.04 dB, 0.2 points (up to 46%) |
-| drive 4.86, fuzz 5 | -34 to -43 dB | within 0.09 dB, 0.3 points (up to 42%) |
-| drive 3.7, fuzz 10 | -33 to -42 dB | within 0.13 dB, 0.4 points (up to 54%) |
-| drive 10, fuzz 10, level 10 | -33 to -40 dB | within 0.07 dB, 0.5 points (up to 47%) |
+| drive 0.06 (just past 0) | -36 to -42 dB | within 0.06 dB, 0.0 points (THD up to 2%) |
+| drive 1.93 | -36 to -42 dB | within 0.06 dB, 0.1 points (up to 18%) |
+| drive 3.7 | -35 to -43 dB | within 0.06 dB, 0.2 points (up to 30%) |
+| drive 10 | -31 to -40 dB | within 0.06 dB, 0.2 points (up to 46%) |
+| drive 4.86, fuzz 5 | -34 to -43 dB | within 0.07 dB, 0.3 points (up to 42%) |
+| drive 3.7, fuzz 10 | -33 to -43 dB | within 0.11 dB, 0.4 points (up to 54%) |
+| drive 10, fuzz 10, level 10 | -34 to -40 dB | within 0.06 dB, 0.5 points (up to 47%) |
 | drive 4.86, fuzz 5, a plucked string | -11 to -20 dB | |
 
 The fuzz at 10 is the loosest in its gating knee, where the starved stage's level and distortion turn fastest with the signal: on finer 196 Hz bursts, +0.33 dB at -19 dBFS (drive 10, fuzz 10), ~0 at 100 Hz and 0.2-0.4 dB at 0.5-1 kHz. There the netlist's Miller capacitance follows the starved stage's gain as it swings through its gating; the plug-in's is fixed at its resting value. Everywhere else the pedal is within 0.05 dB of the netlist (before 2.2's review it ran 0.2-0.3 dB hot, and up to 1.6 dB in that knee, without the gates' input capacitance and the followers' loads). The plucked string is the loosest because its excitation reaches far above the audio band at 384 kHz, where the junction capacitances the plug-in leaves out of the stages themselves act; in the plug-in the input is band-limited to 19 kHz first.
@@ -160,6 +160,7 @@ python3 verify_rindu.py volume=7.4 master=9
 python3 verify_rindu.py volume=6.41 treble=5 cut=4 master=9 sag=10
 python3 verify_rindu.py pluck volume=6.41 treble=5 cut=4 master=9 sag=10
 python3 verify_rindu.py volume=10 treble=10 bass=10 body=10 master=10 clip=10 glass=10 sag=10
+python3 verify_rindu.py fid
 clang++ -std=c++20 -O3 drive_nodes.cpp -o drive_nodes
 (cd ../.. && python3 tools/amp_sanity.py --stamp hardware/verify/drive_nodes --spec tests/sanity/rindu.json)
 python3 verify_drive.py drive=0.06
@@ -169,27 +170,29 @@ python3 verify_drive.py drive=10 fuzz=10 level=10
 python3 verify_drive.py pluck drive=4.86 fuzz=5
 ```
 
+`verify_rindu.py fid` (2.2's fidelity pass) checks the parts of the model one by one against ngspice, each against a limit, and exits 1 on any FAIL: the J201's channel at its terminals (the card's 1 Ω Rd and Rs included) over 21 gate voltages and 601 drain voltages, and its output conductance there (the knee's tail); its gate junction forward and reverse at 27 °C (kT/q = 25.8649 mV, ngspice's); the operating point of 13 nodes of the whole amp at the default setting (within 100 µV) and each node's gain at −40 dBFS (within 0.01 dB); the pair's rail at rest; the power stage through its limiter on a DC sweep; the rails' soft limit; that every netlist's gmin is 1e-12 or less; and a slow sweep's spectrum, where the plug-in's V1 drain must stay at or under ngspice's own floor above 4 kHz, and the Top Boost follower's harmonics must match ngspice's within 0.25 dB per third-octave band from 4 to 51 kHz with the J201s' junction capacitances taken out of the netlist (the engine leaves them out of the tabulated stages; with them, ngspice's follower has up to 1.3 dB less above 16 kHz and 0.12 dB less at 4-8 kHz, printed beside it).
+
 Each binary built from the engine's sources carries a build stamp (the digest of the files the sanity spec lists as engine_sources); every script here checks it first (fresh.py) and stops with a FAIL if the binary was built from other sources, so a stale build is never measured.
 
 Each run feeds 440 Hz tone bursts (-40, -22, -10 and -4 dBFS), or with `pluck` a plucked string at 196 Hz, through ngspice running [`spice/rindu.cir.tmpl`](spice/rindu.cir.tmpl), and through the plug-in's circuit at its internal 384 kHz rate. It prints the residual at eight nodes: the V1 drain, the follower, the Clip node, the stack output, both phase-inverter drains, the power pair across its limiter, and the speaker. Then, for each burst, the speaker's fundamental and THD in both, and, with Sag on, the rail: its lowest point, how long it takes to droop and to recover. The netlist runs to the speaker: the LM3886 is a behavioural block with the plug-in's own definition (input coupling, bandwidth, current drive through 70 Ω, rails), into the speaker's electrical model, with the Glass network and the Sag circuit.
 
 | Setting | Residual, eight nodes | Speaker: fundamental, THD | Sag rail, lowest (ngspice / plug-in) |
 |---|---|---|---|
-| volume 3 | -40 to -47 dB | within 0.10 dB, 0.1 points |  |
-| volume 4.62, clip 6 | -40 to -52 dB | within 0.10 dB, 0.1 points |  |
-| volume 3, clip 10 | -41 to -48 dB | within 0.10 dB, 0.1 points |  |
-| volume 7.4, clip 3 | -29 to -45 dB | within 0.11 dB, 0.3 points |  |
-| volume 3.78, body 6.57, master 5, glass 9 | -40 to -45 dB | within 0.08 dB, 0.1 points |  |
-| volume 3.78, bass 10 | -42 to -48 dB | within 0.10 dB, 0.2 points |  |
-| volume 7.4, master 9 | -25 to -45 dB | within 0.11 dB, 0.3 points |  |
-| volume 6.41, treble 5, cut 4, master 9 | -34 to -45 dB | within 0.10 dB, 0.1 points |  |
-| the same, sag 4.16 | -35 to -45 dB | within 0.10 dB, 0.2 points | 19.83 / 19.83 V |
-| the same, sag 10 | -35 to -45 dB | within 0.10 dB, 0.2 points | 18.34 / 18.34 V |
-| the same, sag 10, plucked | -10 to -19 dB |  | 18.34 / 18.34 V |
-| volume 4.62, master 8, sag 10 | -40 to -47 dB | within 0.10 dB, 0.2 points | 18.34 / 18.34 V |
-| everything on 10, clip 10 | -32 to -48 dB | within 0.12 dB, 0.2 points |  |
-| everything on 10, glass 10, sag 10 | -30 to -49 dB | within 0.09 dB, 0.1 points | 18.34 / 18.34 V |
+| volume 3 | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
+| volume 4.62, clip 6 | -45 to -55 dB | within 0.01 dB, 0.0 points |  |
+| volume 3, clip 10 | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
+| volume 7.4, clip 3 | -28 to -50 dB | within 0.02 dB, 0.4 points |  |
+| volume 3.78, body 6.57, master 5, glass 9 | -45 to -57 dB | within 0.01 dB, 0.0 points |  |
+| volume 3.78, bass 10 | -45 to -59 dB | within 0.01 dB, 0.0 points |  |
+| volume 7.4, master 9 | -27 to -50 dB | within 0.01 dB, 0.4 points |  |
+| volume 6.41, treble 5, cut 4, master 9 | -38 to -50 dB | within 0.01 dB, 0.1 points |  |
+| the same, sag 4.16 | -38 to -50 dB | within 0.01 dB, 0.1 points | 19.85 / 19.85 V |
+| the same, sag 10 | -38 to -50 dB | within 0.01 dB, 0.1 points | 18.36 / 18.36 V |
+| the same, sag 10, plucked | -10 to -19 dB |  | 18.35 / 18.35 V |
+| volume 4.62, master 8, sag 10 | -45 to -50 dB | within 0.01 dB, 0.1 points | 18.42 / 18.42 V |
+| everything on 10, clip 10 | -23 to -50 dB | within 0.06 dB, 0.2 points |  |
+| everything on 10, glass 10, sag 10 | -27 to -50 dB | within 0.06 dB, 0.2 points | 18.35 / 18.35 V |
 
-With Sag on, the rail's droop reaches 63% within 1 to 12 ms of each burst in both (later for the softer ones), and on the hard plucked string the rail reaches its floor, 5.66 V down, and is still there 0.5 s after the pluck in both. The plug-in's Clip stage runs at twice the inner rate, through two linear-phase half-bands (also with Clip out, so the delay never jumps), which delay it 2.6 to 3.0 inner samples; the script measures that latency on the Clip node and aligns the nodes after it (unaligned, it alone reads as a -33 dB residual at 440 Hz). Everything on 10 is the loosest, and so is the hard pluck: with every stage clipping, small timing differences between the two solvers add up as residual, while the speaker's level, THD and the rail still agree.
+With Sag on, the rail's droop reaches 63% 42 to 62 ms into the softer bursts and at once in the hard ones, the same in both, and on the hard plucked string the rail reaches its floor, 5.65 V down (63% of it after 102.8 / 102.1 ms), and is still within 30 mV of it 0.5 s after the pluck in both. The plug-in's Clip stage runs at twice the inner rate, through two linear-phase half-bands (also with Clip out, so the delay never jumps), which delay it 2.6 to 3.0 inner samples; the script measures that latency on the Clip node and aligns the nodes after it (unaligned, it alone reads as a -33 dB residual at 440 Hz). Everything on 10 is the loosest, and so is the hard pluck: with every stage clipping, small timing differences between the two solvers add up as residual, while the speaker's level, THD and the rail still agree.
 
-The netlist uses ideal voltage sources for the op-amp buffers and gain stages, except the Clip drive stage and its makeup: behavioural sources with their gains (set as the controller sets the digital pots) and a clamp at each op-amp's swing (the drive's 32 V, the makeup's 16.5 V), rounded within 20 mV, because a hard clamp stops ngspice at a too-small timestep where the output slams into a rail. Clip's gang B scales the V1 buffer's gain. The LED models carry 1 Ω and 10 pF for the same reason. It is solved with `.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12`, and reads its input through the XSPICE `filesource` model. ngspice lowercases file paths, so the script runs it from a temporary folder with relative names.
+The netlist uses ideal voltage sources for the op-amp buffers and gain stages, except the Clip drive stage and its makeup: behavioural sources with their gains (set as the controller sets the digital pots) and a clamp at each op-amp's swing (the drive's 32 V, the makeup's 16.5 V), rounded within 20 mV, because a hard clamp stops ngspice at a too-small timestep where the output slams into a rail. Clip's gang B scales the V1 buffer's gain. The LED models carry 1 Ω and 10 pF for the same reason. It is solved with `.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 itl4=200`, and reads its input through the XSPICE `filesource` model. (Until 2.2's fidelity pass it also set `rshunt=1e12`: ngspice caps that option at 2^31 − 1 Ω, so it put 2.1 GΩ from every node to ground, which shifted the gates' and the bias nodes' rest by up to a few mV.) ngspice lowercases file paths, so the script runs it from a temporary folder with relative names.

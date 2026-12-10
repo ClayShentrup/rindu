@@ -73,6 +73,11 @@ def run(mode="bursts", drive=5, fuzz=0, level=5):
         r = 20 * np.log10(np.sqrt(np.mean((a[act] - b[act]) ** 2)) / (np.sqrt(np.mean(a[act] ** 2)) + 1e-30) + 1e-30)
         print(f"   {k:24s} residual {r:6.1f} dB   (signal rms {np.sqrt(np.mean(a[act] ** 2)):.3g} V)")
     if mode == "bursts":
+        # (2.2 fidelity) each node's fundamental in the -40 dBFS burst, the plug-in against ngspice (as verify_rindu.py's per-node line)
+        s0, s1, db = spans[0]; seg = slice(s1 - int(0.0561 * FS), s1 - int(0.005 * FS)); tt = np.arange(seg.stop - seg.start) / FS
+        f1 = lambda y: abs(np.dot(y[seg] - y[seg].mean(), np.exp(-2j * np.pi * F0 * tt)))
+        print(f"   at {db} dBFS, each node's fundamental, the plug-in against ngspice: " + ", ".join(f"{k} {20 * np.log10(f1(pl[:, i]) / f1(sv[:, i])):+.3f} dB" for i, k in enumerate(names)
+              if not ((k.startswith("overdrive") or "(overdrive)" in k) and fuzz >= 9.95) and not ("fuzz" in k and fuzz <= 0.05)))
         for s0, s1, db in spans:
             seg = slice(s1 - int(0.0561 * FS), s1 - int(0.005 * FS)); tt = np.arange(seg.stop - seg.start) / FS
             def harm(y):
