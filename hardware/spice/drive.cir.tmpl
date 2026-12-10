@@ -84,7 +84,10 @@ CSH lps 0 680n
 * output stage's gain KFZ: a TL072 on the pedal's 18 V (a charge pump from 9 V), its +/-8 V swing rounded within 20 mV
 .func pswing(u) {u - 0.02*ln(1+exp((u-8)/0.02)) + 0.02*ln(1+exp((-u-8)/0.02))}
 EOUT out 0 VALUE={pswing(__KFZ__*__LEVEL__*((1-__BLEND__)*__KOD__*(V(lod)+__KSH__*V(lps))/__KFZ__-__BLEND__*V(lfd)))}
-.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12
+* (2.2 fidelity, item 7) no rshunt: ngspice-47 holds the option's resistance at 2^31 - 1 ohm (2.147 G, whatever is asked: 1e12
+* and 1e30 alike), so every node had 2.1 G to ground: the PI's gates (4 V behind 100k) sagged 0.2 mV, the LM317's adjust node
+* 48 uV, each J201's drain lost 8 nA (0.02%). gmin (1e-12, across each junction) is all the solve needs
+.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control
 run
