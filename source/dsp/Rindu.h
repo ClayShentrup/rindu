@@ -2162,12 +2162,12 @@ private:
     // amps of LM3886 output current per unit of the speaker network's port current (model volts -> speaker volts / ohms)
     static constexpr double kAmpA = 3.125 * (70 + 8.0) / 8.0 / 70 * kLM;
     // SAG (v2.2): the supply's source impedance, put back. The power pair runs on its own 24 V rail, an LM317 (from the +35 V
-    // rail) set by R1 249R (out to adjust) and R2 4.53k (adjust to ground) with 1u across R2: R1 carries a fixed 5 mA, so
-    // the adjust node is just R2 || 1u (4.5 ms). The current drive's 0.1R sense resistor -> a precision full-wave rectifier
+    // rail) set by R1 249R (out to adjust) and R2 (adjust to ground, 4.49k: below) with 22u across R2: R1 carries a fixed 5 mA
+    // and the adjust pin its 50 uA, so the adjust node is just R2 || 22u. The current drive's 0.1R sense resistor -> a precision full-wave rectifier
     // x50 (5 V per amp of the power amp's output current) -> an ideal diode (TL072) into 1u through 2.2k (the droop: 2.2 ms),
     // bled by 100k (the recovery: 0.1 s) -> the Sag pot (100k lin, a divider) -> a V-to-I converter (TL072 + BC550, 1k
     // emitter; its input clamped by the Sag pot's second gang, at most 1.4 V) that sinks current from the adjust node. So the rail droops by
-    // 4.53k x the sink current, at most 6.3 V (2.2.0: 5.4 V): the load current times an emulated source resistance (23 ohm at Sag 10, at the
+    // R2 x the sink current, at most 6.3 V (2.2.0: 5.4 V): the load current times an emulated source resistance (23 ohm at Sag 10, at the
     // peak of the current), as a valve amp's supply sags under its output stage. It droops within milliseconds of
     // a hard attack, stays down while the playing loads it and recovers as the notes decay. Nothing else moves it: no
     // term for overdrive, no slower stage.
@@ -2182,12 +2182,16 @@ private:
     // (the sanity suite's onset_duck cap); the 5 V tried first left three of Sag's quarters dead. Each quarter still moves the
     // steady level 1.0-1.6 LU (its quarters pass on level alone: shape, THD and attack stay at 0.1-0.9)
     // (2.2.0, the lead's ruling 2026-12-06) the adjust node's capacitor 22u, not 1u: the rail now follows the converter with a 100 ms
-    // time constant (4.53k x 22u), the value that best fits six cranked amps' gain trajectories after the suite's onset picks (r25
+    // time constant (R2 x 22u), the value that best fits six cranked amps' gain trajectories after the suite's onset picks (r25
     // sagfit.py: the shape 15-150 ms after the pick within 1.15 dB rms of their median, against 2.18 at 1u, 1.25 at 15u, 1.34 at
     // 33u). With 1u the rail drooped 63% within ~6 ms of a hard pick: a fast dip right after the attack (4.0 dB at all gain 10,
     // the netlist 4.6) where real supplies squash and sponge
     static constexpr double kSagClampLaw = 0.44;
-    static constexpr double kSagR2 = 4.53e3, kSagC = 22e-6, kSagVmax = 1.25, kSagRect = 5.0 / kLmPad, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 1000;
+    // (2.2 fidelity, the lead's ruling) R2 as built: the LM317's adjust pin also sources its own current into the node (50 uA
+    // typical), so with R1 249R R2 is 22.75 V / (1.25 V / 249R + 50 uA) = 4487 ohm for 24 V at rest: 4.22k plus a 500R trimmer
+    // set to 267R (the trimmer also takes up the reference's +/-4% and the adjust current's spread). With 4.53k the real rail
+    // rested at 24.2 V. The time constant is 98.7 ms (was 99.7), the droop per sink current 0.95% less
+    static constexpr double kSagR2 = 22.75 / (1.25 / 249 + 50e-6), kSagC = 22e-6, kSagVmax = 1.25, kSagRect = 5.0 / kLmPad, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 1000;
     static constexpr double kBiasS = 95e3 / (100e3 + 95e3), kBiasN = 100e3 / (100e3 + 95e3) * 15;   // rail x 95k / 195k - 15 V x 100k / 195k   // rail x 95k / 195k - 15 V x 100k / 195k
     // the Sag pot's wiper (100k lin, a divider), as a fraction of the top
     // (2.2, second pass: 1 - (1 - x)^2, a digital pot on that law: with the straight law Sag 5 gave a third to a half of
