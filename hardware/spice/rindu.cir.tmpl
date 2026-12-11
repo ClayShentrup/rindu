@@ -118,8 +118,8 @@ RLB gb b4s 100k
 * trajectories after a pick (the suite's onset stimulus): with 1u it drooped 63% within ~6 ms, a fast dip after the attack
 * (2.2 fidelity) R1's fixed current and the LM317's own adjust-pin current (50 uA typical) both flow into the adjust node, so
 * R2 = 22.75 / (1.25/249 + 50u) = 4487 (4.22k + a 500R trimmer set to 267R) rests the rail at 24 V; 4.53k made 24.2 V
-ISET 0 adj DC {1.25/249}
-IADJ 0 adj DC 50u
+* (one source for both: R1's 1.25 V / 249R and the adjust pin's 50u; as two sources the tight .op of verify_rindu fid would not converge)
+ISET 0 adj DC {1.25/249+50e-6}
 RADJ adj 0 {22.75/(1.25/249+50e-6)}
 CADJ adj 0 22u IC=22.75
 BREG vsg 0 V=V(adj)+1.25
