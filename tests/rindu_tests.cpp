@@ -376,9 +376,10 @@ int main(int argc, char** argv) {
         char nm[96]; std::snprintf(nm, sizeof nm, "latency at %.3f kHz: the lookahead plus the converters' FIR stage", rate / 1000);
         check(e.latencySamples() == want && e.ovs.firOn == (rate < Engine::kFirBelow), nm, "%.0f samples (want the same)", e.latencySamples(), want);
     }
-    // (2.2, review) the swell's lookahead: the reported latency is 0.25 ms in whole samples at every rate, and a pick into a loud
-    // ringing note is shut out: from the engine's own 0.2 ms after the detector fires (plus the lookahead), its first 3 ms come
-    // through 40 dB or more under the same setting with Swell off (before the lookahead, 2 ms of closing let it through 4-8 dB down)
+    // (2.2, review) the swell's lookahead: the reported latency is 0.5 ms in whole samples at every rate (2.2 fidelity: the
+    // hardware's, its detector hearing the guitar through the same converters as the amp, with no head start), and a pick into a
+    // loud ringing note is shut out: from the moment the detector fires (plus the lookahead), its first 3 ms come through 40 dB
+    // or more under the same setting with Swell off (before the lookahead, 2 ms of closing let it through 4-8 dB down)
     for (double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
         const int n = (int)(1.2 * rate), t0 = (int)(0.2 * rate), t1 = (int)(0.55 * rate); std::vector<double> x(n, 0.0);
         // the first note a sine dying over 0.15 s (the detector re-arms as a note dies: its fast follower falls under 1.3 times its
@@ -394,9 +395,9 @@ int main(int argc, char** argv) {
             return y;
         };
         int fire, lat, f0, l0; const auto y = run(3, fire, lat), y0 = run(0, f0, l0);
-        const int want = (int)std::lround(0.25e-3 * rate), a = std::max(0, fire) + lat + (int)std::lround(0.2083e-3 * rate), b = a + (int)std::lround(3e-3 * rate);
+        const int want = (int)std::lround(0.5e-3 * rate), a = std::max(0, fire) + lat, b = a + (int)std::lround(3e-3 * rate);
         double e1 = 0, e0 = 0; for (int i = a; i < b; ++i) { e1 += y[i] * y[i]; e0 += y0[i] * y0[i]; }
-        char nm[96]; std::snprintf(nm, sizeof nm, "swell at %.1f kHz: latency 0.25 ms (%d samples)", rate / 1000, want);
+        char nm[96]; std::snprintf(nm, sizeof nm, "swell at %.1f kHz: latency 0.5 ms (%d samples)", rate / 1000, want);
         check(lat == want, nm, "%.0f samples (want the same)", lat, want);
         std::snprintf(nm, sizeof nm, "swell at %.1f kHz: a pick into a ringing note shut out", rate / 1000);
         check(fire > 0 && db(e1 / e0) < -40, nm, "%.1f dB under Swell off (limit -40)", fire > 0 ? db(e1 / e0) : 0.0, -40);

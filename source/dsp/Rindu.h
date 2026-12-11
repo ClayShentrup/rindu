@@ -1451,6 +1451,7 @@ public:
         fs = sampleRate; FSI = fs * OS;
         ovs.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard, sub, fs < kFirBelow); OS = ovs.os; FSI = fs * OS;
         if (tapOn) ovsT.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard, sub, fs < kFirBelow);
+        ovsX.prepare(OS, RND_REFERENCE ? rsd::halfband::reference : rsd::halfband::standard, sub, fs < kFirBelow);   // (the swell detector's round trip)
         FSL = FSI;
         aSm = 1 - std::exp(-1 / (0.005 * fs)); aSm2 = 1 - std::exp(-1 / (0.0025 * fs)); aCab = 1 - std::exp(-1 / (0.0076 * fs)); pedStep = 1 / (0.010 * FSI); aGlRs = 1 - std::exp(-1 / (kGlRsRamp * FSI)); aGlMk = 1 - std::exp(-1 / (0.001 * FSI)); fbStep = 1 / (0.010 * FSL); aFbC = 1 - std::exp(-1 / (0.0005 * FSL)); chStep = 1 / (0.020 * fs);
         swA = 1 - std::pow(0.7, 48000 / fs); swR = 1 - std::pow(0.998, 48000 / fs); swS = 1 - std::pow(0.9995, 48000 / fs); swOff = 1 / (0.02 * fs);
@@ -1535,11 +1536,13 @@ public:
     // (from tables and the junctions' exact solves) is a hair off the one the running stages settle to, and that start-up
     // transient (under 1e-7) differs between the native renderer and the WebAssembly engine in their libms' last bits
     // (tools/web_parity.mjs, the strict check: -130 dB re the peak in the first 5 ms, nowhere after)
-    // (2.2) the latency the engine adds and reports to the host: the swell's lookahead, 0.25 ms rounded to whole samples (11 at
-    // 44.1 kHz, 12 at 48, 24 at 96, 48 at 192), always in. (The oversampling's own half-band filters add about 0.2 ms more, as
-    // in every version; they are not reported.) (2.2.0) Under 32 kHz the input and output converters' linear-phase FIR stage
-    // (FirHalfband) adds a whole 76 host samples (96 in the reference engine), and that is reported too.
-    static int swLookahead(double rate) { return std::max(1, std::min(kSwLaMax, (int)std::lround(0.25e-3 * rate))); }
+    // (2.2) the latency the engine adds and reports to the host: the swell's lookahead, always in. (2.2 fidelity) 0.5 ms rounded
+    // to whole samples (22 at 44.1 kHz, 24 at 48, 48 at 96, 96 at 192), the hardware's: its detector hears the guitar through the
+    // same converters as the amp's output, with no head start (0.25 ms leaned on the oversampling's 0.2 ms, which the detector
+    // skipped). (The oversampling's own half-band filters add about 0.2 ms more, as in every version; they are not reported.)
+    // (2.2.0) Under 32 kHz the input and output converters' linear-phase FIR stage (FirHalfband) adds a whole 76 host samples (96
+    // in the reference engine), and that is reported too.
+    static int swLookahead(double rate) { return std::max(1, std::min(kSwLaMax, (int)std::lround(0.5e-3 * rate))); }
     int latencySamples() const { return swLaN + ovs.firDelay(); }
     static constexpr double kFirBelow = 32000;   // host rates under it take the converters' FIR stage (FirHalfband)
     // The air starts empty after it (2.2): the settling amp's start-up transient went into the echo and the hall, and came
@@ -1554,12 +1557,12 @@ public:
         for (auto* b : {&cab0, &cab1, &cab2, &cab4}) b->reset();
         for (auto& b : dCab) b.reset(); for (auto& b : d57) b.reset();
         chorus.reset(); echo.reset(); reverb.reset(); airUp.reset(); airDnL.reset(); airDnR.reset();
-        swEnvF = swEnvS = 0; swGain = 1; swMul = 1; swArmed = true; swClosing = false; swLaN = swLookahead(fs); swLaI = 0; for (auto& v : swLa) v = 0; for (auto& v : tapLa) v = 0; tapD = 0;
+        swEnvF = swEnvS = 0; detX = 0; swGain = 1; swMul = 1; swArmed = true; swClosing = false; swLaN = swLookahead(fs); swLaI = 0; for (auto& v : swLa) v = 0; for (auto& v : tapLa) v = 0; tapD = 0;
         if (pc) { pc->resetInner(); xw = hiRate() ? 1 : 0; }
     }
     // the inner rate's states (the pedal, the amp, the cab's inner-rate filters) at rest
     void resetInner() {
-        ovs.reset(); ovsT.reset(); tapY = 0;
+        ovs.reset(); ovsT.reset(); ovsX.reset(); tapY = 0; detX = 0;
         // (2.2, review) the Sag rail at rest before the pairs settle on it (a reset while it sagged left their bias and the
         // pair's supply where the playing had them)
         vSag = 24; iSense = 0; ga.Vb = gb.Vb = kPpBias; pp.Vp = 24;
@@ -1615,15 +1618,17 @@ public:
 #endif
         // swell: an onset restarts a slow fade-in (an envelope follower opening a JFET attenuator; with the effects, on their
         // DSP). The follower always runs, so turning Swell up mid-note sees no false onset; an onset closes the attenuator and
-        // then the fade-in opens it again. (2.2, review) The follower hears the amp 0.25 ms before the attenuator does (a
-        // lookahead, always in, so the timing never jumps; reported to the host as latency), so the attenuator can close
-        // smoothly and still be shut before the pick arrives: a raised cosine over 0.5 ms on a loud tail (faster, it splattered
-        // above 4 kHz on clean tails: one real onset's close read as a click by the suite's HF-burst rule), over 0.1 ms after
-        // silence, where there is nothing to click. Every pick of four real DIs comes through 61 dB or more under the open
-        // amp and 49 dB or more under the swelled note (scratchpad swq.py; without the lookahead, 2 ms on a loud tail let
-        // 40% of the onsets into ringing notes through less than 40 dB down, the worst 4 dB).
+        // then the fade-in opens it again. The follower hears the guitar 0.5 ms before the attenuator hears the amp (a lookahead,
+        // always in, so the timing never jumps; reported to the host as latency), so the attenuator can close smoothly and still
+        // be shut before the pick arrives: a raised cosine over 0.5 ms on a loud tail (faster, it splattered above 4 kHz on clean
+        // tails), over 0.1 ms after silence, where there is nothing to click. (2.2 fidelity) The detector hears the input as the
+        // hardware's does, through the same converters as the amp (detX: the input up and down through its own copy of the
+        // oversampling, the delay and filtering the amp's signal has), not the raw input 0.2 ms ahead of the amp: that head start
+        // was the plug-in's alone, and with the hardware's timing the old 0.25 ms let picks through at 17 dB. At 0.5 ms every pick
+        // of four real DIs comes through 79 dB or more under the open amp and 52 dB or more under the swelled note, with no HF
+        // burst (scratchpad swq.py).
         {
-            const double ax = std::abs(x);
+            const double ax = std::abs(detX);
             swEnvF += (ax > swEnvF ? swA : swR) * (ax - swEnvF);   // 58 us attack, 10 ms release (per-sample 0.3 and 0.002 at 48 kHz, held in time at every rate)
             swEnvS += swS * (ax - swEnvS);                          // 42 ms
             if (tapOn) { const double t = tapLa[swLaI]; tapLa[swLaI] = tapY; tapD = t; }   // (the pedal tap, at the output's latency)
@@ -1714,8 +1719,9 @@ private:
         if (inS != p.inputVolts || inM != p.inputVolts) { inM += aSm2 * (p.inputVolts - inM); inS += aSm2 * (inM - inS); if (std::abs(inS - p.inputVolts) < 1e-9 && std::abs(inM - p.inputVolts) < 1e-9) inS = inM = p.inputVolts; }
         const double xin = x * inS;
         masM += aSm2 * (masA - masM); masS += aSm2 * (masM - masS);
-        double hb[kMaxOS], tb[kMaxOS];
+        double hb[kMaxOS], tb[kMaxOS], db[kMaxOS];
         ovs.upsample(xin, hb);
+        for (int k = 0; k < OS; ++k) db[k] = hb[k];   // (2.2 fidelity: the swell's detector, the input through the same converters)
         RND_LAP(UP);
         const bool ped = !pc && (pedalOn || pedM > 0);   // (with a pedal's core, this one never runs the pedal)
         for (int k = 0; k < OS; ++k) {
@@ -1733,6 +1739,7 @@ private:
         }
         const double y = ovs.downsample(hb);
         if (tapOn) tapY = ovsT.downsample(tb) / inS;
+        detX = ovsX.downsample(db) / inS;
         RND_LAP(DOWN);
         return y;
     }
@@ -1756,10 +1763,10 @@ private:
         pc->cabW = cabW;   // (the output switch's blend: the core runs cabInner on its owner's)
         if (hiRate()) { if (xw < 1) { if (xw == 0) wakePc(); xw = std::min(1.0, xw + xStep); } }
         else if (xw > 0) { if (xw == 1) { wakeInner(); takeState(*pc.p); } xw = std::max(0.0, xw - xStep); }
-        if (xw >= 1) { const double b = pc->subTick(x); tapY = pc->tapY; return b; }
+        if (xw >= 1) { const double b = pc->subTick(x); tapY = pc->tapY; detX = pc->detX; return b; }
         if (xw <= 0) return inner(x);
-        const double g = xw * xw * (3 - 2 * xw), a = inner(x), ta = tapY, b = pc->subTick(x);
-        tapY = ta + g * (pc->tapY - ta);
+        const double g = xw * xw * (3 - 2 * xw), a = inner(x), ta = tapY, da = detX, b = pc->subTick(x);
+        tapY = ta + g * (pc->tapY - ta); detX = da + g * (pc->detX - da);
         return a + g * (b - a);
     }
     void wakePc() {
@@ -1776,7 +1783,7 @@ private:
     // settles within a fraction of a millisecond, under the crossfade
     void takeState(const Engine& o) {
         v1Ref = o.v1Ref; v1Vb = o.v1Vb;
-        ovs.takeState(o.ovs);
+        ovs.takeState(o.ovs); ovsX.takeState(o.ovsX);
         padLP.x1 = o.padLP.x1; padLP.y1 = o.padLP.y1;
         auto cs = [](jk::CSStage& a, const jk::CSStage& b) {   // a bypassed stage: its capacitor's voltage and current, its operating point
             const double ic = b.jc - b.gc * b.vc; a.vc = b.vc; a.jc = a.gc * b.vc + ic; a.id = b.id; a.pid = b.pid; a.vd = b.vd; a.vs = b.vs;
@@ -1848,7 +1855,7 @@ private:
     static constexpr double kLM = 0.15 * 0.28 / 0.18 * kLmPad, kFbA = kLtpA / kLM * (2.137 / kGainPP);   // Glass: the v2.0 loop gain, kept
     Params p;
     double fs = 48000, FSI = 384000, FSL = 384000;   // FSL: the Glass loop's rate (the inner rate)
-    Oversampling ovs, ovsT; bool tapOn = false; double tapY = 0, tapD = 0;   // (the pedal tap: see pedalTap)
+    Oversampling ovs, ovsT, ovsX; bool tapOn = false; double tapY = 0, tapD = 0, detX = 0;   // (the pedal tap: see pedalTap; detX: the swell's detector input)
     jk::CSStage v1; jk::GainFollower tb; JPair pi, pp; CoupledGate ga, gb;
     jk::Network<3> vol; jk::Network<7> stack; jk::Network<3> spk; jk::Network<2> fbN;
     Biquad cab0, cab1, cab2, cab4; TBiquad cutA, cutB, mixHP, otHP, otLP, cab3, cab5, cab6;   // (TBiquad: the inner rate's, for takeState)
@@ -2017,17 +2024,17 @@ private:
     }
     double swA = 0.3, swR = 0.002, swS = 0.0005, swOff = 0.001;
     double swDepth = 1, swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0, swMul = 1, swM0 = 1, swPh = 0, swPhStep = 1; bool swArmed = true, swClosing = false;
-    static constexpr int kSwLaMax = 256; double swLa[kSwLaMax] = {}, tapLa[kSwLaMax] = {}; int swLaN = 1, swLaI = 0;   // the swell's lookahead: 0.25 ms (48 samples at 192 kHz)
+    static constexpr int kSwLaMax = 256; double swLa[kSwLaMax] = {}, tapLa[kSwLaMax] = {}; int swLaN = 1, swLaI = 0;   // the swell's lookahead: 0.5 ms (96 samples at 192 kHz)
 
     // amps of LM3886 output current per unit of the speaker network's port current (model volts -> speaker volts / ohms)
     static constexpr double kAmpA = 3.125 * (70 + 8.0) / 8.0 / 70 * kLM;
     // SAG (v2.2): the supply's source impedance, put back. The power pair runs on its own 24 V rail, an LM317 (from the +35 V
-    // rail) set by R1 249R (out to adjust) and R2 4.53k (adjust to ground) with 1u across R2: R1 carries a fixed 5 mA, so
-    // the adjust node is just R2 || 1u (4.5 ms). The current drive's 0.1R sense resistor -> a precision full-wave rectifier
+    // rail) set by R1 249R (out to adjust) and R2 (adjust to ground, 4.49k: below) with 22u across R2: R1 carries a fixed 5 mA
+    // and the adjust pin its 50 uA, so the adjust node is just R2 || 22u. The current drive's 0.1R sense resistor -> a precision full-wave rectifier
     // x50 (5 V per amp of the power amp's output current) -> an ideal diode (TL072) into 1u through 2.2k (the droop: 2.2 ms),
     // bled by 100k (the recovery: 0.1 s) -> the Sag pot (100k lin, a divider) -> a V-to-I converter (TL072 + BC550, 1k
     // emitter; its input clamped by the Sag pot's second gang, at most 1.4 V) that sinks current from the adjust node. So the rail droops by
-    // 4.53k x the sink current, at most 6.3 V (2.2.0: 5.4 V): the load current times an emulated source resistance (23 ohm at Sag 10, at the
+    // R2 x the sink current, at most 6.3 V (2.2.0: 5.4 V): the load current times an emulated source resistance (23 ohm at Sag 10, at the
     // peak of the current), as a valve amp's supply sags under its output stage. It droops within milliseconds of
     // a hard attack, stays down while the playing loads it and recovers as the notes decay. Nothing else moves it: no
     // term for overdrive, no slower stage.
@@ -2042,12 +2049,16 @@ private:
     // (the sanity suite's onset_duck cap); the 5 V tried first left three of Sag's quarters dead. Each quarter still moves the
     // steady level 1.0-1.6 LU (its quarters pass on level alone: shape, THD and attack stay at 0.1-0.9)
     // (2.2.0, the lead's ruling 2026-12-06) the adjust node's capacitor 22u, not 1u: the rail now follows the converter with a 100 ms
-    // time constant (4.53k x 22u), the value that best fits six cranked amps' gain trajectories after the suite's onset picks (r25
+    // time constant (R2 x 22u), the value that best fits six cranked amps' gain trajectories after the suite's onset picks (r25
     // sagfit.py: the shape 15-150 ms after the pick within 1.15 dB rms of their median, against 2.18 at 1u, 1.25 at 15u, 1.34 at
     // 33u). With 1u the rail drooped 63% within ~6 ms of a hard pick: a fast dip right after the attack (4.0 dB at all gain 10,
     // the netlist 4.6) where real supplies squash and sponge
     static constexpr double kSagClampLaw = 0.44;
-    static constexpr double kSagR2 = 4.53e3, kSagC = 22e-6, kSagVmax = 1.25, kSagRect = 5.0 / kLmPad, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 1000;
+    // (2.2 fidelity, the lead's ruling) R2 as built: the LM317's adjust pin also sources its own current into the node (50 uA
+    // typical), so with R1 249R R2 is 22.75 V / (1.25 V / 249R + 50 uA) = 4487 ohm for 24 V at rest: 4.22k plus a 500R trimmer
+    // set to 267R (the trimmer also takes up the reference's +/-4% and the adjust current's spread). With 4.53k the real rail
+    // rested at 24.2 V. The time constant is 98.7 ms (was 99.7), the droop per sink current 0.95% less
+    static constexpr double kSagR2 = 22.75 / (1.25 / 249 + 50e-6), kSagC = 22e-6, kSagVmax = 1.25, kSagRect = 5.0 / kLmPad, kSagRA = 2.2e3, kSagRR = 100e3, kSagCE = 1e-6, kSagRE = 1000;
     static constexpr double kBiasS = 95e3 / (100e3 + 95e3), kBiasN = 100e3 / (100e3 + 95e3) * 15;   // rail x 95k / 195k - 15 V x 100k / 195k   // rail x 95k / 195k - 15 V x 100k / 195k
     // the Sag pot's wiper (100k lin, a divider), as a fraction of the top
     // (2.2, second pass: 1 - (1 - x)^2, a specific-taper track on that law: with the straight law Sag 5 gave a third to a half of
