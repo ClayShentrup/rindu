@@ -116,7 +116,7 @@ Each JFET stage was chosen by sweeping J201 resistor values in ngspice and match
 | Phase inverter (long-tailed pair) | J201 pair, 47k drains, 47R per side, 47k tail | 0.68% |
 | Four EL84s, push-pull | J201 pair, 4.7k drains, 1k per side, 6.8k tail, plus a limiter of 4 gate junctions each way through 4.7k | 0.80% shape, 3.1% middle slope |
 
-Every pot is 100k or less (Volume 47k; Treble, Master, Cut, Clip, Glass and Sag 100k; Bass 5k and Body 2.5k), so a production amp could recall presets with digital pots, and the custom laws are digital pots too. Networks whose valve-era values were higher are scaled (R ÷ 10, C × 10). Glass was the last: since 2.1 a 100k pot, and since 2.2 1.47k plus the pot into 100R ‖ 470n, at full Glass the same divider and pole as the old 91k + 1M into 4.7k ‖ 10n.
+Every pot is 100k or less except Clip (Volume 47k; Treble, Master, Cut, Glass and Sag 100k; Bass 5k and Body 2.5k; Clip 1M), each knob's law the track of a specific-taper pot (P11 class, made to its law; no controller and no digital pots). Networks whose valve-era values were higher are scaled (R ÷ 10, C × 10). Glass was the last: since 2.1 a 100k pot, and since 2.2 1.47k plus the pot into 100R ‖ 470n, at full Glass the same divider and pole as the old 91k + 1M into 4.7k ‖ 10n.
 
 **Sag** (2.2) is the supply's source impedance, put back. The power pair runs on its own 24 V rail, an LM317 whose adjust node (4.53k ‖ 22u, 100 ms: a reservoir's sponge, fitted to six cranked amps' gain after a pick) is pulled down by the power amp's load current, read from the current-drive sense resistor and rectified (×50), through an ideal-diode hold (1u: 2.2k to charge it, the droop; 100k bleeding it, the recovery, 0.1 s). The Sag pot sets the emulated resistance, 23 Ω at 10, and with its second gang the most droop (5.6 V at 10); it carries no supply current. The rail feeds the pair's drains and its bias (100k from the rail and 95k from −15 V: 4 V at 24 V, falling 0.49 V per volt of droop), so as it sinks the pair's tail current sinks faster and its swing shrinks: hard picking breaks up earlier, soft picking barely draws on the supply. It never falls below 18.3 V, and at 0 the circuit is out and the rail is a stiff 24 V. Nothing else moves it: no term for overdrive and no slower stage, so a held note never swells back (the sanity suite checks it).
 
@@ -126,21 +126,21 @@ Every pot is 100k or less (Volume 47k; Treble, Master, Cut, Clip, Glass and Sag 
 
 | Setting | Residual, eight nodes | Speaker: fundamental, THD (4 levels) | Sag rail, lowest (ngspice / plug-in) |
 |---|---|---|---|
-| volume 3 (the default) | -40 to -47 dB | within 0.10 dB, 0.1 points |  |
-| volume 4.62, clip 6 | -40 to -52 dB | within 0.10 dB, 0.1 points |  |
-| volume 3, clip 10 | -41 to -48 dB | within 0.10 dB, 0.1 points |  |
-| volume 7.4, clip 3 | -29 to -45 dB | within 0.11 dB, 0.3 points |  |
-| volume 3.78, body 6.57, master 5, glass 9 | -40 to -45 dB | within 0.08 dB, 0.1 points |  |
-| volume 3.78, bass 10 | -42 to -48 dB | within 0.10 dB, 0.2 points |  |
-| volume 7.4, master 9 | -25 to -45 dB | within 0.11 dB, 0.3 points |  |
-| volume 6.41, treble 5, cut 4, master 9 | -34 to -45 dB | within 0.10 dB, 0.1 points |  |
-| the same, sag 4.16 | -35 to -45 dB | within 0.10 dB, 0.2 points | 19.83 / 19.83 V |
-| the same, sag 10 | -35 to -45 dB | within 0.10 dB, 0.2 points | 18.34 / 18.34 V |
-| volume 4.62, master 8, sag 10 | -40 to -47 dB | within 0.10 dB, 0.2 points | 18.34 / 18.34 V |
-| everything on 10, clip 10 | -32 to -48 dB | within 0.12 dB, 0.2 points |  |
-| everything on 10, glass 10, sag 10 | -30 to -49 dB | within 0.09 dB, 0.1 points | 18.34 / 18.34 V |
+| volume 3 (the default) | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
+| volume 4.62, clip 6 | -45 to -55 dB | within 0.01 dB, 0.0 points |  |
+| volume 3, clip 10 | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
+| volume 7.4, clip 3 | -28 to -50 dB | within 0.02 dB, 0.4 points |  |
+| volume 3.78, body 6.57, master 5, glass 9 | -45 to -57 dB | within 0.01 dB, 0.0 points |  |
+| volume 3.78, bass 10 | -45 to -59 dB | within 0.01 dB, 0.0 points |  |
+| volume 7.4, master 9 | -27 to -50 dB | within 0.01 dB, 0.4 points |  |
+| volume 6.41, treble 5, cut 4, master 9 | -38 to -50 dB | within 0.01 dB, 0.1 points |  |
+| the same, sag 4.16 | -38 to -50 dB | within 0.01 dB, 0.1 points | 19.85 / 19.85 V |
+| the same, sag 10 | -38 to -50 dB | within 0.01 dB, 0.1 points | 18.36 / 18.36 V |
+| volume 4.62, master 8, sag 10 | -45 to -50 dB | within 0.01 dB, 0.1 points | 18.42 / 18.42 V |
+| everything on 10, clip 10 | -23 to -50 dB | within 0.06 dB, 0.2 points |  |
+| everything on 10, glass 10, sag 10 | -27 to -50 dB | within 0.06 dB, 0.2 points | 18.35 / 18.35 V |
 
-At sag 10 the rail droops to 63% within 1 to 12 ms of each burst (later for softer bursts), in both. On a hard plucked string at Volume 6.41, Treble 5, Cut 4, Master 9 with sag 10 the rail sinks to its floor, 5.66 V down (63% of it after 10.1 / 9.1 ms), and is still there 0.5 s after the pluck in both. The plug-in's Clip stage runs at twice the inner rate, two linear-phase half-bands that add 2.6 to 3.0 inner samples of latency (also with Clip out, so the delay never jumps); the comparison aligns it from the Clip node on. Everything on 10 is the loosest match: when every stage clips at once, small timing differences between the two solvers show up as residual, though the speaker's level and THD still agree. In ngspice the Clip drive stage and makeup are behavioural sources clamped at their op-amps' swings (the drive's high-voltage op-amp 32 V, the makeup's OPA2134 16.5 V; rounded within 20 mV), where the plug-in's clamp is hard: a hard clamp stops ngspice at a too-small timestep. Neither reaches its swing on these bursts.
+At sag 10 the rail's droop reaches 63% 42 to 62 ms into the softer bursts and at once in the hard ones, the same in both. On a hard plucked string at Volume 6.41, Treble 5, Cut 4, Master 9 with sag 10 the rail sinks to its floor, 5.65 V down (63% of it after 102.8 / 102.1 ms, ngspice / plug-in), and is still within 30 mV of it 0.5 s after the pluck in both. The plug-in's Clip stage runs at twice the inner rate, two linear-phase half-bands that add 2.6 to 3.0 inner samples of latency (also with Clip out, so the delay never jumps); the comparison aligns it from the Clip node on. Everything on 10 is the loosest match: when every stage clips at once, small timing differences between the two solvers show up as residual, though the speaker's level and THD still agree. In ngspice the Clip drive stage and makeup are behavioural sources clamped at their op-amps' swings (the drive's high-voltage op-amp 32 V, the makeup's OPA2134 16.5 V; rounded within 20 mV), where the plug-in's clamp is hard: a hard clamp stops ngspice at a too-small timestep. Neither reaches its swing on these bursts.
 
 [`hardware/README.md`](hardware/README.md) describes the schematic, lists the parts, and explains how to run the verification.
 

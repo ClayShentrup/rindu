@@ -174,7 +174,10 @@ BVS vs 0 V=V(spx)*V(railf)
 RGL vs gfb __RGLASS__
 RFB gfb 0 100
 CFB gfb 0 470n
-.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12 itl4=200
+* (2.2 fidelity, item 7) no rshunt: ngspice-47 holds the option's resistance at 2^31 - 1 ohm (2.147 G, whatever is asked: 1e12
+* and 1e30 alike), so every node had 2.1 G to ground: the PI's gates (4 V behind 100k) sagged 0.2 mV, the LM317's adjust node
+* 48 uV, each J201's drain lost 8 nA (0.02%). gmin (1e-12, across each junction) is all the solve needs
+.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 itl4=200
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control
 run

@@ -406,6 +406,78 @@ def hold_set_cfg(spec):
     out["_switch"] = dict(pos) if cs and not cerr else None; out["_param"] = cs if cs and not cerr else None
     return out, None
 
+# ---------------------------------------------------------------- the ear-calibrated Clip delta (2026-12-09)
+# (2026-12-09, the lead's ruling, from Clay's blind test on Hanwell 1.4's B1 Clip: Clip 10 sounds as distorted as Clip 0 at +4.0 dB of pdl
+# at Gain 6 and -1.0 at Gain 9: the pdl metric is not the ear there) clip_character.clip_calib.ear_delta: [{"gain", "delta_db",
+# "provenance": {"date", "trials", "di", "test_id"}}]. Clip v at a context whose gain knob (clip_character.gain_knob) is within the
+# declared range is judged against Clip 0's pdl + delta(gain) x v / 10: delta by PCHIP over the declared gains (monotone between points,
+# no overshoot; two points = linear; one point = that gain only), shared over the Clip travel by clip_calib.ear_delta_scale (default v / 10;
+# {"from": 5}: max(0, v - 5) / 5, B1's; or per-position shares); the delta is in pdl dB (the builder converts an ear hold offset); outside
+# the declared range, the generic rule (pdl against Clip 0's) unchanged. Applies to clip_character's pdl window, clip_wide's pdl hold
+# and the declared hold set (the ceiling search judges the same hold). Without the field nothing changes (bit-identical rows)
+EAR_STEP_MAX = 6.0   # the largest delta step between adjacent declared gains (a sanity cap)
+
+def ear_delta_cfg(spec):
+    """(2026-12-09) (cfg or None, errors): cfg {"g": gains, "d": deltas, "gk": the gain knob, "prov": [provenance texts]}; a bad
+    declaration is refused whole (errors; the generic hold applies)"""
+    cc = spec.get("clip_character") or {}; cal = cc.get("clip_calib") if isinstance(cc, dict) else None
+    ed = cal.get("ear_delta") if isinstance(cal, dict) else None
+    if ed is None: return None, []
+    E = []; pts = []
+    if not (isinstance(ed, list) and ed): return None, ["clip_calib.ear_delta must be a non-empty list of {gain, delta_db, provenance}"]
+    for i, e in enumerate(ed):
+        if not isinstance(e, dict): E.append(f"ear_delta[{i}] is not an object"); continue
+        try: g_, d_ = float(e.get("gain")), float(e.get("delta_db"))
+        except (TypeError, ValueError): E.append(f"ear_delta[{i}]: gain and delta_db must be numbers"); continue
+        if not (np.isfinite(g_) and 0 <= g_ <= 10 and np.isfinite(d_)): E.append(f"ear_delta[{i}]: gain {e.get('gain')!r} must be in 0-10 and delta_db {e.get('delta_db')!r} finite"); continue
+        pv = e.get("provenance")
+        miss = [f for f in ("date", "trials", "di", "test_id") if not (isinstance(pv, dict) and pv.get(f) not in (None, "") and (f != "trials" or (isinstance(pv.get(f), int) and pv.get(f) > 0)))]
+        if miss: E.append(f"ear_delta[{i}] (gain {g_:g}): provenance needs {', '.join(miss)}" + (" (trials a positive integer)" if "trials" in miss else "")); continue
+        pts.append((g_, d_, f"gain {g_:g}: {pv['test_id']} {pv['date']}, {pv['trials']} trials, {pv['di']}"))
+    pts.sort()
+    for a, b in zip(pts, pts[1:]):
+        if b[0] - a[0] < 1e-9: E.append(f"ear_delta: gain {a[0]:g} declared twice")
+        elif abs(b[1] - a[1]) > EAR_STEP_MAX + 1e-9: E.append(f"ear_delta: {b[1] - a[1]:+.1f} dB from gain {a[0]:g} to {b[0]:g}, over the {EAR_STEP_MAX:g} dB step cap")
+    if E: return None, E
+    gk = cc.get("gain_knob") or (spec.get("gain_knobs") or [None])[0]
+    if not gk: return None, ["ear_delta: no clip_character.gain_knob (or gain_knobs) to read the context's gain from"]
+    # (2026-12-09, the Hanwell 1.4 builder: B1 applies its ear offset only over positions 6-10, (s - 5) / 5) the share of the delta at Clip v:
+    # clip_calib.ear_delta_scale {"from": a} = max(0, v - a) / (10 - a); or {"positions": {"0": 0, ..., "10": 1}} (linear between, non-
+    # decreasing, 0 at 0 and 1 at 10); default v / 10
+    sc = cal.get("ear_delta_scale"); fr = None; stxt = "x v / 10"
+    if sc is not None:
+        if isinstance(sc, dict) and set(sc) == {"from"} and isinstance(sc["from"], (int, float)) and 0 <= sc["from"] < 10:
+            a_ = float(sc["from"]); fr = (lambda v, a_=a_: max(0.0, float(v) - a_) / (10.0 - a_)); stxt = f"x max(0, v - {a_:g}) / {10 - a_:g}"
+        elif isinstance(sc, dict) and set(sc) == {"positions"} and isinstance(sc["positions"], dict):
+            try: pp = sorted((float(k), float(v)) for k, v in sc["positions"].items())
+            except (TypeError, ValueError): pp = []
+            xs = [q[0] for q in pp]; ys = [q[1] for q in pp]
+            if not (pp and xs[0] == 0 and xs[-1] == 10 and ys[0] == 0 and ys[-1] == 1 and all(np.isfinite(ys)) and all(b >= a for a, b in zip(ys, ys[1:])) and len(set(xs)) == len(xs)):
+                return None, ["ear_delta_scale.positions must run from Clip 0 (share 0) to Clip 10 (share 1), non-decreasing, finite"]
+            fr = (lambda v, xs=xs, ys=ys: float(np.interp(float(v), xs, ys))); stxt = "x the declared position shares (" + ", ".join(f"{x:g}: {y:g}" for x, y in pp) + ")"
+        else: return None, ["ear_delta_scale must be {\"from\": a (0 <= a < 10)} or {\"positions\": {clip position: share}}"]
+    return {"g": np.array([q[0] for q in pts]), "d": np.array([q[1] for q in pts]), "gk": gk, "prov": [q[2] for q in pts], "frac": fr or (lambda v: float(v) / 10.0), "stxt": stxt}, []
+
+def ear_delta_at(cfg, gain):
+    """(2026-12-09) the declared delta at this gain (dB), or None outside the declared range"""
+    g, d = cfg["g"], cfg["d"]
+    if not (g[0] - 1e-9 <= gain <= g[-1] + 1e-9): return None
+    if len(g) == 1: return float(d[0])
+    if len(g) == 2: return float(np.interp(gain, g, d))
+    from scipy.interpolate import PchipInterpolator
+    return float(PchipInterpolator(g, d)(min(max(gain, g[0]), g[-1])))
+
+def ear_delta_fn(spec, ck):
+    """(2026-12-09) at a context's knobs ck: (fn(clip_v) -> the pdl offset Clip v is judged against, tag) or (None, "") when no
+    valid declaration or the context's gain is outside the declared range"""
+    cfg, E = ear_delta_cfg(spec)
+    if cfg is None or E: return None, ""
+    try: gain = float(dict(spec.get("base", {}), **ck).get(cfg["gk"]))
+    except (TypeError, ValueError): return None, ""
+    d = ear_delta_at(cfg, gain)
+    if d is None: return None, ""
+    return (lambda v, d=d, f=cfg["frac"]: d * f(v)), f"[ear delta {d:+.2f} dB at {cfg['gk']} {gain:g}: Clip v judged against Clip 0's pdl + delta {cfg['stxt']}; PCHIP over {', '.join(f'{x:g}' for x in cfg['g'])}]"
+
 class HoldSet:
     """(2026-12-07) the declared hold set, judged at one context and one set of cap arguments against Clip 0 there (Clip 0's renders
     and the pdl windows are cached per context: guard (b) shows the caps leave Clip 0 alone). fails(ck, extra) -> [failure texts]"""
@@ -464,13 +536,15 @@ class HoldSet:
         r0, W = s_._refs(ck, gk)
         J = [(si, pi, v) for si in range(len(s_.st)) for pi in range(len(s_.pos)) for v in s_.hs["clip_steps"]]
         o = dict(s_.pool.map(lambda j: (j, s_._one(j[0], j[1], dict(ck, **{s_.knob: j[2]}, **extra))), J))
-        return hold_set_judge(s_.hs, s_.st, s_.pos, o, r0, W, s_.PM.loud_delta, info, tout)
+        ear = ear_delta_fn(s_.amp.s, ck)   # (2026-12-09) the ear-calibrated delta at this context's gain, if declared
+        return hold_set_judge(s_.hs, s_.st, s_.pos, o, r0, W, s_.PM.loud_delta, info, tout, ear=ear if ear[0] else None)
 
-def hold_set_judge(hs, st, pos, o, r0, W, loud_delta, info=None, tout=None):
+def hold_set_judge(hs, st, pos, o, r0, W, loud_delta, info=None, tout=None, ear=None):
     """(2026-12-07) the hold set's rules on measured values: o {(si, pi, Clip v): (loudness, pdl or None)}, r0 {(si, pi): Clip 0's},
     W {(si, pi): the pdl window}. pdl_rule "both" (the default, as before): each stimulus's pdl AND the mean over the pdl stimuli;
     "per_stimulus": each only; "mean" (the lead's ruling, the UH-20's rule c): the mean over the pdl_mean_over stimuli (default the
-    DIs) only, each stimulus's pdl reported in info. Loudness always per stimulus"""
+    DIs) only, each stimulus's pdl reported in info. Loudness always per stimulus. ear (2026-12-09): (fn, tag) from ear_delta_fn: the
+    pdl change judged against fn(Clip v) instead of 0, the tag on its rows"""
     f = hs["limit_frac"]; out = []; rule = hs.get("pdl_rule", "both"); info = [] if info is None else info
     tout = {} if tout is None else tout; tout.update(t=0.0, row="")   # (2026-12-08) t = the largest |value| / its (unscaled) limit over the judged rules; NaN = inf
     def tk(val, lim, row):
@@ -483,21 +557,23 @@ def hold_set_judge(hs, st, pos, o, r0, W, loud_delta, info=None, tout=None):
         tk(dl, hs["max_lu"], f"{sn} @ {p_}, Clip {v:g}: loudness {dl:+.2f} LU (limit {hs['max_lu']:g})")
         if not abs(dl) <= f * hs["max_lu"]: out.append(f"{sn} @ {p_}, Clip {v:g}: loudness {dl:+.2f} LU (limit {hs['max_lu']:g}{fr})")
         if pd is not None:
-            dp = pd - r0[(si, pi)][1]; L = max(W[(si, pi)], hs["pdl_floor_db"])
-            if rule != "mean": tk(dp, L, f"{sn} @ {p_}, Clip {v:g}: pdl {dp:+.2f} dB (limit {L:.2f})")
+            dp = pd - r0[(si, pi)][1]; L = max(W[(si, pi)], hs["pdl_floor_db"]); et_ = ""
+            if ear: dp = dp - ear[0](v); et_ = f" re the ear delta {ear[0](v):+.2f}"
+            if rule != "mean": tk(dp, L, f"{sn} @ {p_}, Clip {v:g}: pdl {dp:+.2f} dB{et_} (limit {L:.2f})")
             if not abs(dp) <= f * L:
-                m_ = f"{sn} @ {p_}, Clip {v:g}: pdl {dp:+.2f} dB (limit {L:.2f}{fr})"
+                m_ = f"{sn} @ {p_}, Clip {v:g}: pdl {dp:+.2f} dB{et_} (limit {L:.2f}{fr})"
                 if rule == "mean": info.append(m_ + " [information: pdl_rule mean]")
                 else: out.append(m_)
     if rule == "per_stimulus": return out
     for pi, (p_, _, _) in enumerate(pos):
         if p_ not in hs["pdl_positions"]: continue
         for v in hs["clip_steps"]:
-            pj = [(o[(si, pi, v)][1] - r0[(si, pi)][1], W[(si, pi)]) for si in range(len(st)) if pj_(si) and st[si][2] in mo]
+            pj = [(o[(si, pi, v)][1] - r0[(si, pi)][1] - (ear[0](v) if ear else 0.0), W[(si, pi)]) for si in range(len(st)) if pj_(si) and st[si][2] in mo] if ear else \
+                 [(o[(si, pi, v)][1] - r0[(si, pi)][1], W[(si, pi)]) for si in range(len(st)) if pj_(si) and st[si][2] in mo]
             if not pj: continue
-            m_, L = float(np.mean([q for q, _ in pj])), max(float(np.mean([w for _, w in pj])), hs["pdl_mean_floor_db"])
-            tk(m_, L, f"mean pdl @ {p_}, Clip {v:g}: {m_:+.2f} dB (limit {L:.2f})")
-            if not abs(m_) <= f * L: out.append(f"mean pdl @ {p_}, Clip {v:g}: {m_:+.2f} dB (limit {L:.2f}{fr})")
+            m_, L = float(np.mean([q for q, _ in pj])), max(float(np.mean([w for _, w in pj])), hs["pdl_mean_floor_db"]); et_ = f" re the ear delta {ear[0](v):+.2f}" if ear else ""
+            tk(m_, L, f"mean pdl @ {p_}, Clip {v:g}: {m_:+.2f} dB{et_} (limit {L:.2f})")
+            if not abs(m_) <= f * L: out.append(f"mean pdl @ {p_}, Clip {v:g}: {m_:+.2f} dB{et_} (limit {L:.2f}{fr})")
     return out
 
 def hold_set_shipped_verdict(t, t_max):
@@ -520,6 +596,25 @@ def hold_set_shipped_row(R, check, name, H, ck, gk=None):
 
 STRICT = {"on": False}   # (2026-12-07, the lead) --strict: declaration gaps that are a [not covered] WARN by default FAIL
 
+# (2026-12-11, the lead) spec clip_mode: "character" (the default: Clip holds the apparent distortion and the loudness while the
+# texture moves, judged by clip_character, clip_wide and clip_ceiling, with clip_margin and a hold set declared) or "plain" (a plain
+# clipper on its pot, no character hold: Rindu 2.2 back to 2.1.1's passive LED strings on a reverse-log pot, since Clay's
+# no-controller ruling makes the character hold unbuildable there). A plain Clip is judged as any other knob: it must be listed in
+# quarter_knobs (knobs clearly audible); clip_margin, a hold set and clip_ceiling are not required, and declaring them FAILs (nothing
+# would read them); clip_character's hold rows, clip_wide and clip_ceiling are skipped with the note PLAIN_NOTE; the touch Clip-0
+# gate and the quarters' clip_character measure (both for a character Clip) don't apply. clip_character may stay for its knob,
+# contexts and loudness DIs (read by other checks). The Jubilee comparison stays available: declare it at the top level (jubilee).
+CLIP_MODES = ("character", "plain")
+PLAIN_NOTE = "plain clipper, not a character knob"
+
+def clip_mode(spec):
+    """the spec's clip_mode; an unknown value reads as "character" (the strict path) and clip_decl_check FAILs it"""
+    m = spec.get("clip_mode", "character"); return m if m in CLIP_MODES else "character"
+
+def clip_cc_char(spec):
+    """clip_character as a character Clip's declaration: None for a plain clipper (its knob is then judged as any other knob)"""
+    return spec.get("clip_character") if clip_mode(spec) == "character" else None
+
 def clip_knob_names(spec):
     """the knobs the suite treats as Clip: clip_character's knob, and any knob named clip"""
     cc = spec.get("clip_character")
@@ -528,18 +623,39 @@ def clip_knob_names(spec):
 def clip_decl_gap(spec):
     """(2026-12-07, the lead's ruling) the missing parts of the design-margin declaration (clip_margin, and a hold set: under
     clip_ceiling or clip_character) for an amp with a Clip knob; [] when declared or when there is no Clip knob"""
-    if not clip_knob_names(spec): return []
+    if not clip_knob_names(spec) or clip_mode(spec) == "plain": return []   # (2026-12-11) a plain clipper: clip_plain_rows instead
     _, merr, mmiss = clip_margin_cfg(spec); hs, herr = hold_set_cfg(spec)
     return (["clip_margin"] if mmiss else []) + (["hold set (hold_set / clip_hold_set)"] if hs is None and not herr else [])
 
 def clip_decl_check(spec, check, R):
     """(2026-12-07, the lead's ruling) an amp must not pass the audibility-at-margin rule by leaving the declaration out: a Clip knob
-    without clip_margin and a hold set is a [not covered] row (WARN; FAIL under --strict)"""
+    without clip_margin and a hold set is a [not covered] row (WARN; FAIL under --strict). (2026-12-11) clip_mode: an unknown value
+    FAILs (judged as character); "plain": clip_plain_rows instead"""
+    raw = spec.get("clip_mode", "character")
+    if raw not in CLIP_MODES: R.check(check, "clip_mode", False, f"clip_mode {raw!r} must be one of {', '.join(CLIP_MODES)}: refused, Clip is judged as a character knob")
+    if clip_mode(spec) == "plain": return clip_plain_rows(spec, check, R)
     gap = clip_decl_gap(spec)
     if gap: R.check(check, "clip_margin + hold set", False, f"[not covered] Clip ({', '.join(sorted(clip_knob_names(spec)))}) is here but the spec declares no {' and no '.join(gap)} (clip_ceiling or clip_character): "
                     "audibility at clip_margin x the hold-legal ceiling under the amp's own hold set can't be judged" + ("" if spec.get("clip_ceiling") or (spec.get("clip_character") or {}).get("clip_ceiling") else
                     "; nor is there a clip_ceiling, so every audibility row gates at the shipped cap") + " (WARN; FAIL under --strict)", warn_only=not STRICT["on"])
     return gap
+
+def clip_plain_rows(spec, check, R):
+    """(2026-12-11, the lead) a plain Clip's declaration: a Clip knob exists, every Clip knob is listed in quarter_knobs (so the
+    knobs-clearly-audible checks judge it), and none of the character Clip's declarations (clip_margin, a hold set, clip_ceiling)
+    is made, since nothing would read them. FAIL rows otherwise; one PASS row with PLAIN_NOTE. Returns the problems ([] if none)"""
+    ks = sorted(clip_knob_names(spec)); qk = spec.get("quarter_knobs"); E = []
+    if not ks: E.append("clip_mode is plain but there is no Clip knob (a knob named clip, or clip_character.knob)")
+    miss = [k for k in ks if not (isinstance(qk, list) and k in qk)]
+    if miss: E.append(f"{', '.join(miss)} not listed in quarter_knobs" + ("" if isinstance(qk, list) else " (the spec has no quarter_knobs list)") + ": a plain Clip is judged by the knobs-clearly-audible checks, so it must be a quarter knob")
+    cc = spec.get("clip_character") or {}; cfg = spec.get("clip_ceiling") or cc.get("clip_ceiling") or {}
+    used = (["clip_ceiling"] if spec.get("clip_ceiling") or cc.get("clip_ceiling") else []) + (["clip_margin"] if any("clip_margin" in d for d in (spec, cc, cfg)) else []) \
+        + (["a hold set"] if any(k_ in d for d in (spec, cc, cfg) for k_ in ("hold_set", "clip_hold_set")) else [])
+    if used: E.append(f"clip_mode is plain but the spec declares {', '.join(used)}: only a character Clip reads them (remove them, or declare clip_mode character)")
+    if E: R.check(check, f"clip_mode plain", False, "; ".join(E))
+    else: R.check(check, "clip_mode plain", True, f"{PLAIN_NOTE}: {', '.join(ks)} in quarter_knobs (knobs clearly audible); clip_margin, a hold set and clip_ceiling not required; "
+                  "clip_character's loudness / apparent-distortion hold rows, clip_wide and clip_ceiling skipped")
+    return E
 
 def clip_ceiling_search(legal, cmax):
     """(2026-12-07) the hold-legal ceiling up the ray: legal(s) -> (passes, payload, why). The full ceiling if it passes there; else
@@ -789,8 +905,9 @@ def hot_corners(amp):
 def touch_clip_rows(amp, rows):
     """(2026-12-06, ruled) (rows, info, comp) for the touch check: info {row name: the gated Clip 0 row's name} for each row whose
     character Clip (clip_character.knob, base laid under) is above 0; comp {companion name: its row's name} for the "<row> at
-    Clip 0" rows added where no row already has those settings at Clip 0. Without clip_character, rows unchanged"""
-    cck = (amp.s.get("clip_character") or {}).get("knob", "clip") if amp.s.get("clip_character") else None
+    Clip 0" rows added where no row already has those settings at Clip 0. Without clip_character, rows unchanged (2026-12-11: and for a
+    plain Clip, clip_mode plain: its touch is judged as set)"""
+    cck = (clip_cc_char(amp.s) or {}).get("knob", "clip") if clip_cc_char(amp.s) else None
     if not cck: return rows, {}, {}
     eff = lambda k: json.dumps({**amp.s.get("base", {}), **k}, sort_keys=True, default=str)
     out = list(rows); info = {}; comp = {}
@@ -1969,7 +2086,7 @@ def t_presets(amp, R, pool, quick, di):
     amp.extra_names = set(getattr(amp, "extra_names", ())) | {str(k_) for p_ in ps for k_ in p_.get("knobs", {})}
     print(f"presets: all {len(ps)} factory presets rendered and checked")
     fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}; x = np.concatenate([di[:int(12 * SR)], np.zeros(8 * SR)])
-    pcck = (amp.s.get("clip_character") or {}).get("knob", "clip") if amp.s.get("clip_character") else None
+    pcck = (clip_cc_char(amp.s) or {}).get("knob", "clip") if clip_cc_char(amp.s) else None   # (2026-12-11) a character Clip only
     def run(p):
         kn = p["knobs"]; y = amp.render(x, kn, keep_channels=True)
         soft = [harmonic_shares(amp.render(sine(f, a), dict(kn, **fx_off)), f)[0] for f in (110, 196) for a in (0.03, 0.2)]
@@ -2401,7 +2518,7 @@ def t_switch_dead(amp, R, pool, si, clip, cl):
         half = cc and k == cck and int(cc.get("audibility_steps", 4)) == 2
         return float(sp.get("dead_to", sp["at"] + (5.0 if half else 2.5)))
     PM = _perceptual(); ch = held_chord(); ov = amp.s.get("quarter_overlay", {}); xm = dict(amp.s.get("quarter_extra_measures", {}), **amp.s.get("quarters", {}).get("extra_measures", {}))
-    cc = amp.s.get("clip_character"); cck = cc.get("knob", "clip") if cc else None; lvks = amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
+    cc = clip_cc_char(amp.s); cck = cc.get("knob", "clip") if cc else None; lvks = amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))   # (2026-12-11) a plain Clip: as any knob
     sk = amp.s.get("pump_supply_knob", "sag"); rk = amp.s.get("range_knobs", {}).get(sk, {})
     supply_ctx = [(", ".join(f"{a} {b}" for a, b in c.items() if a != "_limits"), {a: b for a, b in c.items() if a != "_limits"}) for c in rk.get("contexts", [])] if rk.get("measure") == "supply" else None
     jobs = []; qk = amp.s.get("quarter_knobs") or amp.s["knobs"]
@@ -2460,7 +2577,7 @@ def quarter_half_max_cfg(spec):
     if not isinstance(note, str) or not note.strip():
         raise ValueError("quarter_half_max overrides " + ", ".join(sorted(ov)) + " but the spec has no _quarter_half_max_note (the derivation from the reference): an override is not accepted without it")
     kn = set(spec.get("knobs", [])) | set(spec.get("quarter_knobs", [])); out = {}
-    cc = spec.get("clip_character") or {}
+    cc = clip_cc_char(spec) or {}   # (2026-12-11) a plain Clip has its declared knob_class
     for k, v in ov.items():
         if k not in kn: raise ValueError(f"quarter_half_max: {k!r} is not a knob of the spec")
         kc = "clip" if cc and k == cc.get("knob", "clip") else spec.get("knob_class", {}).get(k)
@@ -2472,8 +2589,9 @@ def quarter_half_max_cfg(spec):
     return out
 
 def knob_class(amp, k):
-    """(2026-12-01, ruled) the spec's knob_class for k (gain, tone, level, sag, clip); the clip_character knob is clip; None if unset"""
-    cc = amp.s.get("clip_character")
+    """(2026-12-01, ruled) the spec's knob_class for k (gain, tone, level, sag, clip); the clip_character knob is clip (2026-12-11: a
+    character Clip; a plain Clip has its declared knob_class); None if unset"""
+    cc = clip_cc_char(amp.s)
     if cc and k == cc.get("knob", "clip"): return "clip"
     c = amp.s.get("knob_class", {}).get(k)
     return c if c in KNOB_CLASSES else None
@@ -3366,7 +3484,8 @@ def stale_binaries(amp, extra=None, os1=True):
     dg, n = source_digest(globs)
     if dg is None: return [("engine_sources", f"no file matches {globs}")]
     e1 = amp.s.get("spice_null", {}).get("engine", {}).get("cli") if os1 else None   # (the OS-1 engine: amp_sanity's spice_null uses it)
-    clis = [amp.cli] + ([amp.cli32] if getattr(amp, "cli32", None) else []) + ([e1] if e1 else []) + list(extra or []); out = []
+    # (2026-12-10) ~ expanded, as Amp does for cli and cli32 (a "~/..." engine.cli read as missing)
+    clis = [amp.cli] + ([amp.cli32] if getattr(amp, "cli32", None) else []) + ([os.path.expanduser(e1)] if e1 else []) + [os.path.expanduser(c) for c in (extra or [])]; out = []
     for c in dict.fromkeys(clis):
         if not os.path.exists(c): out.append((c, "missing")); continue
         if not os.path.exists(c + ".stamp"): out.append((c, "no build stamp (run amp_sanity.py --stamp after building it)")); continue
@@ -3701,6 +3820,107 @@ def clip_wide_selftest(verbose=True):
         bool(mg) and min(mg) > 20 and bool(mn) and max(abs(v_) for v_ in mn) < 0.5, f"good: {min(mg) if mg else float('nan'):+.1f} dB and up; cancelling: {max(mn, key=abs) if mn else float('nan'):+.2f} dB")
     chk("no change of kind (Clip does nothing) FAILs clip_character's halves at the clip_wide contexts", any(r["status"] == "FAIL" and "no audible change of kind" in r["detail"] for r in out["nokind"]), [r["detail"][:100] for r in out["nokind"] if r["status"] == "FAIL"][:1])
     return fails
+
+def ear_delta_selftest(verbose=True, old_suite=None):
+    """(2026-12-09) clip_calib.ear_delta: (a) a valid declaration is accepted, every bad one refused (provenance field missing, trials
+    0, a 7 dB step, a gain twice, gain 11, not a list); (b) two points interpolate linearly, three by PCHIP without overshoot, nothing
+    outside the declared range; (c) the hold set: Clip 10 at Clip 0 + 4 dB FAILs without the delta, PASSes with +4, FAILs with +2.5,
+    and Clip 5 is judged against half the delta; (d) clip_wide on a mock whose Clip drives harder at Gain 6 only: FAILs undeclared,
+    PASSes with its measured delta (tagged), FAILs 1.5 dB off; the Gain 8 context is outside the range (generic, untagged);
+    (e) without the field, clip_wide's rows and the hold set's verdicts are bit-identical to the previous suite; (f) clip_character's
+    pdl window on the same mock: FAILs undeclared, holds with the delta (tagged), FAILs 2.5 dB off"""
+    import contextlib, io, re, importlib.util
+    res = []
+    def chk(n, ok, d): res.append(bool(ok)); print(f"  {'PASS' if ok else 'FAIL'}  {n}: {str(d)[:300]}") if verbose else None
+    pv = lambda tid: {"date": "2026-12-09", "trials": 8, "di": "puzzle lead DI", "test_id": tid}
+    base = {"clip_character": {"gain_knob": "gain", "clip_calib": {"ear_delta": [{"gain": 6, "delta_db": 4.0, "provenance": pv("B1-ear-1")}, {"gain": 9, "delta_db": -1.0, "provenance": pv("B1-ear-2")}]}}, "gain_knobs": ["gain"], "base": {"gain": 5}}
+    def with_ed(ed): return {**base, "clip_character": {"gain_knob": "gain", "clip_calib": {"ear_delta": ed}}}
+    ok_cfg, e0 = ear_delta_cfg(base)
+    bad = {"no di": [{"gain": 6, "delta_db": 4.0, "provenance": {k: v for k, v in pv("x").items() if k != "di"}}],
+           "trials 0": [{"gain": 6, "delta_db": 4.0, "provenance": dict(pv("x"), trials=0)}],
+           "7 dB step": [{"gain": 6, "delta_db": 4.0, "provenance": pv("a")}, {"gain": 9, "delta_db": -3.0, "provenance": pv("b")}],
+           "gain twice": [{"gain": 6, "delta_db": 4.0, "provenance": pv("a")}, {"gain": 6, "delta_db": 3.0, "provenance": pv("b")}],
+           "gain 11": [{"gain": 11, "delta_db": 4.0, "provenance": pv("a")}], "not a list": {"gain": 6}}
+    ref = {k: bool(ear_delta_cfg(with_ed(v))[1]) for k, v in bad.items()}
+    chk("(a) a valid declaration is accepted; every bad one refused", ok_cfg is not None and not e0 and all(ref.values()), ", ".join(f"{k} {'refused' if v else 'ACCEPTED'}" for k, v in ref.items()))
+    c3, _ = ear_delta_cfg(with_ed([{"gain": 3, "delta_db": 6.0, "provenance": pv("a")}, {"gain": 6, "delta_db": 4.0, "provenance": pv("b")}, {"gain": 9, "delta_db": -1.0, "provenance": pv("c")}]))
+    i2 = [ear_delta_at(ok_cfg, g_) for g_ in (5.9, 6, 7.5, 9, 9.1)]; i3 = [ear_delta_at(c3, g_) for g_ in np.linspace(3, 9, 61)]
+    mono3 = all(a >= b - 1e-12 for a, b in zip(i3, i3[1:]))
+    sf, _ = ear_delta_cfg({**base, "clip_character": {"gain_knob": "gain", "clip_calib": dict(base["clip_character"]["clip_calib"], ear_delta_scale={"from": 5})}}); f5 = ear_delta_fn({**base, "clip_character": {"gain_knob": "gain", "clip_calib": dict(base["clip_character"]["clip_calib"], ear_delta_scale={"from": 5})}}, {"gain": 6})[0]
+    sp_ = {"positions": {"0": 0, "5": 0, "8": 0.7, "10": 1}}; fp = ear_delta_fn({**base, "clip_character": {"gain_knob": "gain", "clip_calib": dict(base["clip_character"]["clip_calib"], ear_delta_scale=sp_)}}, {"gain": 6})[0]
+    badsc = [bool(ear_delta_cfg({**base, "clip_character": {"gain_knob": "gain", "clip_calib": dict(base["clip_character"]["clip_calib"], ear_delta_scale=x_)}})[1]) for x_ in ({"from": 10}, {"positions": {"0": 0, "10": 0.9}}, {"positions": {"0": 0, "5": 0.6, "7": 0.4, "10": 1}}, {"by": 2})]
+    chk("(b2) ear_delta_scale: from 5 gives 0 at Clip 5, half at 7.5, all at 10; positions interpolate; bad scales refused",
+        f5 and abs(f5(5)) < 1e-12 and abs(f5(7.5) - 2.0) < 1e-9 and abs(f5(10) - 4.0) < 1e-9 and fp and abs(fp(9) - 4 * 0.85) < 1e-9 and all(badsc),
+        f"from 5 at 5/7.5/10: {[f5(v) for v in (5, 7.5, 10)] if f5 else None}; positions at 9: {fp(9) if fp else None}; refused {badsc}")
+    chk("(b) two points linear (7.5: +1.5), three PCHIP monotone with no overshoot, None outside the range",
+        i2[0] is None and i2[4] is None and abs(i2[2] - 1.5) < 1e-9 and abs(i2[1] - 4) < 1e-9 and abs(i2[3] + 1) < 1e-9 and mono3 and max(i3) <= 6 + 1e-9 and min(i3) >= -1 - 1e-9,
+        f"2 points at 5.9/6/7.5/9/9.1: {i2}; 3 points: {min(i3):+.2f}..{max(i3):+.2f}, monotone {mono3}")
+    hs = {"limit_frac": 1.0, "max_lu": 1.0, "pdl_floor_db": 0.4, "pdl_mean_floor_db": 0.2, "pdl_skip": [], "pdl_rule": "both", "pdl_mean_over": ["dis"], "pdl_positions": ["cab"], "clip_steps": [5, 10]}
+    st = [("di1", None, "dis"), ("di2", None, "dis")]; pos = [("cab", {}, True)]; r0 = {(0, 0): (-20.0, 10.0), (1, 0): (-20.0, 12.0)}; W = {(0, 0): 0.3, (1, 0): 0.3}
+    o = {(si, 0, v): (-20.0, r0[(si, 0)][1] + 4.0 * v / 10) for si in (0, 1) for v in (5, 10)}; ld = lambda a, b: a - b
+    e_ = lambda d: (lambda v: d * v / 10, "[ear delta]")
+    j0 = hold_set_judge(hs, st, pos, o, r0, W, ld); j4 = hold_set_judge(hs, st, pos, o, r0, W, ld, ear=e_(4.0)); j25 = hold_set_judge(hs, st, pos, o, r0, W, ld, ear=e_(2.5))
+    o5 = dict(o); o5[(0, 0, 5)] = (-20.0, r0[(0, 0)][1] + 4.0); j5 = hold_set_judge(hs, st, pos, o5, r0, W, ld, ear=e_(4.0))
+    chk("(c) the hold set: +4 dB at Clip 10 FAILs undeclared, PASSes with the +4 delta, FAILs with +2.5; Clip 5 is judged against half of it",
+        bool(j0) and not j4 and bool(j25) and any("Clip 5" in m_ for m_ in j5) and not any("Clip 10" in m_ for m_ in j5), f"undeclared {len(j0)} failures; +4: {j4 or 'passes'}; +2.5: {j25[:1]}; Clip 5 at the full delta: {j5[:1]}")
+    class EMock:
+        def __init__(s_, ed=None):
+            s_.s = {"knobs": ["gain", "middle", "master", "clip"], "gain_knobs": ["gain"], "level_knobs": ["master"], "base": {"gain": 5, "middle": 5, "master": 5, "clip": 0}, "fixed": {},
+                    "knob_class": {"gain": "gain", "middle": "tone", "master": "level"}, "clip_character": {"knob": "clip", "gain_knob": "gain", "max_lu": 1.0, "symmetric_arg": {"sym": 1}, "exempt_pdl_db": 100.0},
+                    "contexts": [{"name": "crunch", "role": "crunch", "knobs": {"gain": 6}}, {"name": "lead", "role": "lead", "knobs": {"gain": 8}}]}
+            if ed is not None: s_.s["clip_character"]["clip_calib"] = {"ear_delta": ed}
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            k = dict(s_.s["base"], **kn); x = np.asarray(x, float); G = 10 ** ((float(k["gain"]) - 5) / 10) * 4; c = float(k["clip"]) / 10
+            eps = 0.0 if kn.get("sym") else 0.03; ys = np.tanh(G * x); y = (ys + c * eps * (ys ** 2 - np.mean(ys ** 2)))
+            if float(k["gain"]) == 6 and c > 0:   # (Clip adds odd distortion at Gain 6 only, orthogonal to the signal so loudness holds: its pdl rises there,
+                d3 = ys ** 3; d3 = d3 - ys * np.sum(d3 * ys) / max(np.sum(ys * ys), 1e-30); y = y - 0.6 * c * d3   # as the ear wants on Hanwell's B1)
+            y = y / max(G, 1) * (10 ** (float(k["master"]) / 20 - 0.25))
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    t_ = np.arange(int(1.5 * SR)) / SR
+    def gnote(f): x = sum(np.sin(2 * np.pi * f * h * t_) / h ** 1.5 for h in range(1, 12)) * np.exp(-1.2 * t_) * np.minimum(1, t_ / 0.003); return 0.3 * x / np.abs(x).max()
+    hn = globals()["clip_held_notes"]; globals()["clip_held_notes"] = lambda cc: [("held low note (test)", gnote(82.41), 82.41), ("held mid note (test)", gnote(139.0), 139.0)]
+    def wide(m, mod=None):
+        R_ = _QuietReport(); f_ = (mod or sys.modules[__name__]).t_clip_wide
+        with contextlib.redirect_stdout(io.StringIO()): f_(m, R_, Pool(), False, guitar_di(seed=2))
+        return R_.rows
+    try:
+        r_u = wide(EMock()); cr = [r for r in r_u if r["case"].startswith("crunch") and "(reported)" not in r["case"]]
+        mds = [float(m_.group(1)) for r in cr for m_ in [re.search(r"apparent distortion ([+-][0-9.]+) dB at Clip 10 on average", r["detail"])] if m_]
+        md = float(np.mean(mds)) if mds else float("nan")
+        r_d = wide(EMock([{"gain": 6, "delta_db": round(md, 2), "provenance": pv("mock")}])); r_o = wide(EMock([{"gain": 6, "delta_db": round(md, 2) + 1.5, "provenance": pv("mock")}]))
+        crd = [r for r in r_d if r["case"].startswith("crunch") and "(reported)" not in r["case"]]; ld_ = [r for r in r_d if r["case"].startswith("lead") and "(reported)" not in r["case"]]
+        cro = [r for r in r_o if r["case"].startswith("crunch") and "(reported)" not in r["case"]]
+        chk("(d) clip_wide: Clip harder at Gain 6 FAILs undeclared, PASSes with its measured delta (tagged), FAILs 1.5 dB off; Gain 8 untagged",
+            bool(cr) and all(r["status"] == "FAIL" for r in cr) and np.isfinite(md) and bool(crd) and all(r["status"] != "FAIL" and r["detail"].startswith("[ear delta") for r in crd)
+            and all(r["status"] == "FAIL" for r in cro) and ld_ and not any("[ear delta" in r["detail"] for r in ld_),
+            f"undeclared: {len(cr)} crunch rows {[r['status'] for r in cr]}, mean pdl {md:+.2f} dB; declared {md:+.2f}: {[r['status'] for r in crd]} {crd[0]['detail'][:110] if crd else ''}; +1.5 off: {[r['status'] for r in cro]}; lead: {[r['status'] for r in ld_]}")
+        def charc(ed):   # (f) clip_character's own pdl window at the Gain 6 context
+            m = EMock(ed); m.s["clip_character"]["contexts"] = [{"name": "gain 6", "knobs": {"gain": 6}}]; R_ = _QuietReport()
+            with contextlib.redirect_stdout(io.StringIO()): t_clip_character(m, R_, Pool(), True, guitar_di(seed=2))
+            return [r for r in R_.rows if r["case"] == "gain 6"]
+        cu = charc(None); cd_ = charc([{"gain": 6, "delta_db": round(md, 2), "provenance": pv("mock")}]); co = charc([{"gain": 6, "delta_db": round(md, 2) + 2.5, "provenance": pv("mock")}])
+        pdlbad = lambda rows: any("apparent distortion moves" in r["detail"] for r in rows)
+        chk("(f) clip_character's pdl window: FAILs undeclared, holds with the delta (tagged), FAILs 2.5 dB off (its window is one gain unit, at least 1 dB)",
+            pdlbad(cu) and cd_ and not pdlbad(cd_) and cd_[0]["detail"].startswith("[ear delta") and pdlbad(co),
+            f"undeclared: {[r['detail'][:90] for r in cu]}; declared: {[r['status'] + ' ' + r['detail'][:120] for r in cd_]}; +2.5 off: {pdlbad(co)}")
+        old_suite = old_suite or os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "suite_versions", "amp_sanity_1c8c8767.py")
+        if not os.path.exists(old_suite): chk("(e) bit-identical without the field", False, f"[not covered] the previous suite {old_suite} is not here")
+        else:
+            sp = importlib.util.spec_from_file_location("_ear_old", old_suite); OM = importlib.util.module_from_spec(sp); sp.loader.exec_module(OM)
+            hn2 = OM.clip_held_notes; OM.clip_held_notes = globals()["clip_held_notes"]
+            try: ro = wide(EMock(), OM)
+            finally: OM.clip_held_notes = hn2
+            rng = np.random.default_rng(4); same = 0
+            for _ in range(50):
+                oo = {(si, 0, v): (float(rng.normal(-20, 1)), float(rng.normal(r0[(si, 0)][1], 1))) for si in (0, 1) for v in (5, 10)}
+                same += hold_set_judge(hs, st, pos, oo, r0, W, ld) == OM.hold_set_judge(hs, st, pos, oo, r0, W, ld)
+            chk("(e) without the field: clip_wide's rows and 50 hold-set verdicts bit-identical to the previous suite", ro == r_u and same == 50, f"clip_wide rows identical {ro == r_u} ({len(r_u)}), hold set {same}/50")
+    finally: globals()["clip_held_notes"] = hn
+    n = sum(1 for r in res if not r)
+    if verbose: print(f"ear_delta self-test: {len(res) - n} of {len(res)} pass")
+    return n
 
 def clip_wide_soft_selftest(verbose=True):
     """(2026-12-03, the lead's rule change) clip_wide's soft pick (the first DI 12 dB down) is judged on loudness only, cab on and off:
@@ -4276,6 +4496,85 @@ def clip_decl_selftest(verbose=True):
     chk("declared under clip_character, or under clip_ceiling, or no Clip knob: no row (even under --strict)", not d1 and not d2 and not d3, f"{len(d1)} {len(d2)} {len(d3)}")
     return fails
 
+def clip_plain_selftest(verbose=True, old_suite=None):
+    """(2026-12-11, the lead) clip_mode plain on mock specs: (a) plain, Clip in quarter_knobs: the declaration PASSes with the note, no
+    [not covered] row, even under --strict, and t_clip_character renders nothing; (b) plain without the Clip in quarter_knobs (listed
+    without it, or no list): FAIL; (c) character (the default) without clip_margin and a hold set: WARN, FAIL under --strict; (d) plain
+    with clip_margin / a hold set / clip_ceiling declared: FAIL; (e) an unknown clip_mode: FAIL, and the character gap still WARNs;
+    (f) a plain Clip is an ordinary knob: knob_class is its declared class, t_range_cc keeps its range_knobs entry, touch_clip_rows
+    adds no Clip-0 companions; (g) clip_wide: a note, nothing rendered; (h) jubilee at the top level: a plain Clip with its own
+    contexts is read; both places refused; clip_character.jubilee still read; a Clip knob with neither is not covered; (i) against
+    the previous suite (a017216e, lf_convergence's state; via provenance_module, the release that introduces this): the same TESTS,
+    and only the functions this touches changed. Returns the failures."""
+    import io, contextlib, inspect, importlib.util
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class M:
+        def __init__(s_, spec): s_.s = spec
+        def render(s_, *a, **k): raise AssertionError("rendered")
+    def rows(spec, strict=False, fn=None):
+        old = STRICT["on"]; STRICT["on"] = strict; R_ = _QuietReport()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()): (fn or (lambda sp, r: t_clip_character(M(sp), r, None, True, None)))(spec, R_)
+        except Exception as e_: R_.rows.append({"case": "exception", "status": "FAIL", "detail": f"{type(e_).__name__}: {e_}"})   # (a crash is a failed case)
+        finally: STRICT["on"] = old
+        return R_.rows
+    st = lambda rs: [(r["case"], r["status"]) for r in rs]
+    P = {"knobs": ["volume", "clip"], "base": {"clip": 0}, "quarter_knobs": ["volume", "clip"], "clip_mode": "plain"}
+    a, af = rows(P), rows(P, True)
+    chk("(a) plain, Clip in quarter_knobs: one PASS row with the note, nothing [not covered], also under --strict; nothing rendered",
+        st(a) == [("clip_mode plain", "PASS")] and st(af) == st(a) and PLAIN_NOTE in a[0]["detail"], f"{st(a)} / {st(af)}: {a[0]['detail'][:150] if a else '-'}")
+    b1 = rows(dict(P, quarter_knobs=["volume"])); b2 = rows({k: v for k, v in P.items() if k != "quarter_knobs"})
+    chk("(b) plain without the Clip in quarter_knobs (listed without it; no list): FAIL", st(b1) == [("clip_mode plain", "FAIL")] and st(b2) == [("clip_mode plain", "FAIL")]
+        and "quarter_knobs" in b1[0]["detail"], f"{st(b1)} / {st(b2)}: {b1[0]['detail'][:140] if b1 else '-'}")
+    C = {"knobs": ["volume", "clip"], "base": {"clip": 0}, "quarter_knobs": ["volume", "clip"]}
+    c, cf = rows(C), rows(C, True)
+    chk("(c) character (the default) without clip_margin and a hold set: WARN, FAIL under --strict", st(c) == [("clip_margin + hold set", "WARN")] and st(cf) == [("clip_margin + hold set", "FAIL")], f"{st(c)} / {st(cf)}")
+    d = [rows(dict(P, **x)) for x in ({"clip_margin": 0.85}, {"hold_set": {"stimuli": ["held_chord"]}}, {"clip_ceiling": {"arg": "clip_cap={c}", "c": 2.0}},
+                                      {"clip_character": {"knob": "clip", "clip_margin": 0.85}})]
+    chk("(d) plain with clip_margin, a hold set or clip_ceiling declared (top level or under clip_character): FAIL, named", all(st(r) == [("clip_mode plain", "FAIL")] for r in d)
+        and "clip_margin" in d[0][0]["detail"] and "hold set" in d[1][0]["detail"] and "clip_ceiling" in d[2][0]["detail"] and "clip_margin" in d[3][0]["detail"], " | ".join(str(st(r)) for r in d))
+    e = rows(dict(C, clip_mode="passive"))
+    chk("(e) an unknown clip_mode: FAIL, and judged as character (the gap WARNs)", st(e) == [("clip_mode", "FAIL"), ("clip_margin + hold set", "WARN")], str(st(e)))
+    PC = dict(P, clip_character={"knob": "clip", "contexts": [{"name": "c", "knobs": {"volume": 6}}]}, knob_class={"volume": "gain", "clip": "gain"}, range_knobs={"clip": {"lo": 0}})
+    CC = dict(PC, clip_mode="character")
+    cap = {}; tr = tc = (None, None, {"?": 0}); rk_p = rk_c = None
+    def fake_rl(a_, R_, *k): cap["rk"] = sorted(a_.s.get("range_knobs", {}))
+    g_rl = globals()["t_range_limits"]; globals()["t_range_limits"] = fake_rl
+    try:
+        tr, tc = touch_clip_rows(M(PC), [("r", {"clip": 5})]), touch_clip_rows(M(CC), [("r", {"clip": 5})])
+        R_ = _QuietReport(); t_range_cc(M(PC), R_, None, True, None); rk_p = cap.get("rk"); cap.clear(); t_range_cc(M(CC), R_, None, True, None); rk_c = cap.get("rk")
+    except Exception as e_: rk_p = f"{type(e_).__name__}: {e_}"
+    finally: globals()["t_range_limits"] = g_rl
+    chk("(f) a plain Clip is an ordinary knob: its declared knob_class, its range_knobs entry kept, no touch Clip-0 companion (a character Clip: class clip, entry dropped, companion added)",
+        knob_class(M(PC), "clip") == "gain" and knob_class(M(CC), "clip") == "clip" and rk_p == ["clip"] and rk_c == [] and not tr[2] and bool(tc[2]),
+        f"class {knob_class(M(PC), 'clip')}/{knob_class(M(CC), 'clip')}, range {rk_p}/{rk_c}, companions {len(tr[2])}/{len(tc[2])}")
+    g = rows(PC, fn=lambda sp, r: t_clip_wide(M(sp), r, None, True, None))
+    chk("(g) clip_wide for a plain Clip: the note, nothing rendered", st(g) == [("clip_mode plain", "PASS")] and PLAIN_NOTE in g[0]["detail"], str(st(g)))
+    J = {"input_v_per_fs": 1.6, "_input_v_per_fs_note": "mock", "contexts": [{"name": "crunch", "knobs": {"volume": 6}}]}
+    h1 = jubilee_cfg(dict(P, jubilee=J)); h2 = jubilee_cfg(dict(PC, jubilee=J, clip_character=dict(PC["clip_character"], jubilee={"input_v_per_fs": 1.6, "_input_v_per_fs_note": "m"})))
+    h3 = jubilee_cfg(dict(CC, clip_character=dict(CC["clip_character"], jubilee={"input_v_per_fs": 1.6, "_input_v_per_fs_note": "m"}))); h4 = jubilee_cfg(P)
+    h5 = jubilee_cfg(dict(P, jubilee={k: v for k, v in J.items() if k != "contexts"})); h6 = jubilee_cfg({"knobs": ["volume"], "base": {}})
+    jr = rows(P, fn=lambda sp, r: t_jubilee_ceiling(M(sp), r, None, True))
+    chk("(h) jubilee at the top level: a plain Clip with its own contexts read; both places refused; clip_character.jubilee still read (its contexts); a Clip knob with neither: not covered (WARN row); no contexts: refused; no Clip knob: nothing",
+        h1[0] and h1[0]["knob"] == "clip" and h1[0]["contexts"] == J["contexts"] and h2[1] and h3[0] and h3[0]["contexts"] == CC["clip_character"]["contexts"]
+        and h4 == (None, [], True) and h5[1] and h6 == (None, [], False) and st(jr) == [("declaration", "WARN")],
+        f"{bool(h1[0])} {h2[1][:1]} {bool(h3[0])} {h4} {h5[1][:1]} {h6} {st(jr)}")
+    old_suite = old_suite or os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "suite_versions", "amp_sanity_a017216e.py")
+    try:
+        sp = importlib.util.spec_from_file_location("_plain_old", old_suite); om = importlib.util.module_from_spec(sp); sp.loader.exec_module(om)
+        me, ml = provenance_module("def clip_plain_selftest(", "_plain_prov"); fn = lambda m_: {k: v for k, v in vars(m_).items() if inspect.isfunction(v) and v.__module__ == m_.__name__}
+        fo, fm = fn(om), fn(me); diff = sorted(n for n in fo if n in fm and inspect.getsource(fo[n]) != inspect.getsource(fm[n])); new = sorted(set(fm) - set(fo))
+        exp = {"clip_decl_gap", "clip_decl_check", "touch_clip_rows", "t_presets", "t_switch_dead", "quarter_half_max_cfg", "knob_class", "t_quarters", "t_clip_character",
+               "t_range_cc", "t_clip_wide", "jubilee_cfg", "t_jubilee_ceiling", "main"}
+        chk("(i) against the previous suite (a017216e): the same TESTS; changed only the functions this touches; new only its helpers and this self-test",
+            set(om.TESTS) == set(me.TESTS) and set(diff) <= exp and set(new) <= {"clip_mode", "clip_cc_char", "clip_plain_rows", "clip_plain_selftest"} and set(fo) <= set(fm), f"{ml}: changed {diff}; new {new}")
+    except Exception as e_: chk("(i) against the previous suite", False, f"the previous suite can't be loaded: {type(e_).__name__}: {e_}")
+    if verbose: print(f"clip_plain self-test: {9 - fails} of 9 pass")
+    return fails
+
 def rates_quiet_selftest(verbose=True):
     """(2026-12-06, the lead's ruling) rates_all counts a band's rate difference only where the louder render puts it over the
     threshold in quiet (Terhardt, full scale = 96 dB SPL): a linear mock whose 8 kHz render lifts the 99 Hz third octave 2 dB
@@ -4444,7 +4743,8 @@ def pump_netlist_selftest(verbose=True, old_suite=None):
 def stale_selftest(verbose=True):
     """(2026-12-02) the content guard: a matching stamp PASSes; a source edited after the build FAILs (with its mtime set back
     earlier than the CLI's, which an mtime check would pass); a missing stamp FAILs; a missing CLI FAILs; a spec without
-    engine_sources FAILs. Returns the number of failures."""
+    engine_sources FAILs; (2026-12-10) a "~/..." spice_null.engine.cli is expanded (the stamped CLI PASSes, a missing one names
+    the expanded path). Returns the number of failures."""
     import tempfile, contextlib, io
     fails = 0
     def chk(name, ok, detail):
@@ -4464,6 +4764,18 @@ def stale_selftest(verbose=True):
     A_.cli = cli; ok_ = stale_binaries(A_())
     open(src, "w").write("gain = 2;"); os.utime(src, (1000, 1000)); edited = stale_binaries(A_())
     open(src, "w").write("gain = 1;"); os.remove(cli + ".stamp"); nostamp = stale_binaries(A_())
+    # (2026-12-10) a "~/..." spice_null.engine.cli: the stamped CLI under HOME, not "missing"
+    oh = os.environ.get("HOME"); os.environ["HOME"] = d; A_.s = dict(spec, spice_null={"engine": {"cli": "~/amp_cli"}})
+    try:
+        os.utime(src, (1000, 1000))
+        with contextlib.redirect_stdout(io.StringIO()): write_stamps(spec, [cli])
+        tilde = stale_binaries(A_()); tilde_gone = stale_binaries(type("B_", (), {"s": dict(spec, spice_null={"engine": {"cli": "~/gone"}}), "cli": cli, "cli32": None})())
+    finally:
+        if oh is None: os.environ.pop("HOME", None)
+        else: os.environ["HOME"] = oh
+    chk("a ~ path in spice_null.engine.cli is expanded", tilde == [] and bool(tilde_gone) and tilde_gone[0][1] == "missing" and tilde_gone[0][0] == os.path.join(d, "gone"),
+        f"~/amp_cli (stamped): {tilde or 'PASS'}; ~/gone: {tilde_gone}")
+    A_.s = spec
     A_.cli = os.path.join(d, "gone"); gone = stale_binaries(A_()); A_.s = {}; none = stale_binaries(A_())
     chk("the content guard", ok_ == [] and bool(edited) and "other sources" in edited[0][1] and bool(nostamp) and "stamp" in nostamp[0][1] and bool(gone) and bool(none) and none[0][0] == "engine_sources",
         f"matching: {ok_ or 'PASS'}; edited after the build (older mtime): {edited[0][1][:70] if edited else 'PASS?'}; no stamp: {nostamp[0][1][:40] if nostamp else 'PASS?'}; missing CLI: {gone[0][1] if gone else 'PASS?'}; no engine_sources: {none[0][0] if none else 'PASS?'}")
@@ -4896,7 +5208,7 @@ def t_quarters(amp, R, pool, quick, di):
     # (2026-11-28, approved by the coordinator for the Hanwell builder) the clip_character knob is skipped in any context that
     # clip_character classes as clean (2026-12-03: weight 0, Clip 0's playing distortion at or under clean_hd_max_db), as range_cc skips its range:
     # Clay's character-Clip spec accepts that Clip is subtle at clean settings (little distortion to convert)
-    cc = amp.s.get("clip_character"); cck = cc.get("knob", "clip") if cc else None; clean = {}
+    cc = clip_cc_char(amp.s); cck = cc.get("knob", "clip") if cc else None; clean = {}   # (2026-12-11) a plain Clip: judged as any quarter knob
     if cck in ks:
         PM = _perceptual(); alin = 10 ** (cc.get("linear_db", -40.0) / 20)
         def w0(ci):   # (2026-12-03, ruled) clip_character's clean weight: Clip 0's playing distortion (real DIs; CI the synthetic)
@@ -5481,13 +5793,18 @@ def clip_preamp_kn(cc, kn):
 def t_clip_character(amp, R, pool, quick, di):
     """(2026-11-28, Clay's Clip spec) at each clip_character context, Clip 0 -> 10: loudness within max_lu, apparent
     (perceived) distortion within a window of one unit of the gain knob there, and, unless the context is clean, an audible
-    change (both halves of the travel) that is a change of texture. See the block comment above for the fields."""
+    change (both halves of the travel) that is a change of texture. See the block comment above for the fields. (2026-12-11) A plain
+    Clip (clip_mode plain): its declaration rows and PLAIN_NOTE only"""
+    if clip_mode(amp.s) == "plain": clip_decl_check(amp.s, "clip_character", R); return
     cc = amp.s.get("clip_character")
     if not cc:
         clip_decl_check(amp.s, "clip_character", R)   # (2026-12-07) a knob named clip without clip_character: the declaration gap still shows
         return
     PM = _perceptual(); PM._calibrate(); PM._calibrate_rough()
     print("clip_character: Clip holds the apparent distortion and the loudness while the texture moves from soft to LED clipping")
+    _ecfg, _eerr = ear_delta_cfg(amp.s)   # (2026-12-09) the ear-calibrated delta: a refused declaration FAILs here, the generic hold applies
+    if _eerr: R.check("clip_character", "clip_calib.ear_delta", False, "; ".join(_eerr) + ": refused, the generic pdl hold (against Clip 0) applies")
+    elif _ecfg: R.check("clip_character", "clip_calib.ear_delta", True, f"declared at {cc.get('gain_knob') or amp.s['gain_knobs'][0]} " + ", ".join(f"{g_:g} {d_:+.2f} dB" for g_, d_ in zip(_ecfg["g"], _ecfg["d"])) + "; provenance: " + "; ".join(_ecfg["prov"]))
     knob = cc.get("knob", "clip"); steps = cc.get("steps", [0, 2.5, 5, 7.5, 10]); lvl = cc.get("level", 0.25)
     if 5 not in steps: steps = sorted(set(steps) | {5})
     alin = 10 ** (cc.get("linear_db", -40.0) / 20); clip = di[:int(9 * SR)]; ch = held_chord()
@@ -5597,7 +5914,9 @@ def t_clip_character(amp, R, pool, quick, di):
         nm, ck, g = ctxs[ci]; r = M["r"]; r0 = r[0]
         lo, hi = gain_pair(ck, g); unit = abs(res[("g", ci, 1)] - res[("g", ci, 0)]) / (hi - lo)
         win = max(cc.get("window_units", 1.0) * unit, cc.get("pdl_floor_db", 1.0))
-        dp = [x["pdl"] - r0["pdl"] for x in r]; wd = max(dp, key=abs)
+        dp = [x["pdl"] - r0["pdl"] for x in r]; ear_ = ear_delta_fn(amp.s, ck)   # (2026-12-09) the ear-calibrated delta, if declared here
+        if ear_[0]: dp = [x["pdl"] - r0["pdl"] - ear_[0](v_) for x, v_ in zip(r, steps)]
+        wd = max(dp, key=abs)
         dl = [PM.loud_delta((x["lufs"], x["level"]), (r0["lufs"], r0["level"])) for x in r]; wl = max(dl, key=abs)
         dlr = [PM.loud_delta(x, M["d"][0]) for x in M["d"]] if M["d"] is not None else None
         if dlr is not None and abs(max(dlr, key=abs)) > abs(wl): wl = max(dlr, key=abs)
@@ -5619,12 +5938,14 @@ def t_clip_character(amp, R, pool, quick, di):
         elif abs(wl) > cc.get("max_lu", 1.0): bad.append(f"loudness moves {wl:+.1f} LU (max {cc.get('max_lu', 1.0)})")
         ptxt = ""
         if pdis:
-            per_ = [[M["P"][k_][i_] - M["P"][k_][0] for i_ in range(len(steps))] for k_ in range(len(pdis))]
+            per_ = [[M["P"][k_][i_] - M["P"][k_][0] - (ear_[0](steps[i_]) if ear_[0] else 0.0) for i_ in range(len(steps))] for k_ in range(len(pdis))] if ear_[0] else \
+                   [[M["P"][k_][i_] - M["P"][k_][0] for i_ in range(len(steps))] for k_ in range(len(pdis))]
             mp = [float(np.mean([p_[i_] for p_ in per_])) for i_ in range(len(steps))]; wr = max(mp, key=abs)
-            if abs(wr) > win: bad.append(f"apparent distortion moves {wr:+.1f} dB pdl on the real DIs (mean), more than one {g} unit here ({win:.1f} dB)")
+            if abs(wr) > win: bad.append(f"apparent distortion moves {wr:+.1f} dB pdl on the real DIs (mean{', re the ear delta' if ear_[0] else ''}), more than one {g} unit here ({win:.1f} dB)")
             if abs(wd) > win and emit: R.check("clip_character", f"{nm}: synthetic-DI pdl (diagnostic)", False, f"apparent distortion moves {wd:+.1f} dB pdl on the synthetic DI (window {win:.1f} dB) [diagnostic: pdl_window real]", warn_only=True)
-            ptxt = f"pdl on {len(pdis)} real DIs (pdl_window real; mean) {' / '.join(f'{x:+.1f}' for x in mp)} dB; "
-        elif abs(wd) > win and not (cc.get("pdl_window") == "real" and CI["on"]): bad.append(f"apparent distortion moves {wd:+.1f} dB pdl, more than one {g} unit here ({win:.1f} dB)")
+            ptxt = f"pdl on {len(pdis)} real DIs (pdl_window real; mean{', re the ear delta' if ear_[0] else ''}) {' / '.join(f'{x:+.1f}' for x in mp)} dB; "
+        elif abs(wd) > win and not (cc.get("pdl_window") == "real" and CI["on"]): bad.append(f"apparent distortion moves {wd:+.1f} dB pdl{' re the ear delta' if ear_[0] else ''}, more than one {g} unit here ({win:.1f} dB)")
+        if ear_[0]: ptxt = ear_[1] + " " + ptxt
         return bad, ltxt, ptxt, dl, dlr, win, unit, lo, hi
     def aud_fail(M, wgt):   # the audibility rules as (key, message) pairs, at one cap
         aud_w = 1 - wgt * (1 - aud); r0_, rm_, r10_ = M["r"][0], M["r"][i5], M["r"][-1]; a05, a510, a010 = M["R"]; out = []
@@ -5677,7 +5998,7 @@ def t_clip_character(amp, R, pool, quick, di):
                     else: inert.append(m_)
         else: bad += [m_ for _, m_ in af]
         fmt = {"spread": "{:+.1f} dB", "crest": "{:+.2f} dB", "rough": "{:+.0%}", "attack": "{:+.1f} dB", "sharp": "{:+.0%}"}
-        detail = (f"pdl {' / '.join('%.1f' % x['pdl'] for x in r)} dB at {knob} {'/'.join(f'{v:g}' for v in steps)} (window +/-{win:.1f}: one {g} unit "
+        detail = (ptxt.split("] ")[0] + "] " if ptxt.startswith("[ear delta") else "") + (f"pdl {' / '.join('%.1f' % x['pdl'] for x in r)} dB at {knob} {'/'.join(f'{v:g}' for v in steps)} (window +/-{win:.1f}: one {g} unit "
                   f"{lo:g}->{hi:g} moves {unit:.1f}); LUFS {' / '.join(f'{x:+.1f}' for x in dl)}; "
                   + (f"LUFS on the puzzle DI {' / '.join(f'{x:+.1f}' for x in dlr)}; " if dlr is not None else "real-DI loudness not measured (no clip_character.real_di file); ") + ltxt + ptxt
                   + f"Clip 0 {'playing distortion' if csrc != 'pdl (legacy)' else 'preamp pdl'} {chd:.1f} dB ({csrc}) -> texture-rule weight {wgt:.2f}" + (" (clean: exempt); " if exempt else "; ")
@@ -5693,8 +6014,9 @@ def t_clip_character(amp, R, pool, quick, di):
         else: R.check("clip_character", nm, True, detail)
 
 def t_range_cc(amp, R, pool, quick, di):
-    """the range check without the clip_character knob (its old saturation-range and gain-tracking rules are replaced)"""
-    cc = amp.s.get("clip_character")
+    """the range check without the clip_character knob (its old saturation-range and gain-tracking rules are replaced; 2026-12-11: a
+    character Clip only, a plain Clip keeps its range_knobs entry)"""
+    cc = clip_cc_char(amp.s)
     if cc and cc.get("knob", "clip") in amp.s.get("range_knobs", {}):
         import copy
         a2 = copy.copy(amp); a2.s = dict(amp.s, range_knobs={k: v for k, v in amp.s["range_knobs"].items() if k != cc.get("knob", "clip")})
@@ -6797,6 +7119,92 @@ def jump_stimuli(sr, which=None):
     out = [(nm, np.concatenate([0.25 * x / np.abs(x).max(), np.zeros(int(1.5 * sr))])) for nm, x in out]
     return [o for o in out if which is None or o[0] in which]
 
+# ---------------------------------------------------------------- knob_jumps netlist reference (2026-12-09)
+# (2026-12-09, the lead's ruling, from Hanwell's Feedback 10 -> 0 at clean M9.5 on the low E2: +11 dB over the masked threshold, the
+# circuit's own transient: a 22 dB level jump while the supply settles makes the LM3886 graze its rail clamp; ngspice bursts the same
+# with the input 0.6 % hotter) knob_jumps.netlist_ref: {"provenance": {"netlist_commit", "script"}, "tol_db" (0, 3] (default 2),
+# "tol_ms" (0, 5] (default 3), "jumps": {"<knob> <from> -> <to> / <context> / <stimulus>": {"<input offset dB>": {"nmr_db": x or
+# null, "t_s": s, "level_db": information}}}}. A declared jump is judged only on the netlist: at every declared offset (the stimulus
+# scaled by 10^(dB/20); "0" and at least one offset either side required) its burst (kj_burst: the frame with the largest click_nmr
+# among the HF-click frames over the steady bound) matches the netlist's within tol_db (nmr) and tol_ms (time); a null offset must be
+# burst-free in the engine too (nmr <= tol_db). tol_db: matching within 2-3 dB at three offsets shows the engine tracks the circuit across
+# the knife edge (the burst's audibility moves steeply with input); tol_ms: the graze rides the E2 peaks ~12 ms apart, a burst on another
+# cycle (6+ ms) is other dynamics. Undeclared jumps: the generic rules; without the field rows are bit-identical
+KJ_TOL_DB = (2.0, 3.0); KJ_TOL_MS = (3.0, 5.0)   # (default, cap)
+KJ_FIELDS = ("provenance", "tol_db", "tol_ms", "jumps")
+KJ_OFF_FIELDS = ("nmr_db", "t_s", "level_db", "input_factor", "over_steady_db", "verdict", "top")   # (the last four are read only as diagnostics; input_factor is checked against the dB key)
+
+def kj_netlist_cfg(spec, ends=None, ctx_names=None, stim_names=None):
+    """(2026-12-09) (cfg or None, errors, not-covered texts): cfg {"tol_db", "tol_ms", "prov", "jumps": {key: {offset dB: value or None}}};
+    a refused declaration (errors) leaves every jump generic; a jump without "0" or an offset either side is [not covered] and generic"""
+    kj = spec.get("knob_jumps") or {}; nr = kj.get("netlist_ref") if isinstance(kj, dict) else None
+    if nr is None: return None, [], []
+    E = []; NC = []; AN = []
+    if not isinstance(nr, dict): return None, ["knob_jumps.netlist_ref must be an object"], []
+    xf = sorted(set(nr) - set(KJ_FIELDS))
+    if xf: E.append(f"knob_jumps.netlist_ref has fields the suite doesn't read: {xf} (it reads {', '.join(KJ_FIELDS)})")
+    pv = nr.get("provenance")
+    if not (isinstance(pv, dict) and all(isinstance(pv.get(f), str) and pv.get(f).strip() for f in ("netlist_commit", "script"))): E.append("provenance needs netlist_commit and script")
+    def tol(f, dc):
+        v = nr.get(f, dc[0])
+        try: v = float(v)
+        except (TypeError, ValueError): v = float("nan")
+        if not (np.isfinite(v) and 0 < v <= dc[1]): E.append(f"{f} {nr.get(f)!r} must be over 0 and at most {dc[1]:g}")
+        return v
+    tdb, tms = tol("tol_db", KJ_TOL_DB), tol("tol_ms", KJ_TOL_MS)
+    jumps = nr.get("jumps"); out = {}
+    if not (isinstance(jumps, dict) and jumps): E.append("jumps must be a non-empty object"); jumps = {}
+    for key, offs in jumps.items():
+        parts = [q.strip() for q in str(key).split(" / ")]
+        mv = parts[0].split() if parts else []
+        if len(parts) != 3 or len(mv) != 4 or mv[2] != "->": E.append(f"jump {key!r}: not '<knob> <from> -> <to> / <context> / <stimulus>'"); continue
+        try: a_, b_ = float(mv[1]), float(mv[3])
+        except ValueError: E.append(f"jump {key!r}: from/to are not numbers"); continue
+        if ends is not None and (mv[0] not in ends or {a_, b_} != {float(ends[mv[0]][0]), float(ends[mv[0]][1])}): E.append(f"jump {key!r}: {mv[0]} is not a jumped knob or {a_:g}/{b_:g} are not its ends"); continue
+        if ctx_names is not None and parts[1] not in ctx_names: E.append(f"jump {key!r}: unknown context {parts[1]!r}"); continue
+        if stim_names is not None and parts[2] not in stim_names: E.append(f"jump {key!r}: unknown stimulus {parts[2]!r}"); continue
+        if not (isinstance(offs, dict) and offs): E.append(f"jump {key!r}: needs {{input offset dB: {{nmr_db, t_s}}}}"); continue
+        o2 = {}
+        for ok_, v in offs.items():
+            try: od = float(ok_)
+            except ValueError: E.append(f"jump {key!r}: offset {ok_!r} is not a number (dB)"); continue
+            if not (isinstance(v, dict) and "nmr_db" in v): E.append(f"jump {key!r} @ {ok_}: needs nmr_db (a number, or null for no audible burst)"); continue
+            xo_ = sorted(set(v) - set(KJ_OFF_FIELDS))
+            if xo_: E.append(f"jump {key!r} @ {ok_}: fields the suite doesn't read: {xo_} (it reads {', '.join(KJ_OFF_FIELDS)})"); continue
+            if "input_factor" in v:   # (offsets are keyed in dB; a factor key such as "0.99" or "1" would be read as dB)
+                try: fx_ = float(v["input_factor"])
+                except (TypeError, ValueError): fx_ = float("nan")
+                if not (np.isfinite(fx_) and fx_ > 0 and abs(10 ** (od / 20) / fx_ - 1) <= 5e-4):
+                    E.append(f"jump {key!r} @ {ok_}: input_factor {v['input_factor']!r} is not 10^({od:g}/20) = {10 ** (od / 20):.5f} (offset keys are input dB, not factors)"); continue
+            if v["nmr_db"] is None: o2[od] = None; continue
+            try: n_, t_ = float(v["nmr_db"]), float(v.get("t_s"))
+            except (TypeError, ValueError): E.append(f"jump {key!r} @ {ok_}: nmr_db and t_s must be numbers"); continue
+            if not (np.isfinite(n_) and np.isfinite(t_)): E.append(f"jump {key!r} @ {ok_}: not finite"); continue
+            o2[od] = (n_, t_) if n_ > 0 else None   # (a frame under its masked threshold is no audible burst, as kj_burst reads the engine)
+        if 0.0 not in o2 or not any(o_ < 0 for o_ in o2) or not any(o_ > 0 for o_ in o2):
+            NC.append(f"{key}: needs the nominal offset \"0\" and at least one offset either side (has {', '.join(f'{o_:+g}' for o_ in sorted(o2))}): judged by the generic rules"); continue
+        if all(v_ is None for v_ in o2.values()):   # (the circuit has no audible burst here: the generic rules, which allow none, are the stricter test)
+            AN.append(f"{key}: the netlist has no audible burst at any offset ({', '.join(f'{o_:+g}' for o_ in sorted(o2))} dB), so the jump is judged by the generic rules"); continue
+        out[(mv[0], a_, b_, parts[1], parts[2])] = o2
+    seen = {}
+    for (k_, a_, b_, cn, sn), o2 in out.items():   # (no reuse: one jump's values copied to another context)
+        sig = (k_, a_, b_, sn, json.dumps(sorted((o_, v) for o_, v in o2.items()), default=str))
+        if sig in seen and seen[sig] != cn: E.append(f"{k_} {a_:g} -> {b_:g} / {sn}: identical netlist values at {seen[sig]!r} and {cn!r} (each context needs its own run)")
+        seen[sig] = cn
+    if E: return None, E, NC
+    return {"tol_db": tdb, "tol_ms": tms, "prov": f"netlist {pv['netlist_commit']}, {pv['script']}", "jumps": out, "all_null": AN}, [], NC
+
+def kj_burst(y, sr, steady):
+    """(2026-12-09) a jump render's burst, as knob_jumps reads it: among walk_hf_clicks' frames (no floor) over the steady bound by
+    more than walk_hf_steady_margin_db, the one with the largest click_nmr; (nmr dB, time s, dB re the note), or None (none audible)"""
+    mg = LIMITS["walk_hf_steady_margin_db"]; best = None
+    for c in walk_hf_clicks(y, sr, floor=-300.0):
+        bd, _ = steady(c[0], "default")
+        if c[3] - bd <= mg: continue
+        nmr, _ = click_nmr(y, sr, c[0])
+        if nmr > 0 and (best is None or nmr > best[0]): best = (float(nmr), float(c[0]), float(c[2]))
+    return best
+
 def t_knob_jumps(amp, R, pool, quick):
     """(2026-12-03, the lead, from the UH-20's independent review: tone-knob jumps at clean clicked at -34, -46.6 and -50.6 dB
     re the note, Presence, Bass and Middle, and the random clicks and walks never hit them) every knob and switch jumps across
@@ -6813,8 +7221,31 @@ def t_knob_jumps(amp, R, pool, quick):
     def ends(k): return (sw[k][0], sw[k][-1]) if k in sw else tuple(amp.s.get("knob_ranges", {}).get(k, [0, 10]))
     print(f"knob_jumps: {len(ks)} knobs and switches jumped end to end, both ways, in {len(cl)} context(s), on {len(stims)} stimuli ({', '.join(n_ for n_, _ in stims)})")
     jobs = [(ci, k, d, si) for ci in range(len(cl)) for k in ks for d in (0, 1) for si in range(len(stims))]
+    # (2026-12-09) knob_jumps.netlist_ref: the declared jumps judged on the amp's own netlist (kj_netlist_cfg), at their input offsets
+    kjr, kjE, kjNC = kj_netlist_cfg(amp.s, {k: ends(k) for k in ks}, [n_ for n_, _ in ctx_list(amp)], [n_ for n_, _ in jump_stimuli(sr)])
+    if kjE: R.check("knob_jumps", "netlist_ref", False, "; ".join(kjE[:4]) + (f" (+{len(kjE) - 4} more)" if len(kjE) > 4 else "") + ": refused, every jump judged by the generic rules")
+    for t_ in (kjr or {}).get("all_null", []): R.check("knob_jumps", "netlist_ref", True, f"[netlist reference; {kjr['prov']}] " + t_)
+    for t_ in kjNC: R.check("knob_jumps", "netlist_ref (not covered)", False, "[not covered] " + t_ + " (WARN; FAIL under --strict)", warn_only=not STRICT["on"])
+    def kjkey(j):
+        ci, k, d, si = j; lo, hi = ends(k); a, b = (lo, hi) if d == 0 else (hi, lo)
+        return (k, float(a), float(b), cl[ci][0], stims[si][0]) if kjr else None
+    kjd = {j: kjr["jumps"][kjkey(j)] for j in jobs if kjr and kjkey(j) in kjr["jumps"]}
     def run(j):
         ci, k, d, si = j; x = stims[si][1]; lo, hi = ends(k); a, b = (lo, hi) if d == 0 else (hi, lo); mv = {k: a, f"{k}@{t0}": b}; base = dict(cl[ci][1], **fx_off)
+        if j in kjd:   # (declared: the burst at every declared offset, per channel, against the netlist's)
+            pr = []; notes = []; got = []
+            for od in sorted(kjd[j]):
+                xo = x * 10 ** (od / 20); y = amp.render(xo, dict(base, **mv), sr=sr, keep_channels=True); nv = kjd[j][od]
+                for c in range(y.shape[1]):
+                    if c and np.allclose(y[:, c], y[:, 0]): break
+                    e_ = kj_burst(y[:, c], sr, walk_steady_bound(amp, xo, sr, base, {k: a, f"{k}@0.0": a, f"{k}@{t0}": b}, c))
+                    etx = f"{e_[0]:+.1f} dB at {e_[1]:.4f} s" if e_ else "none"; ntx = f"{nv[0]:+.1f} dB at {nv[1]:.4f} s" if nv else "none"
+                    if nv is None: ok_ = e_ is None or e_[0] <= kjr["tol_db"]
+                    else: ok_ = e_ is not None and abs(e_[0] - nv[0]) <= kjr["tol_db"] + 1e-9 and abs(e_[1] - nv[1]) * 1000 <= kjr["tol_ms"] + 1e-9
+                    (got if ok_ else pr).append(f"ch{c + 1} input {od:+g} dB: engine {etx}, netlist {ntx}" + ("" if ok_ else " (no match)"))
+            if pr: pr = [f"[netlist reference, ±{kjr['tol_db']:g} dB / ±{kjr['tol_ms']:g} ms; {kjr['prov']}] burst does not track the netlist: " + "; ".join(pr[:3]) + (f" (+{len(pr) - 3} more)" if len(pr) > 3 else "")]
+            else: notes.append((0.0, f"[netlist reference, ±{kjr['tol_db']:g} dB / ±{kjr['tol_ms']:g} ms; {kjr['prov']}] the circuit's own burst, matched: " + "; ".join(got)))
+            return j, pr, notes
         y = amp.render(x, dict(base, **mv), sr=sr, keep_channels=True); pr = []; notes = []
         for c in range(y.shape[1]):
             if c and np.allclose(y[:, c], y[:, 0]): break
@@ -6823,9 +7254,10 @@ def t_knob_jumps(amp, R, pool, quick):
     res = list(pool.map(run, jobs))
     for k in ks:
         lo, hi = ends(k); bad = [(cl[ci][0], d, stims[si][0], p_) for (ci, k_, d, si), pr, _ in res if k_ == k for p_ in pr]
-        nn = sum(len(n_) for (ci, k_, d, si), _, n_ in res if k_ == k)
+        nn = sum(len(n_) for (ci, k_, d, si), _, n_ in res if k_ == k and (ci, k_, d, si) not in kjd)
+        kjm = [f"{(f'{lo:g} -> {hi:g}' if d == 0 else f'{hi:g} -> {lo:g}')} ({cl[ci][0]}, {stims[si][0]}): {n_[0][1]}" for (ci, k_, d, si), pr_, n_ in res if k_ == k and (ci, k_, d, si) in kjd and not pr_ and n_]
         R.check("knob_jumps", f"{k} ({'switch' if k in sw else 'knob'})", not bad, ("; ".join(f"{(f'{lo:g} -> {hi:g}' if d == 0 else f'{hi:g} -> {lo:g}')} ({cn}, {sn}): {p_}" for cn, d, sn, p_ in bad[:2]) + (f" (+{len(bad) - 2} more)" if len(bad) > 2 else "")) if bad else
-                f"{2 * len(cl) * len(stims)} jumps click-free on {len(stims)} stimuli" + (f" ({nn} HF burst(s) within the steady HF of the settings passed through)" if nn else ""))
+                f"{2 * len(cl) * len(stims)} jumps click-free on {len(stims)} stimuli" + (f" ({nn} HF burst(s) within the steady HF of the settings passed through)" if nn else "") + ("; " + "; ".join(kjm) if kjm else ""))
 
 def knob_jumps_selftest(verbose=True):
     """(2026-12-03) the UH-20 review's tone-knob jump clicks at clean, as mock clicks on a clean chord at the jump: -34 dB re the
@@ -6857,6 +7289,99 @@ def knob_jumps_selftest(verbose=True):
         " | ".join(f"{c}: {out[c]['status']} {out[c]['detail'][:70]}" for c in (-34.0, -46.6, -50.6)))
     chk("the same jump without a click passes", out[None]["status"] == "PASS", out[None]["detail"][:100])
     return fails
+
+def kj_netlist_selftest(verbose=True, old_suite=None):
+    """(2026-12-09) knob_jumps.netlist_ref on a mock whose Feedback 10 -> 0 bursts at a clamp knife edge (a 2 ms 7 kHz burst 12 ms
+    after the move, its size growing with the input's peak over the edge: none 1 % under it): (a) undeclared, the burst FAILs (generic);
+    (b) declared with the netlist's own values (measured on the same circuit) at -1 %, 0, +1 %: PASS, tagged; (c) an engine whose
+    edge sits 2 % lower bursts at -1 % where the netlist has none: FAIL; (d) the netlist's burst 6 ms later: FAIL (another cycle);
+    (e) 3 dB off: FAIL; (f) a jump without offsets either side: [not covered] (WARN, FAIL under --strict), judged generically;
+    (g) refusals (no provenance, tol over its cap, an unknown context, a bad jump key, reuse across contexts); (h) without the field, the
+    rows are bit-identical to the previous suite"""
+    import contextlib, io, importlib.util
+    res = []
+    def chk(n, ok, d): res.append(bool(ok)); print(f"  {'PASS' if ok else 'FAIL'}  {n}: {str(d)[:300]}") if verbose else None
+    class KMock:
+        def __init__(s_, edge=0.25 * 0.995, kj=None):
+            s_.edge = edge; s_.s = {"knobs": ["feedback", "master"], "gain_knobs": ["feedback"], "base": {"feedback": 5, "master": 5}, "fixed": {}, "automation": True,
+                                    "contexts": [{"name": "clean M9.5", "knobs": {"master": 9.5}}, {"name": "lead", "knobs": {"master": 4}}]}
+            if kj is not None: s_.s["knob_jumps"] = kj
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            x = np.asarray(x, float); y = x * 0.8
+            fb0 = float(kn.get("feedback", 5)); mv = [(float(k_.split("@")[1]), float(v)) for k_, v in kn.items() if k_.startswith("feedback@") and float(k_.split("@")[1]) > 0]
+            if mv and fb0 == 10 and mv[0][1] == 0 and float(kn.get("master", 5)) >= 9:   # (the clean M9.5 context only)
+                pk = float(np.abs(x).max()); over = (pk - s_.edge) / s_.edge
+                if over > 0:
+                    i = int(round((mv[0][0] + 0.012) * sr)); n = int(0.002 * sr); note = np.mean(y[int(0.5 * sr):int(3.05 * sr)] ** 2)
+                    b = np.hanning(n) * np.sin(2 * np.pi * 7000 * np.arange(n) / sr); lv = -52.0 + 20 * np.log10(min(1.0, over / 0.01))
+                    y[i:i + n] += b * np.sqrt(note * 10 ** (lv / 10) / np.mean(b ** 2))
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    def run(m, strict=False, mod=None):
+        R_ = _QuietReport(); st0 = STRICT["on"]; STRICT["on"] = strict
+        try:
+            with contextlib.redirect_stdout(io.StringIO()): (mod or sys.modules[__name__]).t_knob_jumps(m, R_, Pool(), True)
+        finally: STRICT["on"] = st0
+        return R_.rows
+    row = lambda rows, c: next((r for r in rows if r["case"] == c), None)
+    key = "feedback 10 -> 0 / clean M9.5 / low E2 note"; offs = (-0.086, 0.0, 0.086)
+    keyc = "feedback 10 -> 0 / clean M9.5 / review chord"
+    def netlist_vals(m, stim="low E2 note"):   # the "netlist": the same circuit, measured as kj_burst does
+        x = dict(jump_stimuli(48000, (stim,)))[stim]; out = {}
+        for od in offs:
+            xo = x * 10 ** (od / 20); kn = {"master": 9.5, "feedback": 10, "feedback@1.5": 0}; y = m.render(xo, kn, sr=48000)
+            e_ = kj_burst(y, 48000, walk_steady_bound(m, xo, 48000, {"master": 9.5}, {"feedback": 10, "feedback@0.0": 10, "feedback@1.5": 0}, 0))
+            out[f"{od:g}"] = {"nmr_db": None} if e_ is None else {"nmr_db": round(e_[0], 2), "t_s": round(e_[1], 4), "level_db": round(e_[2], 1)}
+        return out
+    prov = {"netlist_commit": "abc1234", "script": "hardware/verify/jump_burst.py"}
+    nv = netlist_vals(KMock()); nvc = netlist_vals(KMock(), "review chord")   # (the review chord bursts too: declared alongside, unchanged in every case)
+    decl = lambda vals, **kw: dict({"netlist_ref": dict({"provenance": prov, "jumps": {key: vals, keyc: nvc}}, **kw)})
+    r_u = run(KMock()); fu = row(r_u, "feedback (knob)")
+    chk("(a) undeclared: the clamp burst FAILs (generic)", fu and fu["status"] == "FAIL", (fu or {}).get("detail", "no row")[:160] + f" | netlist values {nv}")
+    r_d = run(KMock(kj=decl(nv))); fd = row(r_d, "feedback (knob)")
+    chk("(b) declared with the netlist's own values at -1 %, 0, +1 %: PASS, tagged", nv["-0.086"]["nmr_db"] is None and nv["0"]["nmr_db"] is not None and fd and fd["status"] == "PASS" and "[netlist reference" in fd["detail"], (fd or {}).get("detail", "no row")[:240])
+    r_c = run(KMock(edge=0.25 * 0.975, kj=decl(nv))); fc = row(r_c, "feedback (knob)")
+    chk("(c) an engine whose edge is 2 % lower bursts at -1 % where the netlist has none: FAIL", fc and fc["status"] == "FAIL" and "input -0.086 dB" in fc["detail"], (fc or {}).get("detail", "no row")[:240])
+    late = {k_: (dict(v, t_s=v["t_s"] + 0.006) if v.get("nmr_db") is not None else v) for k_, v in nv.items()}; fl_ = row(run(KMock(kj=decl(late))), "feedback (knob)")
+    chk("(d) the netlist's burst 6 ms later: FAIL (another cycle)", fl_ and fl_["status"] == "FAIL", (fl_ or {}).get("detail", "no row")[:200])
+    off3 = {k_: (dict(v, nmr_db=v["nmr_db"] + 3.0) if v.get("nmr_db") is not None else v) for k_, v in nv.items()}; f3 = row(run(KMock(kj=decl(off3))), "feedback (knob)")
+    chk("(e) 3 dB off (tol 2): FAIL", f3 and f3["status"] == "FAIL", (f3 or {}).get("detail", "no row")[:200])
+    one = {"0": nv["0"], "0.086": nv["0.086"]}; rw = run(KMock(kj=decl(one))); rs = run(KMock(kj=decl(one)), strict=True)
+    nc = row(rw, "netlist_ref (not covered)"); ncs = row(rs, "netlist_ref (not covered)"); fg = row(rw, "feedback (knob)")
+    chk("(f) a jump without an offset below nominal: [not covered] (WARN; FAIL under --strict), judged generically (FAIL)", nc and nc["status"] == "WARN" and ncs and ncs["status"] == "FAIL" and fg and fg["status"] == "FAIL", (nc or {}).get("detail", "no row")[:160])
+    bad = {"no provenance": {"netlist_ref": {"jumps": {key: nv}}}, "tol_db 4": decl(nv, tol_db=4.0), "tol_ms 6": decl(nv, tol_ms=6.0),
+           "unknown context": {"netlist_ref": {"provenance": prov, "jumps": {"feedback 10 -> 0 / nowhere / low E2 note": nv}}},
+           "bad key": {"netlist_ref": {"provenance": prov, "jumps": {"feedback 10 to 0 / clean M9.5 / low E2 note": nv}}},
+           "not the ends": {"netlist_ref": {"provenance": prov, "jumps": {"feedback 7 -> 0 / clean M9.5 / low E2 note": nv}}},
+           "reused": {"netlist_ref": {"provenance": prov, "jumps": {key: nv, "feedback 10 -> 0 / lead / low E2 note": nv}}},
+           "factor keys": {"netlist_ref": {"provenance": prov, "jumps": {key: {("%g" % 10 ** (float(k_) / 20)): dict(v, input_factor=10 ** (float(k_) / 20)) for k_, v in nv.items()}}}},
+           "unread field": {"netlist_ref": {"provenance": prov, "jumps": {key: {k_: dict(v, nmr=1.0) for k_, v in nv.items()}}}},
+           "unread top field": decl(nv, offsets_unit="dB")}
+    bad["reused"]["netlist_ref"]["jumps"] = {key: nv, "feedback 10 -> 0 / lead / low E2 note": nv}
+    rf = {w: kj_netlist_cfg(KMock(kj=v).s, {"feedback": (0, 10), "master": (0, 10)}, ["clean M9.5", "lead"], [n_ for n_, _ in jump_stimuli(48000)])[1] for w, v in bad.items()}
+    rr = row(run(KMock(kj=bad["tol_db 4"])), "netlist_ref")
+    diag = decl({k_: dict(v, input_factor=10 ** (float(k_) / 20), over_steady_db=1.0, verdict="ok", top=[]) for k_, v in nv.items()})
+    cfg_d, err_d, _ = kj_netlist_cfg(KMock(kj=diag).s, {"feedback": (0, 10), "master": (0, 10)}, ["clean M9.5", "lead"], [n_ for n_, _ in jump_stimuli(48000)])
+    sub = {"-0.086": {"nmr_db": -16.4, "t_s": 1.5}, "0": {"nmr_db": -16.5, "t_s": 1.5}, "0.086": {"nmr_db": None}}
+    mix = dict(nv, **{"-0.086": {"nmr_db": -13.0, "t_s": 1.5}})
+    ca_, ea_, _ = kj_netlist_cfg(KMock(kj=decl(sub)).s, {"feedback": (0, 10), "master": (0, 10)}, ["clean M9.5", "lead"], [n_ for n_, _ in jump_stimuli(48000)])
+    cm_, em_, _ = kj_netlist_cfg(KMock(kj=decl(mix)).s, {"feedback": (0, 10), "master": (0, 10)}, ["clean M9.5", "lead"], [n_ for n_, _ in jump_stimuli(48000)])
+    jk_ = ("feedback", 10.0, 0.0, "clean M9.5", "low E2 note")
+    ra_ = run(KMock(kj=decl(sub))); fa_ = row(ra_, "feedback (knob)"); na_ = [r_ for r_ in ra_ if r_.get("case") == "netlist_ref" and "no audible burst" in r_.get("detail", "")]
+    chk("(j) nmr <= 0 is no burst: a sub-threshold offset reads as null; an all-sub-threshold jump is judged generically (FAIL here) with a note", not ea_ and not em_ and ca_ and jk_ not in ca_["jumps"] and ca_["all_null"]
+        and cm_ and cm_["jumps"][jk_][-0.086] is None and fa_ and fa_["status"] == "FAIL" and "[netlist reference" not in fa_["detail"] and na_ and na_[0]["status"] == "PASS",
+        f"all_null {(ca_ or {}).get('all_null')}; generic row {(fa_ or {}).get('status')}")
+    chk("(i) the diagnostic fields (input_factor matching the dB key, over_steady_db, verdict, top) are accepted", cfg_d is not None and not err_d, "; ".join(err_d)[:200] or "accepted")
+    chk("(g) refusals: each bad declaration refused (declaration row FAILs, the jumps generic)", all(rf.values()) and rr and rr["status"] == "FAIL", ", ".join(f"{w} {'refused' if v else 'ACCEPTED'}" for w, v in rf.items()))
+    old_suite = old_suite or os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "suite_versions", "amp_sanity_d0a15b5a.py")
+    if not os.path.exists(old_suite): chk("(h) bit-identical without the field", False, f"[not covered] the previous suite {old_suite} is not here")
+    else:
+        sp = importlib.util.spec_from_file_location("_kj_old", old_suite); OM = importlib.util.module_from_spec(sp); sp.loader.exec_module(OM)
+        ro = run(KMock(), mod=OM); chk("(h) without the field: knob_jumps rows bit-identical to the previous suite", ro == r_u, f"identical {ro == r_u} ({len(r_u)} rows)")
+    n = sum(1 for r in res if not r)
+    if verbose: print(f"knob_jumps netlist_ref self-test: {len(res) - n} of {len(res)} pass")
+    return n
 
 TESTS["knob_jumps"] = t_knob_jumps
 
@@ -6974,6 +7499,8 @@ def heard_output(spec, o):
     return (lab, o, True if cabf is None else bool(cabf))
 
 def t_clip_wide(amp, R, pool, quick, di):
+    if clip_mode(amp.s) == "plain" and clip_knob_names(amp.s):   # (2026-12-11) no hold-legal ceiling to judge Clip at
+        R.check("clip_wide", "clip_mode plain", True, f"{PLAIN_NOTE}: clip_wide (Clip at the hold-legal ceiling, across the tone stack) does not apply"); return
     cc = amp.s.get("clip_character")
     if not cc: return
     PM = _perceptual(); knob = cc.get("knob", "clip"); maxlu = cc.get("max_lu", 1.0); alin = 10 ** (cc.get("linear_db", -40.0) / 20)
@@ -7046,7 +7573,7 @@ def t_clip_wide(amp, R, pool, quick, di):
     # (2026-12-07, the lead's rulings) bisected in absolute caps under this check's hold AND the declared hold set; judged at clip_margin x the ceiling
     CE = clip_ceiling_setup(amp, cc, "clip_wide", R, [dict(c_[1], **seed) for c_ in ctxs], stims[0][2], pool)
     def wide_hold(ci, get):   # the hold rules at one cap (get(si, oi): its Clip 10 result; Clip 0 and the windows are the shipped renders')
-        cn, ck, gc = ctxs[ci]; hb = []; pd = []
+        cn, ck, gc = ctxs[ci]; hb = []; pd = []; e10 = ear_delta_fn(amp.s, ck)[0]   # (2026-12-09) the ear-calibrated delta at Clip 10, if declared here
         for si, (sn, f, _) in enumerate(stims):
             io_ = sn in info_only; sp_ = sn in soft_names
             if io_: continue
@@ -7054,7 +7581,8 @@ def t_clip_wide(amp, R, pool, quick, di):
                 if res[(ci, si, oi, "c0")]["lu"] is not None:
                     dl = PM.loud_delta(get(si, oi)["lu"], res[(ci, si, oi, "c0")]["lu"])
                     if not abs(dl) <= maxlu: hb.append(f"{sn} ({on}): loudness {dl:+.1f} LU (max {maxlu:g})")
-            if not sp_: pd.append((sn, get(si, 0)["pdl"] - res[(ci, si, 0, "c0")]["pdl"], abs(res[(ci, si, 0, "g+")]["pdl"] - res[(ci, si, 0, "g-")]["pdl"])))
+            if not sp_: pd.append((sn, get(si, 0)["pdl"] - res[(ci, si, 0, "c0")]["pdl"] - (e10(10) if e10 else 0.0), abs(res[(ci, si, 0, "g+")]["pdl"] - res[(ci, si, 0, "g-")]["pdl"])) if e10 else
+                              (sn, get(si, 0)["pdl"] - res[(ci, si, 0, "c0")]["pdl"], abs(res[(ci, si, 0, "g+")]["pdl"] - res[(ci, si, 0, "g-")]["pdl"])))
         return hb + clip_wide_pdl_verdict(pd, gc)
     def wide_measure(ci, extra):   # Clip 10 (every judged stimulus and output) and the first DI's Clip 5 and 10, the caps in extra
         cn, ck, gc = ctxs[ci]; J = [(si, oi) for si, (sn, f, _) in enumerate(stims) if sn not in info_only for oi in range(len(outs_soft if sn in soft_names else outs))]
@@ -7067,7 +7595,7 @@ def t_clip_wide(amp, R, pool, quick, di):
         return (lambda si, oi: o[(si, oi)]), (amp.render(x0, dict(kn0, **{knob: 5})), amp.render(x0, dict(kn0, **{knob: 10})))
     for ci, (cn, ck, gc) in enumerate(ctxs):
         if CE and CE["hs"]: hold_set_shipped_row(R, "clip_wide", cn, CE["hs"], dict(ck, **seed), gc)   # (2026-12-08, the lead's ruling: every context, a gate past the full limit)
-        info = []; asym = []; inert = []; within = []; ctxt = ""
+        info = []; asym = []; inert = []; within = []; ctxt = ""; etag_ = ear_delta_fn(amp.s, ck)[1]; etag_ = etag_ + " (the pdl rows below are against Clip 0's; the hold is judged against the delta) " if etag_ else ""
         bad = wide_hold(ci, lambda si, oi: res[(ci, si, oi, "c10")])
         # (2026-12-03, ruled) the kind change, as clip_character's halves: each half's difference R under 1 - w (1 - audible_r), w the
         # clean weight (2026-12-03: from Clip 0's playing distortion), on the first DI
@@ -7115,9 +7643,9 @@ def t_clip_wide(amp, R, pool, quick, di):
         if asym and LIMITS["clip_wide_asym_margin_db"] is None: R.check("clip_wide", f"{cn}: asymmetry (reported)", False, f"even-order share over symmetric strings: {', '.join(f'{m_:+.1f}' for m_ in asym)} dB (the margin M is not set yet: reported, not judged)", warn_only=True)
         wtx = ("[within the design margin] audible only between margin x the hold-legal ceiling and the ceiling (reported, not gating): " + "; ".join(within)) if within else ""
         itx = ("[inert at the ceiling] not audible at the shipped cap and still not at the hold-legal ceiling, so no hold-legal cap makes it audible (reported, not gating): " + "; ".join(inert)) if inert else ""
-        if bad: R.check("clip_wide", cn, False, "; ".join(bad[:4]) + (f" (+{len(bad) - 4} more)" if len(bad) > 4 else "") + (" | " + wtx if wtx else "") + (" | inert at the hold-legal ceiling too: " + "; ".join(inert) if inert else ""))
-        elif inert or within: R.check("clip_wide", cn, False, " | ".join(t_ for t_ in (itx, wtx) if t_) + " | " + ctxt + " | loudness and apparent distortion held; " + ", ".join(info), warn_only=True)
-        else: R.check("clip_wide", cn, True, "loudness and apparent distortion held; " + ", ".join(info))
+        if bad: R.check("clip_wide", cn, False, etag_ + "; ".join(bad[:4]) + (f" (+{len(bad) - 4} more)" if len(bad) > 4 else "") + (" | " + wtx if wtx else "") + (" | inert at the hold-legal ceiling too: " + "; ".join(inert) if inert else ""))
+        elif inert or within: R.check("clip_wide", cn, False, etag_ + " | ".join(t_ for t_ in (itx, wtx) if t_) + " | " + ctxt + " | loudness and apparent distortion held; " + ", ".join(info), warn_only=True)
+        else: R.check("clip_wide", cn, True, etag_ + "loudness and apparent distortion held; " + ", ".join(info))
 
 TESTS["clip_wide"] = t_clip_wide
 NEEDS_DI.add("clip_wide")
@@ -8505,6 +9033,758 @@ def t_speaker_dc(amp, R, pool, quick):
 
 TESTS["speaker_dc"] = t_speaker_dc
 
+# ---------------------------------------------------------------- post-note infrasonics (2026-12-09)
+# (2026-12-09, the lead's ruling, from Rickhouse's SPICE: a driver stage's supply rode the sagging rails, and after every note stopped
+# the Line output swung at 10-20 Hz, -10 to -13 dB re the playing rms, 0.4-2.9 V peak at the speaker. No check caught it: on a mock of
+# that mechanism speaker_dc, stability and pump passed a -21 dB swing, and speaker_dc and stability passed -8.6 dB: speaker_dc's
+# 100 ms moving mean nulls 10 and 20 Hz, its excursion limit is the playing's own, its sub-20 Hz rule fires only on growth or a long
+# sustain; stability looks at 2.5-3 s, cab on)
+POST_INFRA = {"margin_db": -30.0, "floor_dbfs": -90.0}   # (calibrated 2026-12-09, the lead's form: the post-stop peak re the note's playing rms; the
+                                                         # absolute floor only a lower clamp on that limit. Worst faithful: -37.7 dB (UH-20), -37.9
+                                                         # (Hanwell), -48.8 (Rindu); Rickhouse's swing -10 to -13; the -21 dB mock FAILs by 9 dB)
+POST_INFRA_CLAMP_DB = 6.0      # the limit never under max(idle, floor_dbfs) + this (near-silent playing)
+# (the decay rule, by half-cycles: a window rule against the running minimum FAILed every faithful coupling tail that crosses zero once,
+# the UH-20's second lobe rising 13 dB out of the crossing's dip at 46 dB under the first; a 10-20 Hz ring is shorter than the windows)
+POST_INFRA_RANDOM = {"ci": 0, "quick": 6, "full": 24, "deep": 120}
+POST_INFRA_RISE_DB = 1.0       # the decay rule: no half-cycle more than this over the largest before it ...
+POST_INFRA_RISE_ABOVE = 3.0    # ... where it is this far over the floor (under it, noise)
+
+def post_infra_cfg(spec):
+    """(2026-12-09) spec post_note_infra: {"line": "cab_off" or {knob: value} (the Line output: Hanwell and Rindu cabmode 0, the
+    Speaker-out Line position; others cab off), "margin_db" (re the playing rms) with "_margin_note" and "floor_dbfs" with "_floor_note"
+    (per-amp overrides of the calibrated defaults, each at most the default + 6 dB, only with the note), "netlist_ref" (optional: {"provenance":
+    {"netlist_commit", "script"}, "tol_db" (0, 0.5], "rows": {"<setting> / <note|chord>": [post-stop peak sub-20 Hz rms dBFS per
+    channel]}}: a row whose engine peak matches the amp's own netlist within tol is the circuit's, excused). (cfg, errors)"""
+    c = spec.get("post_note_infra"); E = []
+    if c is None or not isinstance(c, dict) or "line" not in c: return None, (["post_note_infra must be an object"] if c is not None and not isinstance(c, dict) else [])
+    out = {"cab_kn": {}, "margin": POST_INFRA["margin_db"], "floor": POST_INFRA["floor_dbfs"], "tags": [], "ref": None}
+    ln = c.get("line")
+    if ln == "cab_off": pass
+    elif isinstance(ln, dict) and ln: out["cab_kn"] = dict(ln)
+    else: E.append(f"line {ln!r} must be \"cab_off\" or {{knob: value}}")
+    unk = sorted(set(c) - {"line", "margin_db", "floor_dbfs", "netlist_ref"} - {k for k in c if k.startswith("_")})
+    if unk: E.append(f"unknown field(s) {', '.join(unk)}")
+    for f, nf, key in (("margin_db", "_margin_note", "margin"), ("floor_dbfs", "_floor_note", "floor")):
+        if f not in c: continue
+        dflt = POST_INFRA[f]
+        try: v = float(c[f])
+        except (TypeError, ValueError): v = float("nan")
+        if not (isinstance(c.get(nf), str) and c.get(nf).strip()): E.append(f"{f} overrides the default {dflt:g} but there is no {nf}")
+        elif not np.isfinite(v) or v > dflt + 6.0: E.append(f"{f} {c[f]!r} is over the default {dflt:g} + 6 dB")
+        else: out[key] = v; out["tags"].append(f"{f} {v:g} [declared, default {dflt:g}]")
+    nr = c.get("netlist_ref")
+    if nr is not None:
+        pv = nr.get("provenance") if isinstance(nr, dict) else None
+        try: tol = float(nr.get("tol_db")) if isinstance(nr, dict) else float("nan")
+        except (TypeError, ValueError): tol = float("nan")
+        rows = nr.get("rows") if isinstance(nr, dict) else None
+        if not (isinstance(pv, dict) and all(isinstance(pv.get(f), str) and pv.get(f).strip() for f in ("netlist_commit", "script"))): E.append("netlist_ref.provenance needs netlist_commit and script")
+        elif not (np.isfinite(tol) and 0 < tol <= 0.5): E.append("netlist_ref.tol_db must be over 0 and at most 0.5")
+        elif not (isinstance(rows, dict) and rows and all(isinstance(v, list) and v and all(isinstance(u, (int, float)) and np.isfinite(u) for u in v) for v in rows.values())): E.append("netlist_ref.rows must be {row: [dBFS per channel]}")
+        elif len({json.dumps(v) for v in rows.values()}) < len(rows): E.append("netlist_ref.rows: two rows with identical values (each row needs its own netlist run)")
+        else: out["ref"] = {"tol": tol, "prov": f"netlist {pv['netlist_commit']}, {pv['script']}", "rows": {k: [float(u) for u in v] for k, v in rows.items()}}
+    return out, E
+
+def post_infra_measure(y, stop_i, sr=SR):
+    """(2026-12-09) a Line render's sub-20 Hz motion: a zero-phase 4th-order 20 Hz low-pass, rms in 100 ms windows hopped 50 ms (dBFS).
+    {idle: the loudest window within 0.1-0.6 s (before the note, clear of the zero-phase filter's pre-ring), play_rms: the note's
+    broadband rms (dBFS), play: the loudest during the note, post: [(t after the stop, dB)]
+    from the stop + 0.1 s to 0.2 s before the end (the filter's edge)}"""
+    from scipy.signal import butter, sosfiltfilt
+    lp = sosfiltfilt(butter(4, 20.0, "lp", fs=sr, output="sos"), np.asarray(y, float)); w = sr // 10; h = sr // 20
+    c = np.concatenate([[0.0], np.cumsum(lp ** 2)]); st = np.arange(0, len(lp) - w, h); L = 10 * np.log10((c[st + w] - c[st]) / w + 1e-30); t = st / sr
+    idle = float(L[(t >= 0.1) & (t + 0.1 <= 0.6)].max()); play = float(L[(t >= 1.0) & (t + 0.1 <= stop_i / sr)].max())
+    y_ = np.asarray(y, float)[sr: stop_i]; prms = float(10 * np.log10(np.mean(y_ ** 2) + 1e-30))
+    m = (t >= stop_i / sr + 0.1) & (t + 0.1 <= len(lp) / sr - 0.2)
+    # (the decay rule's half-cycles: between zero crossings of the low-passed signal from the stop to 0.2 s before the end, each one's
+    # |peak| (dBFS) at its time after the stop)
+    seg = lp[stop_i: len(lp) - sr // 5]; zc = np.flatnonzero(np.diff(np.signbit(seg).astype(np.int8)) != 0) + 1; ed = np.r_[0, zc, len(seg)]
+    lobes = [((a + int(np.argmax(np.abs(seg[a:b])))) / sr, float(20 * np.log10(np.abs(seg[a:b]).max() + 1e-30))) for a, b in zip(ed[:-1], ed[1:]) if b > a]
+    return {"idle": idle, "play": play, "play_rms": prms, "post": list(zip((t[m] - stop_i / sr).tolist(), L[m].tolist())), "lobes": lobes}
+
+def post_infra_judge(ms, margin, floor_abs):
+    """(2026-12-09, the lead's form) the two rules on one channel's measure. Size: the post-stop peak (100 ms rms) under the limit
+    max(the note's playing rms + margin (dB, negative), max(idle, floor_abs) + POST_INFRA_CLAMP_DB). Decay, by half-cycles of the
+    low-passed signal: none from the stop + 0.1 s on reaches more than POST_INFRA_RISE_DB over the largest before it (the first 0.1 s
+    included), where it is POST_INFRA_RISE_ABOVE over the floor. (bad list, the peak dB, the limit dB, the worst rise (dB, at s))"""
+    fl = max(ms["idle"], floor_abs); post = ms["post"]; bad = []
+    pk = max((v for _, v in post), default=-300.0); worst = (0.0, 0.0); lim = max(ms["play_rms"] + margin, fl + POST_INFRA_CLAMP_DB)
+    hi = max((v for t_, v in ms["lobes"] if t_ < 0.1), default=None)
+    for t_, v in ms["lobes"]:
+        if t_ < 0.1: continue
+        if hi is not None and v > fl + POST_INFRA_RISE_ABOVE and v - max(hi, fl) > worst[0]: worst = (v - max(hi, fl), t_)
+        hi = v if hi is None else max(hi, v)
+    if not pk <= lim: bad.append(f"sub-20 Hz {pk:.1f} dBFS after the stop, {pk - ms['play_rms']:+.1f} dB re the playing rms (limit {lim:.1f} dBFS: playing {margin:+g} dB" + (f", clamped at the floor {fl:.1f} + {POST_INFRA_CLAMP_DB:g}" if lim > ms["play_rms"] + margin else "") + ")")
+    if worst[0] > POST_INFRA_RISE_DB: bad.append(f"sub-20 Hz grows back: a half-cycle {worst[0]:.1f} dB over every one before it at {worst[1]:.2f} s after the stop (it must decay; limit {POST_INFRA_RISE_DB:g} dB)")
+    return bad, pk, lim, worst
+
+def t_post_note_infra(amp, R, pool, quick):
+    """(2026-12-09, the lead's ruling) after a note or chord stops, the Line output's sub-20 Hz content must decay monotonically and
+    stay margin_db (-30) under the note's playing rms, the idle floor (at least floor_dbfs) + 6 dB a lower clamp (post_infra_judge).
+    Stimuli: 1 s idle, then a low E pluck or the speaker_dc E5 chord for 1 s, stopped as a palm mute (its last 40 ms under exp(-t /
+    10 ms): judged) and with a 10 ms fade (a diagnostic, WARN), 3 s after. At the contexts, hot corners and presets, and random
+    settings (POST_INFRA_RANDOM by tier), effects off. The spec declares the Line output (post_infra_cfg): without it [not covered]
+    (WARN; FAIL under --strict)."""
+    cfg, E = post_infra_cfg(amp.s)
+    print("post-note infrasonics: the Line output's sub-20 Hz content after a note stops decays, and stays near the idle floor")
+    if cfg is None and not E:
+        R.check("post_note_infra", "line output", False, "[not covered] the spec declares no post_note_infra.line (the Line output: \"cab_off\" or {knob: value}): the post-note infrasonic check can't run (WARN; FAIL under --strict)", warn_only=not STRICT["on"]); return
+    if E: R.check("post_note_infra", "declaration", False, "; ".join(E) + (": the defaults apply" if cfg else ""))
+    if cfg is None: return
+    fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}; tier = TIER["name"]
+    sets = [(n, kn) for n, kn in ctx_list(amp)] + [(n, kn) for n, kn in hot_corners(amp) if n != "base"]
+    nr = POST_INFRA_RANDOM.get(tier, 24)
+    sets += [(f"random {i}", kn) for i, kn in enumerate([kn for kn in random_settings(amp, 6 * nr, seed=113) if not muted_probe(amp, dict(kn, **fx_off), "post_note_infra")][:nr])]
+    rng = np.random.default_rng(5); note = pluck(SR / 582, 1.0, .5, rng); rng = np.random.default_rng(5); chord = sum(pluck(SR / n, 1.0, .5, rng) for n in (582, 388, 291))
+    stims = {}
+    for sn, b0 in (("note", note), ("chord", chord)):
+        for stop, n_dec in (("mute", int(0.04 * SR)), ("fade", SR // 100)):
+            b = b0.copy()
+            if stop == "mute": env = np.exp(-np.arange(n_dec) / (0.01 * SR)); env[-SR // 500:] *= np.linspace(1, 0, SR // 500); b[-n_dec:] *= env
+            else: b[-n_dec:] *= np.linspace(1, 0, n_dec)
+            stims[(sn, stop)] = np.concatenate([np.zeros(SR), b, np.zeros(3 * SR)])
+    stop_i = 2 * SR
+    def run(j):
+        si, key = j; n, kn = sets[si]; y = amp.render(stims[key], dict(kn, **fx_off, **cfg["cab_kn"]), cab=False, keep_channels=True)
+        if y.ndim == 1: y = y[:, None]
+        if not np.all(np.isfinite(y)): return j, None
+        return j, [post_infra_measure(y[:, c], stop_i) for c in range(y.shape[1])]
+    res = dict(pool.map(run, [(i_, k_) for i_ in range(len(sets)) for k_ in stims]))
+    if getattr(R, "post_infra", None) is not None: R.post_infra.update({(sets[i_][0], k_): v for (i_, k_), v in res.items()})
+    bad_rand = []; fade_bad = []; ref = cfg["ref"]; tag = (" [" + "; ".join(cfg["tags"]) + "]") if cfg["tags"] else ""
+    for si, (n, kn) in enumerate(sets):
+        for sn in ("note", "chord"):
+            for stop in ("mute", "fade"):
+                o = res[(si, (sn, stop))]; rn = f"{n} / {sn}"
+                if o is None: bad = ["NaN/Inf"]; det = ""
+                else:
+                    bad = []; det = []
+                    for ch, ms in enumerate(o):
+                        b_, pk, fl, worst = post_infra_judge(ms, cfg["margin"], cfg["floor"])
+                        rv = (ref["rows"].get(rn) if ref else None)
+                        if b_ and rv is not None and ch < len(rv) and abs(pk - rv[ch]) <= ref["tol"] + 1e-9 and stop == "mute":
+                            det.append(f"ch{ch + 1} excused: the netlist's own ({pk:.1f} vs netlist {rv[ch]:.1f} dBFS, {ref['prov']})"); b_ = []
+                        bad += [f"ch{ch + 1} {x_}" for x_ in b_]
+                        det.append(f"ch{ch + 1} playing {ms['play_rms']:.1f} dBFS (sub-20 Hz idle {ms['idle']:.1f}, playing {ms['play']:.1f}), after the stop peak {pk:.1f} dBFS ({pk - ms['play_rms']:+.1f} dB re the playing; limit {fl:.1f} dBFS), worst rise {worst[0]:.1f} dB")
+                    det = "; ".join(det)
+                if stop == "fade":
+                    if bad: fade_bad.append((rn, bad))
+                    continue
+                if n.startswith("random"):
+                    if bad: bad_rand.append((rn, bad, kn))
+                    continue
+                R.check("post_note_infra", rn, not bad, ("; ".join(bad) + " | " if bad else "") + det + tag)
+    for rn, b, kn in bad_rand[:10]: R.check("post_note_infra", rn, False, "; ".join(b) + "  [" + " ".join(f"{a_}={v}" for a_, v in kn.items()) + "]")
+    R.check("post_note_infra", f"{nr} random settings", not bad_rand, f"{len(bad_rand)} of {2 * nr} renders over a limit" if bad_rand else "all within the limits")
+    R.check("post_note_infra (10 ms stop, diagnostic)", f"{len(sets)} settings", not fade_bad, (f"{len(fade_bad)} renders over a limit with the stop in 10 ms (no real note stops that fast): "
+            + "; ".join(f"{n}: {b[0]}" for n, b in fade_bad[:6])) if fade_bad else "all within the limits with the 10 ms stop too", warn_only=True)
+
+TESTS["post_note_infra"] = t_post_note_infra
+
+# ---------------------------------------------------------------- (2026-12-10) the Jubilee reference (clip_character.jubilee)
+# Clay: does the amps' Clip push LED clipping "higher than it goes on the silver jubilee", into "a very specific kind of clipped way"
+# that gets uncomfortable at the top? Data only (the lead, 2026-12-10: Clay hasn't decided whether it becomes a limit): at each
+# clip_character context and Clip step, sines into the amp (cab off) at the same guitar volts as the Jubilee reference's, and per
+# stimulus: pdl, crest, HF (3-20 kHz harmonics re H1), H2-H15, the peak asymmetry (|20 log10(max / -min)| of the AC part: one-sided
+# clipping) and the even-order share (H2+H4+..+H14 over H3+..+H15). Each beside the Jubilee clipper stage (V2A's grid) at the Gain where
+# its pdl equals the amp's (the lowest such Gain), or flagged "beyond the Jubilee" where the amp's pdl exceeds the Jubilee's largest.
+# The reference (jubilee_ref.json, next to this file) is vendored from work/jubilee_ref's netlist by work/jubilee_review/make_ref.py,
+# with two LED models (its uncertainty).
+# (2026-12-10, the lead) Whole amp vs Jubilee stage: context only, not like for like. The amp's numbers include every stage after its
+# clipper (tone stack, power amp, its own clean distortion), the Jubilee's stop at V2A's grid, so a difference here (HF most of all)
+# can come from those stages and not the clipper: Hanwell's +30-50 dB HF here was about 0 dB stage against stage. Never a target or a
+# design constraint. The like-for-like comparison (the amp's clip node against the Jubilee's t, its stage output against g, at the
+# spec's input_v_per_fs) is work/jubilee_ref/jubilee_ref.py's stage mode through each amp's netlist hook; it is not in the suite (the
+# suite renders an amp's CLI, which has no clip node to probe). Every row carries JUB_FRAMING in its text and its JSON.
+JUB_FRAMING = "whole amp vs Jubilee stage: context only, not like for like"
+JUB_LIKE = ("the like-for-like comparison (the amp's clip node against the Jubilee's t, its stage output against V2A's grid, at the spec's input_v_per_fs) "
+            "is work/jubilee_ref/jubilee_ref.py stage with the amp's netlist hook, not this check")
+JUB_REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jubilee_ref.json")
+JUB_FIELDS = ("input_v_per_fs", "_input_v_per_fs_note", "strings_v", "_strings_v_note")
+JUB_TOP_FIELDS = JUB_FIELDS + ("knob", "contexts", "steps", "_contexts_note")   # (2026-12-11) the top-level jubilee: also where it plays
+JUB_STEPS_QUICK = [0, 5, 10]
+
+def jubilee_ref_load(path=None):
+    """(ref, errors): the vendored reference, validated (provenance, gains ascending from 0 to 10, every variant with the same sine
+    stimuli, rows per gain at the judged node with pdl / crest / hf / asym_db / even_db / H)"""
+    path = path or JUB_REF
+    try: ref = json.load(open(path))
+    except Exception as e: return None, [f"the Jubilee reference {os.path.basename(path)} can't be read ({type(e).__name__})"]
+    E = []; pv = ref.get("provenance") if isinstance(ref, dict) else None
+    if not (isinstance(pv, dict) and all(pv.get(k) for k in ("drawing", "circuit", "tool", "script", "leds", "date"))): E.append("its provenance needs drawing, circuit, tool, script, leds and date")
+    g = ref.get("gains") if isinstance(ref, dict) else None
+    if not (isinstance(g, list) and len(g) >= 3 and g[0] == 0 and g[-1] == 10 and all(b > a for a, b in zip(g, g[1:]))): E.append("gains must ascend from 0 to 10")
+    V = ref.get("variants") if isinstance(ref, dict) else None; node = (ref or {}).get("judged_node", "g") if isinstance(ref, dict) else "g"
+    if not (isinstance(V, dict) and V): E.append("no variants"); V = {}
+    keys = None
+    for vn, st in V.items():
+        if keys is None: keys = set(st)
+        if set(st) != keys: E.append(f"variant {vn} has other stimuli"); continue
+        for sn, d in st.items():
+            rows = (d.get("rows") or {}).get(node) if isinstance(d, dict) else None
+            if not (isinstance(d, dict) and isinstance(d.get("f"), (int, float)) and isinstance(d.get("v"), (int, float)) and isinstance(rows, list) and isinstance(g, list) and len(rows) == len(g)
+                    and all(isinstance(r, dict) and all(isinstance(r.get(k), (int, float)) and np.isfinite(r.get(k)) for k in ("pdl", "crest", "hf", "asym_db", "even_db")) and isinstance(r.get("H"), dict) for r in rows)):
+                E.append(f"variant {vn}, {sn}: rows at node {node} incomplete")
+    return (None if E else ref), E
+
+def jubilee_cfg(spec):
+    """(cfg or None, errors, not covered): jubilee {"input_v_per_fs": the guitar volts that full scale stands for (the amp's input
+    calibration), "_input_v_per_fs_note", optional "strings_v": [positive, negative] clip-string volts as designed (reported beside the
+    Jubilee's 2.9 / 2.35 V), "_strings_v_note"}. (2026-12-11, the lead) Declared at the spec's top level, so a plain Clip (clip_mode
+    plain) can declare it too, with optional "knob", "contexts" ([{name, knobs}]) and "steps" (else clip_character's, else a knob
+    named clip and the default steps); clip_character.jubilee is still read (the fields above only); both at once is refused. A spec
+    with a Clip knob and neither: not covered. cfg {"vpf", "strings", "knob", "contexts", "steps"}"""
+    cc = spec.get("clip_character") or {}; top = spec.get("jubilee"); old = cc.get("jubilee") if isinstance(cc, dict) else None
+    if top is not None and old is not None: return None, ["jubilee is declared both at the top level and under clip_character: declare it once (the top level)"], False
+    if top is None and old is None: return None, [], bool(clip_knob_names(spec))
+    j, where, fields = (top, "jubilee", JUB_TOP_FIELDS) if top is not None else (old, "clip_character.jubilee", JUB_FIELDS)
+    if not isinstance(j, dict): return None, [f"{where} must be an object"], False
+    E = []; xf = sorted(set(j) - set(fields))
+    if xf: E.append(f"{where} has fields the suite doesn't read: {xf} (it reads {', '.join(fields)})")
+    knob = j.get("knob") or cc.get("knob") or next(iter(sorted(clip_knob_names(spec))), None)
+    if not knob: E.append(f"{where}: no Clip knob (jubilee.knob, clip_character.knob or a knob named clip)")
+    ctxs = j.get("contexts") if j.get("contexts") is not None else cc.get("contexts")
+    if not (isinstance(ctxs, list) and ctxs and all(isinstance(c, dict) and isinstance(c.get("knobs"), dict) for c in ctxs)):
+        E.append(f"{where}: no contexts to play it at (jubilee.contexts [{{name, knobs}}] or clip_character.contexts)")
+    steps = j.get("steps") if j.get("steps") is not None else cc.get("steps", [0, 2.5, 5, 7.5, 10])
+    if not (isinstance(steps, list) and steps and all(isinstance(q, (int, float)) and not isinstance(q, bool) and 0 <= q <= 10 for q in steps)): E.append(f"{where}: steps must be Clip positions in [0, 10]")
+    v = j.get("input_v_per_fs")
+    if not (isinstance(v, (int, float)) and not isinstance(v, bool) and 0.05 <= v <= 20): E.append(f"input_v_per_fs {v!r} must be a number of volts in [0.05, 20]")
+    if not (isinstance(j.get("_input_v_per_fs_note"), str) and j["_input_v_per_fs_note"].strip()): E.append("input_v_per_fs needs _input_v_per_fs_note (where the calibration comes from)")
+    sv = j.get("strings_v")
+    if sv is not None and not (isinstance(sv, list) and len(sv) == 2 and all(isinstance(q, (int, float)) and q > 0 for q in sv) and isinstance(j.get("_strings_v_note"), str) and j["_strings_v_note"].strip()):
+        E.append("strings_v must be [positive, negative] volts (> 0), with _strings_v_note")
+    return (None if E else {"vpf": float(v), "strings": sv, "knob": knob, "contexts": ctxs, "steps": steps}), E, False
+
+def jub_metrics(y, yl, f0, sr=SR):
+    """the reference's metrics (work/jubilee_ref/common.py's definitions) on an amp's steady sine y (and its -40 dB copy yl x 100):
+    harmonics on whole cycles, crest and the peak asymmetry at 2x the rate (as the reference's 96 kHz)"""
+    from scipy.signal import resample_poly
+    PM = _perceptual(); z = resample_poly(np.asarray(y, float), 2, 1); fs = 2 * sr
+    n = int(np.floor(len(z) * f0 / fs) * fs / f0); q = z[:n] - z[:n].mean()
+    Y = np.abs(np.fft.rfft(q)) * 2 / n; fr = np.fft.rfftfreq(n, 1 / fs); hmax = int(min(20000, fs / 2 - 1) // f0)
+    A = np.array([Y[int(np.argmin(np.abs(fr - h * f0)))] for h in range(1, hmax + 1)]); hs = np.arange(1, len(A) + 1) * f0; sel = (hs >= 3000) & (hs <= 20000)
+    H = {h: float(20 * np.log10(A[h - 1] / A[0] + 1e-15)) for h in range(2, 16)}; P = {h: 10 ** (v / 10) for h, v in H.items()}
+    return {"pdl": float(PM.pdl_of(np.asarray(y, float), np.asarray(yl, float), sr)), "crest": float(20 * np.log10(np.max(np.abs(q)) / np.sqrt(np.mean(q ** 2)))),
+            "hf": float(10 * np.log10(np.sum(A[sel] ** 2) / A[0] ** 2 + 1e-30)), "asym_db": float(abs(20 * np.log10(q.max() / -q.min()))),
+            "even_db": float(10 * np.log10(sum(P[h] for h in range(2, 16, 2)) / sum(P[h] for h in range(3, 16, 2)) + 1e-30)), "H": {str(h): round(v, 2) for h, v in H.items()}}
+
+def jub_match(ref, variant, sn, pdl):
+    """the Jubilee stage at the amp's pdl: (gain, interpolated row) at the lowest Gain whose pdl reaches it, or (None, the Jubilee's
+    largest-pdl row and its gain) when the amp's pdl exceeds every Gain's (beyond the Jubilee)"""
+    g = ref["gains"]; rows = ref["variants"][variant][sn]["rows"][ref.get("judged_node", "g")]; v = [r["pdl"] for r in rows]
+    for i in range(len(v) - 1):
+        if (v[i] - pdl) * (v[i + 1] - pdl) <= 0:
+            u = 0.0 if v[i + 1] == v[i] else (pdl - v[i]) / (v[i + 1] - v[i])
+            lerp = lambda a, b: {k: lerp(a[k], b[k]) for k in a if k in b} if isinstance(a, dict) else float(a + u * (b - a))
+            return float(g[i] + u * (g[i + 1] - g[i])), lerp(rows[i], rows[i + 1])
+    if pdl < v[0]: return float(g[0]), rows[0]
+    im = int(np.argmax(v)); return None, dict(rows[im], gain=g[im])
+
+def t_jubilee_ceiling(amp, R, pool, quick, ref_path=None):
+    """(2026-12-10, the lead) clip_character.jubilee: data only (never FAILs on the data; a missing or refused declaration, or an
+    unreadable reference, does): see the block comment above"""
+    cfg, E, nc = jubilee_cfg(amp.s)
+    if cfg is None and not E and not nc: return   # (no Clip knob and nothing declared)
+    print(f"jubilee_ceiling: Clip against the Silver Jubilee 2555's LED clipper at equal apparent distortion (data only, not a limit; {JUB_FRAMING})")
+    if nc: R.check("jubilee_ceiling", "declaration", False, "[not covered] the spec declares no jubilee.input_v_per_fs (top level, or clip_character.jubilee; the guitar volts full scale stands for): Clip is not compared with the Jubilee (WARN; FAIL under --strict)", warn_only=not STRICT["on"]); return
+    if E: R.check("jubilee_ceiling", "declaration", False, "; ".join(E) + ": refused, Clip is not compared with the Jubilee"); return
+    ref, RE = jubilee_ref_load(ref_path)
+    if RE: R.check("jubilee_ceiling", "reference", False, "; ".join(RE[:4]) + ": Clip is not compared with the Jubilee"); return
+    knob = cfg["knob"]; steps = JUB_STEPS_QUICK if quick else sorted(set(cfg["steps"]) | {0, 5, 10})
+    ctxs = [(c.get("name", ", ".join(f"{a} {b}" for a, b in c["knobs"].items())), c["knobs"]) for c in cfg["contexts"]]
+    fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}; var = list(ref["variants"]); v0 = var[0]
+    stims = [(sn, d["f"], d["v"]) for sn, d in sorted(ref["variants"][v0].items(), key=lambda kv: (kv[1]["f"], kv[1]["v"]))]
+    jobs = [(ci, st, si) for ci in range(len(ctxs)) for st in steps for si in range(len(stims))]
+    def run(j):
+        ci, st, si = j; sn, f0, vp = stims[si]; kn = dict(ctxs[ci][1], **fx_off, **{knob: st}); x = sine(f0, vp / cfg["vpf"], dur=1.0)
+        y = amp.render(x, kn, cab=False)[int(0.4 * SR):int(1.0 * SR)]; yl = amp.render(x * 0.01, kn, cab=False)[int(0.4 * SR):int(1.0 * SR)] * 100
+        return j, jub_metrics(y, yl, f0)
+    M = dict(pool.map(run, jobs)); vf = lambda x_: f"{x_:.1f}"
+    ss = f"; designed strings {cfg['strings'][0]:g} / {cfg['strings'][1]:g} V ({max(cfg['strings']) / min(cfg['strings']):.1f}:1, the Jubilee's 2.9 / 2.35 V, 1.2:1)" if cfg["strings"] else ""
+    summ = []
+    for ci, (cn, _) in enumerate(ctxs):
+        parts = []; data = {}
+        for st in steps:
+            beyond = 0; dd = {}
+            for si, (sn, f0, vp) in enumerate(stims):
+                m = M[(ci, st, si)]; mt = {vn: jub_match(ref, vn, sn, m["pdl"]) for vn in var}
+                beyond += mt[v0][0] is None; dd[sn] = {"amp": m, "jubilee": {vn: {"gain": g_, "row": r_} for vn, (g_, r_) in mt.items()}}
+            k0 = "sine220_0.15" if "sine220_0.15" in dd else stims[-1][0]; a_ = dd[k0]["amp"]; jj = dd[k0]["jubilee"]
+            gtx = ", ".join((f"Jubilee Gain {jj[vn]['gain']:.1f}" if jj[vn]["gain"] is not None else f"beyond the Jubilee (its largest pdl {jj[vn]['row']['pdl']:.1f} at Gain {jj[vn]['row']['gain']:g})") + f" [{vn}]" for vn in var)
+            j0 = jj[v0]["row"]
+            parts.append(f"Clip {st:g}: pdl {a_['pdl']:.1f} ({gtx}); crest {a_['crest']:.2f} vs {j0['crest']:.2f} dB, asymmetry {a_['asym_db']:.1f} vs {j0['asym_db']:.1f} dB, "
+                         f"even {a_['even_db']:+.0f} vs {j0['even_db']:+.0f} dB, HF {a_['hf']:.0f} vs {j0['hf']:.0f} dB, H3/H9/H15 {'/'.join(vf(a_['H'][h]) for h in ('3', '9', '15'))} vs {'/'.join(vf(j0['H'][h]) for h in ('3', '9', '15'))}"
+                         + (f"; beyond the Jubilee on {beyond} of {len(stims)} sines" if beyond else ""))
+            data[str(st)] = dd
+            summ.append((cn, st, beyond, a_["asym_db"] - j0["asym_db"], a_["crest"] - j0["crest"]))
+        R.check("jubilee_ceiling", f"{cn} (data)", True, f"[data only, not a limit; {JUB_FRAMING}: the whole amp cab off, every stage after its clipper included, against the Jubilee clipper stage at V2A's grid, at equal pdl; not a target or a constraint; {JUB_LIKE}; {k0} shown, all {len(stims)} sines in the JSON] " + " | ".join(parts) + ss)
+        R.rows[-1]["data"] = {"comparison": JUB_FRAMING, "like_for_like": JUB_LIKE, "steps": data, "variants": var, "reference": ref["provenance"]}
+    wb = max(summ, key=lambda q: q[2]); wa = max(summ, key=lambda q: q[3]); wc = max(summ, key=lambda q: q[4])
+    R.check("jubilee_ceiling", "summary (data)", True, f"[data only; {JUB_FRAMING}] beyond the Jubilee's largest pdl: most at {wb[0]} Clip {wb[1]:g} ({wb[2]} of {len(stims)} sines); "
+            f"asymmetry over the Jubilee's at equal pdl: most {wa[3]:+.1f} dB ({wa[0]} Clip {wa[1]:g}); crest over the Jubilee's: most {wc[4]:+.2f} dB ({wc[0]} Clip {wc[1]:g}); reference {ref['provenance']['date']}, LED models {', '.join(var)}; {JUB_LIKE}")
+    R.rows[-1]["data"] = {"comparison": JUB_FRAMING, "like_for_like": JUB_LIKE}
+
+TESTS["jubilee_ceiling"] = t_jubilee_ceiling
+
+
+# ---------------------------------------------------------------- (2026-12-10) lf_convergence (data only)
+# (the lead, from Rickhouse 722ebb7: at 1x a stage that switches rail to rail aliased enough to halve the sub-20 Hz bias shift
+# downstream, which changes how an amp breathes and blocks under hard playing; at 4x it matched SPICE within 0.3 dB in every band.)
+# convergence compares the shipping engine with its 32x build only from 50 Hz up, on whole-render averages at moderate drive, so it
+# can't see this. lf_convergence renders both (the spec's cli_32x or --cli32; a host-rate 4x is no reference: the engines hold
+# their internal rate) at the hot settings (every knob at 10 but the effects, also at Clip 0; the hot corners, the lead / hot contexts, the clip_character contexts at Clip 0 and 10, the
+# Sag "supply" contexts at Sag 10), effects off, the Line output (post_note_infra.line, else cab off with a [not covered] WARN),
+# with hard playing (each loudness DI's loudest 8 s, a chord struck every 0.5 s eight times, the post_note_infra note and chord),
+# and compares, over the frames within 20 dB of the loudest (the 32x render's): the 0-20 Hz and 20-40 Hz rms (zero-phase 4th
+# order), each re the playing rms, and the breathing: the 60 Hz - 8 kHz envelope (50 ms rms, 10 ms hop) over frames within 30 dB of
+# its loudest, the largest |difference| after the median difference is taken out (the level is convergence's). The floor guard
+# (the lead, 2026-12-10, after calibration): a band more than LFC["guard_db"] (45 dB) under the playing in both engines is
+# reported (its largest difference, "below -45 dB re playing, not flagged") but never flagged: a ratio of two near-silent bands
+# (Hanwell gain 3: -60.8 vs -48.6 dB, "-13 dB") said little and led the summary. Over LFC["flag_db"] (1 dB) in
+# any of the three: a WARN, tagged data only (the lead: calibration before it becomes a limit); within: PASS. No 32x build:
+# [not covered] (WARN; FAIL under --strict).
+# Calibration (work/lf_convergence/, 2026-12-10): 1 dB does not separate Rickhouse's 1x from its shipping 4x (1x crosses it only
+# at the hot corner, +1.25 dB, on two DIs): 722ebb7's halving of the sub-20 Hz bias shift came mostly from its Q2 and J-curve
+# fixes, not the sampling rate (the g4a node at 1x matches 16x within 0.5 dB at HEAD). The breathing doesn't carry the effect
+# through the output coupling (1x <= 0.26 dB). Hanwell's and UH-20's 8x are not converged under 40 Hz (16x vs 32x about a
+# third of 8x vs 32x: first order), so the 32x reference itself carries about a third of that gap.
+# The edge (the lead, 2026-12-10; found by the Hanwell builder, confirmed by UH-20's): scipy's sosfiltfilt pads with an odd
+# extension and starts from steady-state initial conditions, so a render that starts mid-attack (the chug at sample 0, a DI cut
+# mid-playing) gets a large LF step at its edges, sized by its first few samples. Those differ slightly between oversampling builds
+# (their resampler cascades), and the step then dominated 0-20 Hz and shrank with the factor, which looked like first-order
+# non-convergence (the first calibration's Hanwell/UH-20 flags). Every render is now zero-padded by LFC["pad_s"] on both sides
+# before the zero-phase filters and trimmed after, and the stimuli include a chug after 0.5 s of real silence.
+LFC = {"flag_db": 1.0, "guard_db": 45.0, "play_db": 20.0, "env_db": 30.0, "pad_s": 1.0}
+LFC_RATES = {"quick": (48000,), "full": (48000,), "deep": (44100, 48000, 96000)}
+
+def lfc_settings(amp, quick):
+    """[(name, knobs)]: the hot settings lf_convergence renders"""
+    fx = set(amp.s.get("fx_knobs") or []); ck = (amp.s.get("clip_character") or {}).get("knob")
+    all10 = {k: 10 for k in amp.s["knobs"] if k not in fx}   # every knob at 10 but the effects (convergence's "every knob at 10")
+    s = ([("every knob 10, " + ck + " 0", dict(all10, **{ck: 0}))] if ck in all10 else []) + [("every knob 10", all10)]
+    s += [(n, kn) for n, kn in hot_corners(amp) if n != "base"]
+    s += [(c["name"], c["knobs"]) for c in amp.s.get("contexts", []) if c.get("role") in ("lead", "hot")]
+    cc = amp.s.get("clip_character")
+    if cc:
+        ck = cc.get("knob", "clip")
+        for c in cc.get("contexts", []):
+            nm = c.get("name", ", ".join(f"{a} {b}" for a, b in c["knobs"].items()))
+            s += [(f"{nm}, {ck} {v}", dict(c["knobs"], **{ck: v})) for v in (0, 10)]
+    rk = amp.s.get("range_knobs", {}).get(amp.s.get("pump_supply_knob", "sag"), {})
+    if rk.get("measure") == "supply":
+        sk = amp.s.get("pump_supply_knob", "sag")
+        s += [(", ".join(f"{a} {b}" for a, b in c.items() if a != "_limits") + f", {sk} 10", dict({a: b for a, b in c.items() if a != "_limits"}, **{sk: 10})) for c in rk.get("contexts", [])]
+    out, seen = [], set()
+    for n, kn in s:
+        k = json.dumps(kn, sort_keys=True, default=str)
+        if k not in seen: seen.add(k); out.append((n, kn))
+    return out[:2] if quick else out
+
+def lfc_stimuli(amp, quick):
+    """{name: (x, attack sample indices)}: the hard-playing stimuli"""
+    rng = np.random.default_rng(7); st = {}
+    ch = lambda r: sum(pluck(SR / n, 0.5, .5, r) for n in (582, 388, 291))
+    hit = int(0.5 * SR); chug = np.zeros(int(4.5 * SR)); att = []
+    for i in range(8):
+        c = ch(rng); i0 = i * hit; chug[i0:i0 + len(c)] += c[:len(chug) - i0]; att.append(i0)
+    st["chug (chord every 0.5 s)"] = (chug, att)
+    st["chug after 0.5 s of silence"] = (np.concatenate([np.zeros(SR // 2), chug]), [a_ + SR // 2 for a_ in att])   # (2026-12-10) a true silent onset
+    rng = np.random.default_rng(5); note = pluck(SR / 582, 1.0, .5, rng); rng = np.random.default_rng(5); chord = sum(pluck(SR / n, 1.0, .5, rng) for n in (582, 388, 291))
+    if not quick: st["note (post_note_infra)"] = (np.concatenate([np.zeros(SR), note, np.zeros(3 * SR)]), [SR])
+    st["chord (post_note_infra)"] = (np.concatenate([np.zeros(SR), chord, np.zeros(3 * SR)]), [SR])
+    cc = amp.s.get("clip_character") or {}
+    ld = clip_loudness_dis(cc) if cc and loudness_dis_spec(cc) else clip_loudness_dis({"loudness_dis": {"dis": ALIAS_MUSIC_DIS, "seconds": 8}})
+    for n_, x_ in ((ld[0] if ld else [])[:1] if quick else (ld[0] if ld else [])):
+        x_ = np.asarray(x_[:int(8 * SR)], float); e = env_db(x_); d = np.diff(e); fr = len(x_) / len(e)
+        st[f"DI {n_}"] = (x_, [int(i * fr) for i in np.where(d > 6)[0]])
+    return st
+
+def lfc_metrics(y, y32, sr=SR):
+    """the three differences (shipping - 32x, dB) and the levels: {lf0_20, lf20_40: (ship re playing, 32x re playing, diff, under
+    the guard: both more than LFC["guard_db"] under the playing), breath: (largest |env diff - median|, median env diff)}"""
+    from scipy.signal import butter, sosfiltfilt
+    n = min(len(y), len(y32)); y = np.asarray(y[:n], float); y32 = np.asarray(y32[:n], float)
+    pad = int(LFC["pad_s"] * sr); z = np.zeros(pad)
+    def zf(sos, v): return sosfiltfilt(sos, np.concatenate([z, v, z]))[pad:pad + len(v)]   # (2026-12-10) zero-padded: no edge step
+    hop = int(0.01 * sr); win = int(0.05 * sr)
+    def frames(v):
+        c = np.concatenate([[0], np.cumsum(v ** 2)]); i = np.arange(0, len(v) - win, hop); return np.sqrt((c[i + win] - c[i]) / win + 1e-30)
+    f32 = frames(y32); play = 20 * np.log10(f32) > 20 * np.log10(f32.max()) - LFC["play_db"]
+    if not play.any(): return None
+    def rms_play(v):
+        f = frames(v); return float(10 * np.log10(np.mean(f[play] ** 2) + 1e-30))
+    pr, pr32 = rms_play(y), rms_play(y32); out = {"play_db": (pr, pr32)}
+    for key, sos in (("lf0_20", butter(4, 20, fs=sr, output="sos")), ("lf20_40", butter(4, [20, 40], "bandpass", fs=sr, output="sos"))):
+        a, b = rms_play(zf(sos, y)) - pr, rms_play(zf(sos, y32)) - pr32
+        out[key] = (a, b, a - b, max(a, b) < -LFC["guard_db"])
+    sos = butter(4, [60, 8000], "bandpass", fs=sr, output="sos"); e, e32 = 20 * np.log10(frames(zf(sos, y))), 20 * np.log10(frames(zf(sos, y32)))
+    m = e32 > e32.max() - LFC["env_db"]; d = (e - e32)[m]; md = float(np.median(d)) if d.size else 0.0
+    out["breath"] = (float(np.max(np.abs(d - md))) if d.size else 0.0, md)
+    return out
+
+def t_lf_convergence(amp, R, pool, quick, ref=None):
+    """(2026-12-10, the lead) see the block comment above; data only. ref: the 32x engine (an Amp-like object; amp32(amp) by default)"""
+    a32 = ref if ref is not None else amp32(amp); tier = TIER["name"]
+    print("lf_convergence: the shipping engine against its 32x build under 40 Hz and in the breathing, hot settings, hard playing (data only)")
+    if a32 is None:
+        R.check("lf_convergence", "32x engine", False, "[not covered] no 32x build (spec cli_32x or --cli32): the sub-40 Hz and breathing convergence can't be judged (WARN; FAIL under --strict)", warn_only=not STRICT["on"]); return
+    cfg, E = post_infra_cfg(amp.s); cab_kn = (cfg or {}).get("cab_kn", {})
+    if cfg is None:
+        R.check("lf_convergence", "line output", False, "[not covered] the spec declares no post_note_infra.line (the Line output): rendered cab off instead (WARN; FAIL under --strict)", warn_only=not STRICT["on"])
+    fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}; sets = lfc_settings(amp, quick); st = lfc_stimuli(amp, quick); rates = LFC_RATES.get(tier, (48000,))
+    from scipy.signal import resample_poly
+    from fractions import Fraction
+    def run(j):
+        si, sn, sr = j; n, kn = sets[si]; x = st[sn][0]
+        if sr != SR: fr = Fraction(sr, SR); x = resample_poly(x, fr.numerator, fr.denominator)
+        k = dict(kn, **fx_off, **cab_kn); y = amp.render(x, k, cab=False, sr=sr, keep_channels=True); y32 = a32.render(x, k, cab=False, sr=sr, keep_channels=True)
+        y = y[:, None] if y.ndim == 1 else y; y32 = y32[:, None] if y32.ndim == 1 else y32
+        if not (np.all(np.isfinite(y)) and np.all(np.isfinite(y32))): return j, None
+        return j, [lfc_metrics(y[:, c], y32[:, c], sr) for c in range(min(y.shape[1], y32.shape[1]))]
+    res = dict(pool.map(run, [(si, sn, sr) for si in range(len(sets)) for sn in st for sr in rates]))
+    fl = LFC["flag_db"]; worst_all = []
+    for si, (n, kn) in enumerate(sets):
+        data = {}; flags = []; w = {"lf0_20": (0.0, ""), "lf20_40": (0.0, ""), "breath": (0.0, "")}; nan = []; g = {"lf0_20": (0.0, ""), "lf20_40": (0.0, "")}
+        for sn in st:
+            for sr in rates:
+                o = res[(si, sn, sr)]; tag = sn + (f" @ {sr / 1000:g} kHz" if len(rates) > 1 else "")
+                if o is None: nan.append(tag); continue
+                for ch, m in enumerate(o):
+                    if m is None: continue
+                    data[f"{tag} ch{ch + 1}"] = {k: [round(float(u), 3) if not isinstance(u, (bool, np.bool_)) else bool(u) for u in v] for k, v in m.items()}
+                    for k in ("lf0_20", "lf20_40"):
+                        a, b, d, under = m[k]
+                        if not under and (abs(d) > abs(w[k][0]) or not w[k][1]): w[k] = (d, f"{tag}: {a:.1f} vs {b:.1f} dB re playing")
+                        if under and (abs(d) > abs(g[k][0]) or not g[k][1]): g[k] = (d, f"{tag}: {a:.1f} vs {b:.1f} dB re playing")
+                    if m["breath"][0] > w["breath"][0] or not w["breath"][1]: w["breath"] = (m["breath"][0], f"{tag}: level {m['breath'][1]:+.2f} dB")
+        for k, lab in (("lf0_20", "0-20 Hz"), ("lf20_40", "20-40 Hz"), ("breath", "breathing")):
+            if abs(w[k][0]) > fl: flags.append(lab)
+        worst_all.append((n, max(abs(w["lf0_20"][0]), abs(w["lf20_40"][0])), w["breath"][0], max(abs(g["lf0_20"][0]), abs(g["lf20_40"][0]))))
+        gt = "; ".join(f"{lab} {g[k][0]:+.2f} dB ({g[k][1]})" for k, lab in (("lf0_20", "0-20 Hz"), ("lf20_40", "20-40 Hz")) if g[k][1])
+        det = (f"[data only, not a limit; shipping - 32x, over {fl:g} dB flagged] 0-20 Hz {w['lf0_20'][0]:+.2f} dB ({w['lf0_20'][1] or 'below the guard everywhere'}); "
+               f"20-40 Hz {w['lf20_40'][0]:+.2f} dB ({w['lf20_40'][1] or 'below the guard everywhere'}); breathing {w['breath'][0]:.2f} dB ({w['breath'][1]})"
+               + (f"; below -{LFC['guard_db']:g} dB re playing in both, not flagged: {gt}" if gt else "")
+               + (f"; NaN/Inf in {', '.join(nan)}" if nan else "") + (f"; FLAGGED: {', '.join(flags)}" if flags else ""))
+        R.check("lf_convergence", n, not flags and not nan, det, warn_only=True); R.rows[-1]["data"] = {"stimuli": data, "knobs": kn}
+    wl = max(worst_all, key=lambda q: q[1]); wb = max(worst_all, key=lambda q: q[2]); wg = max(worst_all, key=lambda q: q[3])
+    R.check("lf_convergence", "summary (data)", True, f"[data only] largest sub-40 Hz difference {wl[1]:.2f} dB ({wl[0]}); largest breathing difference {wb[2]:.2f} dB ({wb[0]}); "
+            + (f"largest below the guard (-{LFC['guard_db']:g} dB re playing in both, not flagged) {wg[3]:.2f} dB ({wg[0]}); " if wg[3] > 0 else "") +
+            f"{len(sets)} settings x {len(st)} stimuli x {len(rates)} rate(s); the 32x engine {getattr(a32, 'cli', 'mock')}")
+
+TESTS["lf_convergence"] = t_lf_convergence
+
+def provenance_module(marker, name):
+    """(2026-12-11) the suite a source-diff provenance check ("against the previous suite: only these functions changed") judges:
+    the archived release that introduced `marker` (the earliest work/suite_versions/amp_sanity_*.py, by archive time, whose text has
+    it), or this module while no archive has it (the candidate being cut). A later suite re-checks that release's own diff, which
+    doesn't change, instead of failing on every later feature. (module, label)"""
+    import glob, hashlib, importlib.util
+    me = sys.modules[__name__]; here = os.path.abspath(__file__)
+    try: own = hashlib.sha256(open(here, "rb").read()).hexdigest()
+    except OSError: return me, "this suite"
+    hits = sorted((os.path.getmtime(p), p) for p in glob.glob(os.path.join(os.path.dirname(here), "work", "suite_versions", "amp_sanity_*.py")) if marker in open(p, encoding="utf-8", errors="replace").read())
+    if not hits: return me, "this suite"
+    p = hits[0][1]
+    if hashlib.sha256(open(p, "rb").read()).hexdigest() == own: return me, "this suite"
+    sp = importlib.util.spec_from_file_location(name, p); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m, os.path.basename(p)
+
+def lfc_selftest(verbose=True, old_suite=None):
+    """(2026-12-10) lf_convergence on mocks: a hard stage whose output carries a slow bias shift (the rectified output, 3 Hz) and a
+    blocking gain (its own time constant), both engines' output through a 10 Hz coupling high-pass. (a) identical engines: PASS, every
+    difference under 0.05 dB; (b) the shipping engine's bias shift halved (Rickhouse's 1x): the 0-20 Hz difference flagged (WARN),
+    data only; (c) its blocking recovery 4x faster: the breathing flagged; (d) a 5 % bias-shift difference: under the flag (PASS);
+    (e) no 32x build: [not covered] WARN, FAIL under --strict; (f) no post_note_infra.line: cab off with a [not covered] WARN;
+    (g) against the previous suite (a087f40e): the TESTS plus lf_convergence, no other function's source changed but the self-test
+    list's; (h) the floor guard (the lead, 2026-12-10): a 6 dB sub-20 Hz difference with both engines below -45 dB re playing is
+    reported, not flagged; (i) the same difference about -30 dB re playing is flagged; (j) the edge (2026-12-10): two renders that
+    start mid-attack and differ only in their first 32 samples don't flag (every band above the guard within 0.1 dB), and the stimuli include the
+    chug after silence. Returns the failures."""
+    import io, contextlib, inspect, importlib.util
+    from scipy.signal import butter, sosfilt
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    lp3 = butter(1, 3, fs=SR, output="sos"); hp10 = butter(2, 10, "hp", fs=SR, output="sos"); hp60 = butter(4, 60, "hp", fs=SR, output="sos")
+    class LMock:
+        def __init__(s_, bias=0.5, tau=0.15, line=True, sub=0.0, clean=False, fade=0):
+            s_.bias, s_.tau, s_.sub, s_.clean, s_.fade = bias, tau, sub, clean, fade; s_.cli = "mock"
+            s_.s = {"name": "lmock", "knobs": ["gain"], "gain_knobs": ["gain"], "base": {"gain": 5}, "fixed": {}, "cab_on": {}, "cab_off": {}, "fx_knobs": [],
+                    "contexts": [{"name": "lead", "role": "lead", "knobs": {"gain": 8}}]}
+            if line: s_.s["post_note_infra"] = {"line": "cab_off"}
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **k):
+            g = float(kn.get("gain", 5)); x = np.asarray(x, float) * (1 + g)
+            if s_.clean:   # (the guard cases) a plain stage through a 60 Hz high-pass plus a 12 Hz sine of amplitude sub
+                out = sosfilt(hp60, np.tanh(4 * x)) + s_.sub * np.sin(2 * np.pi * 12 * np.arange(len(x)) / sr)
+                if s_.fade: out[:s_.fade] *= np.linspace(0, 1, s_.fade)   # (the edge case) a different onset: the first samples ramp in
+                return out[:, None] if keep_channels else out
+            y = np.tanh(4 * x + 0.3); r = sosfilt(lp3, np.abs(y)) * 4 * s_.bias      # the slow bias shift (one-sided duty), large
+            a = np.exp(-1 / (s_.tau * sr)); e = np.zeros_like(y); v = 0.0; ax = np.minimum(np.abs(x), 1.0)
+            for i in range(len(y)): v = max(ax[i], a * v); e[i] = v   # the input's peak follower, decaying with tau: blocking
+            out = sosfilt(hp10, y / (1 + 2.0 * e) + r)
+            return out[:, None] if keep_channels else out
+    def run(m, ref, strict=False):
+        R_ = _QuietReport(); so = STRICT["on"]; STRICT["on"] = strict; tn = TIER["name"]; TIER["name"] = "quick"
+        try:
+            with contextlib.redirect_stdout(io.StringIO()): t_lf_convergence(m, R_, Pool(), True, ref=ref)
+        finally: STRICT["on"] = so; TIER["name"] = tn
+        return R_.rows
+    row = lambda rows, c: next((r for r in rows if r["case"] == c), None)
+    nm = "every knob 10"
+    ra = run(LMock(), LMock()); a = row(ra, nm)
+    chk("(a) identical engines: PASS, every difference under 0.05 dB", a and a["status"] == "PASS" and "[data only" in a["detail"]
+        and all(abs(v[2]) < 0.05 for d in a["data"]["stimuli"].values() for k, v in d.items() if k.startswith("lf")) and all(d["breath"][0] < 0.05 for d in a["data"]["stimuli"].values()), (a or {}).get("detail", "no row")[:200])
+    rb = run(LMock(bias=0.25), LMock()); b = row(rb, nm)
+    chk("(b) the bias shift halved in the shipping engine: 0-20 Hz flagged, WARN, data only", b and b["status"] == "WARN" and "0-20 Hz" in b["detail"].split("FLAGGED:")[-1] and "[data only" in b["detail"], (b or {}).get("detail", "no row")[:260])
+    rc = run(LMock(tau=0.0375), LMock()); c = row(rc, nm)
+    chk("(c) blocking recovery 4x faster: the breathing flagged", c and c["status"] == "WARN" and "breathing" in c["detail"].split("FLAGGED:")[-1], (c or {}).get("detail", "no row")[:260])
+    rd = run(LMock(bias=0.475), LMock()); d = row(rd, nm)
+    chk("(d) a 5 % bias-shift difference: under the flag, PASS", d and d["status"] == "PASS", (d or {}).get("detail", "no row")[:200])
+    m0 = LMock(); re_ = run(m0, None); res_ = run(m0, None, strict=True); e = row(re_, "32x engine"); es = row(res_, "32x engine")
+    chk("(e) no 32x build: [not covered] WARN, FAIL under --strict", e and e["status"] == "WARN" and "[not covered]" in e["detail"] and es and es["status"] == "FAIL", (e or {}).get("detail", "no row")[:120])
+    rf = run(LMock(line=False), LMock(line=False)); f = row(rf, "line output")
+    chk("(f) no post_note_infra.line: cab off with a [not covered] WARN", f and f["status"] == "WARN" and "[not covered]" in f["detail"] and row(rf, nm) is not None, (f or {}).get("detail", "no row")[:120])
+    rh = run(LMock(clean=True, sub=0.0015), LMock(clean=True, sub=0.00075)); h = row(rh, nm); hs = (h or {}).get("data", {}).get("stimuli", {})
+    hg = [v["lf0_20"] for v in hs.values() if v["lf0_20"][3] and abs(v["lf0_20"][2]) > 3]
+    chk("(h) the floor guard: a 6 dB difference with both bands below -45 dB re playing: reported, not flagged (PASS)",
+        h and h["status"] == "PASS" and bool(hg) and "not flagged: 0-20 Hz" in h["detail"], (h or {}).get("detail", "no row")[:300])
+    ri = run(LMock(clean=True, sub=0.03), LMock(clean=True, sub=0.015)); i_ = row(ri, nm)
+    chk("(i) the same 6 dB difference about -30 dB re playing: flagged (WARN)", i_ and i_["status"] == "WARN" and "0-20 Hz" in i_["detail"].split("FLAGGED:")[-1], (i_ or {}).get("detail", "no row")[:260])
+    rj = run(LMock(clean=True, fade=32), LMock(clean=True)); j_ = row(rj, nm); js = (j_ or {}).get("data", {}).get("stimuli", {})
+    jw = max([abs(v[k][2]) for v in js.values() for k in ("lf0_20", "lf20_40") if not v[k][3]] or [0.0]) if js else 99.0
+    chk("(j) the edge: renders that start mid-attack and differ only in their first 32 samples (a ramp-in): no flag, every band above the guard within 0.1 dB",
+        j_ and j_["status"] == "PASS" and jw < 0.1 and any(k.startswith("chug after") for k in js), f"largest band difference above the guard {jw:.2f} dB; " + (j_ or {}).get("detail", "no row")[:240])
+    old_suite = old_suite or os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "suite_versions", "amp_sanity_a087f40e.py")
+    try:
+        sp = importlib.util.spec_from_file_location("_lfc_old", old_suite); om = importlib.util.module_from_spec(sp); sp.loader.exec_module(om)
+        me, ml = provenance_module("def lfc_selftest(", "_lfc_prov"); extra = set(me.TESTS) - set(om.TESTS); gone = set(om.TESTS) - set(me.TESTS)   # (2026-12-11) the introducing release
+        fn = lambda m_: {k: v for k, v in vars(m_).items() if inspect.isfunction(v) and v.__module__ == m_.__name__}
+        fo, fm = fn(om), fn(me); diff = sorted(n for n in fo if n in fm and inspect.getsource(fo[n]) != inspect.getsource(fm[n]))
+        chk("(g) against the previous suite: the TESTS plus lf_convergence, no other function changed but main (the self-test list) and jubilee_selftest (its provenance check)",
+            extra == {"lf_convergence"} and not gone and set(diff) <= {"main", "jubilee_selftest"} and set(fo) <= set(fm), f"{ml}: added {sorted(extra)}, removed {sorted(gone)}, changed {diff}")
+    except Exception as e_: chk("(g) against the previous suite", False, f"the previous suite can't be loaded: {type(e_).__name__}: {e_}")
+    if verbose: print(f"lf_convergence self-test: {10 - fails} of 10 pass")
+    return fails
+
+def jubilee_selftest(verbose=True, old_suite=None):
+    """(2026-12-10) clip_character.jubilee on mocks against a synthetic reference (a tanh stage over Gain 0-10, the vendored
+    reference's stimuli): (a) a symmetric soft-clip Clip: every step matched to a Jubilee Gain, asymmetry and even share near 0, PASS,
+    tagged data only; (b) a lopsided Clip (strings 0.48 / 2.74): asymmetry and even share up, and over the reference's at equal pdl;
+    (c) a Clip driven past the reference's largest pdl: "beyond the Jubilee", still PASS (data only); (d) the lopsided mock inverted:
+    the same asymmetry (polarity-free); (e) no declaration: [not covered] WARN, FAIL under --strict, no data rows; (f) refusals
+    (input_v_per_fs 0, no note, an unread field, bad strings_v): a FAIL row, no data rows; (g) an unreadable, provenance-less or
+    short reference: a FAIL row; (h) against the previous suite (68c2a21c; 2026-12-11: as a087f40e, the release that introduced the framing, via provenance_module): the same TESTS, and the only functions whose source
+    changed are jubilee_ceiling's, the self-tests' and stale_binaries; (i) the vendored jubilee_ref.json validates, its stage pdl rising
+    over Gain 0-3; (j) (2026-12-10, the lead) every whole-amp row and the summary say "whole amp vs Jubilee stage: context only, not
+    like for like" in the text and as data["comparison"], and name the like-for-like stage comparison (jubilee_ref.py stage)."""
+    import io, contextlib, tempfile, inspect, importlib.util
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    STIMS = [(f, a) for f in (110, 220, 440) for a in (0.05, 0.15)]
+    def stage(x, g, pos=1.0, neg=1.0, drive=1.0):   # (a soft clipper with separate thresholds; drive x (1 + 4 g) in volts)
+        u = np.asarray(x, float) * (1 + 4 * g) * drive
+        return np.where(u > 0, pos * np.tanh(u / pos), neg * np.tanh(u / neg))
+    td = tempfile.mkdtemp(prefix="jub_"); PM = _perceptual()
+    def mk_ref(path, **over):
+        gains = list(range(11)); V = {}
+        for vn, dr in (("soft", 1.0), ("hard", 1.4)):
+            st = {}
+            for f, a in STIMS:
+                rows = []
+                for g in gains:
+                    x = sine(f, a, dur=1.0); y = stage(x, g, drive=dr)[int(0.4 * SR):]; yl = stage(x * 0.01, g, drive=dr)[int(0.4 * SR):] * 100
+                    rows.append(jub_metrics(y, yl, f))
+                st[f"sine{f}_{a}"] = {"f": f, "v": a, "rows": {"g": rows}}
+            V[vn] = st
+        r = {"provenance": {"drawing": "mock", "circuit": "tanh", "tool": {"x": "0"}, "script": "selftest", "leds": {"soft": "", "hard": ""}, "date": "2026-12-10"},
+             "gains": gains, "judged_node": "g", "variants": V}; r.update(over); json.dump(r, open(path, "w")); return r
+    rp = os.path.join(td, "ref.json"); ref = mk_ref(rp)
+    class JMock:
+        def __init__(s_, pos=1.0, neg=1.0, inv=False, drive=1.0, jub=None, strict=False):
+            s_.pos, s_.neg, s_.inv, s_.drive = pos, neg, inv, drive
+            s_.s = {"name": "jmock", "knobs": ["gain", "clip"], "gain_knobs": ["gain"], "base": {"gain": 5, "clip": 0}, "fixed": {}, "cab_on": {}, "cab_off": {}, "fx_knobs": [],
+                    "clip_character": {"knob": "clip", "gain_knob": "gain", "contexts": [{"name": "crunch", "knobs": {"gain": 4}}, {"name": "lead", "knobs": {"gain": 7}}]}}
+            if jub is not False: s_.s["clip_character"]["jubilee"] = jub if jub is not None else {"input_v_per_fs": 1.0, "_input_v_per_fs_note": "mock"}
+        def render(s_, x, kn, cab=True, **k):
+            x = np.asarray(x, float); g = float(kn.get("gain", 5)) / 2; c = float(kn.get("clip", 0)) / 10
+            soft = stage(x, g * 0.6); lop = stage(x, g * (0.6 + 1.4 * c), s_.pos, s_.neg, s_.drive)
+            y = (1 - c) * soft + c * lop; return -y if s_.inv else y
+    def run(m, strict=False, path=rp):
+        R_ = _QuietReport(); so = STRICT["on"]; STRICT["on"] = strict
+        try:
+            with contextlib.redirect_stdout(io.StringIO()): t_jubilee_ceiling(m, R_, Pool(), True, ref_path=path)
+        finally: STRICT["on"] = so
+        return R_.rows
+    row = lambda rows, c: next((r for r in rows if r["case"] == c), None)
+    def amp_at(rows, ctx, clip, key="asym_db", sn="sine220_0.15"): return rows and row(rows, f"{ctx} (data)") and row(rows, f"{ctx} (data)")["data"]["steps"][str(clip)][sn]["amp"][key]
+    def jub_at(rows, ctx, clip, key="asym_db", sn="sine220_0.15"):
+        j = row(rows, f"{ctx} (data)")["data"]["steps"][str(clip)][sn]["jubilee"]["soft"]; return j["gain"], j["row"][key]
+    rs = run(JMock()); a = row(rs, "lead (data)")
+    gs = [rs and row(rs, "lead (data)")["data"]["steps"][str(c)]["sine220_0.15"]["jubilee"]["soft"]["gain"] for c in JUB_STEPS_QUICK]
+    chk("(a) a symmetric soft Clip: every step matched to a Jubilee Gain, asymmetry and even share near 0, PASS, tagged data only",
+        a and a["status"] == "PASS" and "[data only" in a["detail"] and all(g_ is not None for g_ in gs) and abs(amp_at(rs, "lead", 10)) < 0.3 and amp_at(rs, "lead", 10, "even_db") < -40,
+        f"gains {gs}, asym {amp_at(rs, 'lead', 10):.2f} dB, even {amp_at(rs, 'lead', 10, 'even_db'):.0f} dB")
+    rl = run(JMock(pos=0.48, neg=2.74))
+    al = amp_at(rl, "lead", 5)
+    mb = [(sn_, amp_at(rl, "lead", 5, sn=sn_), amp_at(rl, "lead", 5, "even_db", sn=sn_)) + jub_at(rl, "lead", 5, sn=sn_) for sn_ in row(rl, "lead (data)")["data"]["steps"]["5"]]
+    mm = [q for q in mb if q[3] is not None]; bq = max(mm, key=lambda q: q[1]) if mm else None
+    chk("(b) a lopsided Clip (strings 0.48 / 2.74): asymmetry and even share up, over the reference's at equal pdl (the sines the reference reaches)", bq is not None and bq[1] > 1.5 and bq[2] > -20 and bq[1] > bq[4] + 1.5,
+        (f"Clip 5, {bq[0]}: asym {bq[1]:.1f} dB vs the reference {bq[4]:.1f} dB at Gain {bq[3]:.1f}, even {bq[2]:.0f} dB; {len(mm)} of {len(mb)} sines matched" if bq else "no sine matched"))
+    rb = run(JMock(drive=20.0)); bb = row(rb, "lead (data)")
+    chk("(c) a Clip past the reference's largest pdl: beyond the Jubilee, still PASS (data only)", bb and bb["status"] == "PASS" and "beyond the Jubilee" in bb["detail"], (bb or {}).get("detail", "no row")[-200:])
+    ri = run(JMock(pos=0.48, neg=2.74, inv=True))
+    chk("(d) the lopsided Clip inverted: the same asymmetry (polarity-free)", abs(amp_at(ri, "lead", 5) - al) < 0.05, f"{amp_at(ri, 'lead', 5):.2f} vs {al:.2f} dB")
+    rn = run(JMock(jub=False)); rns = run(JMock(jub=False), strict=True); dn = row(rn, "declaration"); dns = row(rns, "declaration")
+    chk("(e) no declaration: [not covered] WARN, FAIL under --strict, no data rows", dn and dn["status"] == "WARN" and "[not covered]" in dn["detail"] and dns and dns["status"] == "FAIL" and not row(rn, "lead (data)"),
+        (dn or {}).get("detail", "no row")[:120])
+    bad = {"zero volts": {"input_v_per_fs": 0, "_input_v_per_fs_note": "x"}, "no note": {"input_v_per_fs": 1.6}, "unread field": {"input_v_per_fs": 1.6, "_input_v_per_fs_note": "x", "level": 2},
+           "bad strings": {"input_v_per_fs": 1.6, "_input_v_per_fs_note": "x", "strings_v": [0.48]}}
+    rf = {w: run(JMock(jub=v)) for w, v in bad.items()}
+    chk("(f) refusals: a FAIL row and no data rows", all(row(r_, "declaration") and row(r_, "declaration")["status"] == "FAIL" and not row(r_, "lead (data)") for r_ in rf.values()),
+        ", ".join(f"{w} {'refused' if row(r_, 'declaration') and row(r_, 'declaration')['status'] == 'FAIL' else 'ACCEPTED'}" for w, r_ in rf.items()))
+    p1 = os.path.join(td, "none.json"); p2 = os.path.join(td, "noprov.json"); p3 = os.path.join(td, "short.json")
+    r2 = dict(ref); r2.pop("provenance"); json.dump(r2, open(p2, "w"))
+    r3 = json.loads(json.dumps(ref)); r3["variants"]["soft"]["sine110_0.05"]["rows"]["g"] = r3["variants"]["soft"]["sine110_0.05"]["rows"]["g"][:5]; json.dump(r3, open(p3, "w"))
+    rr = {w: run(JMock(), path=p_) for w, p_ in (("missing", p1), ("no provenance", p2), ("short rows", p3))}
+    chk("(g) an unreadable, provenance-less or short reference: a FAIL row", all(row(r_, "reference") and row(r_, "reference")["status"] == "FAIL" and not row(r_, "lead (data)") for r_ in rr.values()),
+        "; ".join(f"{w}: {(row(r_, 'reference') or {}).get('detail', 'no row')[:70]}" for w, r_ in rr.items()))
+    old_suite = old_suite or os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "suite_versions", "amp_sanity_68c2a21c.py")
+    try:
+        sp = importlib.util.spec_from_file_location("_jub_old", old_suite); om = importlib.util.module_from_spec(sp); sp.loader.exec_module(om)
+        me, ml = provenance_module("JUB_FRAMING = ", "_jub_prov"); extra = set(me.TESTS) - set(om.TESTS); gone = set(om.TESTS) - set(me.TESTS)   # (2026-12-11) a087f40e, the introducing release
+        fn = lambda m_: {k: v for k, v in vars(m_).items() if inspect.isfunction(v) and v.__module__ == m_.__name__}
+        fo, fm = fn(om), fn(me); diff = sorted(n for n in fo if n in fm and inspect.getsource(fo[n]) != inspect.getsource(fm[n]))
+        allowed = {"t_jubilee_ceiling", "jubilee_selftest", "stale_binaries", "stale_selftest"}
+        chk("(h) against the previous suite: the same TESTS, only jubilee_ceiling, the self-tests and stale_binaries changed",
+            not extra and not gone and set(diff) <= allowed and {"t_jubilee_ceiling", "stale_binaries"} <= set(diff) and set(fo) <= set(fm),
+            f"{ml}: added {sorted(extra)}, removed {sorted(gone)}, changed {diff}, functions gone {sorted(set(fo) - set(fm))}")
+    except Exception as e: chk("(h) against the previous suite", False, f"the previous suite can't be loaded: {type(e).__name__}: {e}")
+    vr, ve = jubilee_ref_load()
+    if vr is None: chk("(i) the vendored jubilee_ref.json validates", False, "; ".join(ve))
+    else:
+        rise = all(vr["variants"][vn][sn]["rows"]["g"][3]["pdl"] > vr["variants"][vn][sn]["rows"]["g"][0]["pdl"] for vn in vr["variants"] for sn in vr["variants"][vn])
+        chk("(i) the vendored jubilee_ref.json validates, its stage pdl rising over Gain 0-3", rise, f"variants {list(vr['variants'])}, {len(vr['variants'][list(vr['variants'])[0]])} sines, gains {vr['gains'][0]}-{vr['gains'][-1]}, {vr['provenance']['date']}")
+    lab = [r_ for r_ in rs if r_["case"].endswith("(data)")]
+    okj = len(lab) == 3 and all(JUB_FRAMING in r_["detail"] and "jubilee_ref.py stage" in r_["detail"] and (r_.get("data") or {}).get("comparison") == JUB_FRAMING
+                                 and "jubilee_ref.py stage" in (r_.get("data") or {}).get("like_for_like", "") for r_ in lab)
+    chk("(j) every whole-amp row and the summary labelled: whole amp vs Jubilee stage, context only, not like for like (text and JSON), naming the stage comparison",
+        okj, f"{len(lab)} rows ({', '.join(r_['case'] for r_ in lab)}); " + ("; ".join(f"{r_['case']}: {'labelled' if JUB_FRAMING in r_['detail'] else 'NO LABEL'}, data {(r_.get('data') or {}).get('comparison')!r}" for r_ in lab))[:300])
+    if verbose: print(f"jubilee self-test: {10 - fails} of 10 pass")
+    return fails
+
+class _InfraMock:
+    """(2026-12-09) post_note_infra self-test amp: "clean" (tanh), "noise" (clean plus a -80 dBFS hiss), "couple" (an asymmetric
+    clipper into AC couplings at 3 and 8 Hz: the faithful post-note step, one excursion decaying through zero), "rail" (Rickhouse's
+    mechanism: a driver stage riding the sagging rail, its recovery after every note through a 15 Hz resonance; amt in dB re the
+    playing rms of its worst row: set by rail_gain), "swell" (clean plus a 12 Hz burst 1 s after each stop: small, but it rises after the decay)"""
+    RAIL_K = {}
+    def __init__(s, kind, amt=0.0, spec=None):
+        s.kind, s.amt = kind, amt
+        s.s = dict({"knobs": ["g"], "gain_knobs": ["g"], "base": {"g": 5}, "fixed": {}, "cab_on": {}, "cab_off": {}, "contexts": [{"name": "ctx", "knobs": {}}],
+                    "post_note_infra": {"line": "cab_off"}}, **(spec or {}))
+    @staticmethod
+    def _lp1(x, tau):
+        from scipy.signal import lfilter
+        a = np.exp(-1 / (tau * SR)); return lfilter([1 - a], [1, -a], x)
+    @staticmethod
+    def _hp1(x, fc):
+        from scipy.signal import lfilter
+        a = np.exp(-2 * np.pi * fc / SR); return lfilter([(1 + a) / 2, -(1 + a) / 2], [1, -a], x)
+    def render(s, x, kn, cab=True, keep_channels=False, tail=0.0, **a):
+        from scipy.signal import lfilter
+        x = np.concatenate([np.asarray(x, float), np.zeros(int(tail * SR))]); g = float(dict(s.s["base"], **kn).get("g", 5))
+        if s.kind == "couple": y = 0.5 * (np.tanh((0.5 + g / 5) * 3 * x + 0.6) - np.tanh(0.6)); y = s._hp1(s._hp1(y, 3.0), 8.0)
+        elif s.kind == "couple_x": y = 0.5 * (np.tanh((0.5 + g / 5) * 3 * x + 0.08) - np.tanh(0.08)); y = s._hp1(s._hp1(y, 0.5), 1.5)   # (a slow pair: its tail crosses zero once)
+        else: y = 0.5 * np.tanh((0.5 + g / 5) * 3 * x)
+        if s.kind == "rail":
+            env = s._lp1(np.abs(x), 0.01); rail = s._lp1(env, 0.25); w0 = 2 * np.pi * 15.0 / SR; al = np.sin(w0) / 3.0
+            y = y + s.amt * lfilter([al, 0, -al], [1 + al, -2 * np.cos(w0), 1 - al], np.minimum(np.diff(rail, prepend=0), 0) * SR * 0.05)   # (the recovery only: the rail coming back after the note)
+        if s.kind == "swell":
+            on = np.abs(x) > 1e-4; idx = np.flatnonzero(on)
+            if len(idx):
+                t0 = idx[-1] + SR; n_ = int(0.4 * SR)
+                if t0 + n_ < len(y): y[t0:t0 + n_] += 10 ** (s.amt / 20) * np.hanning(n_) * np.sin(2 * np.pi * 12 * np.arange(n_) / SR)
+        if s.kind == "noise": y = y + 1e-4 * np.random.default_rng(1).standard_normal(len(y))
+        return np.stack([y, y], 1) if keep_channels else y
+
+def post_infra_selftest(verbose=True):
+    """(2026-12-09) post_note_infra: Rickhouse's mechanism at -13 and -21 dB re the playing FAILs; a clean amp, a hiss floor and a
+    faithful coupling step PASS; a swell after the decay FAILs the monotone rule; no line declaration is [not covered] (WARN, FAIL
+    under --strict); overrides without a note or over the default + 6 dB are refused; a declared override is honoured and tagged; a
+    matching netlist_ref excuses a row, a 1 dB-off one does not"""
+    import io, contextlib
+    class Pool:
+        def map(s, f, it): return iter(list(map(f, it)))
+    res = []; tier0 = TIER["name"]; TIER["name"] = "ci"
+    def chk(n, ok, d): res.append(ok); print(f"  {'PASS' if ok else 'FAIL'}  {n}: {d[:300]}") if verbose else None
+    def run(m, strict=False):
+        R = Report(); R.post_infra = {}; st0 = STRICT["on"]; STRICT["on"] = strict
+        try:
+            with contextlib.redirect_stdout(io.StringIO()): t_post_note_infra(m, R, Pool(), True)
+        finally: STRICT["on"] = st0
+        return R
+    rows = lambda R: [(r["test"], r["case"], r["status"], r["detail"]) for r in R.rows if r["test"].startswith("post_note_infra")]
+    fails = lambda R: [r for r in rows(R) if r[2] == "FAIL"]
+    def worst_re(R): return max(max(v for _, v in ms["post"]) - ms["play_rms"] for o in R.post_infra.values() if o for ms in o)
+    try:
+        def rail_gain(db):
+            g_ = 100.0
+            for _ in range(4): g_ *= 10 ** ((db - worst_re(run(_InfraMock("rail", g_)))) / 20)
+            return g_
+        G = {-21.0: rail_gain(-21.0), -13.0: rail_gain(-13.0)}
+        for kind, amt, want in (("clean", 0, True), ("noise", 0, True), ("couple", 0, True), ("rail", -21.0, False), ("rail", -13.0, False)):
+            R = run(_InfraMock(kind, G.get(amt, amt) if kind == "rail" else amt)); f = fails(R)
+            chk(f"({kind}{f' {amt:g} dB' if kind == 'rail' else ''}) {'PASS' if want else 'FAIL'}", (not f) == want,
+                f"worst post-stop sub-20 Hz {worst_re(R):+.1f} dB re the playing; " + ("; ".join(f"{r[1]}: {r[3]}" for r in f[:2]) if f else "no FAIL"))
+        R = run(_InfraMock("couple_x")); f = fails(R); ox = 0.0
+        for o in R.post_infra.values():
+            for ms in (o or []):
+                lo = None
+                for _, v in ms["post"]:
+                    if lo is not None and v - lo > ox: ox = v - lo
+                    lo = v if lo is None else min(lo, v)
+        chk("(couple_x) a slow coupling pair whose tail crosses zero once PASSes (a window rule against the running minimum FAILed it)", not f and ox > 1.0,
+            f"worst {worst_re(R):+.1f} dB re the playing; the old window rule's rise {ox:.1f} dB; " + ("; ".join(f"{r[1]}: {r[3]}" for r in f[:2]) if f else "no FAIL"))
+        ms_q = {"idle": -150.0, "play_rms": -100.0, "play": -140.0, "post": [(0.1, -96.0), (0.2, -100.0)], "lobes": [(0.0, -93.0), (0.3, -99.0)]}
+        bq, _, lq, _ = post_infra_judge(ms_q, POST_INFRA["margin_db"], POST_INFRA["floor_dbfs"]); bq2, _, _, _ = post_infra_judge(ms_q, POST_INFRA["margin_db"], -300.0)
+        chk("(clamp) near-silent playing (-100 dBFS): -96 dBFS after the stop passes under the floor clamp, FAILs without it", not bq and bool(bq2), f"limit {lq:.1f} dBFS; without the clamp: {bq2[:1]}")
+        R = run(_InfraMock("swell", -45.0)); f = fails(R)
+        chk("(swell) a 12 Hz burst 1 s after the stop FAILs the monotone rule", any("grows back" in r[3] for r in f), "; ".join(f"{r[1]}: {r[3]}" for r in f[:1]) or "no FAIL")
+        m = _InfraMock("clean"); m.s.pop("post_note_infra")
+        R = run(m); Rs = run(m, strict=True); r1 = rows(R); r2 = rows(Rs)
+        chk("(no line) [not covered]: WARN, FAIL under --strict", len(r1) == 1 and "[not covered]" in r1[0][3] and r1[0][2] == "WARN" and fails(Rs), r1[0][3] if r1 else "no row")
+        bad = []
+        for spec_, why in (({"line": "cab_off", "margin_db": POST_INFRA["margin_db"] + 3}, "no note"), ({"line": "cab_off", "margin_db": POST_INFRA["margin_db"] + 7, "_margin_note": "x"}, "over the cap"),
+                           ({"line": "cab_off", "floor_dbfs": POST_INFRA["floor_dbfs"] + 7, "_floor_note": "x"}, "floor over the cap"), ({"line": 3}, "bad line"), ({"line": "cab_off", "margn_db": 1}, "unknown field"),
+                           ({"line": "cab_off", "netlist_ref": {"provenance": {"netlist_commit": "abc"}, "tol_db": 0.2, "rows": {"ctx / note": [-50.0]}}}, "no script"),
+                           ({"line": "cab_off", "netlist_ref": {"provenance": {"netlist_commit": "abc", "script": "s"}, "tol_db": 0.8, "rows": {"ctx / note": [-50.0]}}}, "tol"),
+                           ({"line": "cab_off", "netlist_ref": {"provenance": {"netlist_commit": "abc", "script": "s"}, "tol_db": 0.2, "rows": {"ctx / note": [-50.0], "ctx / chord": [-50.0]}}}, "reused")):
+            c_, E = post_infra_cfg({"post_note_infra": spec_}); bad.append((why, bool(E)))
+        chk("(refusals) every bad declaration is refused", all(b for _, b in bad), ", ".join(f"{w} {'ok' if b else 'ACCEPTED'}" for w, b in bad))
+        R = run(_InfraMock("rail", G[-13.0], {"post_note_infra": {"line": "cab_off", "margin_db": POST_INFRA["margin_db"] + 6, "_margin_note": "test"}}))
+        tg = [r for r in rows(R) if "[declared, default" in r[3]]
+        chk("(override) a noted margin is honoured and tagged", bool(tg) and f"margin_db {POST_INFRA['margin_db'] + 6:g}" in tg[0][3], tg[0][3][-160:] if tg else "no tagged row")
+        m = _InfraMock("rail", G[-13.0]); R0 = run(m)
+        refv = {}
+        for (n, key), o in R0.post_infra.items():
+            if key[1] == "mute" and o and n == "ctx": refv[f"{n} / {key[0]}"] = [max(v for _, v in ms["post"]) for ms in o]
+        m.s["post_note_infra"] = {"line": "cab_off", "netlist_ref": {"provenance": {"netlist_commit": "abc1234", "script": "hardware/verify/thump.py"}, "tol_db": 0.25, "rows": refv}}
+        R1 = run(m); exc = [r for r in rows(R1) if "excused" in r[3]]
+        m.s["post_note_infra"]["netlist_ref"]["rows"] = {k: [u + 1.0 for u in v] for k, v in refv.items()}; R2 = run(m)
+        chk("(netlist_ref) the netlist's own values excuse the rows; 1 dB off does not", len(exc) == 2 and not [r for r in fails(R1) if r[1] in refv] and [r for r in fails(R2) if r[1] in refv],
+            f"{len(exc)} rows excused ({', '.join(refv)}), {len([r for r in fails(R1) if r[1] in refv])} of them FAIL; off by 1 dB: {len([r for r in fails(R2) if r[1] in refv])} FAIL")
+    finally: TIER["name"] = tier0
+    n = sum(1 for r in res if not r)
+    if verbose: print(f"post_note_infra self-test: {len(res) - n} of {len(res)} pass")
+    return n
+
 
 # ---------------------------------------------------------------- brief (2026-11-29): does the amp do what its brief says
 def stepped_thd(amp, kn, db_in, f0=220.0, harmonics=(2, 5), cab=True):
@@ -8847,7 +10127,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:
