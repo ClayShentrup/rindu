@@ -32,7 +32,7 @@ def law11(t, x, flat0=False):   # Rindu.h law11: eleven points joined by a monot
     return (2 * u3 - 3 * u2 + 1) * t[i] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * t[i + 1] + (u3 - u2) * m1
 VOLMAP = _table("kVolMap")
 GLMAKE = _table("kGlMakeDb")   # Rindu.h: Glass's makeup (2.2 voicing)
-GLSHARE = _table("kGlMkShare")   # Rindu.h: its share at the stack-to-PI divider by Volume, the rest at the V1 buffer (KVOL)
+GLSHARE = float(re.search(r"kGlShare = ([0-9.]+);", _SRC).group(1))   # Rindu.h: its fixed share (in dB) at the stack-to-PI divider, the rest at the V1 buffer (KVOL)
 GLRS1, GLFROM = (float(v) for v in re.search(r"kGlRs1 = ([0-9.e]+), kGlRs1From = ([0-9.e]+);", _SRC).groups())   # Rindu.h: V1's source resistance at Glass 10, from where
 GLRSLAW = _table("kGlRsLaw"); GLV1DB = _table("kGlV1Db"); V1TRIM = float(re.search(r"kV1Trim = ([0-9.e-]+);", _SRC).group(1))   # Rindu.h: the gang's law, and the bias trim's (V per ohm)
 def glRs1(gl): t = clamp((gl - GLFROM) / (1 - GLFROM), 0, 1); return GLRS1 * law11(GLRSLAW, t, True)   # Rindu.h glRs1   # Rindu.h: Volume's law above 3 read through this map (2.2 voicing)
@@ -173,7 +173,7 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     nU, nD = 0.1878 / VT27, 0.04677 / VT27   # (2.2 fidelity, item 5) emission coefficients at ngspice's 27 C (were over 0.025852, kT/q at 300 K: 0.05% steep)
     isU, isD = 1e-3 / np.exp(3.04 / 0.1878), 1e-3 / np.exp(0.555 / 0.04677)   # Rindu.h's strings
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
-    mk, sh = law11(GLMAKE, gl), law11(GLSHARE, clamp(volume / 10, 0, 1))   # Glass's two makeup gangs (Rindu.h glMkA, glMkB)
+    mk, sh = law11(GLMAKE, gl), GLSHARE   # Glass's two makeup gangs (Rindu.h glMkA, glMkB)
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * cb * 10 ** (((1 - sh) * mk - law11(GLV1DB, gl)) / 20), KMIX=KMIX * 10 ** (sh * mk / 20) * kout / ksp, KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
