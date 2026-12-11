@@ -128,9 +128,15 @@ The other resistors and capacitors are the values given in the schematic above. 
 
 ### The pots
 
-No controller and no digital pots: every knob is a pot whose track is made to its law, a specific-taper part (Vishay P11 class: conductive plastic, P11A, or cermet, P11S, for the 360R gang; up to seven modules on one shaft; special laws to specification). [`Rindu.h`](../source/dsp/Rindu.h)'s `Pots` gives each law as a function of the knob, the curve each track is made to, and the engine reads every knob through it. Modules per shaft: Glass 5, Drive 6, Sag 2, Chorus 2, Feedback 2, the others 1.
+No controller and no digital pots: every knob is a pot whose track is made to its law, a specific-taper part (Vishay P11 class: conductive plastic, P11A, or cermet, P11S, for the 360R gang; up to seven modules on one shaft; special laws to specification). [`Rindu.h`](../source/dsp/Rindu.h)'s `Pots` gives each law as a function of the knob, the curve each track is made to, and the engine reads every knob through it. Glass's shaft carries five modules, Drive's six, and Sag's, Chorus's and Feedback's two each; the others one.
 
-Each knob's main effect is spread over its travel as the knobs-clearly-audible rule wants (no quarter under 1 dB, neither half over 60%: the sanity suite's quarters check, at each context). A Monte Carlo of the tracks (1000 builds: the track's conformity a smooth ±5% (3σ) error, independent per module; total resistance ±10%, P11's tolerance on request, on the rheostats; 1% on the fixed resistors) puts the knob that gives a setting's sound, at the 95th percentile of its worst point over the travel, within: Volume 0.21, Treble 0.19, Bass 0.48, Body 0.56, Cut 0.24, Master 0.17, Glass 0.25, Sag 0.87 (its law flattens at the top), Drive 0.17, Level 0.32, Rate 0.27, Feedback 0.73, Chorus 0.93 of a number. Bass and Body move most because they are rheostats (their total resistance sets the tone); a ±5% (on request for P11S) part halves that. The other gangs (Glass's, Sag's clamp, Drive's) are within ±0.4 dB of their laws, ±1.0 dB on the rheostats.
+Each knob's main effect is spread over its travel as the knobs-clearly-audible rule wants (no quarter under 1 dB, neither half over 60%: the sanity suite's quarters check, at each context). A Monte Carlo of the tracks (1000 builds: the track's conformity a smooth ±5% (3σ) error, independent per module; total resistance ±10%, P11's tolerance on request, on the rheostats; 1% on the fixed resistors) puts the knob that gives a setting's sound, at the 95th percentile of its worst point over the travel, within this many numbers of where it should be:
+
+| Volume | Treble | Bass | Body | Cut | Master | Glass | Sag | Drive | Level | Rate | Feedback | Chorus |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ±0.21 | ±0.19 | ±0.48 | ±0.56 | ±0.24 | ±0.17 | ±0.25 | ±0.87 | ±0.17 | ±0.32 | ±0.27 | ±0.73 | ±0.93 |
+
+Sag's law flattens at the top, where a small error in its value is a larger one in the knob. Bass and Body move most because they are rheostats (their total resistance sets the tone); a ±5% (on request for P11S) part halves that. The other gangs (Glass's, Sag's clamp, Drive's) are within ±0.4 dB of their laws, ±1.0 dB on the rheostats.
 
 Two laws have flat runs, which a specific-taper track gives as a conductive land: Glass's source rheostat (0 below Glass 3) and the overdrive summer's gain on Drive's shaft (×1 above the middle of its map).
 
