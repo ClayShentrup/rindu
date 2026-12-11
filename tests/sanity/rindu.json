@@ -588,6 +588,8 @@
    "max_level_db": 1.0
   }
  },
+ "clip_mode": "plain",
+ "_clip_mode_note": "2026-12-11, the lead's ruling: 2.2 ships 2.1.1's Clip (a pot in series with LED strings, no controller), a plain clipper and not a character knob; judged as an ordinary knob (quarters, switches, range) with the stage-against-stage Jubilee check kept",
  "clip_character": {
   "knob": "clip",
   "gain_knob": "volume",
@@ -641,34 +643,18 @@
   "loudness_dis": {
    "seconds": 20,
    "mean_tol_lu": 1.0,
-   "each_tol_lu": 1.0,
-   "_tol_2026_12_06_note": "2026-12-06, the lead's ruling: Rindu's Clip loudness criterion is the certified one, the same for the whole amp (not an exception): each stimulus within 1 LU of Clip 0 at all four Speaker out positions, Line's through a bright speaker band (r25 poscap.py; certified on seed 7373, 32 + 32 contexts, 0 failures). Here, on the four real DIs: each within 1.0 LU (was 1.5), so the mean is within 1.0 too (was 0.3: a mean tolerance tighter than the per-stimulus one judged the four DIs' average to a third of the certified limit)",
-   "_note": "the lead's ruling (2026-11-29): Clip's loudness on Clay's four DIs (the web-recordings, each one's loudest 20 s); the synthetic DI's and the puzzle phrase's loudness are WARN diagnostics",
-   "_each_tol_note": "2026-11-30, the lead's ruling (accepted on the record): with the 2.2 strings (two red LEDs against one 1N4007) Clip's one-sided knee is level-dependent: at Volume 4 and 5, Clip 7.5-10 compresses the hottest DI (the puzzle lead) by -1.19 / -1.29 LU and lifts the quietest (the rhythm) by up to +0.8, while the four DIs' mean holds within 0.2 LU (one makeup can only hold the mean). Each DI within 1.5 LU (was 1.0); the mean stays at 0.3. Evidence: amp_sanity clip_character on the 2.2 tables, per-DI rows in the commit"
+   "each_tol_lu": 1.0
   },
-  "audibility_steps": 2,
-  "pdl_window": "real",
-  "heard_outputs": [
-   {
-    "cabmode": 0
-   },
-   {
-    "cabmode": 1
-   },
-   {
-    "cabmode": 3
-   }
+  "_note": "2026-12-11 (clip_mode plain): kept for its knob, contexts and loudness DIs, which switch_in, lf_convergence and the jubilee check read; the character criteria (hold, texture, ceiling) don't apply to 2.1.1's plain Clip"
+ },
+ "jubilee": {
+  "input_v_per_fs": 1.6,
+  "_input_v_per_fs_note": "Rindu.h Params::inputVolts (1.6 V at the jack per full-scale sample, the plug-in's default; the input pad kPad follows it)",
+  "strings_v": [
+   2.75,
+   2.15
   ],
-  "_heard_outputs_note": "2026-12-03: the Cab switch off (line out for the player's own IR) is what a user hears too; 2026-12-05 (builder 11, the lead's procedure): every Speaker out position (Line, Cab, Mic (SM57) here; Mic (classic) is cab_on); crunch and lead roles, Volume the gain knob, Master the low knob (knob_class level)",
-  "symmetric_arg": {
-   "design": "symmetric_leds"
-  },
-  "wide_hot_master": 10,
-  "clean_hd_max_db": -22.0,
-  "clean_hd_full_db": -10.0,
-  "clean_hd_max_db_ci": -13.5,
-  "clean_hd_full_db_ci": -7.1,
-  "_clean_hd_note": "2026-12-03 (the lead's ruling, option (2); the suite owner's thresholds from the rd_now build): the clean weight from Clip 0's playing distortion on the loudness DIs (cab on), 0 at or under clean_hd_max_db, 1 at or over clean_hd_full_db, a C1 smoothstep between; CI's synthetic DI uses the _ci pair"
+  "_strings_v_note": "Rindu.h ledIsU/ledNvtU and ledIsD/ledNvtD: a red LED + two 1N4007 at 1 mA = 2.75 V, a red LED + one 1N4007 = 2.15 V (1.28:1; the Jubilee's 2.9 / 2.35 V, 1.23:1)"
  },
  "stereo_input": {
   "arg": "stereo_in=1"
@@ -778,6 +764,7 @@
   "cut",
   "master",
   "glass",
+  "clip",
   "sag",
   "drive"
  ],
@@ -786,7 +773,7 @@
   "master",
   "sag"
  ],
- "_quarter_knobs_note": "Clip is judged by clip_character (both halves of its travel audible, a texture descriptor past its JND, the distortion and loudness held) and left out of quarters: by Clay's spec it holds the amount of distortion, so where the amp is clean (base, and the Master, Sag and Clip contexts at Volume 3) it has little to change, by design",
+ "_quarter_knobs_note": "2026-12-11 (2.2 ships 2.1.1's Clip, the lead's ruling 2026-12-10): Clip is a plain knob again, its strings and pot as in 2.1.1, so it is judged by the quarters rule like every other knob (it left the quarters while it was a character knob judged by clip_character)",
  "quarter_floors": {
   "drive": {
    "volume 10": {
@@ -1532,7 +1519,7 @@
   "cut": "tone",
   "master": "level",
   "glass": "tone",
-  "clip": "clip",
+  "clip": "gain",
   "sag": "sag",
   "drive": "gain"
  },
@@ -1542,20 +1529,9 @@
  "_pedal_tap_note": "(2026-12-02, ruled) blocking is judged against the amp's own input: rindu_cli pedal_tap=FILE writes the signal after the pedal (the dry guitar while it is out), and a dip counts only where the amp's output falls by more than that does (the fuzz's netlist-verified gating is the pedal's, covered by fuzz_expansion)",
  "rate_low_band_allowance_db": 1.5,
  "_rate_low_band_allowance_note": "2026-12-03 (the lead's ruling): 1.5 dB over each row's natural 44.1/48 and 88.2/96 spread, from Rindu's post-fix healthy data (dry rows <= 0.6 dB after the linear-phase FIR stage, effects <= 0.8); the shimmer must-catch (14.8 dB before the air oversampling) stays 13 dB over it",
- "clip_ceiling": {
-  "pedal_out": 2.0,
-  "pedal_in": 1.0,
-  "arg": "clip_cap={pedal_out},{pedal_in}",
-  "lift_arg": "clip_lift={pedal_out},{pedal_in},{t}",
-  "shipped": "taper",
-  "taper_min": {
-   "pedal_out": 1.651,
-   "pedal_in": 0.382
-  },
-  "_note": "2026-12-06, the lead's rulings: Clip's pooled ceiling (the largest travel the poscap pool searched, 2.0 of the tables pedal out, 1.0 pedal in). The shipped caps are tapers per context (Rindu.h kClipCapOffT / kClipCapOnT), so the suite lifts them toward the ceiling with rindu_cli clip_lift=CEIL_OFF,CEIL_ON,T (taper + T (ceiling - taper); T 0 bit-identical to the plain render; test only). An audibility row is a PASS if audible at the shipped cap; else, at each context's hold-legal ceiling (the largest lift whose hold still passes), a WARN [inert at the ceiling] if still inert there, a FAIL if audible there"
+ "_knob_class_clip_note": "2026-12-11 (clip_mode plain): the LED strings add distortion as Clip turns up, so it is judged as a gain knob (pdl plus breakup onset, the half rule)",
+ "post_note_infra": {
+  "line": "cab_off"
  },
- "render_args": [
-  "design"
- ],
- "_render_args_note": "2026-12-03: rindu_cli arguments beyond the knobs: design (test-only circuit variants; symmetric_leds is clip_wide's point-symmetric counterfactual); any unknown name or design value exits 2."
+ "_post_note_infra_note": "2026-12-11, the suite owner's request: lf_convergence judges the line output with the cab off"
 }

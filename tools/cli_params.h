@@ -25,9 +25,6 @@ inline void applyKnob(rnd::Params& p, const std::string& a) {
     // render keyword, is Line / Mic (classic)
     if (k == "cabmode") { const long m = std::lround(v); if (m < 0 || m > 3 || std::abs(v - m) > 1e-9) { std::fprintf(stderr, "rindu_cli: cabmode is 0, 1, 2 or 3: %s\n", a.c_str()); std::exit(2); } p.cabMode = (int)m; }
     else if (k == "cab") p.cabMode = v > 0.5 ? 2 : 0;
-    else if (k == "cal_b" || k == "cal_g" || k == "cal_m") {   // Clip's three laws in dB, given directly (tools/clip_calibrate.py)
-        p.calOn = true; (k == "cal_b" ? p.calB : k == "cal_g" ? p.calG : p.calM) = v;
-    }
     else if (m.count(k)) *m[k] = v; else { std::fprintf(stderr, "rindu_cli: unknown setting %s\n", k.c_str()); std::exit(2); }
 }
 inline rnd::Params parseParams(int argc, char** argv, int from) {
