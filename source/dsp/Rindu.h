@@ -1927,7 +1927,7 @@ private:
     // straight between these points (Pots::clipR); 2.1.1's 100k 10% log pot put Clip's whole effect in its top quarter at clean
     // settings. The points are the minimax of the suite's Clip halves over its contexts, holding Clip's first quarter (0.1 ->
     // 2.6) audible at clean (tests/sanity/rindu.json, clip_character.halves_guard: the search and its evidence)
-    static constexpr double kClipLawK[5] = {0.1, 2.5, 5, 7.5, 10}, kClipLawR[5] = {1e6, 21041, 10203, 3587, 220};
+    static constexpr double kClipLawK[5] = {0.1, 2.5, 5, 7.5, 10}, kClipLawR[5] = {1e6, 17915, 8687, 3054, 220};
     // the strings' tables at kClipRN nodes of their series resistance (X's Thevenin resistance plus the pot: about 21.7k to 1.02M),
     // log-spaced; between two nodes the current is blended linearly in log R, and so is its antialiasing (the two nodes'
     // antiderivatives on one last input): exact at the nodes (hardware/verify: within 1e-4 of the exact string between them)

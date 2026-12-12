@@ -92,8 +92,8 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     # Clip (Rindu.h clipNl): the buffer -> 1u -> 22k -> node X, 1M from X to ground; with Clip above 0 (the pot's switch) the pot
     # and the strings from X to ground, the parts themselves (a TLHR5400 and two 1N4007; a TLHR5400 and one 1N4007 the other way)
     clipin = ["CCLP fb fc 1u", "RCLP fc x 22k", "RCLX x 0 1Meg"]
-    if clip >= 0.05: clipin += [f"RPOT x xl {clip_r(clip):.9g}", "DCLU1 xl u1 TLHR5400", "DCLU2 u1 u2 D1N4007", "DCLU3 u2 0 D1N4007",
-                                                            "DCLD1 0 d1 TLHR5400", "DCLD2 d1 xl D1N4007"]
+    if clip >= 0.05: clipin += [f"RPOT x xl {clip_r(clip):.9g}", "DCLU1 xl clu1 TLHR5400", "DCLU2 clu1 clu2 D1N4007", "DCLU3 clu2 0 D1N4007",
+                                                            "DCLD1 0 cld1 TLHR5400", "DCLD2 cld1 xl D1N4007"]
     clipin = "\n".join(clipin)
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
     gl = clamp(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35; rglass = clamp((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12   # Rindu.h glassR
