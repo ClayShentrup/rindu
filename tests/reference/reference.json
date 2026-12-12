@@ -223,7 +223,7 @@
 "swell": 0
 },
 "preset Underwater Glass": {
-"volume": 3.7,
+"volume": 3.9,
 "treble": 5,
 "bass": 2,
 "body": 5.56,
@@ -248,7 +248,7 @@
 "swell": 0
 },
 "preset Tape and Embers": {
-"volume": 3.7,
+"volume": 3.9,
 "treble": 3.6,
 "bass": 3.67,
 "body": 6.57,
@@ -298,7 +298,7 @@
 "swell": 0
 },
 "preset Swell and Cathedral": {
-"volume": 3.7,
+"volume": 3.9,
 "treble": 3.6,
 "bass": 2,
 "body": 5.56,
@@ -400,7 +400,7 @@
 "glass": 0
 },
 "cover: Torn chime + glass 0": {
-"volume": 5.77,
+"volume": 6.07,
 "treble": 3.6,
 "bass": 2,
 "body": 3,
@@ -410,13 +410,13 @@
 "clip": 0,
 "sag": 0
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 0": {
-"volume": 4.27,
+"cover: Clip lead (volume 4.61, clip 10) + glass 0": {
+"volume": 4.61,
 "clip": 10,
 "glass": 0
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 0": {
-"volume": 5.77,
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 0": {
+"volume": 6.07,
 "master": 9,
 "sag": 10,
 "glass": 0
@@ -445,7 +445,7 @@
 "glass": 10
 },
 "cover: Torn chime + glass 10": {
-"volume": 5.77,
+"volume": 6.07,
 "treble": 3.6,
 "bass": 2,
 "body": 3,
@@ -455,13 +455,13 @@
 "clip": 0,
 "sag": 0
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 10": {
-"volume": 4.27,
+"cover: Clip lead (volume 4.61, clip 10) + glass 10": {
+"volume": 4.61,
 "clip": 10,
 "glass": 10
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 10": {
-"volume": 5.77,
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 10": {
+"volume": 6.07,
 "master": 9,
 "sag": 10,
 "glass": 10
@@ -472,12 +472,12 @@
 "clip": 10,
 "sag": 10
 },
-"cover: corner Clip lead (volume 4.27, clip 10)": {
-"volume": 4.27,
+"cover: corner Clip lead (volume 4.61, clip 10)": {
+"volume": 4.61,
 "clip": 10
 },
-"cover: corner Sag 10, pushed (volume 5.77, master 9)": {
-"volume": 5.77,
+"cover: corner Sag 10, pushed (volume 6.07, master 9)": {
+"volume": 6.07,
 "master": 9,
 "sag": 10
 }
@@ -3976,7 +3976,7 @@
 ],
 "lufs": -19.7158
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 0": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 0": {
 "bands": [
 [
 -86.0679,
@@ -4039,7 +4039,7 @@
 ],
 "lufs": -33.573
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 0": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 0": {
 "bands": [
 [
 -79.7309,
@@ -4480,7 +4480,7 @@
 ],
 "lufs": -22.359
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 10": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 10": {
 "bands": [
 [
 -97.7408,
@@ -4543,7 +4543,7 @@
 ],
 "lufs": -36.0362
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 10": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 10": {
 "bands": [
 [
 -86.8763,
@@ -4669,7 +4669,7 @@
 ],
 "lufs": -27.646
 },
-"cover: corner Clip lead (volume 4.27, clip 10)": {
+"cover: corner Clip lead (volume 4.61, clip 10)": {
 "bands": [
 [
 -86.764,
@@ -4732,7 +4732,7 @@
 ],
 "lufs": -34.3537
 },
-"cover: corner Sag 10, pushed (volume 5.77, master 9)": {
+"cover: corner Sag 10, pushed (volume 6.07, master 9)": {
 "bands": [
 [
 -79.8444,
@@ -8262,7 +8262,7 @@
 ],
 "lufs": -22.6402
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 0": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 0": {
 "bands": [
 [
 -91.0038,
@@ -8325,7 +8325,7 @@
 ],
 "lufs": -35.4742
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 0": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 0": {
 "bands": [
 [
 -83.4431,
@@ -8766,7 +8766,7 @@
 ],
 "lufs": -27.5364
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 10": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 10": {
 "bands": [
 [
 -110.9626,
@@ -8829,7 +8829,7 @@
 ],
 "lufs": -40.5206
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 10": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 10": {
 "bands": [
 [
 -95.0935,
@@ -8955,7 +8955,7 @@
 ],
 "lufs": -27.8825
 },
-"cover: corner Clip lead (volume 4.27, clip 10)": {
+"cover: corner Clip lead (volume 4.61, clip 10)": {
 "bands": [
 [
 -91.7066,
@@ -9018,7 +9018,7 @@
 ],
 "lufs": -36.2879
 },
-"cover: corner Sag 10, pushed (volume 5.77, master 9)": {
+"cover: corner Sag 10, pushed (volume 6.07, master 9)": {
 "bands": [
 [
 -83.6467,
@@ -12548,7 +12548,7 @@
 ],
 "lufs": -22.1942
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 0": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 0": {
 "bands": [
 [
 -94.0977,
@@ -12611,7 +12611,7 @@
 ],
 "lufs": -35.6314
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 0": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 0": {
 "bands": [
 [
 -90.37,
@@ -13052,7 +13052,7 @@
 ],
 "lufs": -26.3514
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 10": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 10": {
 "bands": [
 [
 -109.7642,
@@ -13115,7 +13115,7 @@
 ],
 "lufs": -39.5685
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 10": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 10": {
 "bands": [
 [
 -101.186,
@@ -13241,7 +13241,7 @@
 ],
 "lufs": -28.1849
 },
-"cover: corner Clip lead (volume 4.27, clip 10)": {
+"cover: corner Clip lead (volume 4.61, clip 10)": {
 "bands": [
 [
 -94.8508,
@@ -13304,7 +13304,7 @@
 ],
 "lufs": -36.4074
 },
-"cover: corner Sag 10, pushed (volume 5.77, master 9)": {
+"cover: corner Sag 10, pushed (volume 6.07, master 9)": {
 "bands": [
 [
 -90.4582,
@@ -16834,7 +16834,7 @@
 ],
 "lufs": -24.014
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 0": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 0": {
 "bands": [
 [
 -100.0953,
@@ -16897,7 +16897,7 @@
 ],
 "lufs": -36.4481
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 0": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 0": {
 "bands": [
 [
 -86.1825,
@@ -17338,7 +17338,7 @@
 ],
 "lufs": -27.6143
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 10": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 10": {
 "bands": [
 [
 -111.5183,
@@ -17401,7 +17401,7 @@
 ],
 "lufs": -39.8633
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 10": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 10": {
 "bands": [
 [
 -93.0816,
@@ -17527,7 +17527,7 @@
 ],
 "lufs": -27.9704
 },
-"cover: corner Clip lead (volume 4.27, clip 10)": {
+"cover: corner Clip lead (volume 4.61, clip 10)": {
 "bands": [
 [
 -100.8294,
@@ -17590,7 +17590,7 @@
 ],
 "lufs": -37.2313
 },
-"cover: corner Sag 10, pushed (volume 5.77, master 9)": {
+"cover: corner Sag 10, pushed (volume 6.07, master 9)": {
 "bands": [
 [
 -86.43,
@@ -21120,7 +21120,7 @@
 ],
 "lufs": -21.5512
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 0": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 0": {
 "bands": [
 [
 -113.6813,
@@ -21183,7 +21183,7 @@
 ],
 "lufs": -33.3046
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 0": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 0": {
 "bands": [
 [
 -102.9452,
@@ -21624,7 +21624,7 @@
 ],
 "lufs": -24.6678
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 10": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 10": {
 "bands": [
 [
 -133.2543,
@@ -21687,7 +21687,7 @@
 ],
 "lufs": -35.606
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 10": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 10": {
 "bands": [
 [
 -116.2664,
@@ -21813,7 +21813,7 @@
 ],
 "lufs": -26.9771
 },
-"cover: corner Clip lead (volume 4.27, clip 10)": {
+"cover: corner Clip lead (volume 4.61, clip 10)": {
 "bands": [
 [
 -114.4915,
@@ -21876,7 +21876,7 @@
 ],
 "lufs": -34.0951
 },
-"cover: corner Sag 10, pushed (volume 5.77, master 9)": {
+"cover: corner Sag 10, pushed (volume 6.07, master 9)": {
 "bands": [
 [
 -103.2764,
@@ -25406,7 +25406,7 @@
 ],
 "lufs": -19.2663
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 0": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 0": {
 "bands": [
 [
 -86.0555,
@@ -25469,7 +25469,7 @@
 ],
 "lufs": -31.1479
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 0": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 0": {
 "bands": [
 [
 -80.2155,
@@ -25910,7 +25910,7 @@
 ],
 "lufs": -19.9804
 },
-"cover: Clip lead (volume 4.27, clip 10) + glass 10": {
+"cover: Clip lead (volume 4.61, clip 10) + glass 10": {
 "bands": [
 [
 -95.3013,
@@ -25973,7 +25973,7 @@
 ],
 "lufs": -31.2965
 },
-"cover: Sag 10, pushed (volume 5.77, master 9) + glass 10": {
+"cover: Sag 10, pushed (volume 6.07, master 9) + glass 10": {
 "bands": [
 [
 -85.2206,
@@ -26099,7 +26099,7 @@
 ],
 "lufs": -26.5674
 },
-"cover: corner Clip lead (volume 4.27, clip 10)": {
+"cover: corner Clip lead (volume 4.61, clip 10)": {
 "bands": [
 [
 -86.8136,
@@ -26162,7 +26162,7 @@
 ],
 "lufs": -31.9328
 },
-"cover: corner Sag 10, pushed (volume 5.77, master 9)": {
+"cover: corner Sag 10, pushed (volume 6.07, master 9)": {
 "bands": [
 [
 -80.3091,
@@ -26382,7 +26382,7 @@
 "masked": -28.41
 }
 },
-"Clip lead (volume 4.27, clip 10)": {
+"Clip lead (volume 4.61, clip 10)": {
 "880": {
 "sanity": -122.275,
 "exact": -73.956,
@@ -26404,7 +26404,7 @@
 "masked": -28.25
 }
 },
-"Sag 10, pushed (volume 5.77, master 9)": {
+"Sag 10, pushed (volume 6.07, master 9)": {
 "880": {
 "sanity": -125.286,
 "exact": -99.618,
