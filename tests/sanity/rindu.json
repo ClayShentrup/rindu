@@ -645,7 +645,14 @@
    "mean_tol_lu": 1.0,
    "each_tol_lu": 1.0
   },
-  "_note": "2026-12-11 (clip_mode plain): kept for its knob, contexts and loudness DIs, which switch_in, lf_convergence and the jubilee check read; the character criteria (hold, texture, ceiling) don't apply to 2.1.1's plain Clip"
+  "_note": "2026-12-11 (clip_mode plain): kept for its knob, contexts and loudness DIs, which switch_in, lf_convergence and the jubilee check read; the character criteria (hold, texture, ceiling) don't apply to 2.1.1's plain Clip",
+  "halves_guard": {
+   "limit": 0.99,
+   "minimax_worst": 0.98,
+   "date": "2026-12-12",
+   "ruling": "Rindu delegated ruling (the lead, 2026-12-11): the plain Clip keeps the suite's class exemption from the 60% halves rule, guarded at the minimax law's measured worst + 1 point",
+   "_note": "PLACEHOLDER until the final Clip law is measured: minimax_worst is copied from the suite's 'Clip halves guard: measured worst' row on that build, limit = it + 0.01"
+  }
  },
  "jubilee": {
   "input_v_per_fs": 1.6,

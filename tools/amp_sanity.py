@@ -485,6 +485,10 @@ class HoldSet:
         from scipy.signal import butter
         s_.amp, s_.cc, s_.hs, s_.pool = amp, cc, hs, pool; s_.PM = _perceptual(); s_.knob = cc.get("knob", "clip"); s_.alin = 10 ** (cc.get("linear_db", -40.0) / 20)
         s_.notes = []; st = []; ld = clip_loudness_dis(cc); dis = [(n_, x_[:int(hs["di_seconds"] * SR)]) for n_, x_ in (ld[0] if ld else [])]
+        s_.env = envelope_cfg(amp.s)[0]   # (2026-12-11, the lead) a declared accepted_envelope: its stimuli and its bands replace rule c here
+        if s_.env is not None:
+            ed, em = envelope_stimuli(cc, s_.env); dis = ed; ld = (ed, em)
+            hs = dict(hs, soft_picks_db=s_.env["soft_db"]); s_.hs = hs
         if ld and ld[1]: s_.notes.append(missing_di_note(ld[1]))
         for k in hs["stimuli"]:
             if k == "dis": st += [(n_, x_, k) for n_, x_ in dis]
@@ -520,7 +524,7 @@ class HoldSet:
         g0 = float(ck.get(gk, s_.amp.s["base"].get(gk, 5))); a, b = g0 - 0.5, g0 + 0.5
         gp = (0.0, 1.0) if a < 0 else (9.0, 10.0) if b > 10 else (a, b)
         J = [(si, pi, None) for si in range(len(s_.st)) for pi in range(len(s_.pos))] + \
-            [(si, pi, g) for si in range(len(s_.st)) if s_._pj(si) for pi, (p_, _, _) in enumerate(s_.pos) if p_ in s_.hs["pdl_positions"] for g in gp]
+            ([] if s_.env is not None else [(si, pi, g) for si in range(len(s_.st)) if s_._pj(si) for pi, (p_, _, _) in enumerate(s_.pos) if p_ in s_.hs["pdl_positions"] for g in gp])
         def rj(j):
             si, pi, g = j; kn = dict(ck, **{s_.knob: 0}); kn.update({gk: g} if g is not None else {})
             if g is None: return j, s_._one(si, pi, kn)
@@ -537,6 +541,7 @@ class HoldSet:
         J = [(si, pi, v) for si in range(len(s_.st)) for pi in range(len(s_.pos)) for v in s_.hs["clip_steps"]]
         o = dict(s_.pool.map(lambda j: (j, s_._one(j[0], j[1], dict(ck, **{s_.knob: j[2]}, **extra))), J))
         ear = ear_delta_fn(s_.amp.s, ck)   # (2026-12-09) the ear-calibrated delta at this context's gain, if declared
+        if s_.env is not None: return envelope_hold_judge(s_.env, s_.hs, s_.st, s_.pos, o, r0, s_.PM.loud_delta, info, tout)   # (2026-12-11) rule c replaced
         return hold_set_judge(s_.hs, s_.st, s_.pos, o, r0, W, s_.PM.loud_delta, info, tout, ear=ear if ear[0] else None)
 
 def hold_set_judge(hs, st, pos, o, r0, W, loud_delta, info=None, tout=None, ear=None):
@@ -574,6 +579,35 @@ def hold_set_judge(hs, st, pos, o, r0, W, loud_delta, info=None, tout=None, ear=
             m_, L = float(np.mean([q for q, _ in pj])), max(float(np.mean([w for _, w in pj])), hs["pdl_mean_floor_db"]); et_ = f" re the ear delta {ear[0](v):+.2f}" if ear else ""
             tk(m_, L, f"mean pdl @ {p_}, Clip {v:g}: {m_:+.2f} dB{et_} (limit {L:.2f})")
             if not abs(m_) <= f * L: out.append(f"mean pdl @ {p_}, Clip {v:g}: {m_:+.2f} dB{et_} (limit {L:.2f}{fr})")
+    return out
+
+def envelope_hold_judge(env, hs, st, pos, o, r0, loud_delta, info=None, tout=None):
+    """(2026-12-11, the lead) the hold set under a declared accepted_envelope: rule c's windows replaced by the envelope's bands at every
+    Clip step: each DI's loudness change within each_lu_max, the soft picks' within soft_lu_max, the DIs' mean within mean_lu_max at each
+    position, the DIs' mean pdl change (pdl positions) inside pdl_mean_db; each DI's own pdl change is information. t as hold_set_judge's
+    (|value| / its limit; the pdl band by its side)"""
+    f = hs["limit_frac"]; out = []; info = [] if info is None else info; tout = {} if tout is None else tout; tout.update(t=0.0, row="")
+    def tk(t_, row):
+        t_ = t_ if np.isfinite(t_) else float("inf")
+        if not t_ <= tout["t"]: tout["t"], tout["row"] = t_, row
+    lo, hi = env["pdl"]; dis_ = [si for si in range(len(st)) if st[si][2] == "dis"]
+    for v in hs["clip_steps"]:
+        for pi, (p_, _, _) in enumerate(pos):
+            dls = []
+            for si in range(len(st)):
+                sn = st[si][0]; dl = loud_delta(o[(si, pi, v)][0], r0[(si, pi)][0]); L = env["soft"] if st[si][2] == "soft_picks" else env["each"]
+                if si in dis_: dls.append(dl)
+                tk(abs(dl) / L, f"{sn} @ {p_}, Clip {v:g}: loudness {dl:+.2f} LU (envelope {L:g})")
+                if not abs(dl) <= f * L: out.append(f"{sn} @ {p_}, Clip {v:g}: loudness {dl:+.2f} LU (envelope {L:g})")
+            if dls:
+                m_ = float(np.mean(dls)); tk(abs(m_) / env["mean"], f"mean loudness @ {p_}, Clip {v:g}: {m_:+.2f} LU (envelope {env['mean']:g})")
+                if not abs(m_) <= f * env["mean"]: out.append(f"mean loudness @ {p_}, Clip {v:g}: {m_:+.2f} LU (envelope {env['mean']:g})")
+            if p_ in hs["pdl_positions"]:
+                dp = [o[(si, pi, v)][1] - r0[(si, pi)][1] for si in dis_ if o[(si, pi, v)][1] is not None and r0[(si, pi)][1] is not None]
+                info.extend(f"{st[si][0]} @ {p_}, Clip {v:g}: pdl {o[(si, pi, v)][1] - r0[(si, pi)][1]:+.2f} dB [information: accepted_envelope]" for si in dis_ if o[(si, pi, v)][1] is not None and r0[(si, pi)][1] is not None and abs(o[(si, pi, v)][1] - r0[(si, pi)][1]) > hi)
+                if dp:
+                    m_ = float(np.mean(dp)); tk(m_ / hi if m_ >= 0 else m_ / lo, f"mean pdl @ {p_}, Clip {v:g}: {m_:+.2f} dB (envelope [{lo:g}, {hi:g}])")
+                    if not (f * lo <= m_ <= f * hi): out.append(f"mean pdl @ {p_}, Clip {v:g}: {m_:+.2f} dB (envelope [{lo:g}, {hi:g}])")
     return out
 
 def hold_set_shipped_verdict(t, t_max):
@@ -639,6 +673,221 @@ def clip_decl_check(spec, check, R):
                     "audibility at clip_margin x the hold-legal ceiling under the amp's own hold set can't be judged" + ("" if spec.get("clip_ceiling") or (spec.get("clip_character") or {}).get("clip_ceiling") else
                     "; nor is there a clip_ceiling, so every audibility row gates at the shipped cap") + " (WARN; FAIL under --strict)", warn_only=not STRICT["on"])
     return gap
+
+# (2026-12-11, the lead) clip_character.accepted_envelope: a regression guard at an envelope the owner accepted. It replaces rule c
+# (clip_character's per-context loudness / pdl hold windows and the hold set's rule-c check) for that amp only, by declaration, never
+# globally; clip_ceiling, the audibility rules and the envelope's own audibility allow-list stay in force. At every listed context
+# (laid over fixed and base, as Amp.args), Clip 10 against Clip 0 on clip_character.loudness_dis (each DI from its start_s, else the
+# file start, di_seconds 8 s; the soft pick: the first DI at soft_db -12 dB), at the cab (REC, cab on) and with the cab off (AMP):
+#   pdl_mean_db [lo, hi]: the DIs' mean pdl change at REC (perceptual.pdl_of against the linear_db copy), inside the band
+#   each_lu_max: every DI's |loudness change| (perceptual.loud_delta(Clip 10, Clip 0)) at both positions
+#   mean_lu_max: the DIs' mean loudness change, |.|, at each position
+#   soft_lu_max: the soft pick's |loudness change| at both positions
+#   audibility.r_max: difference_R(Clip 0, Clip 10) on the first DI at REC; inaudible = R over 1 - w (1 - audible_r), w the clean weight
+#     (clip_hd_weight on the DIs' mean playing distortion at Clip 0, REC; 1 where the spec has no clean_hd pair); only the contexts
+#     in audibility.inaudible_allowed may be inaudible
+# The declaration must carry its provenance (provenance.date, provenance.decision: the owner decision) and its measured distribution
+# (quantiles_pct with 0 and 100, and pdl_mean_db, each_lu, mean_lu, soft_lu, R); each limit must contain its own measured extreme
+# and stay within the rounding rule (the extreme +- 0.05 rounded outward to 0.1; R rounded up to 0.01): wider is envelope growth, a
+# FAIL, so an envelope can't quietly widen limits. clip_envelope (deep tier) judges it; a declaration error FAILs in every tier.
+ENV_FIELDS = ("label", "provenance", "compare", "stimuli", "pdl_mean_db", "each_lu_max", "mean_lu_max", "soft_lu_max", "audibility", "rounding",
+              "distribution", "contexts", "definitions", "di_seconds", "soft_db")
+ENV_DIST = ("quantiles_pct", "pdl_mean_db", "each_lu", "mean_lu", "soft_lu", "R")
+
+def _env_out(v, q, up):   # v rounded outward to the grid q (up: towards +inf)
+    import math
+    k = round(v / q, 6); return (math.ceil(k) if up else math.floor(k)) * q
+
+def envelope_cfg(spec):
+    """(cfg or None, errors): clip_character.accepted_envelope, validated (see the block comment). (None, []) when not declared"""
+    import re
+    cc = spec.get("clip_character") or {}; e = cc.get("accepted_envelope") if isinstance(cc, dict) else None
+    if e is None: return None, []
+    if clip_mode(spec) == "plain": return None, ["clip_character.accepted_envelope is declared but clip_mode is plain: only a character Clip reads it"]
+    if not isinstance(e, dict): return None, ["clip_character.accepted_envelope must be an object"]
+    E = []; isnum = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and np.isfinite(v)
+    xf = sorted(k for k in e if k not in ENV_FIELDS and not k.startswith("_") and not k.endswith("_note"))
+    if xf: E.append(f"accepted_envelope has fields the suite doesn't read: {xf}")
+    pv = e.get("provenance")
+    if not (isinstance(pv, dict) and isinstance(pv.get("date"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", pv["date"]) and isinstance(pv.get("decision"), str) and pv["decision"].strip()):
+        E.append("accepted_envelope.provenance needs date (YYYY-MM-DD) and decision (the owner decision it records): an envelope without its provenance is refused")
+    d = e.get("distribution"); dist = None
+    if not (isinstance(d, dict) and all(isinstance(d.get(k), list) for k in ENV_DIST)):
+        E.append(f"accepted_envelope.distribution needs {', '.join(ENV_DIST)} (lists): an envelope without its measured distribution is refused")
+    else:
+        q = d["quantiles_pct"]
+        if not (all(isnum(v) for k in ENV_DIST for v in d[k]) and all(len(d[k]) == len(q) for k in ENV_DIST) and 0 in q and 100 in q and q == sorted(q)
+                and all(d[k] == sorted(d[k]) for k in ENV_DIST)):
+            E.append("accepted_envelope.distribution: every list numeric, as long as quantiles_pct, ascending, with the 0 and 100 % rows")
+        else: dist = {k: (d[k][q.index(0)], d[k][q.index(100)]) for k in ENV_DIST if k != "quantiles_pct"}
+    pm = e.get("pdl_mean_db"); lim = {k: e.get(k) for k in ("each_lu_max", "mean_lu_max", "soft_lu_max")}; au = e.get("audibility")
+    if not (isinstance(pm, list) and len(pm) == 2 and all(isnum(v) for v in pm) and pm[0] < pm[1]): E.append("accepted_envelope.pdl_mean_db must be [lo, hi] dB, lo < hi")
+    for k, v in lim.items():
+        if not (isnum(v) and v > 0): E.append(f"accepted_envelope.{k} must be a positive number (LU)")
+    if not (isinstance(au, dict) and isnum(au.get("r_max")) and 0 < au["r_max"] <= 1 and isinstance(au.get("inaudible_allowed", []), list)):
+        E.append("accepted_envelope.audibility needs r_max in (0, 1] and inaudible_allowed (a list of context names)")
+    elif sorted(k for k in au if k not in ("r_max", "inaudible_allowed") and not k.startswith("_") and not k.endswith("_note")):
+        E.append(f"accepted_envelope.audibility has fields the suite doesn't read: {sorted(k for k in au if k not in ('r_max', 'inaudible_allowed') and not k.startswith('_') and not k.endswith('_note'))}")
+    ctx = e.get("contexts")
+    if not (isinstance(ctx, dict) and ctx and all(isinstance(v, dict) for v in ctx.values())): E.append("accepted_envelope.contexts must be {name: knobs} (non-empty)")
+    elif isinstance(au, dict) and isinstance(au.get("inaudible_allowed"), list):
+        miss = [n for n in au["inaudible_allowed"] if n not in ctx]
+        if miss: E.append(f"accepted_envelope.audibility.inaudible_allowed names contexts the envelope doesn't list: {miss}")
+    for k, lo_, hi_ in (("di_seconds", 1, 60), ("soft_db", -40, 0)):
+        if k in e and not (isnum(e[k]) and lo_ <= e[k] <= hi_): E.append(f"accepted_envelope.{k} must be in [{lo_}, {hi_}]")
+    if not E and dist:   # (the envelope contains its own measurement, and no more than the rounding rule allows: else growth)
+        chk_ = [("pdl_mean_db lo", pm[0], dist["pdl_mean_db"][0], _env_out(dist["pdl_mean_db"][0] - 0.05, 0.1, False), False),
+                ("pdl_mean_db hi", pm[1], dist["pdl_mean_db"][1], _env_out(dist["pdl_mean_db"][1] + 0.05, 0.1, True), True),
+                ("each_lu_max", lim["each_lu_max"], dist["each_lu"][1], _env_out(dist["each_lu"][1] + 0.05, 0.1, True), True),
+                ("mean_lu_max", lim["mean_lu_max"], dist["mean_lu"][1], _env_out(dist["mean_lu"][1] + 0.05, 0.1, True), True),
+                ("soft_lu_max", lim["soft_lu_max"], dist["soft_lu"][1], _env_out(dist["soft_lu"][1] + 0.05, 0.1, True), True),
+                ("audibility.r_max", au["r_max"], dist["R"][1], _env_out(dist["R"][1], 0.01, True), True)]
+        for nm, v, ext, rnd, up in chk_:
+            if (v < ext - 1e-9) if up else (v > ext + 1e-9): E.append(f"accepted_envelope.{nm} {v:g} doesn't contain its own measured extreme {ext:g}")
+            elif (v > rnd + 1e-9) if up else (v < rnd - 1e-9): E.append(f"envelope growth: accepted_envelope.{nm} {v:g} is wider than the rounding rule allows from its measured extreme {ext:g} ({rnd:.2f})")
+    if E: return None, E
+    return {"pdl": (float(pm[0]), float(pm[1])), "each": float(lim["each_lu_max"]), "mean": float(lim["mean_lu_max"]), "soft": float(lim["soft_lu_max"]),
+            "r_max": float(au["r_max"]), "allowed": list(au.get("inaudible_allowed", [])), "contexts": ctx, "dist": dist, "di_seconds": float(e.get("di_seconds", 8)),
+            "soft_db": float(e.get("soft_db", -12)), "label": e.get("label", ""), "provenance": pv}, []
+
+def envelope_on(spec):
+    """True when a valid accepted_envelope replaces rule c for this amp"""
+    return envelope_cfg(spec)[0] is not None
+
+def envelope_stimuli(cc, cfg):
+    """([(name, x)] the DIs from their start_s (else the file start) for di_seconds, [missing paths]) of clip_character.loudness_dis"""
+    ld = loudness_dis_spec(cc); out, miss = [], []
+    for e in (ld["dis"] if ld else []):
+        e = {"path": e} if isinstance(e, str) else e; x, path = load_real_di(e["path"], float(e.get("start_s", 0.0)), cfg["di_seconds"])
+        if x is None: miss.append(e["path"]); continue
+        out.append((os.path.splitext(os.path.basename(path))[0], x))
+    return out, miss
+
+def envelope_judge(cfg, name, m):
+    """the envelope's rules at one context on its measures m {"dpdl": [per DI], "lu": [(REC, AMP) per DI], "soft": (REC, AMP), "R", "w",
+    "aud"}: (failures, text). A NaN measure fails"""
+    bad = []; fin = lambda v: v is not None and np.isfinite(v)
+    pm = float(np.mean(m["dpdl"])) if m["dpdl"] else float("nan"); each = max((abs(v) for p in m["lu"] for v in p), default=float("nan"))
+    mean = max(abs(float(np.mean([p[i] for p in m["lu"]]))) for i in range(2)) if m["lu"] else float("nan"); soft = max(abs(v) for v in m["soft"])
+    line = 1 - m["w"] * (1 - m["aud"]); inaud = fin(m["R"]) and m["R"] > line
+    if not (fin(pm) and cfg["pdl"][0] <= pm <= cfg["pdl"][1]): bad.append(f"mean pdl change {pm:+.2f} dB outside [{cfg['pdl'][0]:g}, {cfg['pdl'][1]:g}]")
+    if not (fin(each) and each <= cfg["each"]): bad.append(f"a DI's loudness change {each:.2f} LU over {cfg['each']:g}")
+    if not (fin(mean) and mean <= cfg["mean"]): bad.append(f"the DIs' mean loudness change {mean:.2f} LU over {cfg['mean']:g}")
+    if not (fin(soft) and soft <= cfg["soft"]): bad.append(f"the soft pick's loudness change {soft:.2f} LU over {cfg['soft']:g}")
+    if not (fin(m["R"]) and m["R"] <= cfg["r_max"]): bad.append(f"difference R {m['R']:.4f} over r_max {cfg['r_max']:g}")
+    if inaud and name not in cfg["allowed"]: bad.append(f"Clip inaudible here (R {m['R']:.4f} over {line:.4f} at weight {m['w']:.2f}), not in inaudible_allowed")
+    txt = (f"mean pdl {pm:+.2f} dB [{cfg['pdl'][0]:g}, {cfg['pdl'][1]:g}]; each {each:.2f} LU (max {cfg['each']:g}); mean {mean:.2f} LU (max {cfg['mean']:g}); "
+           f"soft {soft:.2f} LU (max {cfg['soft']:g}); R {m['R']:.4f} (max {cfg['r_max']:g}; inaudible over {line:.4f} at weight {m['w']:.2f}"
+           + (", inaudible: allowed" if inaud and name in cfg["allowed"] else ", inaudible" if inaud else "") + ")")
+    return bad, txt, {"pdl_mean_db": pm, "each_lu": each, "mean_lu": mean, "soft_lu": soft, "R": m["R"], "w": m["w"], "inaudible": bool(inaud)}
+
+def envelope_measure(amp, cc, cfg, ck, v, st):
+    """one context at Clip v: {"y": the first DI at REC, "pdl": [per DI, REC], "lu": [(REC, AMP) per DI], "soft": (REC, AMP), "hd": the DIs'
+    mean playing distortion at REC (dB)}"""
+    PM = _perceptual(); knob = cc.get("knob", "clip"); alin = 10 ** (cc.get("linear_db", -40.0) / 20); k_ = dict(ck, **{knob: v})
+    o = {"pdl": [], "lu": [], "hd": []}
+    for i, (_, x) in enumerate(st):
+        y = amp.render(x, k_, cab=True); yl = amp.render(x * alin, k_, cab=True) / alin
+        if i == 0: o["y"] = y
+        o["pdl"].append(float(PM.pdl_of(y, yl))); o["hd"].append(float(playing_hd_db(y, yl))); o["lu"].append((PM.loudness(y), PM.loudness(amp.render(x, k_, cab=False))))
+    xs = st[0][1] * 10 ** (cfg["soft_db"] / 20); o["soft"] = (PM.loudness(amp.render(xs, k_, cab=True)), PM.loudness(amp.render(xs, k_, cab=False)))
+    o["hd"] = float(np.mean(o["hd"])); return o
+
+def t_clip_envelope(amp, R, pool, quick, di=None):
+    """(2026-12-11, the lead) clip_character.accepted_envelope at every listed context (deep tier): see the block comment"""
+    cc = amp.s.get("clip_character") or {}
+    if not isinstance(cc, dict) or "accepted_envelope" not in cc: return
+    cfg, E = envelope_cfg(amp.s)
+    print("clip_envelope: Clip 10 against Clip 0 at every context of the accepted envelope (rule c's replacement for this amp)")
+    if E: R.check("clip_envelope", "declaration", False, "; ".join(E)); return
+    st, miss = envelope_stimuli(cc, cfg)
+    if miss or not st:
+        R.check("clip_envelope", "stimuli", False, f"[not covered: private DI] {missing_di_note(miss) if miss else 'no loudness_dis'}: the envelope is not judged (WARN; FAIL under --strict)", warn_only=not STRICT["on"]); return
+    PM = _perceptual(); aud = cc.get("audible_r", LIMITS["cc_audible_r"]); names = list(cfg["contexts"])
+    M = dict(pool.map(lambda j: (j, envelope_measure(amp, cc, cfg, cfg["contexts"][j[0]], j[1], st)), [(n, v) for n in names for v in (0, 10)]))
+    got = []; bads = 0
+    for n in names:
+        a, b = M[(n, 0)], M[(n, 10)]; w = clip_hd_weight(cc, a["hd"]); w = 1.0 if w is None else w
+        m = {"dpdl": [q - p for p, q in zip(a["pdl"], b["pdl"])], "lu": [(PM.loud_delta(q[0], p[0]), PM.loud_delta(q[1], p[1])) for p, q in zip(a["lu"], b["lu"])],
+             "soft": (PM.loud_delta(b["soft"][0], a["soft"][0]), PM.loud_delta(b["soft"][1], a["soft"][1])), "R": float(PM.difference_R(a["y"], b["y"])), "w": float(w), "aud": aud}
+        bad, txt, vals = envelope_judge(cfg, n, m); bads += bool(bad); got.append((n, vals))
+        R.check("clip_envelope", n, not bad, ("; ".join(bad) + " | " if bad else "") + txt); R.rows[-1]["data"] = dict(vals, knobs=cfg["contexts"][n])
+    for n in cfg["allowed"]:   # (2026-12-11, the coordinator) an allow-list entry the suite measures audible is stale: visible, so it can't go inaudible later unseen
+        v_ = dict(got).get(n)
+        if v_ is not None and not v_["inaudible"]:
+            R.check("clip_envelope", f"{n}: inaudible_allowed entry (stale)", False, f"listed in audibility.inaudible_allowed but measured audible here (R {v_['R']:.4f}, weight {v_['w']:.2f}): drop it from the list, "
+                    "or a later drift to inaudible would pass unseen", warn_only=True)
+    qs = [0, 5, 25, 50, 75, 95, 100]; pct = lambda k: [float(np.percentile([v[k] for _, v in got], q_)) for q_ in qs]
+    inaud = [n for n, v in got if v["inaudible"]]
+    R.check("clip_envelope", "summary (data)", True, f"[data] {cfg['label']} ({cfg['provenance'].get('date')}): {len(names)} contexts, {bads} outside; measured 0/100 %: "
+            + "; ".join(f"{k} {pct(k)[0]:.3g} .. {pct(k)[-1]:.3g} (declared {cfg['dist'][k][0]:.3g} .. {cfg['dist'][k][1]:.3g})" for k in ("pdl_mean_db", "each_lu", "mean_lu", "soft_lu", "R"))
+            + f"; inaudible {len(inaud)}: {', '.join(inaud) or 'none'}")
+    R.rows[-1]["data"] = {"quantiles_pct": qs, **{k: pct(k) for k in ("pdl_mean_db", "each_lu", "mean_lu", "soft_lu", "R")}, "inaudible": inaud}
+
+# (2026-12-11, the lead, from Rindu's ruling) clip_character.halves_guard {limit, minimax_worst, date, ruling, law?}: a plain Clip
+# keeps the written halves exemption ("pure level knobs and Clip are exempt") only under a regression guard: one uniform half-share
+# limit, the minimax law's worst + 1 point (limit = minimax_worst + 0.01), at every quarters context, on the measure t_quarters uses
+# for the Clip's declared class (gain: the gain composite PDL + onset; tone, sag likewise), with the same quarter_half_min_db gate.
+# Dated and labelled a delegated ruling. Without it a plain Clip gets the generic 60 % half rule: the exemption never becomes no check.
+HG_FIELDS = ("limit", "minimax_worst", "date", "ruling", "law")
+
+def halves_guard_cfg(spec):
+    """(cfg or None, errors): clip_character.halves_guard validated; (None, []) when not declared. cfg {knob, limit, worst, date, ruling, law}"""
+    import re
+    cc = spec.get("clip_character") or {}; g = cc.get("halves_guard") if isinstance(cc, dict) else None
+    if g is None: return None, []
+    if clip_mode(spec) != "plain": return None, ["clip_character.halves_guard is declared but clip_mode is not plain: only a plain Clip keeps the halves exemption under a guard (nothing reads it here)"]
+    if not isinstance(g, dict): return None, ["clip_character.halves_guard must be an object"]
+    E = []; isnum = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and np.isfinite(v); knob = cc.get("knob", "clip")
+    xf = sorted(k for k in g if k not in HG_FIELDS and not k.startswith("_") and not k.endswith("_note"))
+    if xf: E.append(f"halves_guard has fields the suite doesn't read: {xf}")
+    L, W = g.get("limit"), g.get("minimax_worst")
+    if not (isnum(L) and 0.5 < L <= 1.0): E.append("halves_guard.limit must be a fraction in (0.5, 1]")
+    if not (isnum(W) and 0.5 <= W < 1.0): E.append("halves_guard.minimax_worst must be a fraction in [0.5, 1)")
+    if not (isinstance(g.get("date"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", g["date"])): E.append("halves_guard.date (YYYY-MM-DD) is required")
+    if not (isinstance(g.get("ruling"), str) and "delegated" in g["ruling"].lower()): E.append("halves_guard.ruling is required and must label it a delegated ruling")
+    if "law" in g and not isinstance(g["law"], str): E.append("halves_guard.law must be a string")
+    kc = (spec.get("knob_class") or {}).get(knob)
+    if kc not in ("gain", "tone", "sag"): E.append(f"halves_guard: the Clip knob {knob!r} is class {kc!r}: the half rule (and so its guard) judges only gain, tone and sag knobs; declare its knob_class")
+    if knob not in (spec.get("quarter_knobs") or []): E.append(f"halves_guard: the Clip knob {knob!r} is not in quarter_knobs: nothing would judge the guard")
+    if knob in (spec.get("quarter_half_max") or {}): E.append(f"halves_guard and quarter_half_max both set {knob!r}'s half limit: declare one")
+    if isnum(L) and isnum(W) and not E:
+        if L < W + 0.01 - 1e-6: E.append(f"halves_guard.limit {L:g} is under minimax_worst + 0.01 ({W + 0.01:.4f}): the guard is the minimax worst + 1 point")
+        elif L > W + 0.01 + 1e-6: E.append(f"guard growth: halves_guard.limit {L:g} is over minimax_worst + 0.01 ({W + 0.01:.4f})")
+    if E: return None, E
+    return {"knob": knob, "limit": float(L), "worst": float(W), "date": g["date"], "ruling": g["ruling"], "law": g.get("law", "")}, []
+
+def halves_guard_worst_row(R, HG, seen):
+    """(2026-12-11, the coordinator) the guard's measured worst (the largest half share over the gated contexts, to 4 places: the
+    number to declare as minimax_worst) against the declared one: a WARN when they differ by more than half a point (a stale guard,
+    or one declared from another measure); no gated context: [not covered] WARN (FAIL under --strict)"""
+    if not seen:
+        R.check("quarters", "Clip halves guard: measured worst", False, "[not covered] no context moves Clip's measure past the gate: the guard judged nothing", warn_only=not STRICT["on"]); return
+    cn, h1, h2 = max(seen, key=lambda t_: max(t_[1], t_[2])); w = max(h1, h2); d = w - HG["worst"]
+    R.check("quarters", "Clip halves guard: measured worst", abs(d) <= 0.005, f"measured worst {w:.4f} at {cn} (0-5 {h1:.1%} / 5-10 {h2:.1%}) over {len(seen)} gated contexts; declared minimax_worst "
+            f"{HG['worst']:.4f} ({d:+.4f}){': they differ by more than half a point: re-declare from this measure (minimax_worst = the suite measured worst)' if abs(d) > 0.005 else ''}", warn_only=True)
+
+# (2026-12-11, the lead) the clip_character keys the suite reads; any other key (not a "_" note, not "..._note") is refused
+CC_KEYS = frozenset("accepted_envelope halves_guard audibility_steps audible_r clean_hd_full_db clean_hd_full_db_ci clean_hd_max_db clean_hd_max_db_ci clean_thd_max clip_calib "
+                    "clip_ceiling clip_hold_set clip_margin contexts exempt_pdl_db exempt_width_db gain_knob half_rule heard_outputs held_notes hold_set jubilee knob level "
+                    "linear_db loudness loudness_dis max_lu min_attack_db min_crest_db min_descriptors min_rough_rel min_sharp_rel min_spread_db pdl_floor_db pdl_window "
+                    "preamp_knobs real_di steps symmetric_arg wide_gain_knobs wide_hot_master wide_low_knob wide_low_master window_units".split())
+
+def cc_key_rows(spec, check, R):
+    """(2026-12-11, the lead) a clip_character key the suite doesn't read FAILs (it used to be ignored silently); its envelope's
+    declaration errors FAIL here too, in every tier"""
+    cc = spec.get("clip_character")
+    if not isinstance(cc, dict): return
+    unk = sorted(k for k in cc if k not in CC_KEYS and not k.startswith("_") and not k.endswith("_note"))
+    if unk: R.check(check, "clip_character keys", False, f"clip_character has keys the suite doesn't read: {unk} (an unread declaration is refused; notes start with _ or end with _note)")
+    if "accepted_envelope" in cc:
+        cfg, E = envelope_cfg(spec)
+        R.check(check, "accepted_envelope", not E, "; ".join(E) if E else f"declared: {cfg['label']} ({cfg['provenance']['date']}; {cfg['provenance']['decision']}): rule c (the loudness / pdl hold windows "
+                f"and the hold set's rule-c check) is replaced for this amp by the envelope over {len(cfg['contexts'])} contexts (clip_envelope, deep tier)")
+    if "halves_guard" in cc:
+        hg, he = halves_guard_cfg(spec)
+        R.check(check, "Clip halves guard", not he, ("; ".join(he) + ": the generic half rule applies to Clip") if he else
+                f"declared ({hg['date']}; {hg['ruling']}): Clip's half rule is the uniform limit {hg['limit']:.1%} (minimax worst {hg['worst']:.1%} + 1 point) at every quarters context")
 
 def clip_plain_rows(spec, check, R):
     """(2026-12-11, the lead) a plain Clip's declaration: a Clip knob exists, every Clip knob is listed in quarter_knobs (so the
@@ -4575,6 +4824,160 @@ def clip_plain_selftest(verbose=True, old_suite=None):
     if verbose: print(f"clip_plain self-test: {9 - fails} of 9 pass")
     return fails
 
+def envelope_selftest(verbose=True, old_suite=None):
+    """(2026-12-11, the lead) accepted_envelope on mocks: (a) the UH-20's (c0) block validates, and a context inside every band PASSes
+    (also when inaudible and allowed); (b) a new inaudible context FAILs; (c) envelope growth FAILs (a limit wider than its rounding
+    rule allows from the measured extreme), as does a limit that doesn't contain its own extreme; (d) missing provenance (date,
+    decision) or distribution FAILs; (e) an unread clip_character key FAILs, notes pass; (f) the hold set under the envelope: a 2.5 LU
+    change (over rule c's 1) passes, 3.2 LU fails, a +4 dB mean pdl passes inside the band and +5 fails; (g) rule c's windows off only
+    when a valid envelope is declared; (h) clip_mode plain with an envelope: refused; (i) the end-to-end reader on a mock (measures
+    patched): rows per context, a new inaudible one FAILs; (j) against the previous suite (2444b3dd): the TESTS plus clip_envelope, only
+    the functions this touches changed. Returns the failures."""
+    import copy, io, contextlib, inspect, importlib.util
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    EV = {"label": "regression guard at the envelope the owner accepted (mock)", "provenance": {"date": "2026-12-11", "decision": "Clay chose (c0)", "engine_commit": "x"},
+          "pdl_mean_db": [-3.6, 4.5], "each_lu_max": 3.0, "mean_lu_max": 1.9, "soft_lu_max": 1.5, "audibility": {"r_max": 0.99, "inaudible_allowed": ["b"], "_note": "n"},
+          "rounding": "extreme +- 0.05 outward to 0.1; R up to 0.01", "distribution": {"quantiles_pct": [0, 50, 100], "pdl_mean_db": [-3.5, 0.66, 4.44], "each_lu": [0.19, 0.43, 2.93],
+          "mean_lu": [0.01, 0.24, 1.76], "soft_lu": [0.06, 0.52, 1.43], "R": [0.8238, 0.9731, 0.9883]}, "contexts": {"a": {"volume": 7}, "b": {"volume": 7, "bass": 10}, "c": {"volume": 3}}}
+    SP = {"knobs": ["volume", "bass", "clip"], "base": {"volume": 5, "bass": 5, "clip": 0}, "fixed": {}, "clip_character": {"knob": "clip", "accepted_envelope": EV, "loudness_dis": {"dis": ["x.flac"]}}}
+    sp_ = lambda **kw: dict(SP, clip_character=dict(SP["clip_character"], accepted_envelope=dict(EV, **kw)))
+    cfg, E = envelope_cfg(SP)
+    good = {"dpdl": [0.5, 0.7, 0.4, 0.6], "lu": [(0.3, 0.2)] * 4, "soft": (0.5, 0.4), "R": 0.97, "w": 1.0, "aud": 0.985}
+    ba, _, _ = envelope_judge(cfg, "a", good) if cfg else (["no cfg"], "", {}); bb, tb, _ = envelope_judge(cfg, "b", dict(good, R=0.987)) if cfg else (["no cfg"], "", {})
+    chk("(a) the (c0)-shaped block validates; a context inside every band PASSes, an allowed inaudible one too", cfg is not None and not E and not ba and not bb and "allowed" in tb, f"{E[:2]} {ba} {bb}")
+    bn, _, _ = envelope_judge(cfg, "c", dict(good, R=0.987)) if cfg else (["x"], "", {})
+    chk("(b) a new inaudible context (not in inaudible_allowed) FAILs", any("inaudible" in x for x in bn), str(bn))
+    g = [envelope_cfg(sp_(each_lu_max=3.1))[1], envelope_cfg(sp_(audibility=dict(EV["audibility"], r_max=0.995)))[1], envelope_cfg(sp_(pdl_mean_db=[-3.7, 4.5]))[1], envelope_cfg(sp_(mean_lu_max=1.7))[1]]
+    chk("(c) envelope growth FAILs (each_lu_max 3.1, r_max 0.995, pdl lo -3.7), and a limit under its own extreme (mean 1.7 < 1.76)",
+        all(g_ and "growth" in g_[0] for g_ in g[:3]) and g[3] and "doesn't contain" in g[3][0], " | ".join(x[0][:70] if x else "-" for x in g))
+    pv = [envelope_cfg(sp_(provenance={"decision": "x"}))[1], envelope_cfg(sp_(provenance={"date": "2026-12-11"}))[1], envelope_cfg(sp_(distribution=None))[1],
+          envelope_cfg(sp_(provenance={"date": "Dec 11", "decision": "x"}))[1]]
+    chk("(d) missing provenance (date, decision, a bad date) or distribution FAILs", all(pv) and all("provenance" in p_[0] or "distribution" in p_[0] for p_ in pv), " | ".join(p_[0][:60] if p_ else "-" for p_ in pv))
+    R_ = _QuietReport(); cc_key_rows(dict(SP, clip_character=dict(SP["clip_character"], wide_typo=1, _a="n", b_note="n")), "clip_character", R_)
+    kr = [r for r in R_.rows if r["case"] == "clip_character keys"]
+    chk("(e) an unread clip_character key FAILs (notes pass)", len(kr) == 1 and kr[0]["status"] == "FAIL" and "wide_typo" in kr[0]["detail"] and "_a" not in kr[0]["detail"] and "b_note" not in kr[0]["detail"], kr[0]["detail"][:120] if kr else "no row")
+    hs = {"clip_steps": [10], "limit_frac": 1.0, "pdl_positions": ["REC"], "max_lu": 1.0, "pdl_rule": "mean", "pdl_mean_over": ["dis"], "pdl_skip": ["soft_picks"], "pdl_floor_db": 0.4, "pdl_mean_floor_db": 0.2}
+    st = [("d1", None, "dis"), ("d2", None, "dis"), ("soft", None, "soft_picks")]; pos = [("REC", {}, True), ("AMP", {}, False)]; ld = lambda a, b: a - b
+    r0 = {(si, pi): (0.0, 0.0 if st[si][2] == "dis" and pi == 0 else None) for si in range(3) for pi in range(2)}
+    def hj(dl, dp):
+        o = {(si, pi, 10): ((dl if si == 0 else 0.0) if st[si][2] == "dis" else 0.5, dp if st[si][2] == "dis" and pi == 0 else None) for si in range(3) for pi in range(2)}
+        return envelope_hold_judge(cfg, hs, st, pos, o, r0, ld) if cfg else ["no cfg"], hold_set_judge(hs, st, pos, o, r0, {k: 0.5 for k in r0}, ld)
+    e25, c25 = hj(2.5, 0.0); e32, _ = hj(3.2, 0.0); e4, c4 = hj(0.3, 4.0); e5, _ = hj(0.3, 5.0)
+    chk("(f) the hold set under the envelope: one DI 2.5 LU passes (rule c fails it), 3.2 LU fails; mean pdl +4 dB passes (rule c fails it), +5 fails",
+        not e25 and c25 and e32 and not e4 and c4 and e5, f"{len(e25)} {len(c25)} {len(e32)} {len(e4)} {len(c4)} {len(e5)}")
+    chk("(g) rule c's windows are off only with a valid envelope", envelope_on(SP) and not envelope_on(sp_(each_lu_max=3.1)) and not envelope_on({"clip_character": {"knob": "clip"}}), "")
+    pe = envelope_cfg(dict(SP, clip_mode="plain", quarter_knobs=["clip"]))[1]
+    chk("(h) clip_mode plain with an envelope: refused", bool(pe) and "plain" in pe[0], pe[0][:100] if pe else "-")
+    class M:
+        def __init__(s_): s_.s = SP
+    fake = {"a": (0.97, 0.3), "b": (0.987, 0.3), "c": (0.987, 0.3)}
+    def fm(amp, cc, cfg_, ck, v, st_):
+        n_ = next(k for k, kv in cfg_["contexts"].items() if kv is ck); r_, lu_ = fake[n_]
+        return {"y": np.full(8, r_), "pdl": [0.5 * v / 10] * 4, "lu": [((-20 + lu_ * v / 10, 0.0), (-20.0, 0.0))] * 4, "soft": ((-30.0, 0.0), (-30.0, 0.0)), "hd": -60.0, "_R": r_}
+    class PMm:
+        @staticmethod
+        def loud_delta(a, b): return a[0] - b[0]
+        @staticmethod
+        def difference_R(a, b): return float(b[0])
+    g_m, g_s, g_p = globals()["envelope_measure"], globals()["envelope_stimuli"], globals()["_perceptual"]
+    R_by = [0.0]; rows_i = []
+    try:
+        globals()["envelope_stimuli"] = lambda cc, cfg_: ([("d", np.zeros(8))], [])
+        def fm2(amp, cc, cfg_, ck, v, st_):
+            o_ = fm(amp, cc, cfg_, ck, v, st_); R_by[0] = o_["_R"]; return o_
+        globals()["envelope_measure"] = fm2; globals()["_perceptual"] = lambda: PMm
+        class Pool:
+            def map(s_, f, it): return list(map(f, it))
+        R2 = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_clip_envelope(M(), R2, Pool(), False)   # run_checks' call for a test not in NEEDS_DI
+        rows_i = R2.rows
+    except Exception as e_: rows_i = [{"case": "exception", "status": "FAIL", "detail": f"{type(e_).__name__}: {e_}"}]
+    finally: globals()["envelope_measure"], globals()["envelope_stimuli"], globals()["_perceptual"] = g_m, g_s, g_p
+    stt = {r["case"]: r["status"] for r in rows_i}
+    chk("(i) the reader end to end (measures patched): a and b (inaudible, allowed) PASS, c (inaudible, new) FAILs, a summary row", stt.get("a") == "PASS" and stt.get("b") == "PASS" and stt.get("c") == "FAIL"
+        and "summary (data)" in stt, str(stt))
+    fake["b"] = (0.97, 0.3); rows_s = []
+    try:
+        globals()["envelope_stimuli"] = lambda cc, cfg_: ([("d", np.zeros(8))], []); globals()["envelope_measure"] = fm2; globals()["_perceptual"] = lambda: PMm
+        R3 = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_clip_envelope(M(), R3, Pool(), False)
+        rows_s = R3.rows
+    except Exception as e_: rows_s = [{"case": "exception", "status": "FAIL", "detail": f"{type(e_).__name__}: {e_}"}]
+    finally: globals()["envelope_measure"], globals()["envelope_stimuli"], globals()["_perceptual"] = g_m, g_s, g_p
+    sr_ = {r["case"]: r["status"] for r in rows_s}
+    chk("(i2) an allow-listed context measured audible: a stale-entry WARN (b), its own row PASSes", sr_.get("b: inaudible_allowed entry (stale)") == "WARN" and sr_.get("b") == "PASS", str(sr_))
+    old_suite = old_suite or os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "suite_versions", "amp_sanity_2444b3dd.py")
+    try:
+        sp = importlib.util.spec_from_file_location("_env_old", old_suite); om = importlib.util.module_from_spec(sp); sys.modules["_env_old"] = om; sp.loader.exec_module(om)
+        me, ml = provenance_module("def envelope_selftest(", "_env_prov"); fn = lambda m_: {k: v for k, v in vars(m_).items() if inspect.isfunction(v) and v.__module__ == m_.__name__}
+        fo, fm_ = fn(om), fn(me); diff = sorted(n for n in fo if n in fm_ and inspect.getsource(fo[n]) != inspect.getsource(fm_[n])); extra = set(me.TESTS) - set(om.TESTS)
+        exp = {"t_clip_character", "main", "t_quarters"}; cls_ok = inspect.getsource(om.HoldSet) != inspect.getsource(me.HoldSet)
+        chk("(j) against the previous suite (2444b3dd): the TESTS plus clip_envelope; changed only t_clip_character, t_quarters (the halves guard), main and HoldSet",
+            extra == {"clip_envelope"} and set(diff) <= exp and set(fo) <= set(fm_) and cls_ok, f"{ml}: added {sorted(extra)}, changed {diff}, HoldSet changed {cls_ok}")
+    except Exception as e_: chk("(j) against the previous suite", False, f"the previous suite can't be loaded: {type(e_).__name__}: {e_}")
+    sys.modules.pop("_env_old", None)
+    if verbose: print(f"envelope self-test: {11 - fails} of 11 pass")
+    return fails
+
+def halves_guard_selftest(verbose=True):
+    """(2026-12-11, the lead) clip_character.halves_guard on _QMock "bunched" (its gain knob, the drive, bunched in 0-5, as a plain Clip
+    classed gain): (a) no guard: the Clip FAILs the generic 60 % at every context; (b) a guard whose limit is the measured worst + 0.5
+    point PASSes every context, each row tagged and naming its context and both halves; (c) a guard 2 points under the measured worst
+    FAILs where the share is over it, the row naming 0-5 / 5-10; (d) declaration errors, each FAILing (and the generic rule applying):
+    growth (limit over worst + 0.01), under worst + 0.01, no date, a ruling not labelled delegated, an unknown field, character mode,
+    a Clip of class level, Clip not in quarter_knobs, also in quarter_half_max; (e) the key validator reads halves_guard (no unread-key
+    row) and gives its declaration row. Returns the failures."""
+    import io, contextlib, re
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    PL = {"clip_mode": "plain", "quarter_knobs": ["gain", "bass"], "contexts": [{"name": "clean", "role": "clean", "knobs": {"gain": 0}}, {"name": "crunch", "role": "crunch", "knobs": {"bass": 3}}]}
+    def run(guard):
+        sp_ = dict(PL, clip_character=dict({"knob": "gain"}, **({"halves_guard": guard} if guard is not None else {}))); Rp = Report()
+        with contextlib.redirect_stdout(io.StringIO()): t_quarters(_QMock("bunched", sp_), Rp, Pool(), True, guitar_di(seed=2))
+        return [r for r in Rp.rows if r["case"].startswith("gain (")], Rp.rows
+    G = lambda w, **kw: dict({"limit": round(w + 0.01, 6), "minimax_worst": w, "date": "2026-12-11", "ruling": "delegated ruling (selftest)", "law": "mock"}, **kw)
+    base, _ = run(None)
+    sh = [max(float(a), float(b)) / 100 for r in base for a, b in re.findall(r"gain composite \(PDL \+ onset\) by half (\d+)%/(\d+)%", r["detail"])]
+    chk("(a) no guard: the plain Clip FAILs the generic 60 % half rule", base and sh and all(r["status"] == "FAIL" and "max 60%" in r["detail"] for r in base if "bunched" in r["detail"]) and max(sh) > 0.6,
+        f"{len(base)} rows, shares {[f'{x:.2f}' for x in sh]}")
+    wmax = max(sh) if sh else 0.9; ok_, _ = run(G(round(wmax - 0.005, 4)))
+    chk("(b) the guard at the measured worst + 0.5 point: every context PASSes, tagged, naming the context and both halves",
+        ok_ and all(r["status"] == "PASS" and "Clip halves guard 2026-12-11, delegated" in r["detail"] and re.search(r"by half \d+%/\d+%", r["detail"]) and "(" in r["case"] for r in ok_),
+        ok_[0]["case"] + ": " + ok_[0]["detail"][ok_[0]["detail"].find("gain composite"):][:150] if ok_ else "no rows")
+    bad_, _ = run(G(round(wmax - 0.03, 4)))
+    chk("(c) a guard 2 points under the worst: FAILs there, naming the half", bad_ and any(r["status"] == "FAIL" and re.search(r"bunched: (0-5|5-10) carries", r["detail"]) and "Clip halves guard" in r["detail"] for r in bad_),
+        next((r["case"] + ": " + r["detail"][:160] for r in bad_ if r["status"] == "FAIL"), "no FAIL row"))
+    sb = dict(_QMock("bunched", PL).s, clip_character={"knob": "gain"})
+    cases = {"growth": dict(sb, clip_character={"knob": "gain", "halves_guard": G(0.62, limit=0.64)}), "under": dict(sb, clip_character={"knob": "gain", "halves_guard": G(0.62, limit=0.625)}),
+             "no date": dict(sb, clip_character={"knob": "gain", "halves_guard": {k_: v_ for k_, v_ in G(0.62).items() if k_ != "date"}}),
+             "not delegated": dict(sb, clip_character={"knob": "gain", "halves_guard": G(0.62, ruling="the lead")}), "unknown field": dict(sb, clip_character={"knob": "gain", "halves_guard": G(0.62, at=5)}),
+             "character mode": dict(sb, clip_mode="character", clip_character={"knob": "gain", "halves_guard": G(0.62)}),
+             "level class": dict(sb, knob_class={"gain": "level", "bass": "tone"}, clip_character={"knob": "gain", "halves_guard": G(0.62)}),
+             "not in quarter_knobs": dict(sb, quarter_knobs=["bass"], clip_character={"knob": "gain", "halves_guard": G(0.62)}),
+             "also quarter_half_max": dict(sb, quarter_half_max={"gain": 0.8}, _quarter_half_max_note="n", clip_character={"knob": "gain", "halves_guard": G(0.62)})}
+    rz = {n_: halves_guard_cfg(sp_) for n_, sp_ in cases.items()}; okc = halves_guard_cfg(dict(sb, clip_character={"knob": "gain", "halves_guard": G(0.62)}))
+    chk("(d) refused: growth, under worst + 0.01, no date, not delegated, unknown field, character mode, level class, not in quarter_knobs, both overrides; a good one accepted",
+        all(c_ is None and e_ for c_, e_ in rz.values()) and okc[0] is not None and abs(okc[0]["limit"] - 0.63) < 1e-9, ", ".join(f"{n_}: {'refused' if e_ else 'ACCEPTED'}" for n_, (c_, e_) in rz.items()) + f"; good {okc[0] is not None}")
+    _, rows_g = run(G(0.62, limit=0.64)); gr = [r for r in run(G(0.62, limit=0.64))[0]]
+    chk("(d2) a refused guard FAILs its declaration row in quarters, and the generic 60 % applies", any(r["case"] == "Clip halves guard (declaration)" and r["status"] == "FAIL" for r in rows_g)
+        and all("Clip halves guard 2026" not in r["detail"] for r in gr), "")
+    R_ = _QuietReport(); cc_key_rows(dict(sb, clip_character={"knob": "gain", "halves_guard": G(0.62)}), "clip_character", R_)
+    st_ = {r["case"]: r["status"] for r in R_.rows}
+    chk("(e) the key validator reads halves_guard: no unread-key row, a PASS declaration row", st_ == {"Clip halves guard": "PASS"}, str(st_))
+    _, rw_ok = run(G(round(wmax, 4))); _, rw_off = run(G(round(wmax - 0.03, 4)))
+    mw = lambda rows_: next((r for r in rows_ if r["case"] == "Clip halves guard: measured worst"), None); a_, b_ = mw(rw_ok), mw(rw_off)
+    chk("(f) the measured-worst row: declared = measured PASSes (4 places, with the context); 3 points off WARNs", a_ and a_["status"] == "PASS" and f"{wmax:.2f}" in a_["detail"] and "at " in a_["detail"]
+        and b_ and b_["status"] == "WARN", (a_["detail"][:110] if a_ else "no row") + " | " + (b_["status"] if b_ else "no row"))
+    if verbose: print(f"halves guard self-test: {7 - fails} of 7 pass")
+    return fails
+
 def rates_quiet_selftest(verbose=True):
     """(2026-12-06, the lead's ruling) rates_all counts a band's rate difference only where the louder render puts it over the
     threshold in quiet (Terhardt, full scale = 96 dB SPL): a linear mock whose 8 kHz render lifts the 99 Hz third octave 2 dB
@@ -5167,6 +5570,9 @@ def t_quarters(amp, R, pool, quick, di):
     print("quarters: every knob, every quarter, every context: an audible effect (shape in its band, PDL, THD soft/medium/hard, attack/decay); no half carries over 60%")
     ks = amp.s.get("quarter_knobs") or amp.s["knobs"]; clip = di[:int(9 * SR)]; st = [0, 2.5, 5, 7.5, 10]; ch = held_chord(); PM = _perceptual()
     quarters_spec_rows(amp, R, ks); qhm = quarter_half_max_cfg(amp.s)   # (2026-12-09) raises on a bad override (main checks first)
+    HG, hge = halves_guard_cfg(amp.s)   # (2026-12-11) a plain Clip's halves guard: its uniform limit replaces the 60 % at every context
+    if hge: R.check("quarters", "Clip halves guard (declaration)", False, "; ".join(hge) + ": the generic half rule applies to Clip")
+    hg_seen = []   # (context, h1, h2) of the guarded Clip where its move passes the gate
     # a supply knob (pump_supply_knob, default "sag") is judged only where the supply is pushed: its range_knobs supply contexts
     sk = amp.s.get("pump_supply_knob", "sag"); rk = amp.s.get("range_knobs", {}).get(sk, {})
     supply_ctx = [(", ".join(f"{a} {b}" for a, b in c.items() if a != "_limits"), {a: b for a, b in c.items() if a != "_limits"}) for c in rk.get("contexts", [])] if rk.get("measure") == "supply" else None
@@ -5310,6 +5716,7 @@ def t_quarters(amp, R, pool, quick, di):
             # knobs and Clip are exempt
             hal = ""; hmax = qhm.get(k, LIMITS["quarter_half_max"])   # (2026-12-09) the spec's per-knob, reference-derived limit, if any
             htag = f" [ref-derived {hmax:.3f}]" if k in qhm else ""
+            if HG and k == HG["knob"]: hmax = HG["limit"]; htag = f" [Clip halves guard {HG['date']}, delegated: minimax worst {HG['worst']:.1%} + 1 point]"
             if kcl in ("gain", "tone", "sag"):
                 sets_ = [("gain composite (PDL + onset)" if kcl == "gain" else "in-band shape" if kcl == "tone" else "supply composite (soft THD + comp6 + squash + sustain)", mainq)]
                 for nm_, q_ in sets_:
@@ -5317,6 +5724,7 @@ def t_quarters(amp, R, pool, quick, di):
                     if not np.all(np.isfinite(q_)): other.append(f"{nm_}: NaN in a quarter"); continue
                     if tot >= LIMITS["quarter_half_min_db"]:
                         h1, h2 = (q_[0] + q_[1]) / tot, (q_[2] + q_[3]) / tot; hal += f"; {nm_} by half {h1:.0%}/{h2:.0%} of {tot:.1f}"
+                        if HG and k == HG["knob"]: hg_seen.append((cn, h1, h2))
                         if htag: hal += f" (limit {hmax:.1%}{htag})"   # (with no override, the text is as before)
                         if max(h1, h2) > hmax + 1e-9: other.append(f"bunched: {'0-5' if h1 > h2 else '5-10'} carries {max(h1, h2):.1%} of the {nm_} move ({tot:.1f}; max {hmax:.1%}{htag})" if htag else
                                                                    f"bunched: {'0-5' if h1 > h2 else '5-10'} carries {max(h1, h2):.0%} of the {nm_} move ({tot:.1f}; max {LIMITS['quarter_half_max']:.0%})")
@@ -5361,6 +5769,7 @@ def t_quarters(amp, R, pool, quick, di):
                     + hal + "; att to 0.5 dB of max (ms): " + "/".join(f"{x[8]:.0f}" for x in r)
                     + ("; breakup onset -30 / -20 dB THD (dBFS in): " + ", ".join(f"{x[9]:.1f}/{x[10]:.1f}" for x in r) if kcl in ("gain", "volume") else "")
                     + (f" (extra measures [{', '.join(xm[k])}]: sustain moves {QUARTER_SUSTAIN_DBS:g} dB/s, comp6 {QUARTER_COMP6_DB:g} dB)" if k in xm else ""))
+    if HG: halves_guard_worst_row(R, HG, hg_seen)   # (2026-12-11) after every context
 
 def ss_response(amp, kn, cab):
     rng = np.random.default_rng(1); x = rng.standard_normal(3 * SR) * 0.002
@@ -5795,6 +6204,7 @@ def t_clip_character(amp, R, pool, quick, di):
     (perceived) distortion within a window of one unit of the gain knob there, and, unless the context is clean, an audible
     change (both halves of the travel) that is a change of texture. See the block comment above for the fields. (2026-12-11) A plain
     Clip (clip_mode plain): its declaration rows and PLAIN_NOTE only"""
+    cc_key_rows(amp.s, "clip_character", R)   # (2026-12-11) unread keys FAIL; the envelope's declaration
     if clip_mode(amp.s) == "plain": clip_decl_check(amp.s, "clip_character", R); return
     cc = amp.s.get("clip_character")
     if not cc:
@@ -5910,7 +6320,12 @@ def t_clip_character(amp, R, pool, quick, di):
                 "d": [rendered[("d", ci, v)][0] for v in steps] if real is not None else None,
                 "L": [[rendered[("L", ci, (k_, v))][0] for v in steps] for k_ in range(len(lds))] if lds else None,
                 "P": [[res[("P", ci, (k_, v))] for v in steps] for k_ in range(len(pdis))] if pdis else None}
+    env_on = envelope_on(amp.s)   # (2026-12-11, the lead) a declared accepted_envelope replaces these windows (rule c) for this amp
     def hold(ci, M, emit):   # the hold rules (loudness, the pdl window): (bad, ltxt, ptxt, dl, dlr, win, unit, lo, hi); emit: the diagnostic rows (shipped only)
+        if env_on:
+            b_ = hold_rule_c(ci, M, False); return [], "the loudness / pdl hold windows: replaced by clip_character.accepted_envelope (clip_envelope, deep tier); ", "", *b_[3:]
+        return hold_rule_c(ci, M, emit)
+    def hold_rule_c(ci, M, emit):
         nm, ck, g = ctxs[ci]; r = M["r"]; r0 = r[0]
         lo, hi = gain_pair(ck, g); unit = abs(res[("g", ci, 1)] - res[("g", ci, 0)]) / (hi - lo)
         win = max(cc.get("window_units", 1.0) * unit, cc.get("pdl_floor_db", 1.0))
@@ -8875,6 +9290,7 @@ def _spice_targets(R, misses):
 
 TESTS["spice_null"] = t_spice_null
 DEEP_ONLY.add("spice_null")
+TESTS["clip_envelope"] = t_clip_envelope; DEEP_ONLY.add("clip_envelope")   # (2026-12-11) 105 contexts x 4 DIs x 2 Clip settings on the UH-20
 
 
 # ---------------------------------------------------------------- speaker DC (2026-11-29)
@@ -10127,7 +10543,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:
