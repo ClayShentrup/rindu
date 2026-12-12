@@ -115,7 +115,12 @@ constexpr double kTrebleLaw[11] = {0.0, 0.3889, 0.5353, 0.64, 0.7191, 0.7597, 0.
 // every context (for Volume and Drive the gain composite, the breakup onset's move plus PDL's on the real DI; the in-band shape for Bass and Body; for Sag the supply composite of soft-pick THD, compression, squash and sustain). The
 // presets, the samples and the spec's named settings are renumbered to the same sounds
 inline constexpr double kVolKnob[11] = {0, 0.124, 0.222, 0.3, 0.429, 0.542, 0.656, 0.761, 0.856, 0.94, 1};   // 3 stays 3 (the default); 5 is 2.2's 5.42
-inline constexpr double kDriveKnob[11] = {0, 0.165, 0.309, 0.424, 0.529, 0.611, 0.688, 0.771, 0.855, 0.931, 1};   // 5 is 2.2's 6.11
+inline constexpr double kDriveKnob[11] = {0, 0.165, 0.309, 0.424, 0.565, 0.611, 0.665, 0.74, 0.855, 0.931, 1};   // 5 is 2.2's 6.11
+// (2.2, Drive's map, 2026-12-12) Drive 4, 6 and 7 moved (0.529, 0.688, 0.771 before): the overdrive arrives over the pot's 0.55-0.75
+// (THD at -18 dBFS in offset-log form rises 2.8-3 dB per 0.05 there), and with 4 at 0.529 Drive 4 -> 5 took most of it at once:
+// the cliffs check's THD step was 4.6 at Volume 1.24 (clean), over its 4.5 limit (2.2.0's arrival; 4.5 in 2.2.0). Spread from 3
+// to 7, no context's integer THD step exceeds 3.5. 3, 5 and 8-10 hold, so the presets and named settings at or under 3 and at 5 keep
+// their numbers; those between are renumbered to the same pot positions
 // (Bass: the pot's travel ends at 0.9161 of the 2.2 law, 5.0k: a 5k specific-taper rheostat, the end of its track (2.2 had a 7.5k
 // rheostat, whose top did 2-3 dB of shape at clean settings and 0.3-0.6 hot), and its law spreads the rest: where the gain stages after
 // the stack compress (Volume and Master high), the 2.2 Bass did two thirds of its work in its lower half; its default 2 stays 2)
@@ -1190,7 +1195,7 @@ struct StringTable {
 // All on a 9 V rail (a 78L09 from the amp's 24 V), every pot 100k or less:
 //   input:  100n -> J201 follower (gate 1M to 4.5 V, source 10k) -> 1u -> Drive (100k, a custom law, over 2k to ground, wiper)
 //   first stage: wiper -> 10k -> 1n -> gate (1M to ground) -> J201 stage (15k drain, 470R source) -> J201 follower (10k)
-//     overdrive: 10k (+ Drive's seventh module, a 100k rheostat, below Drive 4.6) -> 27n -> gate (100k) -> the same stage (330R
+//     overdrive: 10k (+ Drive's seventh module, a 100k rheostat, below Drive 4.3) -> 27n -> gate (100k) -> the same stage (330R
 //                source) + follower again -> 820R + Drive's second gang (10k lin) + 4.7n
 //                (21 kHz at the bottom of Drive, 2.9 kHz at the top) -> J201 follower -> 1u
 //     fuzz:      (its own) input follower -> 1u -> 82k / (11k + 8k gang) -> 10k -> 1n -> gate (1M) -> J201 stage (15k drain, 470R source)
@@ -1307,7 +1312,7 @@ struct Pedal {
     static constexpr double kFolR = 630;
     static double odR(double x) { return kFolR + 820 + 10e3 * clampd(x, 0, 1); }
     // (2.2, the switch-in fix) DRIVE'S SEVENTH MODULE: a 100k rheostat in series with the overdrive's second gate stopper, all in
-    // at the bottom of the knob and out (0) from Drive 4.6 up (x 0.58; a smoothstep in the knob's position, flat at both ends).
+    // at the bottom of the knob and out (0) from Drive 4.3 up (x 0.58; a smoothstep in the knob's position, flat at both ends).
     // At Drive 0.1 switching the pedal in thinned a clean amp's low end and thickened a lead's (the sanity suite's switch_in at
     // Volume 1.24: shape 1.07 dB on four real DIs, 1.54 on the chorus lead). Two causes, both at this gate: (1) its coupling,
     // 27n into 100k through the stopper and the follower (53 Hz, not the 48 the ruling below meant), which the bass restoration
@@ -1316,14 +1321,15 @@ struct Pedal {
     // the restoration's shelf (x 2.6 at 62 Hz), 4-5 dB over a lead DI's own 62 Hz band at the pedal's output. With 110k in
     // series the gate's divide is 0.47 (0.90), so the second stage takes 5.6 dB less (and its difference tones, from the first
     // stage's and its own, partly cancelling, fall further), and its corner falls to 28 Hz; the overdrive summer's gain (the
-    // fifth module, odMakeLaw) gives the divide back. From Drive 4.6 up the gate is the ruling's, at Drive 10 exactly.
+    // fifth module, odMakeLaw) gives the divide back. From Drive 4.3 up the gate is the ruling's, at Drive 10 exactly.
     // Its fade: out by Drive 2 (x 0.3, the first design), the rheostat moved the gate's corner and the stage's drive inside one
     // knob unit and Drive 1 -> 2 became a cliff (the cliffs check with Drive among the knobs: a 79 Hz shape step of 4.0 dB,
-    // 2.5x its neighbours, at the base context and at Sag 10; 2.2.0 had 3.3, 1.7x). Out by Drive 4 (x 0.529) the step moved
-    // to Drive 2 -> 3 at Clip 10 (1.53 dB, 2.7x); out by 4.6, at the base, Master 10, Sag 10, Clip 10 and clean contexts,
+    // 2.5x its neighbours, at the base context and at Sag 10; 2.2.0 had 3.3, 1.7x). Out by x 0.529 the step moved
+    // to Drive 2 -> 3 at Clip 10 (1.53 dB, 2.7x); out by x 0.58, at the base, Master 10, Sag 10, Clip 10 and clean contexts,
     // each step over the check's 1.5 dB floor is within 1.2x its larger neighbour (2.2.0: up to 2.5x, Master 10's 1 -> 2), and
-    // Clip 10's 2 -> 3 is 1.36 dB. (Out by 4.9 instead, the clean context's THD step from Drive 4 to 5, 2.2.0's overdrive
-    // arriving, grew more: 4.52 in 2.2.0, 4.61 here, 4.66 out by 4.9, the check's limit 4.5.)
+    // Clip 10's 2 -> 3 is 1.36 dB. (Out by x 0.6 instead, the clean context's THD step from Drive 4 to 5, 2.2.0's overdrive
+    // arriving, grew more: 4.52 in 2.2.0, 4.61 out by x 0.58, 4.66 out by x 0.6, the check's limit 4.5; Drive's map, kDriveKnob,
+    // now spreads that arrival over Drive 3-7, so these Drive numbers are the map's before 2026-12-12.)
     // In the fade the gain given back is a little less than the divide (stopTrimDb, the same module's law: 0.06 dB at Drive
     // 0.1, 0.34 at 1, 0.17 at 2, 0.02 at 3): with the stage driven less, its gate conducts less on the picks, and given
     // back in full the pedal came out 0.2-0.8 LU louder at Drive 1-2 than 2.2.0 (bypass -> Drive 1 then a 1.1 LU loudness

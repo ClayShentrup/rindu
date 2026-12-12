@@ -18,8 +18,8 @@
   {
    "path_prefix": "onset",
    "knob": "drive",
-   "value": "3.71",
-   "reason": "the onset grid's middle Drive is the SPICE renders' own circuit point: they were rendered at the first taper's 3.92, law 5.004, which is 3.707 on the refitted taper (3.70 would be law 4.997)"
+   "value": "3.49",
+   "reason": "the onset grid's middle Drive is the SPICE renders' own circuit point: they were rendered at the first taper's 3.92, law 5.004, which is 3.707 on the refitted taper (3.70 would be law 4.997) and 3.492 on the 2026-12-12 Drive map (3.49 is law 5.000)"
   }
  ],
  "prose": [
@@ -103,7 +103,7 @@
   },
   {
    "file": "README.md",
-   "snippet": "Drive 4.36",
+   "snippet": "Drive 3.94",
    "reason": "a preset's new number",
    "knob": "drive",
    "law": 5.6
@@ -312,7 +312,7 @@
   },
   {
    "file": "release notes",
-   "snippet": "Drive 4.36",
+   "snippet": "Drive 3.94",
    "reason": "a preset's new number",
    "knob": "drive",
    "law": 5.6
@@ -352,6 +352,123 @@
    "file": "release notes",
    "snippet": "old Bass 1.2",
    "reason": "the old number, named as such"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "out from Drive 4.3 up (the pot's 0.58",
+   "reason": "Drive's seventh module's fade end, the pot's 0.58 (2.2, the switch-in fix)",
+   "knob": "drive",
+   "law": 5.8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "so from Drive 4.3 to 10 the stage",
+   "reason": "the seventh module's fade end (see above)",
+   "knob": "drive",
+   "law": 5.8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "spread to the pot's 0.58 (Drive 4.3)",
+   "reason": "the seventh module's fade end (see above)",
+   "knob": "drive",
+   "law": 5.8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "stopper, 0 from Drive 4.3 up)",
+   "reason": "the seventh module's fade end (see above)",
+   "knob": "drive",
+   "law": 5.8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "the pedal at Drive 0.1 stood 2.5 dB under bypass",
+   "reason": "the switch-in check's point, Drive 0.1 (the suite's switch_in)",
+   "knob": "drive",
+   "law": 0.166
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "(0.06 dB at Drive 0.1, 0.34 at 1",
+   "reason": "the trim law's values at the switch-in point and Drive 1-3 (Rindu.h stopTrimDb)",
+   "knob": "drive",
+   "law": 0.166
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "louder than 2.2.0 at Drive 1-2",
+   "reason": "measured at Drive 1 and 2 (the cliffs check's integer steps)",
+   "knob": "drive",
+   "law": 1.65
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "level with 2.2.0 to Drive 1 and",
+   "reason": "measured at Drive 1 (the cliffs check's integer steps)",
+   "knob": "drive",
+   "law": 1.65
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "made Drive 1 to 2 a tone step",
+   "reason": "the cliffs check's step from Drive 1 to 2",
+   "knob": "drive",
+   "law": 1.65
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Faded out by Drive 2 instead",
+   "reason": "the first design's fade end, the pot's 0.3 (history)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| drive 1.93 |",
+   "reason": "verify_drive.py's setting (the brief's pedal push)",
+   "knob": "drive",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| drive 3.5",
+   "reason": "verify_drive.py's setting (law 5, the lower part's end)",
+   "knob": "drive",
+   "law": 5.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "0.7 LU at Drive 4.7 with Fuzz 5",
+   "reason": "the samples' overdrive setting (law 6)",
+   "knob": "drive",
+   "law": 6.0
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "0.7 LU at Drive 4.7 with Fuzz 5",
+   "reason": "the samples' overdrive setting (law 6)",
+   "knob": "drive",
+   "law": 6.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "arrives over Drive 3 to 7",
+   "reason": "Drive's map points (kDriveKnob 3 to 7: the pot's 0.424 to 0.74)",
+   "knob": "drive",
+   "law": 4.24
+  },
+  {
+   "file": "README.md",
+   "snippet": "Drive 0-3, 5 and 8-10 are where they were",
+   "reason": "the map points that did not move (kDriveKnob)",
+   "knob": "drive",
+   "law": 0.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "samples 21-23 Drive 4.7)",
+   "reason": "the samples' overdrive setting (law 6)",
+   "knob": "drive",
+   "law": 6.0
   }
  ]
 }

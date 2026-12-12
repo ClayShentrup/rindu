@@ -449,7 +449,7 @@ int main(int argc, char** argv) {
         // (largest within the cell where a stage enters triode, where the solution's curvature jumps: -80 dB of its swing)
         check(e < 5e-4, "pedal stage tables: within 0.5 mV of the exact solve", "%.2g V (limit %.0g)", e, 5e-4);
         // the conducting gates' tables against the exact clamp
-        // (the Drive pot at 0.6, Drive 4.9: the overdrive gate's table is for its bare stopper; below the pot's 0.58, Drive 4.6,
+        // (the Drive pot at 0.6, Drive 4.75: the overdrive gate's table is for its bare stopper; below the pot's 0.58, Drive 4.3,
         // Drive's seventh module is in series and the gate is solved exactly, Rindu.h Pedal::stopB)
         Pedal q; q.prepare(384000); q.set(6, 0, 5); q.reset(); double ge = 0;
         for (CoupledGate* g : {&q.odB, &q.fzB}) for (double u = g->vopen; u < 15.9; u += 0.000377) ge = std::max(ge, std::abs(g->clampTable(u) - jk::gateClampFast(u, g->rth, 0, g->vopen)));
