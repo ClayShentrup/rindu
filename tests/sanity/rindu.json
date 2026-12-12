@@ -98,9 +98,9 @@
    }
   },
   {
-   "name": "volume 9.15",
+   "name": "volume 9.22",
    "knobs": {
-    "volume": 9.15
+    "volume": 9.22
    }
   },
   {
@@ -134,7 +134,7 @@
   {
    "name": "Torn chime",
    "knobs": {
-    "volume": 5.77,
+    "volume": 6.07,
     "treble": 3.6,
     "bass": 2,
     "body": 3,
@@ -146,16 +146,16 @@
    }
   },
   {
-   "name": "Clip lead (volume 4.27, clip 10)",
+   "name": "Clip lead (volume 4.61, clip 10)",
    "knobs": {
-    "volume": 4.27,
+    "volume": 4.61,
     "clip": 10
    }
   },
   {
-   "name": "Sag 10, pushed (volume 5.77, master 9)",
+   "name": "Sag 10, pushed (volume 6.07, master 9)",
    "knobs": {
-    "volume": 5.77,
+    "volume": 6.07,
     "master": 9,
     "sag": 10
    }
@@ -168,7 +168,7 @@
  "soft_thd_max_db": -10.0,
  "alive_context": {
   "sag": {
-   "volume": 6.41,
+   "volume": 6.67,
    "master": 9
   }
  },
@@ -254,7 +254,7 @@
    {
     "name": "warm clean",
     "knobs": {
-     "volume": 3.78,
+     "volume": 3.96,
      "body": 6.57,
      "master": 8
     }
@@ -262,7 +262,7 @@
    {
     "name": "bright clean",
     "knobs": {
-     "volume": 3.78,
+     "volume": 3.96,
      "treble": 7.2,
      "bass": 1.35,
      "body": 6.57,
@@ -328,14 +328,14 @@
    "measure": "supply",
    "contexts": [
     {
-     "volume": 5.77,
+     "volume": 6.07,
      "treble": 3.6,
      "cut": 2.7,
      "master": 9,
      "glass": 0
     },
     {
-     "volume": 6.41,
+     "volume": 6.67,
      "body": 8.82,
      "master": 10
     }
@@ -365,7 +365,7 @@
     "volume": 3
    },
    {
-    "volume": 6.41,
+    "volume": 6.67,
     "treble": 3.6,
     "cut": 2.7,
     "glass": 0
@@ -375,11 +375,11 @@
     "body": 8.82
    },
    {
-    "volume": 4.62,
+    "volume": 5.01,
     "clip": 10
    },
    {
-    "volume": 4.62,
+    "volume": 5.01,
     "drive": 4.86,
     "fuzz": 5
    }
@@ -539,7 +539,7 @@
   },
   {
    "treble": 1.9,
-   "volume": 5.5
+   "volume": 5.8
   }
  ],
  "cliff_lu_exempt": [
@@ -547,31 +547,31 @@
   "master"
  ],
  "dynamics_exempt": [
-  "Clip lead (volume 4.27, clip 10)"
+  "Clip lead (volume 4.61, clip 10)"
  ],
  "dynamics_min": {
-  "Sag 10, pushed (volume 5.77, master 9)": 6.3
+  "Sag 10, pushed (volume 6.07, master 9)": 6.3
  },
  "_dynamics_min_note": "2026-11-29 (the lead's ruling (a)): at Sag 10 pushed the supply's brown-out compresses by design, in the reference circuit too: the amp's netlist (hardware/spice/rindu.cir.tmpl) in ngspice gives 6.60 dB out for the dynamics check's 15.6 dB pick difference (196 Hz at 0.03 and 0.18, cab off), the engine 6.56 (hardware/verify/dynamics_floor.py; 2026-12-02, re-derived with Clip's couplings on both sides of its switch: 5.32 / 5.28 before). The floor is the netlist's figure less 0.3 dB",
  "dynamics_contexts": [
   {
-   "name": "moderate (volume 4.62, master 6)",
+   "name": "moderate (volume 5.01, master 6)",
    "knobs": {
-    "volume": 4.62,
+    "volume": 5.01,
     "master": 6
    }
   },
   {
-   "name": "moderate (volume 5.5, master 7)",
+   "name": "moderate (volume 5.8, master 7)",
    "knobs": {
-    "volume": 5.5,
+    "volume": 5.8,
     "master": 7
    }
   },
   {
-   "name": "moderate (volume 6.41, master 7)",
+   "name": "moderate (volume 6.67, master 7)",
    "knobs": {
-    "volume": 6.41,
+    "volume": 6.67,
     "master": 7
    }
   }
@@ -599,21 +599,21 @@
     "knobs": {}
    },
    {
-    "name": "between (volume 3.78)",
+    "name": "between (volume 3.96)",
     "knobs": {
-     "volume": 3.78
+     "volume": 3.96
     }
    },
    {
-    "name": "edge (volume 4.62)",
+    "name": "edge (volume 5.01)",
     "knobs": {
-     "volume": 4.62
+     "volume": 5.01
     }
    },
    {
-    "name": "crunch (volume 6.41)",
+    "name": "crunch (volume 6.67)",
     "knobs": {
-     "volume": 6.41
+     "volume": 6.67
     }
    },
    {
@@ -623,9 +623,9 @@
     }
    },
    {
-    "name": "Torn chime (volume 5.77, master 9)",
+    "name": "Torn chime (volume 6.07, master 9)",
     "knobs": {
-     "volume": 5.77,
+     "volume": 6.07,
      "treble": 3.6,
      "cut": 2.7,
      "master": 9,
@@ -633,9 +633,9 @@
     }
    },
    {
-    "name": "low master (volume 7.4, master 4)",
+    "name": "low master (volume 7.6, master 4)",
     "knobs": {
-     "volume": 7.4,
+     "volume": 7.6,
      "master": 4
     }
    }
@@ -658,10 +658,10 @@
   "input_v_per_fs": 1.6,
   "_input_v_per_fs_note": "Rindu.h Params::inputVolts (1.6 V at the jack per full-scale sample, the plug-in's default; the input pad kPad follows it)",
   "strings_v": [
-   2.75,
-   2.15
+   2.623,
+   2.068
   ],
-  "_strings_v_note": "Rindu.h ledIsU/ledNvtU and ledIsD/ledNvtD: a red LED + two 1N4007 at 1 mA = 2.75 V, a red LED + one 1N4007 = 2.15 V (1.28:1; the Jubilee's 2.9 / 2.35 V, 1.23:1)"
+  "_strings_v_note": "Rindu.h ledIsU/ledNvtU and ledIsD/ledNvtD (2026-12-12: the TLHR5400 and D1N4007 cards, lumped exactly): a TLHR5400 + two 1N4007 at 1 mA = 2.623 V, a TLHR5400 + one 1N4007 = 2.068 V (1.27:1; the Jubilee's 2.9 / 2.35 V, 1.23:1)"
  },
  "stereo_input": {
   "arg": "stereo_in=1"
@@ -788,7 +788,7 @@
     "thd_db": 0.36,
     "attack_db": 0.82
    },
-   "lead (volume 9.15, master 8)": {
+   "lead (volume 9.22, master 8)": {
     "shape_db": 0.38,
     "thd_db": 0.56,
     "attack_db": 0.82
@@ -853,7 +853,7 @@
    {
     "name": "Orange warmth (warm clean)",
     "knobs": {
-     "volume": 3.78,
+     "volume": 3.96,
      "body": 6.57,
      "master": 8,
      "clip": 0
@@ -869,9 +869,9 @@
     "reference": "brief: British valve warmth (an Orange clean): more harmonic than the chime, still clean (under 5 %)"
    },
    {
-    "name": "clean to about 5 (volume 4.62, master 7)",
+    "name": "clean to about 5 (volume 5.01, master 7)",
     "knobs": {
-     "volume": 4.62,
+     "volume": 5.01,
      "clip": 0
     },
     "thd36": [
@@ -885,9 +885,9 @@
     "reference": "brief (README Volume): up to about 5 it rings clean even when you dig in"
    },
    {
-    "name": "edges tearing past 6 (volume 5.95, master 7)",
+    "name": "edges tearing past 6 (volume 6.24, master 7)",
     "knobs": {
-     "volume": 5.95,
+     "volume": 6.24,
      "clip": 0
     },
     "thd36": [
@@ -901,9 +901,9 @@
     "reference": "brief: past 6 its edges start to tear (edge of breakup, 5-15 %)"
    },
    {
-    "name": "Torn chime's tearing edge (volume 6.89, master 7)",
+    "name": "Torn chime's tearing edge (volume 7.12, master 7)",
     "knobs": {
-     "volume": 6.89,
+     "volume": 7.12,
      "clip": 0
     },
     "thd36": [
@@ -950,25 +950,25 @@
     "reference": "the lead's ruling: Master sets how hard the power stage is hit; at Master 6 the top is the edge of breakup, by design"
    },
    {
-    "name": "Master 8 at least Master 7 (volume 5.95)",
+    "name": "Master 8 at least Master 7 (volume 6.24)",
     "knobs": {
-     "volume": 5.95,
+     "volume": 6.24,
      "master": 8,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "edges tearing past 6 (volume 5.95, master 7)",
+    "of": "edges tearing past 6 (volume 6.24, master 7)",
     "reference": "the lead's ruling: at Master 8 and up at least the Master 7 figure (Master drives the power section)"
    },
    {
-    "name": "Master 8 at least Master 7 (volume 6.89)",
+    "name": "Master 8 at least Master 7 (volume 7.12)",
     "knobs": {
-     "volume": 6.89,
+     "volume": 7.12,
      "master": 8,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "Torn chime's tearing edge (volume 6.89, master 7)",
+    "of": "Torn chime's tearing edge (volume 7.12, master 7)",
     "reference": "the lead's ruling: at Master 8 and up at least the Master 7 figure (Master drives the power section)"
    },
    {
@@ -1134,7 +1134,7 @@
   "cab": true,
   "_note": "as Hanwell's map (its AC30 waypoint is the one stepped-sine reference here)"
  },
- "_quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20 and Hanwell): Drive at Volume 10 from the reference circuit, the pedal's netlist (hardware/spice/drive.cir.tmpl) into the amp's (hardware/spice/rindu.cir.tmpl), both in ngspice at this spec's base with Volume 10 and the pedal's Fuzz 0 / Level 5, measured as the quarters check measures (hardware/verify/drive_floor.py; the engine's cab applied to the netlist's speaker). A pedal's first half into an amp that already saturates is masked. 2026-12-02 (final): on the final netlists (Clip's input coupling 100n into 3.947M), 2.2's refitted Drive taper and the attack window aligned to the note (amp_sanity attack_db with its input; drive_floor passes its chord), shape/THD/attack-or-decay by quarter (dB): at Volume 10, 0.60/0.45/1.03, 0.97/0.18/0.84, 0.98/0.26/0.17, 0.74/2.47/0.35; at the lead context (Volume 9.15, Master 8; drive_floor.py --knobs volume=9.15,master=8), 0.47/0.70/1.03, 1.06/0.17/0.80, 1.11/0.15/0.17, 0.93/2.21/0.46. The floors are 80% of the weakest quarter's (by shape: 0-2.5) three measures, per context. The trail at Volume 10's 0-2.5: 0.69/0.25/0.93 (the loaded 1u/394.7k coupling, the first taper, the unaligned window) -> 0.55/0.25/1.05 (loaded, the refitted taper, aligned) -> 0.60/0.45/1.03 (the fixed coupling): the taper moved shape, the follower's load moved shape and THD. Every other context keeps the suite's floors",
+ "_quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20 and Hanwell): Drive at Volume 10 from the reference circuit, the pedal's netlist (hardware/spice/drive.cir.tmpl) into the amp's (hardware/spice/rindu.cir.tmpl), both in ngspice at this spec's base with Volume 10 and the pedal's Fuzz 0 / Level 5, measured as the quarters check measures (hardware/verify/drive_floor.py; the engine's cab applied to the netlist's speaker). A pedal's first half into an amp that already saturates is masked. 2026-12-02 (final): on the final netlists (Clip's input coupling 100n into 3.947M), 2.2's refitted Drive taper and the attack window aligned to the note (amp_sanity attack_db with its input; drive_floor passes its chord), shape/THD/attack-or-decay by quarter (dB): at Volume 10, 0.60/0.45/1.03, 0.97/0.18/0.84, 0.98/0.26/0.17, 0.74/2.47/0.35; at the lead context (Volume 9.22, Master 8; drive_floor.py --knobs volume=9.22,master=8), 0.47/0.70/1.03, 1.06/0.17/0.80, 1.11/0.15/0.17, 0.93/2.21/0.46. The floors are 80% of the weakest quarter's (by shape: 0-2.5) three measures, per context. The trail at Volume 10's 0-2.5: 0.69/0.25/0.93 (the loaded 1u/394.7k coupling, the first taper, the unaligned window) -> 0.55/0.25/1.05 (loaded, the refitted taper, aligned) -> 0.60/0.45/1.03 (the fixed coupling): the taper moved shape, the follower's load moved shape and THD. Every other context keeps the suite's floors",
  "loop_knobs": [
   "glass"
  ],
@@ -1147,9 +1147,9 @@
     "knobs": {}
    },
    {
-    "name": "volume 6.41, master 9",
+    "name": "volume 6.67, master 9",
     "knobs": {
-     "volume": 6.41,
+     "volume": 6.67,
      "master": 9
     }
    },
@@ -1251,7 +1251,7 @@
      "sag": 10
     },
     "sag10_pushed": {
-     "volume": 5.77,
+     "volume": 6.07,
      "master": 9,
      "sag": 10
     }
@@ -1299,44 +1299,44 @@
  "_touch_contexts_note": "2026-11-30 (the lead, after Hanwell's Clip 10 touch blocker): touch (hard-to-soft clean-up, 3 dB floor) at Clip 7.5 and 10 across the gain range (Volume 7-10, Master 7 and 10) and the pushed presets",
  "touch_contexts": [
   {
-   "name": "clip 7.5, volume 6.41",
+   "name": "clip 7.5, volume 6.67",
    "knobs": {
-    "volume": 6.41,
+    "volume": 6.67,
     "clip": 7.5
    }
   },
   {
-   "name": "clip 10, volume 6.41",
+   "name": "clip 10, volume 6.67",
    "knobs": {
-    "volume": 6.41,
+    "volume": 6.67,
     "clip": 10
    }
   },
   {
-   "name": "clip 7.5, volume 7.4",
+   "name": "clip 7.5, volume 7.6",
    "knobs": {
-    "volume": 7.4,
+    "volume": 7.6,
     "clip": 7.5
    }
   },
   {
-   "name": "clip 10, volume 7.4",
+   "name": "clip 10, volume 7.6",
    "knobs": {
-    "volume": 7.4,
+    "volume": 7.6,
     "clip": 10
    }
   },
   {
-   "name": "clip 7.5, volume 8.5",
+   "name": "clip 7.5, volume 8.6",
    "knobs": {
-    "volume": 8.5,
+    "volume": 8.6,
     "clip": 7.5
    }
   },
   {
-   "name": "clip 10, volume 8.5",
+   "name": "clip 10, volume 8.6",
    "knobs": {
-    "volume": 8.5,
+    "volume": 8.6,
     "clip": 10
    }
   },
@@ -1355,49 +1355,49 @@
    }
   },
   {
-   "name": "clip 7.5, volume 6.41, master 10",
+   "name": "clip 7.5, volume 6.67, master 10",
    "knobs": {
-    "volume": 6.41,
+    "volume": 6.67,
     "clip": 7.5,
     "master": 10
    }
   },
   {
-   "name": "clip 10, volume 6.41, master 10",
+   "name": "clip 10, volume 6.67, master 10",
    "knobs": {
-    "volume": 6.41,
+    "volume": 6.67,
     "clip": 10,
     "master": 10
    }
   },
   {
-   "name": "clip 7.5, volume 7.4, master 10",
+   "name": "clip 7.5, volume 7.6, master 10",
    "knobs": {
-    "volume": 7.4,
+    "volume": 7.6,
     "clip": 7.5,
     "master": 10
    }
   },
   {
-   "name": "clip 10, volume 7.4, master 10",
+   "name": "clip 10, volume 7.6, master 10",
    "knobs": {
-    "volume": 7.4,
+    "volume": 7.6,
     "clip": 10,
     "master": 10
    }
   },
   {
-   "name": "clip 7.5, volume 8.5, master 10",
+   "name": "clip 7.5, volume 8.6, master 10",
    "knobs": {
-    "volume": 8.5,
+    "volume": 8.6,
     "clip": 7.5,
     "master": 10
    }
   },
   {
-   "name": "clip 10, volume 8.5, master 10",
+   "name": "clip 10, volume 8.6, master 10",
    "knobs": {
-    "volume": 8.5,
+    "volume": 8.6,
     "clip": 10,
     "master": 10
    }
@@ -1421,7 +1421,7 @@
   {
    "name": "Sag 10, pushed, clip 7.5",
    "knobs": {
-    "volume": 5.77,
+    "volume": 6.07,
     "master": 9,
     "sag": 10,
     "clip": 7.5
@@ -1430,7 +1430,7 @@
   {
    "name": "Sag 10, pushed, clip 10",
    "knobs": {
-    "volume": 5.77,
+    "volume": 6.07,
     "master": 9,
     "sag": 10,
     "clip": 10
@@ -1439,7 +1439,7 @@
   {
    "name": "Torn chime, clip 7.5",
    "knobs": {
-    "volume": 5.77,
+    "volume": 6.07,
     "treble": 3.6,
     "bass": 2,
     "body": 3,
@@ -1452,7 +1452,7 @@
   {
    "name": "Torn chime, clip 10",
    "knobs": {
-    "volume": 5.77,
+    "volume": 6.07,
     "treble": 3.6,
     "bass": 2,
     "body": 3,
@@ -1471,18 +1471,18 @@
    "role": "clean"
   },
   {
-   "name": "crunch (volume 6.41, master 9)",
+   "name": "crunch (volume 6.67, master 9)",
    "role": "crunch",
    "knobs": {
-    "volume": 6.41,
+    "volume": 6.67,
     "master": 9
    }
   },
   {
-   "name": "lead (volume 9.15, master 8)",
+   "name": "lead (volume 9.22, master 8)",
    "role": "lead",
    "knobs": {
-    "volume": 9.15,
+    "volume": 9.22,
     "master": 8
    }
   },

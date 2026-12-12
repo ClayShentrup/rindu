@@ -4,8 +4,11 @@
 * RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off), GCLAMP (its second gang: the converter's clamp, a fraction of 1.25 V); input is a file read by
 * the XSPICE filesource.
 .include j201_ps.lib
-.model LEDU D(IS=__ISU__ N=__NU__ RS=1 CJO=10p)
-.model LEDD D(IS=__ISD__ N=__ND__ RS=1 CJO=10p)
+* Clip's parts (2026-12-12; the cards shared with the other amps): the TLHR5400 (CJO: Vishay doc 83012 rev 2.7; TT 90n: the
+* minority-carrier lifetime of the same class of red GaAsP LED, HP HLMP-0301 / C215; IS, N, RS fitted to Vishay's Fig. 5, within
+* 0.03 V over 1-50 mA) and the common D1N4007 card
+.model TLHR5400 D(IS=2.5e-16 N=2 RS=12 BV=15 IBV=10u CJO=50p VJ=.75 M=.333 TT=90n)
+.model D1N4007 D(IS=7.02767n RS=0.0341512 N=1.80803 EG=1.05743 XTI=5 BV=1000 IBV=5e-08 CJO=1e-11 VJ=0.7 M=0.5 FC=0.5 TT=1e-07)
 .model JJ D(IS=114.5f N=1)
 .model DCLAMP D(IS=1e-12 N=0.05 RS=0.01)
 VDD dd 0 DC 24
@@ -47,9 +50,9 @@ CS2 s2 0 10u
 XJ3 dd d2 f J201MX
 RF f 0 100k
 * Clip (2.1.1's circuit), substituted by verify_rindu.py: CLIPIN is the buffer's output -> 1u -> 22k -> node X, 1M from X to
-* ground (the next buffer's DC path), and with Clip above 0 (the pot's switch) the Clip pot (100k reverse-log, 220R at its end) in
-* series with the strings from X to ground (LEDU: a red LED and two 1N4007, 1 mA at 2.75 V; LEDD: a red LED and one 1N4007 the
-* other way, 1 mA at 2.15 V); X buffered into the stack
+* ground (the next buffer's DC path), and with Clip above 0 (the pot's switch) the Clip pot (1M specific taper, 220R at its end) in
+* series with the strings from X to ground (a TLHR5400 and two 1N4007, 1 mA at 2.62 V; a TLHR5400 and one 1N4007 the other way,
+* 1 mA at 2.07 V); X buffered into the stack
 * (2.2, review) the Top Boost follower rests at +16 V: a TL072 on +/-18 V can't follow it DC-coupled, so 100n into 3.947M (0.40 Hz,
 * the corner the Clip stage's 10u into 39.47k had) couples it (3.9M, so it hardly loads the follower's 100k: 394.7k under 1u
 * did, and the follower then sagged on hot swings, -18 dB off the plug-in at Volume 6), and the buffer drives Clip's coupling

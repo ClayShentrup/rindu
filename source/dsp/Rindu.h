@@ -114,7 +114,10 @@ constexpr double kTrebleLaw[11] = {0.0, 0.3889, 0.5353, 0.64, 0.7191, 0.7597, 0.
 // was, and only where along the knob each sound sits moves: so each half of the knob carries at most 60% of its main measure in
 // every context (for Volume and Drive the gain composite, the breakup onset's move plus PDL's on the real DI; the in-band shape for Bass and Body; for Sag the supply composite of soft-pick THD, compression, squash and sustain). The
 // presets, the samples and the spec's named settings are renumbered to the same sounds
-inline constexpr double kVolKnob[11] = {0, 0.124, 0.222, 0.3, 0.429, 0.542, 0.656, 0.761, 0.856, 0.94, 1};   // 3 stays 3 (the default); 5 is 2.2's 5.42
+// (Volume, 2026-12-12, the lead's ruling: its halves at Clip 10, where the strings clamp what Volume adds, were 61/39) the same
+// pot, re-tapered: up to 3 as before (the default and the clean settings keep their numbers and sounds), and knob 5 where 4.61
+// was, the rest spread evenly to 10; its worst half is the Clip 10 context's, 59.5 % (the spec's 'volume halves' row)
+inline constexpr double kVolKnob[11] = {0, 0.124, 0.222, 0.3, 0.4039, 0.4986, 0.6211, 0.7373, 0.8419, 0.9344, 1};   // 3 stays 3 (the default); 5 is the law's 4.99 (the old map's 4.61)
 inline constexpr double kDriveKnob[11] = {0, 0.165, 0.309, 0.424, 0.529, 0.611, 0.688, 0.771, 0.855, 0.931, 1};   // 5 is 2.2's 6.11
 // (Bass: the pot's travel ends at 0.9161 of the 2.2 law, 5.0k: a 5k specific-taper rheostat, the end of its track (2.2 had a 7.5k
 // rheostat, whose top did 2-3 dB of shape at clean settings and 0.3-0.6 hot), and its law spreads the rest: where the gain stages after
@@ -164,6 +167,7 @@ struct Pots {
     static double masterA(double k);     // Master's divide
     static double glassR(double k);      // Glass's feedback series resistance, ohms
     static double glassRs1(double k);    // Glass's V1 source resistance, ohms (0 below Glass 3)
+    static double clipR(double k);       // Clip's pot in series with the strings, ohms (its switch, at 0.05, apart)
     static double sagG(double k);        // Sag's first gang: the sense divider's ratio (0 below the switch at 0.05)
     static double sagClamp(double k);    // Sag's second gang: the converter's clamp, a fraction of its full scale
     static double driveA(double k);      // the pedal's Drive divide
@@ -1900,26 +1904,40 @@ private:
     double gSagT = 0, gSagCT = 0, dSag = 0, dSagC = 0; int nSag = 0; bool inGlide = false;   // (2.2.0: the Sag gangs' ramp over a glide's step)
     double* probe = nullptr;   // verification: the engine writes its internal nodes here (11 of them: [10] Clip's string current)
     // CLIP (2.1.1's circuit, kept in 2.2: the lead's ruling 2026-12-10). The follower -> 100n into 3.947M -> TL072 buffer -> 1u ->
-    // 22k -> node X, buffered into the stack, with 1M from X to ground (the buffer's DC path). From X to ground, the Clip pot (100k
-    // reverse-log, 220R at its end) in series with the strings: a red LED and two 1N4007 one way (2.75 V at 1 mA), a red LED and one
-    // 1N4007 the other (2.15 V), each string lumped (N x VT: within 0.21 V of a TLHR5400 and 1N4007s). Turning Clip up lowers the
+    // 22k -> node X, buffered into the stack, with 1M from X to ground (the buffer's DC path). From X to ground, the Clip pot (1M
+    // specific taper, 220R at its end) in series with the strings: a red LED (TLHR5400) and two 1N4007 one way (2.62 V at 1 mA), a
+    // TLHR5400 and one 1N4007 the other (2.07 V). (2026-12-12, fidelity: the parts' own cards, shared with the other amps, replace
+    // 2.1.1's lumped strings, which sat 0.15-0.2 V high at Clip's currents.) Diodes in series are one diode whose N x VT is the sum
+    // and whose IS is the N-weighted geometric mean, so each string is lumped exactly (within 1 mV of the cards in series from 10 uA
+    // to 50 mA; hardware/spice/rindu.cir.tmpl has the parts themselves); their bulk resistance (12R, the LED's) joins the pot's.
+    // Their capacitances (CJO 50p, TT 90n) sit behind 21.7k or more: poles above 140 kHz (hardware/verify: led_check). Turning Clip up lowers the
     // pot's resistance, so the strings pull X toward their knees harder: flatter tops, more squash and sustain, unevenly (the two
     // knees differ, and the coupling capacitor charges as they rectify). A switch on the pot takes the strings out at 0. Clip also
     // lowers the level that reaches the stack and the stages after it (as in 2.0 and 2.1).
-    static constexpr double ledNvtU = 0.13, ledNvtD = 0.12;
+    // the cards (at 27 C): TLHR5400 IS 2.5e-16 N 2 RS 12 (Vishay 83012, fitted to its Fig. 5 within 0.03 V over 1-50 mA);
+    // 1N4007 IS 7.02767n N 1.80803 RS 0.0341512 (the common D1N4007 model)
+    static constexpr double kLedIs = 2.5e-16, kLedN = 2, kLedRs = 12, k4007Is = 7.02767e-9, k4007N = 1.80803, k4007Rs = 0.0341512;
+    static constexpr double ledNvtU = (kLedN + 2 * k4007N) * jk::VT, ledNvtD = (kLedN + k4007N) * jk::VT;
+    static inline const double ledIsU = std::exp((kLedN * std::log(kLedIs) + 2 * k4007N * std::log(k4007Is)) / (kLedN + 2 * k4007N)),
+                               ledIsD = std::exp((kLedN * std::log(kLedIs) + k4007N * std::log(k4007Is)) / (kLedN + k4007N));
+    static constexpr double kStringRs = kLedRs + 1.5 * k4007Rs;   // (the two strings' bulk resistances, 12.07 and 12.03, as one: 0.02 R off)
     static constexpr double kSwing = 16.5;   // an op-amp's swing on +/-18 V (swing())
-    static inline const double ledIsU = 1e-3 / std::exp(2.75 / ledNvtU), ledIsD = 1e-3 / std::exp(2.15 / ledNvtD);
-    static constexpr double kClipRs = 22e3, kClipRb = 1e6, kClipC = 1e-6, kClipPotEnd = 220, kClipPot = 100e3, kClipLim = 24;
-    static double clipTaper(double x) { return x <= 0.5 ? 0.2 * x : 0.1 + 1.8 * (x - 0.5); }   // the pot's 10% log law (2.1.1's)
-    // the strings' tables at kClipRN nodes of their series resistance (X's Thevenin resistance plus the pot: about 21.7k to 122k),
+    static constexpr double kClipRs = 22e3, kClipRb = 1e6, kClipC = 1e-6, kClipLim = 24;
+    // (2026-12-12, the lead's ruling) Clip's pot: a 1M specific-taper track (P11S class) with a 220R end, its law in log R
+    // straight between these points (Pots::clipR); 2.1.1's 100k 10% log pot put Clip's whole effect in its top quarter at clean
+    // settings. The points are the minimax of the suite's Clip halves over its contexts, holding Clip's first quarter (0.1 ->
+    // 2.6) audible at clean (tests/sanity/rindu.json, clip_character.halves_guard: the search and its evidence)
+    static constexpr double kClipLawK[5] = {0.1, 2.5, 5, 7.5, 10}, kClipLawR[5] = {1e6, 21041, 10203, 3587, 220};
+    // the strings' tables at kClipRN nodes of their series resistance (X's Thevenin resistance plus the pot: about 21.7k to 1.02M),
     // log-spaced; between two nodes the current is blended linearly in log R, and so is its antialiasing (the two nodes'
     // antiderivatives on one last input): exact at the nodes (hardware/verify: within 1e-4 of the exact string between them)
-    static constexpr int kClipRN = 12;
-    static double clipRNode(int k) { return 21.0e3 * std::pow(124e3 / 21.0e3, k / double(kClipRN - 1)); }
-    double rClip = kClipPotEnd + kClipPot, clipHc = 0, clipRser = kClipRs, clipRth = kClipRs, clipKth = 1;   // the pot; the source's companion, series and Thevenin resistances, its divider
+    static constexpr int kClipRN = 28;
+    static constexpr double kClipRTop = 1.03e6;
+    static double clipRNode(int k) { return 21.0e3 * std::pow(kClipRTop / 21.0e3, k / double(kClipRN - 1)); }
+    double rClip = kClipLawR[0] + kStringRs, clipHc = 0, clipRser = kClipRs, clipRth = kClipRs, clipKth = 1;   // the pot (and the strings' bulk resistance); the source's companion, series and Thevenin resistances, its divider
     double clipVc = 0, clipIc = 0, clipVp = 0, clipW = 0; int clipJ = 0;   // the capacitor's voltage and current, the last Thevenin voltage, the table cell
     void clipSetR(bool force = false) {
-        const double r = clipRth + rClip, u = std::log(r / clipRNode(0)) / std::log(124e3 / 21.0e3) * (kClipRN - 1);
+        const double r = clipRth + rClip, u = std::log(r / clipRNode(0)) / std::log(kClipRTop / 21.0e3) * (kClipRN - 1);
         const int j = std::max(0, std::min(kClipRN - 2, (int)std::floor(u)));
         if (j != clipJ || force) adLed.reset();
         clipJ = j; clipW = clampd(u - j, 0, 1);
@@ -2336,9 +2354,9 @@ private:
             vol.out = 2; vol.inj = 2; vol.build(FSI);
             volOpen = volOc.get(vol.Zi, !glideFast); volRZi = 1 / vol.Zi;
           }
-          if (kKn) {   // Clip: the pot (its 10% log law, reversed, and its 220R end) in series with the strings; the switch at 0
+          if (kKn) {   // Clip: the pot (its specific-taper law, 1M down to its 220R end) in series with the strings; the switch at 0
             const bool was = clipOn; clipOn = p.clip >= 0.05;
-            rClip = kClipPotEnd + kClipPot * clipTaper(1 - clampd(p.clip / 10, 0, 1)); clipSetR(clipOn && !was);
+            rClip = Pots::clipR(p.clip) + kStringRs; clipSetR(clipOn && !was);
           }
           if (kSn) {
             // Top Boost stack, scaled (2.2): buffer -> 100R -> 500p -> treble 100k log; treble end B -> 124k -> node W; end B ->
@@ -2522,6 +2540,11 @@ inline CorePtr& CorePtr::operator=(const CorePtr& o) { if (this != &o) p = o.p ?
 inline CorePtr::~CorePtr() = default;
 
 // ---- the knobs' laws (Pots, declared above): the curves the pots' tracks are made to
+inline double Pots::clipR(double k) {
+    const auto& K = Engine::kClipLawK; const auto& R = Engine::kClipLawR;
+    const double c = clampd(k, K[0], K[4]); int i = 0; while (i < 3 && c > K[i + 1]) ++i;
+    return R[i] * std::pow(R[i + 1] / R[i], (c - K[i]) / (K[i + 1] - K[i]));
+}
 inline double Pots::volumeA(double k) { return clampd(lawVolume(clampd(knobMap(kVolKnob, k) / 10, 0, 1)), 0.001, 0.999); }
 inline double Pots::trebleT(double k) { return clampd(std::exp(std::log(0.005) * (1 - law11(kTrebleLaw, clampd(k / 10, 0, 1)))), 0.001, 0.999); }
 inline double Pots::bassR(double k) { return Engine::bassLaw(clampd(knobMap(kBassKnob, k) / 10, 0, 1)); }

@@ -37,11 +37,14 @@ GLRS1, GLFROM = (float(v) for v in re.search(r"kGlRs1 = ([0-9.e]+), kGlRs1From =
 GLRSLAW = _table("kGlRsLaw"); GLV1DB = _table("kGlV1Db"); V1TRIM = float(re.search(r"kV1Trim = ([0-9.e-]+);", _SRC).group(1))   # Rindu.h: the gang's law, and the bias trim's (V per ohm)
 def glRs1(gl): t = clamp((gl - GLFROM) / (1 - GLFROM), 0, 1); return GLRS1 * law11(GLRSLAW, t, True)   # Rindu.h glRs1   # Rindu.h: Volume's law above 3 read through this map (2.2 voicing)
 BASSLAW, CUTLAW, TREBLELAW = _table("kBassLaw"), _table("kCutLaw"), _table("kTrebleLaw")
-# Clip (2.1.1's circuit, kept in 2.2): the pot (100k reverse-log, 220R at its end) in series with the strings, from node X to ground
-CLIP_POT, CLIP_END = 100e3, 220.0
-def clip_taper(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)   # Rindu.h clipTaper (the pot's 10% log law)
-def clip_r(clip): return CLIP_END + CLIP_POT * clip_taper(1 - clamp(clip / 10, 0, 1))
-NVT_U, NVT_D = (float(v) for v in re.search(r"ledNvtU = ([0-9.]+), ledNvtD = ([0-9.]+);", _SRC).groups())   # Rindu.h's strings: 1 mA at 2.75 V up, 2.15 V down
+# Clip (2.1.1's circuit, kept in 2.2): the pot (a 1M specific-taper track, 220R at its end; Rindu.h kClipLawK/R, straight in
+# log R between its points) in series with the strings, from node X to ground
+CLIP_K = [float(v) for v in re.search(r"kClipLawK\[5\] = \{([^}]*)\}", _SRC).group(1).split(",")]
+CLIP_R = [float(v) for v in re.search(r"kClipLawR\[5\] = \{([^}]*)\}", _SRC).group(1).split(",")]
+def clip_r(clip):   # Rindu.h Pots::clipR
+    c = clamp(clip, CLIP_K[0], CLIP_K[-1]); i = 0
+    while i < len(CLIP_K) - 2 and c > CLIP_K[i + 1]: i += 1
+    return CLIP_R[i] * (CLIP_R[i + 1] / CLIP_R[i]) ** ((c - CLIP_K[i]) / (CLIP_K[i + 1] - CLIP_K[i]))
 
 def _lag(a, b):
     """b's delay behind a in samples (fractional): the cross-spectrum's phase slope over the bins carrying the signal"""
@@ -87,19 +90,19 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     rbass = 7.5e3 * np.exp(5.743 * (law11(BASSLAW, bass / 10) - 1))   # Rindu.h bassLaw, bodyLaw: the network's resistance
     rbody = np.exp(3.4587 + 4.2709 * clamp(body / 10, 0, 1) ** 0.4962)
     # Clip (Rindu.h clipNl): the buffer -> 1u -> 22k -> node X, 1M from X to ground; with Clip above 0 (the pot's switch) the pot
-    # and the strings from X to ground (LEDU: a red LED and two 1N4007, 1 mA at 2.75 V; LEDD: a red LED and one 1N4007 the other way, 2.15 V)
+    # and the strings from X to ground, the parts themselves (a TLHR5400 and two 1N4007; a TLHR5400 and one 1N4007 the other way)
     clipin = ["CCLP fb fc 1u", "RCLP fc x 22k", "RCLX x 0 1Meg"]
-    if clip >= 0.05: clipin += [f"RPOT x xl {clip_r(clip):.9g}", "DCLU xl 0 LEDU", "DCLD 0 xl LEDD"]
+    if clip >= 0.05: clipin += [f"RPOT x xl {clip_r(clip):.9g}", "DCLU1 xl u1 TLHR5400", "DCLU2 u1 u2 D1N4007", "DCLU3 u2 0 D1N4007",
+                                                            "DCLD1 0 d1 TLHR5400", "DCLD2 d1 xl D1N4007"]
     clipin = "\n".join(clipin)
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
     gl = clamp(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35; rglass = clamp((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12   # Rindu.h glassR
     gsag = 1 - (1 - clamp(sag / 10, 0, 1)) ** 2 if sag >= 0.05 else 0   # the Sag pot (2.2: a digital pot on the law 1 - (1 - x)^2, Rindu.h sagLaw)
-    nU, nD = NVT_U / VT27, NVT_D / VT27; isU, isD = 1e-3 / np.exp(2.75 / NVT_U), 1e-3 / np.exp(2.15 / NVT_D)   # Rindu.h's strings; emission coefficients at ngspice's 27 C
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
     mk, sh = law11(GLMAKE, gl), GLSHARE   # Glass's two makeup gangs (Rindu.h glMkA, glMkB)
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
-                     MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * 10 ** (((1 - sh) * mk - law11(GLV1DB, gl)) / 20), KMIX=KMIX * 10 ** (sh * mk / 20), KPP=0.6, KPWR=-242.5, ISU=f"{isU:.6e}", ISD=f"{isD:.6e}", NU=nU, ND=nD,
+                     MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * 10 ** (((1 - sh) * mk - law11(GLV1DB, gl)) / 20), KMIX=KMIX * 10 ** (sh * mk / 20), KPP=0.6, KPWR=-242.5,
                      RGLASS=rglass, RS1=max(glRs1(gl), 1e-3), VB=V1TRIM * glRs1(gl), KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** SAGCLAW if sag >= 0.05 else 0, KAMPA=3.125 * spkn, KREC=5.0 / LMPAD, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
