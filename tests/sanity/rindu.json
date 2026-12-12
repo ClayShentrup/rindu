@@ -221,12 +221,12 @@
     "level": 5
    },
    {
-    "drive": 3.7,
+    "drive": 3.5,
     "fuzz": 0,
     "level": 5
    },
    {
-    "drive": 2.78,
+    "drive": 2.8,
     "fuzz": 0.3,
     "level": 5
    },
@@ -380,7 +380,7 @@
    },
    {
     "volume": 5.04,
-    "drive": 4.86,
+    "drive": 4.75,
     "fuzz": 5
    }
   ],
@@ -1000,9 +1000,9 @@
     "reference": "brief (README Drive): the lower half is a push that thickens the notes and leans on the amp a little"
    },
    {
-    "name": "overdrive arriving (drive 4.86)",
+    "name": "overdrive arriving (drive 4.75)",
     "knobs": {
-     "drive": 4.86,
+     "drive": 4.75,
      "clip": 0
     },
     "thd36": [
@@ -1016,9 +1016,9 @@
     "reference": "the lead's ruling: the upper half's warm, singing overdrive arrives progressively from about 5-6"
    },
    {
-    "name": "singing overdrive (drive 7.34)",
+    "name": "singing overdrive (drive 7.52)",
     "knobs": {
-     "drive": 7.34,
+     "drive": 7.52,
      "clip": 0
     },
     "thd36": [
@@ -1065,9 +1065,9 @@
     "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
    },
    {
-    "name": "starved fuzz (fuzz 10, drive 3.7)",
+    "name": "starved fuzz (fuzz 10, drive 3.5)",
     "knobs": {
-     "drive": 3.7,
+     "drive": 3.5,
      "fuzz": 10,
      "clip": 0
     },
@@ -1194,7 +1194,7 @@
    ],
    "drive": [
     0,
-    3.71,
+    3.49,
     10
    ]
   },
@@ -1268,27 +1268,27 @@
       "0,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,0,0",
       "0,0,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/0,0,4.16",
       "0,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,0,10",
-      "0,3.71,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,3.71,0",
-      "0,3.71,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/0,3.71,4.16",
-      "0,3.71,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,3.71,10",
+      "0,3.49,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,3.49,0",
+      "0,3.49,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/0,3.49,4.16",
+      "0,3.49,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,3.49,10",
       "0,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,10,0",
       "0,10,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/0,10,4.16",
       "0,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,10,10",
       "5,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,0",
       "5,0,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,4.16",
       "5,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,10",
-      "5,3.71,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.71,0",
-      "5,3.71,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.71,4.16",
-      "5,3.71,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.71,10",
+      "5,3.49,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.49,0",
+      "5,3.49,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.49,4.16",
+      "5,3.49,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.49,10",
       "5,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,0",
       "5,10,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,4.16",
       "5,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,10",
       "10,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,0",
       "10,0,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,4.16",
       "10,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,10",
-      "10,3.71,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.71,0",
-      "10,3.71,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.71,4.16",
-      "10,3.71,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.71,10",
+      "10,3.49,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.49,0",
+      "10,3.49,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.49,4.16",
+      "10,3.49,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.49,10",
       "10,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,0",
       "10,10,4.16": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,4.16",
       "10,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,10"

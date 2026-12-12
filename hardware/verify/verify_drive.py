@@ -41,6 +41,15 @@ def odMake(x):
     if x >= 0.5: return 1.0
     u = 1 - x / 0.5; return aRef(x) / 10 ** (divDb(x) / 20) * 10 ** (OD_L0 * u * u / 20)
 
+# Rindu.h Pedal: Drive's seventh module (stopB: a rheostat in series with the second gate's stopper, smoothstep out by kStopEnd)
+# and the summer's gain that gives its divide back, less a trim (stopGain, stopTrimDb)
+STOP = [float(v) for v in _re.search(r"kFolR = ([0-9.e]+);", _SRC).groups()] + [float(v) for v in _re.search(r"kOdBRg = ([0-9.e]+), kStopB = ([0-9.e]+), kStopEnd = ([0-9.e]+),\s*kTrimA = ([0-9.e]+), kTrimC = ([0-9.e]+);", _SRC).groups()]
+def stopB(x):
+    t = clamp(x / STOP[3], 0, 1); return STOP[2] * (1 - t * t * (3 - 2 * t))
+def stopGain(x):
+    rs = 10e3 + STOP[0]; r = stopB(x) / STOP[2]; trim = STOP[4] * r + STOP[5] * r ** 3 * (1 - r)
+    return (rs + stopB(x) + STOP[1]) / (rs + STOP[1]) * 10 ** (-trim / 20)
+
 def build_net(drive=5, fuzz=0, level=5, tend=1.0):
     """the netlist (drive.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt)"""
     x = clamp(knob_map("drive", drive) / 10, 0, 1)   # (Rindu.h's knob map, then the law)
@@ -48,7 +57,7 @@ def build_net(drive=5, fuzz=0, level=5, tend=1.0):
     rt, rb = RPOT * (1 - t) + 1e-3, RLEG + RPOT * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
     ar = aRef(x); ksh = (1 - ar) * (1e6 / (115e3 + 1e6)) / ar   # the bass restoration's gain (Rindu.h, the shelf after the stages)
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, KOD=odMake(x), BLEND=clamp(fuzz / 10, 0, 1), RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=law11(LEVELLAW, clamp(level / 10, 0, 1))).items():
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, KOD=odMake(x) * stopGain(x), RSB2=stopB(x) + 1e-3, BLEND=clamp(fuzz / 10, 0, 1), RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=law11(LEVELLAW, clamp(level / 10, 0, 1))).items():
         net = net.replace(f"__{k}__", str(v))
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
 

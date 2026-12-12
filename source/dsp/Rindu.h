@@ -119,7 +119,12 @@ constexpr double kTrebleLaw[11] = {0.0, 0.3889, 0.5353, 0.64, 0.7191, 0.7597, 0.
 // was, the rest spread evenly to 10. Knob 5 is where the two worst contexts meet (the minimax): Clip 10's first half and the base
 // setting's second, 59.8 % each on the TLHR5400 / 1N4007 strings (the spec's halves_watch)
 inline constexpr double kVolKnob[11] = {0, 0.124, 0.222, 0.3, 0.4024, 0.4954, 0.6182, 0.7353, 0.8407, 0.9339, 1};   // 3 stays 3 (the default); 5 is the law's 4.95 (the old map's 4.58)
-inline constexpr double kDriveKnob[11] = {0, 0.165, 0.309, 0.424, 0.529, 0.611, 0.688, 0.771, 0.855, 0.931, 1};   // 5 is 2.2's 6.11
+inline constexpr double kDriveKnob[11] = {0, 0.165, 0.309, 0.424, 0.565, 0.611, 0.665, 0.74, 0.855, 0.931, 1};   // 5 is 2.2's 6.11
+// (2.2, Drive's map, 2026-12-12) Drive 4, 6 and 7 moved (0.529, 0.688, 0.771 before): the overdrive arrives over the pot's 0.55-0.75
+// (THD at -18 dBFS in offset-log form rises 2.8-3 dB per 0.05 there), and with 4 at 0.529 Drive 4 -> 5 took most of it at once:
+// the cliffs check's THD step was 4.6 at Volume 1.24 (clean), over its 4.5 limit (2.2.0's arrival; 4.5 in 2.2.0). Spread from 3
+// to 7, no context's integer THD step exceeds 3.5. 3, 5 and 8-10 hold, so the presets and named settings at or under 3 and at 5 keep
+// their numbers; those between are renumbered to the same pot positions
 // (Bass: the pot's travel ends at 0.9161 of the 2.2 law, 5.0k: a 5k specific-taper rheostat, the end of its track (2.2 had a 7.5k
 // rheostat, whose top did 2-3 dB of shape at clean settings and 0.3-0.6 hot), and its law spreads the rest: where the gain stages after
 // the stack compress (Volume and Master high), the 2.2 Bass did two thirds of its work in its lower half; its default 2 stays 2)
@@ -1195,7 +1200,8 @@ struct StringTable {
 // All on a 9 V rail (a 78L09 from the amp's 24 V), every pot 100k or less:
 //   input:  100n -> J201 follower (gate 1M to 4.5 V, source 10k) -> 1u -> Drive (100k, a custom law, over 2k to ground, wiper)
 //   first stage: wiper -> 10k -> 1n -> gate (1M to ground) -> J201 stage (15k drain, 470R source) -> J201 follower (10k)
-//     overdrive: 10k -> 3.3n -> gate (1M) -> the same stage + follower again -> 820R + Drive's second gang (10k lin) + 4.7n
+//     overdrive: 10k (+ Drive's seventh module, a 100k rheostat, below Drive 4.3) -> 27n -> gate (100k) -> the same stage (330R
+//                source) + follower again -> 820R + Drive's second gang (10k lin) + 4.7n
 //                (21 kHz at the bottom of Drive, 2.9 kHz at the top) -> J201 follower -> 1u
 //     fuzz:      (its own) input follower -> 1u -> 82k / (11k + 8k gang) -> 10k -> 1n -> gate (1M) -> J201 stage (15k drain, 470R source)
 //                + follower -> TL072 inverter -> 10k -> 1n -> gate (1M) -> J201 stage (33k drain, source grounded) +
@@ -1252,7 +1258,7 @@ struct Pedal {
     // (2.2, review) each glide is two one-poles in a row (5 ms each, critically damped): a one-pole's rate jumps at the start, a
     // kink in the level that read as an HF burst (-60 dB re a chord on Drive 6 -> 1); the first poles' states
     double aM = 0.1, blendM = 0, levelM = 0.1, fzDivM = 0.18, fzMakeM = 4, xdM = 0, kshM = 0, odMkM = 1;
-    bool odRun = false, fzRun = false;
+    bool odRun = false, fzRun = false, odBX = false;   // (odBX: the seventh module in, the second gate solved exactly: its table is for the bare stopper)
     const StageTable *tBuf = &buf(), *tOd = &od(), *tOdF = &odF(), *tOd2 = &od2(), *tFz = &fz(), *tOutO = &outO(), *tOutF = &outFz();   // (no static-guard check per call)
     Adaa aOd1, aOd2, aFz, aOo, aFo, aF1;   // the stages' antialiasing state (the input buffer stays clean: none)
     double* probe = nullptr;   // verification: the nodes hardware/verify/verify_drive.py compares
@@ -1263,13 +1269,14 @@ struct Pedal {
         // conducting gate charges its coupling capacitor through the 10k stopper and the leak lets it go: at 1M the bias shifted
         // ten times further, and a hard pick at Drive 10 then dipped up to 3.6 dB under the amp's static curve 20-60 ms on,
         // deeper than TS808-into-amp captures do on the same picks (the sanity suite's onset_duck cap)
-        odB.Rg = 100e3;
+        // (2.2, the switch-in fix: with the stopper and the follower that corner is 53 Hz, not 48; see kStopB)
+        odB.Rg = kOdBRg;
         gA.C = 1e-9; gF.C = 1e-9; odB.C = 27e-9; fzB.C = 1e-9;
         // (2.2, review) the stages' input capacitance at each gate (CoupledGate::Cm), from ngspice's AC analysis of
         // drive.cir.tmpl (the J201 card's junction capacitances at the operating point, Cgd times each stage's gain): 22.2 pF
         // at the two 15k / 470R first stages, 26.6 pF at the overdrive's second, 8.8 pF at the starved fuzz stage
         gA.Cm = gF.Cm = 22.2e-12; odB.Cm = 26.6e-12; fzB.Cm = 8.8e-12;
-        odB.Rs = 10e3 + 800;   // the stopper and the follower's own output resistance
+        odB.Rs = kOdBRs0;   // the stopper and the follower's own output resistance (and the seventh gang's rheostat: applyGlide)
         fzB.Rs = 10e3;         // the stopper, driven by the TL072 inverter
         gF.Rs = 10e3 + 82e3 * fzBottom(0) / (82e3 + fzBottom(0));   // the stopper and the fuzz divider's source resistance (it glides with Drive)
         for (auto* g : {&gA, &gF, &odB, &fzB}) g->build(fs);
@@ -1294,16 +1301,51 @@ struct Pedal {
         gA.Rs = (kDrivePot + kDriveLeg) * a * (1 - a) + 10e3; gA.constants(exact);   // the stopper and the wiper's source resistance
         gF.Rs = 10e3 + 82e3 * fzDiv; gF.constants(exact);                            // the stopper and the fuzz divider's (82k || its bottom)
         odLP.lp(1 / (2 * kPi * odR(xd) * 4.7e-9), fs);                         // the overdrive's treble roll-off, on Drive's second gang
+        odB.Rs = kOdBStop + stopB(xd); odBX = odB.Rs > kOdBRs0; odB.constants(exact);   // the second gate's stopper and the seventh module
     }
     // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
     void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); dLeg.reset(); odB.vc = od().rest; od2()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od2().rest; odDC.x1 = outO()(od2().rest, vs); odDC.y1 = 0; }
     void restFz() { double vs; aF1.reset(); gF.reset(); odF()(0, vs); sAF = vs; aFz.reset(); aFo.reset(); fzB.reset(); fzB.vc = odF().rest; sF = 0; fzLP.x1 = fzLP.y1 = fz().rest; fzDC.x1 = outFz()(fz().rest, vs); fzDC.y1 = 0; }
     // (2.2, second pass) the overdrive's low-pass after its second stage: 820R plus a second gang of the Drive pot (10k lin)
-    // into 4.7n, with the follower's 800R: 21 kHz at the bottom of the knob, 2.9 kHz at the top (3.1 kHz before). With the
+    // into 4.7n, with the follower's output resistance (kFolR): 21 kHz at the bottom of the knob, 2.9 kHz at the top (3.1 kHz before). With the
     // fixed 3.1 kHz the pedal at its lowest took the Top Boost's chime off and sat 1-2.4 dB under bypass, more at the chimey
     // settings; overdrives darken as their gain comes up anyway
     static const rsd::AudioTaper& driveLaw() { static const rsd::AudioTaper t = expTaper(245.4); return t; }
-    static double odR(double x) { return 800 + 820 + 10e3 * clampd(x, 0, 1); }
+    // (2.2, the switch-in fix) the J201 followers' output resistance (1/gm in parallel with their 10k): 630R, fitted to
+    // drive.cir.tmpl's AC response of the low-pass above at Drive 0.1, 5 and 10 (within 0.01 dB to 20 kHz at each); the 800R
+    // used before left the plug-in 0.17 dB darker than the netlist at 8 kHz, 0.25 at 10 kHz, at the bottom of the knob
+    static constexpr double kFolR = 630;
+    static double odR(double x) { return kFolR + 820 + 10e3 * clampd(x, 0, 1); }
+    // (2.2, the switch-in fix) DRIVE'S SEVENTH MODULE: a 100k rheostat in series with the overdrive's second gate stopper, all in
+    // at the bottom of the knob and out (0) from Drive 4.3 up (x 0.58; a smoothstep in the knob's position, flat at both ends).
+    // At Drive 0.1 switching the pedal in thinned a clean amp's low end and thickened a lead's (the sanity suite's switch_in at
+    // Volume 1.24: shape 1.07 dB on four real DIs, 1.54 on the chorus lead). Two causes, both at this gate: (1) its coupling,
+    // 27n into 100k through the stopper and the follower (53 Hz, not the 48 the ruling below meant), which the bass restoration
+    // (it restores the first gate's pole) leaves in: the pedal stood 2.5 dB under bypass at 62 Hz, 1.6 at 79 (ngspice's AC
+    // analysis); (2) the second stage's even-order difference tones, generated after the first gate's cut and then lifted by
+    // the restoration's shelf (x 2.6 at 62 Hz), 4-5 dB over a lead DI's own 62 Hz band at the pedal's output. With 110k in
+    // series the gate's divide is 0.47 (0.90), so the second stage takes 5.6 dB less (and its difference tones, from the first
+    // stage's and its own, partly cancelling, fall further), and its corner falls to 28 Hz; the overdrive summer's gain (the
+    // fifth module, odMakeLaw) gives the divide back. From Drive 4.3 up the gate is the ruling's, at Drive 10 exactly.
+    // Its fade: out by Drive 2 (x 0.3, the first design), the rheostat moved the gate's corner and the stage's drive inside one
+    // knob unit and Drive 1 -> 2 became a cliff (the cliffs check with Drive among the knobs: a 79 Hz shape step of 4.0 dB,
+    // 2.5x its neighbours, at the base context and at Sag 10; 2.2.0 had 3.3, 1.7x). Out by x 0.529 the step moved
+    // to Drive 2 -> 3 at Clip 10 (1.53 dB, 2.7x); out by x 0.58, at the base, Master 10, Sag 10, Clip 10 and clean contexts,
+    // each step over the check's 1.5 dB floor is within 1.2x its larger neighbour (2.2.0: up to 2.5x, Master 10's 1 -> 2), and
+    // Clip 10's 2 -> 3 is 1.36 dB. (Out by x 0.6 instead, the clean context's THD step from Drive 4 to 5, 2.2.0's overdrive
+    // arriving, grew more: 4.52 in 2.2.0, 4.61 out by x 0.58, 4.66 out by x 0.6, the check's limit 4.5; Drive's map, kDriveKnob,
+    // now spreads that arrival over Drive 3-7, so these Drive numbers are the map's before 2026-12-12.)
+    // In the fade the gain given back is a little less than the divide (stopTrimDb, the same module's law: 0.06 dB at Drive
+    // 0.1, 0.34 at 1, 0.17 at 2, 0.02 at 3): with the stage driven less, its gate conducts less on the picks, and given
+    // back in full the pedal came out 0.2-0.8 LU louder at Drive 1-2 than 2.2.0 (bypass -> Drive 1 then a 1.1 LU loudness
+    // step on the cliffs DI, over the check's 1.0); with the trim it is 2.2.0's within 0.1 LU at Drive 0-1 and 0.5 LU
+    // over it at 2-3 (trimmed there too, the amp's own low-end response to the lower level brought the 1 -> 2 step back)
+    static constexpr double kOdBStop = 10e3 + kFolR, kOdBRs0 = kOdBStop, kOdBRg = 100e3, kStopB = 100e3, kStopEnd = 0.58,
+                            kTrimA = 0.05, kTrimC = 2.9;
+    static double stopB(double x) { const double t = clampd(x / kStopEnd, 0, 1); return kStopB * (1 - t * t * (3 - 2 * t)); }
+    static double stopTrimDb(double x) { const double r = stopB(x) / kStopB; return kTrimA * r + kTrimC * r * r * r * (1 - r); }
+    static double stopGain(double x) {   // what the rheostat's divide takes, less the trim
+        return (kOdBStop + stopB(x) + kOdBRg) / (kOdBStop + kOdBRg) * std::pow(10.0, -stopTrimDb(x) / 20); }
     // (2.2, review) the bass the first stage's coupling takes off, put back after the clipping stages. The first stage's 1n into
     // 1M is a 156 Hz high-pass that keeps the low strings from swamping the stages at high Drive, but at the bottom of the knob,
     // the pedal nearly clean, it only thinned the lows (Drive 0 -> 0.1: 100 Hz -6 dB, the low E -8). The first fix lifted the
@@ -1368,7 +1410,7 @@ struct Pedal {
         aT = divide(x); xdT = x;
         // the bass restoration's gain (a Drive gang, a divider): as the 2.2 pedal had it at each knob position (aRef)
         { const double ar = aRef(x); kshT = (1 - ar) * kShelfBleed / ar; }
-        odMkT = odMakeLaw(x);
+        odMkT = odMakeLaw(x) * stopGain(x);   // (the summer's gain gives back the seventh module's divide)
         fzDivT = fzBottom(x) / (82e3 + fzBottom(x));
         fzMakeT = 4.0 * std::pow(10.0, law11(kFzMakeDb, x) / 20);
         blendT = clampd(fuzzKnob / 10, 0, 1); levelT = law11(kLevelLaw, clampd(levelKnob / 10, 0, 1));
@@ -1395,7 +1437,7 @@ struct Pedal {
         // a path whose share of the blend is nil (Fuzz at 0 or 10) is not computed: its followers keep it from loading the other
         const bool useOd = blend < 0.995 || blendT < 0.995, useFz = blend > 0.005 || blendT > 0.005;
         if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
-        if (useOd) { g2o = odB.tickTable(y1, sB); lo = odLP.process(tOd2->adaa(g2o, aOd2, sB)); o = odDC.process(tOutO->adaa(lo, aOo, z));
+        if (useOd) { g2o = odBX ? odB.tickFast(y1, sB) : odB.tickTable(y1, sB); lo = odLP.process(tOd2->adaa(g2o, aOd2, sB)); o = odDC.process(tOutO->adaa(lo, aOo, z));
                      o = odMk * (o + ksh * dLeg.process(o)); }   // the bass restored after the clipping (above), the summer's gain
         if (useFz) { const double yf1 = tOdF->adaa(gF.tickTable(fzDiv * b, sAF), aF1, sAF); g2f = fzB.tickTable(2 * tOdF->rest - yf1, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOutF->adaa(lf, aFo, z)); }
         // (2.2, review: the lead's ruling) re-staged so no op-amp is asked past its swing: the fuzz's makeup (x4 at Drive 6, its

@@ -836,7 +836,7 @@
     "red-rocks-riff 19.82 s": 2.2336945665808297
    }
   },
-  "grid/0,3.71,0": {
+  "grid/0,3.49,0": {
    "render": "rindu-refs/spice/drive3.92_fuzz0_sag0.wav",
    "render_sha256": "3c00239723d490fbf6f98f2ba6c1c14b7ade816db25e89d592e13df78236c637",
    "render_low": "rindu-refs/spice/drive3.92_fuzz0_sag0_low.wav",
@@ -895,7 +895,7 @@
     "red-rocks-riff 19.82 s": 0.7370539970127634
    }
   },
-  "grid/0,3.71,4.16": {
+  "grid/0,3.49,4.16": {
    "render": "rindu-refs/spice/drive3.71_fuzz0_sag4.16.wav",
    "render_sha256": "6f9c184a2271d99258ea55f50397de63dc9ea55e25c34e4264f109e326b30bbb",
    "render_low": "rindu-refs/spice/drive3.71_fuzz0_sag4.16_low.wav",
@@ -954,7 +954,7 @@
     "red-rocks-riff 19.82 s": 0.8264859995199672
    }
   },
-  "grid/0,3.71,10": {
+  "grid/0,3.49,10": {
    "render": "rindu-refs/spice/drive3.71_fuzz0_sag10.wav",
    "render_sha256": "be6391e564facd3aad4afaa3e52c82dc7a024b6ce27ac02b6d64260e683e82a9",
    "render_low": "rindu-refs/spice/drive3.71_fuzz0_sag10_low.wav",
@@ -1367,7 +1367,7 @@
     "red-rocks-riff 19.82 s": 2.2336945665808297
    }
   },
-  "grid/5,3.71,0": {
+  "grid/5,3.49,0": {
    "render": "rindu-refs/spice/drive3.92_fuzz5_sag0.wav",
    "render_sha256": "d6632a786232d153a14fc44f1ae66ce5eb4d51315039d3af4aa2ffc8bf2fe243",
    "render_low": "rindu-refs/spice/drive3.92_fuzz5_sag0_low.wav",
@@ -1426,7 +1426,7 @@
     "red-rocks-riff 19.82 s": 4.301793910634924
    }
   },
-  "grid/5,3.71,4.16": {
+  "grid/5,3.49,4.16": {
    "render": "rindu-refs/spice/drive3.71_fuzz5_sag4.16.wav",
    "render_sha256": "dc6b7268cb33fe54f65cc0a2a83dac4803a3937cba4c7729f310a6f91a1214f5",
    "render_low": "rindu-refs/spice/drive3.71_fuzz5_sag4.16_low.wav",
@@ -1485,7 +1485,7 @@
     "red-rocks-riff 19.82 s": 4.5966284585508745
    }
   },
-  "grid/5,3.71,10": {
+  "grid/5,3.49,10": {
    "render": "rindu-refs/spice/drive3.71_fuzz5_sag10.wav",
    "render_sha256": "217a8e4642447fe2e8695fa7ebb5a0ed4d1a33a4591afe75fb4363fbaa6ea56c",
    "render_low": "rindu-refs/spice/drive3.71_fuzz5_sag10_low.wav",
@@ -1898,7 +1898,7 @@
     "red-rocks-riff 19.82 s": 2.2336945665808297
    }
   },
-  "grid/10,3.71,0": {
+  "grid/10,3.49,0": {
    "render": "rindu-refs/spice/drive3.92_fuzz10_sag0.wav",
    "render_sha256": "74740634183c71c53ffbe70442ee7602bc0fef9cf0f31439bb06d6f61b1f4629",
    "render_low": "rindu-refs/spice/drive3.92_fuzz10_sag0_low.wav",
@@ -1957,7 +1957,7 @@
     "red-rocks-riff 19.82 s": 6.09785025024431
    }
   },
-  "grid/10,3.71,4.16": {
+  "grid/10,3.49,4.16": {
    "render": "rindu-refs/spice/drive3.71_fuzz10_sag4.16.wav",
    "render_sha256": "bc0980f3e2363293b3bdd22a444a1a1b21dea4d2f9dc9f41263166723baea11f",
    "render_low": "rindu-refs/spice/drive3.71_fuzz10_sag4.16_low.wav",
@@ -2016,7 +2016,7 @@
     "red-rocks-riff 19.82 s": 6.363302027120154
    }
   },
-  "grid/10,3.71,10": {
+  "grid/10,3.49,10": {
    "render": "rindu-refs/spice/drive3.71_fuzz10_sag10.wav",
    "render_sha256": "be961830c81bf78a862de27bc81556a72be13b21421f81d9d3d6a714494afc70",
    "render_low": "rindu-refs/spice/drive3.71_fuzz10_sag10_low.wav",

@@ -18,9 +18,9 @@
 18 Clean, tape echoes - volume 4.0, body 4.7 - echo 6 at 360 ms, repeats 6, age 9, reverb 3|volume=4.0 treble=3.6 bass=4 body=4.7 cut=2.7 master=7 glass=2 clip=0 chorus=2 rate=2 echo=6 time=360 repeats=6 age=9 reverb=3 decay=5
 19 Clean, swell and cathedral - volume 4.0, body 5.6, glass 6, clip 3 - swell 6, chorus 3, echo 5 at 520 ms, reverb 8, decay 9, shimmer 4|volume=4.0 treble=3.6 bass=2 body=5.6 cut=2 master=6 glass=6 clip=3 swell=6 chorus=3 rate=2 echo=5 time=520 repeats=6 age=3 reverb=8 decay=9 shimmer=4
 20 Edge of breakup, overdrive - drive 7.9, level 6 - no effects|volume=3 treble=5 bass=2 body=3 cut=2 master=7 glass=2 clip=0 drive=7.9 fuzz=0 level=6
-21 Edge of breakup, overdrive and fuzz - drive 4.9, fuzz 5 - no effects|volume=3 treble=5 bass=2 body=4.7 cut=2.7 master=7 glass=2 clip=0 drive=4.9 fuzz=5 level=5
-22 Heavy crunch, fuzz - drive 4.9, fuzz 10 - no effects|volume=3 treble=5 bass=2 body=4.7 cut=2.7 master=7 glass=2 clip=0 drive=4.9 fuzz=10 level=5
-23 Edge of breakup, honey and fuzz - drive 4.9, fuzz 5, body 4.7 - chorus 3, echo 4 at 480 ms, age 6, reverb 5|volume=3 treble=5 bass=2 body=4.7 cut=2.7 master=7 glass=2 clip=0 drive=4.9 fuzz=5 level=5 chorus=3 rate=3 echo=4 time=480 repeats=5 age=6 reverb=5 decay=6
+21 Edge of breakup, overdrive and fuzz - drive 4.7, fuzz 5 - no effects|volume=3 treble=5 bass=2 body=4.7 cut=2.7 master=7 glass=2 clip=0 drive=4.7 fuzz=5 level=5
+22 Heavy crunch, fuzz - drive 4.7, fuzz 10 - no effects|volume=3 treble=5 bass=2 body=4.7 cut=2.7 master=7 glass=2 clip=0 drive=4.7 fuzz=10 level=5
+23 Edge of breakup, honey and fuzz - drive 4.7, fuzz 5, body 4.7 - chorus 3, echo 4 at 480 ms, age 6, reverb 5|volume=3 treble=5 bass=2 body=4.7 cut=2.7 master=7 glass=2 clip=0 drive=4.7 fuzz=5 level=5 chorus=3 rate=3 echo=4 time=480 repeats=5 age=6 reverb=5 decay=6
 24 Crunch, clip 0 - volume 8.5, treble 5, body 3.8, master 8, glass 1 - no effects|volume=8.5 treble=5 bass=2 body=3.8 cut=2 master=8 glass=1 clip=0|group=clip
 25 Crunch, clip 5 - volume 8.5, treble 5, body 3.8, master 8, glass 1 - no effects|volume=8.5 treble=5 bass=2 body=3.8 cut=2 master=8 glass=1 clip=5|group=clip
 26 Crunch, clip 10 - volume 8.5, treble 5, body 3.8, master 8, glass 1 - no effects|volume=8.5 treble=5 bass=2 body=3.8 cut=2 master=8 glass=1 clip=10|group=clip
