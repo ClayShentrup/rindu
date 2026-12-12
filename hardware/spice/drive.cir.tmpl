@@ -27,7 +27,9 @@ RSSA sa 0 470
 XJFA vdd da fa J201MX
 RFA fa 0 10k
 * overdrive: 10k -> 27n -> gate B (100k) -> the same stage again (330R source) -> 820R + Drive's second gang (10k lin, RLO2) + 4.7n
-RSB fa xb 10k
+* (2.2, the switch-in fix) Drive's seventh module, a 100k rheostat (RSB2, Rindu.h stopB), in series with the 10k stopper: 100k
+* at the bottom of the knob, 0 from Drive 4.6 up; the overdrive summer's gain (KOD) gives back its divide, less a trim (Rindu.h stopGain)
+RSB fa xb {10k+__RSB2__}
 CB xb gb 27n
 RGB gb 0 100k
 XJB db gb sb J201MX
