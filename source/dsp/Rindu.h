@@ -175,6 +175,7 @@ struct Pots {
     static double chorusRate(double k);  // the chorus LFO, Hz
     static double chorusFb(double k);    // the chorus loop gain
     static double chorusWet(double k);   // the chorus wet gang (its Feedback gang apart)
+    static double clipR(double k);       // Clip's pot: its resistance in series with the strings, ohms (as update() sets rClip)
     template <class F> static double knobFor(F f, double y) {   // the inverse of any of them: the knob (0..10) giving y
         double lo = 0, hi = 10; const double f0 = f(0.0), f1 = f(10.0); const bool up = f1 > f0;
         if (up ? y <= f0 : y >= f0) return 0;
@@ -2560,5 +2561,6 @@ inline double Pots::levelA(double k) { return law11(Pedal::kLevelLaw, clampd(k /
 inline double Pots::chorusRate(double k) { return Chorus::rateLaw(k); }
 inline double Pots::chorusFb(double k) { return Chorus::fbLaw(k); }
 inline double Pots::chorusWet(double k) { return Chorus::wetLaw(k); }
+inline double Pots::clipR(double k) { return Engine::kClipPotEnd + Engine::kClipPot * Engine::clipTaper(1 - clampd(k / 10, 0, 1)); }
 
 } // namespace rnd

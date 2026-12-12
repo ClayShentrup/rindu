@@ -2,6 +2,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Presets.h"
+#include "dsp/RinduMigrate.h"
 
 RinduProcessor::RinduProcessor()
     : AudioProcessor(BusesProperties()
@@ -23,8 +24,12 @@ RinduProcessor::RinduProcessor()
 juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout() {
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout l;
+    // (2.2) the knobs are continuous (a pot is), shown to 0.1, so a 2.1 session's settings land exactly where its circuit was
+    // (RinduMigrate.h) and the presets' two-place values (Body 5.56) are kept as written; the editor's knobs still step 0.1 when
+    // turned. The normalised range is unchanged (0-10, linear), so automation reads as before
     auto knob = [&](const char* id, const char* name, float def) {
-        l.add(std::make_unique<AudioParameterFloat>(ParameterID{id, 1}, name, NormalisableRange<float>(0.f, 10.f, 0.1f), def));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{id, 1}, name, NormalisableRange<float>(0.f, 10.f), def,
+            AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1); })));
     };
     knob("volume", "Volume", 3.f);
     knob("treble", "Treble", 5.f);
@@ -115,13 +120,39 @@ void RinduProcessor::setCurrentProgram(int i) {
 
 juce::AudioProcessorEditor* RinduProcessor::createEditor() { return new RinduEditor(*this); }
 
+// (2.2) potLaws="2.2": the knobs are on 2.2's laws. A state without it was saved by 2.1 (or earlier): its knobs are moved once, on
+// loading, to the 2.2 numbers that put the circuit where 2.1.1 had it (RinduMigrate.h), and it is saved with the attribute from
+// then on. A knob the old state lacks reads as 2.1.1's default; the knobs new in 2.2 take their defaults. Automation envelopes
+// are not touched
+static void migrateFrom211(juce::ValueTree& tree) {
+    const std::pair<const char*, double rnd::Params::*> ids[] = {
+        {"volume", &rnd::Params::volume}, {"treble", &rnd::Params::treble}, {"bass", &rnd::Params::bass}, {"body", &rnd::Params::body},
+        {"cut", &rnd::Params::cut}, {"master", &rnd::Params::master}, {"glass", &rnd::Params::glass}, {"clip", &rnd::Params::clip},
+        {"chorus", &rnd::Params::chorus}, {"rate", &rnd::Params::rate}, {"echo", &rnd::Params::delayMix}, {"time", &rnd::Params::delayMs},
+        {"repeats", &rnd::Params::feedback}, {"hall", &rnd::Params::hallMix}, {"decay", &rnd::Params::decay}, {"swell", &rnd::Params::swell},
+        {"sag", &rnd::Params::sag}};
+    rnd::Params p = rnd::migrate::v211::pluginDefaults();
+    auto child = [&](const char* id) { for (auto c : tree) if (c.getProperty("id").toString() == id && c.hasProperty("value")) return c; return juce::ValueTree(); };
+    for (const auto& [id, f] : ids) if (auto c = child(id); c.isValid()) p.*f = (double)c.getProperty("value");
+    rnd::migrate::from211(p);
+    for (const auto& [id, f] : ids) {
+        auto c = child(id);
+        if (!c.isValid()) { c = juce::ValueTree("PARAM"); c.setProperty("id", id, nullptr); tree.appendChild(c, nullptr); }
+        c.setProperty("value", p.*f, nullptr);
+    }
+}
+
 void RinduProcessor::getStateInformation(juce::MemoryBlock& destData) {
-    if (auto xml = apvts.copyState().createXml()) copyXmlToBinary(*xml, destData);
+    if (auto xml = apvts.copyState().createXml()) { xml->setAttribute("potLaws", "2.2"); copyXmlToBinary(*xml, destData); }
 }
 void RinduProcessor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
         if (xml->hasTagName(apvts.state.getType())) {
-            apvts.replaceState(juce::ValueTree::fromXml(*xml));
+            const bool legacy = !xml->hasAttribute("potLaws");
+            auto tree = juce::ValueTree::fromXml(*xml);
+            tree.removeProperty("potLaws", nullptr);
+            if (legacy) migrateFrom211(tree);
+            apvts.replaceState(tree);
             // replaceState skips a parameter whose rounded value already matches (a switch left at 0.48 reads as "off"),
             // so write every stored value back explicitly
             for (auto* p : getParameters())

@@ -11,7 +11,11 @@
 // same): the sanity suite's blocking check judges the amp's output against it.
 // smooth=0 bypasses every parameter smoother (knob glides and ramps, switch crossfades) and nothing else: the knob_lag gate's
 // references (the circuit's own memory, its capacitors and supply, stays).
+// --from211 (anywhere) reads the knobs as 2.1.1 numbers, as the plug-in loads a 2.1 session (source/dsp/RinduMigrate.h): the
+// knobs not given start at 2.1.1's renderer defaults (Treble 6, Bass 4, Cut 3, Rate 4, Decay 5, Time 250, the effects off), the
+// setting is moved to 2.2 (moves too), and the 2.2 knobs are printed on stderr; the knobs new in 2.2 keep their defaults.
 #include "cli_params.h"
+#include "../source/dsp/RinduMigrate.h"
 #include "../source/Presets.h"
 #include <algorithm>
 #include <cmath>
@@ -64,9 +68,27 @@ static void writeWav(const char* path, const std::vector<float>& L, const std::v
     std::fclose(f);
 }
 
-static rnd::Params parse(int argc, char** argv, int from) { return parseParams(argc, argv, from); }
+static bool gFrom211 = false; static rnd::Params gRaw;   // (--from211: the setting as given, in 2.1.1 numbers)
+static rnd::Params parse(int argc, char** argv, int from) {
+    if (!gFrom211) return parseParams(argc, argv, from);
+    gRaw = rnd::migrate::v211::cliDefaults();
+    for (int i = from; i < argc; ++i) applyKnob(gRaw, argv[i]);
+    rnd::Params p = gRaw; rnd::migrate::from211(p);
+    std::fprintf(stderr, "from211: volume=%.6f treble=%.6f bass=%.6f body=%.6f cut=%.6f master=%.6f glass=%.6f clip=%.6f sag=%.6f "
+                 "chorus=%.6f rate=%.6f echo=%.6f time=%.6f repeats=%.6f reverb=%.6f decay=%.6f swell=%.6f\n", p.volume, p.treble, p.bass,
+                 p.body, p.cut, p.master, p.glass, p.clip, p.sag, p.chorus, p.rate, p.delayMix, p.delayMs, p.feedback, p.hallMix, p.decay, p.swell);
+    return p;
+}
+static void moveKnob(rnd::Params& p, const std::string& m) {   // a move: with --from211, in 2.1.1 numbers, and the setting moved again
+    if (!gFrom211) { applyKnob(p, m); return; }
+    applyKnob(gRaw, m); p = gRaw; rnd::migrate::from211(p);
+}
 
 int main(int argc, char** argv) {
+    {   // --from211 (anywhere): taken out of the arguments
+        int n = 0; for (int i = 0; i < argc; ++i) { if (!std::strcmp(argv[i], "--from211")) gFrom211 = true; else argv[n++] = argv[i]; }
+        argc = n;
+    }
     if (argc >= 2 && !std::strcmp(argv[1], "--probe")) {
         const rnd::Params p = parse(argc, argv, 2); const int sr = 48000; int trips = 0;
         for (double db = -40; db <= 0.1; db += 6) {
@@ -123,7 +145,7 @@ int main(int argc, char** argv) {
     if (block) {   // as processBlock: the moves due by this block's start, the parameters set, the block rendered
         std::vector<char> done(moves.size(), 0); std::vector<float> in((size_t)block);
         for (size_t i = 0; i < L.size(); i += (size_t)block) {
-            for (size_t k = 0; k < moves.size(); ++k) if (!done[k] && moves[k].first <= i) { applyKnob(p, moves[k].second); done[k] = 1; }
+            for (size_t k = 0; k < moves.size(); ++k) if (!done[k] && moves[k].first <= i) { moveKnob(p, moves[k].second); done[k] = 1; }
             e.setParams(p);
             const int n = (int)std::min<size_t>((size_t)block, L.size() - i);
             for (int j = 0; j < n; ++j) in[(size_t)j] = i + j < x.size() ? x[i + j] : 0.f;
@@ -133,7 +155,7 @@ int main(int argc, char** argv) {
     } else
         for (size_t i = 0; i < L.size(); ++i) {
             bool moved = false;
-            for (auto& m : moves) if (m.first == i) { applyKnob(p, m.second); moved = true; }
+            for (auto& m : moves) if (m.first == i) { moveKnob(p, m.second); moved = true; }
             if (moved) e.setParams(p);
             double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r;
             if (!T.empty()) T[i] = (float)e.pedalTap();
