@@ -36,7 +36,7 @@ Every sample uses one guitar part: the lead from Broken Ladder's *the puzzle rem
 | 02 | [Clean, bright glass](docs/samples/02%20Clean%2C%20bright%20glass%20-%20volume%204.0%2C%20treble%207.2%2C%20bass%201.3%2C%20body%206.6%2C%20cut%200%2C%20master%205%2C%20glass%209%20-%20no%20effects.opus) | volume 4.0, treble 7.2, bass 1.3, body 6.6, cut 0, master 5, glass 9 - no effects |
 | 03 | [Clean, ember](docs/samples/03%20Clean%2C%20ember%20-%20volume%204.0%2C%20treble%203.6%2C%20bass%203.7%2C%20body%208.8%2C%20cut%202.7%2C%20master%209%20-%20no%20effects.opus) | volume 4.0, treble 3.6, bass 3.7, body 8.8, cut 2.7, master 9 - no effects |
 | 04 | [Clean, clip 5](docs/samples/04%20Clean%2C%20clip%205%20-%20volume%204.0%2C%20treble%205%2C%20body%204.7%20-%20no%20effects.opus) | volume 4.0, treble 5, body 4.7 - no effects |
-| 05 | [Clean, chime pushed](docs/samples/05%20Clean%2C%20chime%20pushed%20-%20volume%205.8%2C%20treble%205%2C%20body%203.8%2C%20master%208%2C%20glass%201%20-%20no%20effects.opus) | volume 5.8, treble 5, body 3.8, master 8, glass 1 - no effects |
+| 05 | [Clean, chime pushed](docs/samples/05%20Clean%2C%20chime%20pushed%20-%20volume%205.9%2C%20treble%205%2C%20body%203.8%2C%20master%208%2C%20glass%201%20-%20no%20effects.opus) | volume 5.9, treble 5, body 3.8, master 8, glass 1 - no effects |
 | 06 | [Edge of breakup, dark ember](docs/samples/06%20Edge%20of%20breakup%2C%20dark%20ember%20-%20volume%205.0%2C%20treble%201.9%2C%20bass%205.6%2C%20body%208.8%2C%20cut%205.8%2C%20master%209%20-%20no%20effects.opus) | volume 5.0, treble 1.9, bass 5.6, body 8.8, cut 5.8, master 9 - no effects |
 | 07 | [Edge of breakup, torn chime, sag 0](docs/samples/07%20Edge%20of%20breakup%2C%20torn%20chime%2C%20sag%200%20-%20volume%206.7%2C%20treble%203.6%2C%20body%203%2C%20cut%202.7%2C%20master%208%20-%20no%20effects.opus) | volume 6.7, treble 3.6, body 3, cut 2.7, master 8 - no effects |
 | 08 | [Crunch, torn chime, sag 2.5](docs/samples/08%20Crunch%2C%20torn%20chime%2C%20sag%202.5%20-%20volume%206.7%2C%20treble%203.6%2C%20body%203%2C%20cut%202.7%2C%20master%208%20-%20no%20effects.opus) | volume 6.7, treble 3.6, body 3, cut 2.7, master 8 - no effects (-1.5 LU) |
@@ -71,7 +71,7 @@ Each control, what it does to the sound, and the part of the circuit it is. The 
 
 **The amp**
 
-- **Volume**: How hard the first JFET stages are driven, and so how much the amp distorts. Up to about 5 it rings clean even when you dig in; past 5.8 its edges start to tear, and it still cleans up when you play softly. *Circuit:* the first J201 stage and the volume pot (47k, a custom law: from 3 up the exponential read through a map that brings the breakup in from 5.5 (at Master 7: clean to about 4.6, the edges tearing just past 5.5, Torn chime's edge at 6.4-7.4, crunch at the top; the breakup spread over the knob, neither half doing more than 60% of it), below 3 easing off smoothly toward 0) feeding the Top Boost stage.
+- **Volume**: How hard the first JFET stages are driven, and so how much the amp distorts. Up to about 5 it rings clean even when you dig in; past 5.9 its edges start to tear, and it still cleans up when you play softly. *Circuit:* the first J201 stage and the volume pot (47k, a custom law: from 3 up the exponential read through a map that brings the breakup in from 5.5 (at Master 7: clean to about 4.6, the edges tearing just past 5.5, Torn chime's edge at 6.4-7.4, crunch at the top; the breakup spread over the knob, neither half doing more than 60% of it), below 3 easing off smoothly toward 0) feeding the Top Boost stage.
 - **Treble**: The top of the stack. Treble and bass lean on each other, so move them slowly. *Circuit:* the treble pot (100k, a law measured so its change of tone is spread evenly) of the Top Boost tone stack.
 - **Bass**: The low end of a Top Boost stack, which mostly fills in its low-mid scoop as it rises, evenly over its whole travel. High bass with high volume blooms into a soft growl. *Circuit:* a 5k rheostat (custom law, 24R to 5.0k) from the bass cap toward ground, in series with Body.
 - **Body**: Low is the scooped chime of a Top Boost (about 3 is the classic); up is fuller, flatter, thicker mids, the warm British clean. *Circuit:* the rest of the stack's resistance to ground below the bass cap (a 2.5k rheostat, custom law), under Bass.
@@ -132,20 +132,20 @@ Every pot is 100k or less except Clip (Volume 47k; Treble, Master, Cut, Glass an
 | Setting | Residual, eight nodes | Speaker: fundamental, THD (4 levels) | Sag rail, lowest (ngspice / plug-in) |
 |---|---|---|---|
 | volume 3 (the default) | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
-| volume 5.01, clip 6 | -45 to -55 dB | within 0.01 dB, 0.0 points |  |
+| volume 5.04, clip 6 | -45 to -55 dB | within 0.01 dB, 0.0 points |  |
 | volume 3, clip 10 | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
 | volume 7.6, clip 3 | -28 to -50 dB | within 0.02 dB, 0.4 points |  |
-| volume 3.96, body 6.57, master 5, glass 9 | -45 to -57 dB | within 0.01 dB, 0.0 points |  |
-| volume 3.96, bass 10 | -45 to -59 dB | within 0.01 dB, 0.0 points |  |
+| volume 3.98, body 6.57, master 5, glass 9 | -45 to -57 dB | within 0.01 dB, 0.0 points |  |
+| volume 3.98, bass 10 | -45 to -59 dB | within 0.01 dB, 0.0 points |  |
 | volume 7.6, master 9 | -27 to -50 dB | within 0.01 dB, 0.4 points |  |
-| volume 6.67, treble 5, cut 4, master 9 | -38 to -50 dB | within 0.01 dB, 0.1 points |  |
+| volume 6.69, treble 5, cut 4, master 9 | -38 to -50 dB | within 0.01 dB, 0.1 points |  |
 | the same, sag 4.16 | -38 to -50 dB | within 0.01 dB, 0.1 points | 19.89 / 19.89 V |
 | the same, sag 10 | -38 to -50 dB | within 0.01 dB, 0.1 points | 18.42 / 18.42 V |
-| volume 5.01, master 8, sag 10 | -45 to -50 dB | within 0.01 dB, 0.1 points | 18.47 / 18.47 V |
+| volume 5.04, master 8, sag 10 | -45 to -50 dB | within 0.01 dB, 0.1 points | 18.47 / 18.47 V |
 | everything on 10, clip 10 | -23 to -50 dB | within 0.06 dB, 0.2 points |  |
 | everything on 10, glass 10, sag 10 | -27 to -50 dB | within 0.06 dB, 0.1 points | 18.41 / 18.41 V |
 
-At sag 10 the rail's droop reaches 63% 42 to 62 ms into the softer bursts and at once in the hard ones, the same in both. On a hard plucked string at Volume 6.67, Treble 5, Cut 4, Master 9 with sag 10 the rail sinks to its floor, 5.60 V down (63% of it after 101.9 / 101.2 ms, ngspice / plug-in), and is still within 30 mV of it 0.5 s after the pluck in both. The plug-in's Clip stage runs at twice the inner rate, two linear-phase half-bands that add 2.6 to 3.0 inner samples of latency (also with Clip out, so the delay never jumps); the comparison aligns it from the Clip node on. Everything on 10 is the loosest match: when every stage clips at once, small timing differences between the two solvers show up as residual, though the speaker's level and THD still agree. In ngspice the Clip drive stage and makeup are behavioural sources clamped at their op-amps' swings (the drive's high-voltage op-amp 32 V, the makeup's OPA2134 16.5 V; rounded within 20 mV), where the plug-in's clamp is hard: a hard clamp stops ngspice at a too-small timestep. Neither reaches its swing on these bursts.
+At sag 10 the rail's droop reaches 63% 42 to 62 ms into the softer bursts and at once in the hard ones, the same in both. On a hard plucked string at Volume 6.69, Treble 5, Cut 4, Master 9 with sag 10 the rail sinks to its floor, 5.60 V down (63% of it after 101.9 / 101.2 ms, ngspice / plug-in), and is still within 30 mV of it 0.5 s after the pluck in both. The plug-in's Clip stage runs at twice the inner rate, two linear-phase half-bands that add 2.6 to 3.0 inner samples of latency (also with Clip out, so the delay never jumps); the comparison aligns it from the Clip node on. Everything on 10 is the loosest match: when every stage clips at once, small timing differences between the two solvers show up as residual, though the speaker's level and THD still agree. In ngspice the Clip drive stage and makeup are behavioural sources clamped at their op-amps' swings (the drive's high-voltage op-amp 32 V, the makeup's OPA2134 16.5 V; rounded within 20 mV), where the plug-in's clamp is hard: a hard clamp stops ngspice at a too-small timestep. Neither reaches its swing on these bursts.
 
 [`hardware/README.md`](hardware/README.md) describes the schematic, lists the parts, and explains how to run the verification.
 

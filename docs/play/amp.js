@@ -30,7 +30,7 @@ export const amp = {
   // header; choice: options, one label per value from 0), or input (not on the panel: set by the recording or the live-input calibration).
   params: [
     { key: "volume", cli: "volume", label: "volume", min: 0, max: 10, step: 0.1, def: 3, fmt: one,
-      help: "Volume: how hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 5.8 its edges start to tear, and it still cleans up when you play softly." },
+      help: "Volume: how hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 5.9 its edges start to tear, and it still cleans up when you play softly." },
     { key: "treble", cli: "treble", label: "treble", min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: "Treble: the top of the Top Boost tone stack. Treble and bass lean on each other, so move them slowly." },
     { key: "bass", cli: "bass", label: "bass", min: 0, max: 10, step: 0.1, def: 2, fmt: one,

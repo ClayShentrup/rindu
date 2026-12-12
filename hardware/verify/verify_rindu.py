@@ -39,8 +39,8 @@ def glRs1(gl): t = clamp((gl - GLFROM) / (1 - GLFROM), 0, 1); return GLRS1 * law
 BASSLAW, CUTLAW, TREBLELAW = _table("kBassLaw"), _table("kCutLaw"), _table("kTrebleLaw")
 # Clip (2.1.1's circuit, kept in 2.2): the pot (a 1M specific-taper track, 220R at its end; Rindu.h kClipLawK/R, straight in
 # log R between its points) in series with the strings, from node X to ground
-CLIP_K = [float(v) for v in re.search(r"kClipLawK\[5\] = \{([^}]*)\}", _SRC).group(1).split(",")]
-CLIP_R = [float(v) for v in re.search(r"kClipLawR\[5\] = \{([^}]*)\}", _SRC).group(1).split(",")]
+CLIP_K = [float(v) for v in re.search(r"kClipLawK\[kClipLawN\] = \{([^}]*)\}", _SRC).group(1).split(",")]
+CLIP_R = [float(v) for v in re.search(r"kClipLawR\[kClipLawN\] = \{([^}]*)\}", _SRC).group(1).split(",")]
 def clip_r(clip):   # Rindu.h Pots::clipR
     c = clamp(clip, CLIP_K[0], CLIP_K[-1]); i = 0
     while i < len(CLIP_K) - 2 and c > CLIP_K[i + 1]: i += 1

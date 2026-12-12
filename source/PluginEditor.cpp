@@ -68,7 +68,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     help = kIdleHelp;
     struct Def { const char* id; const char* label; int row, col; const char* help; };
     const Def defs[] = {
-        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 5.8 its edges start to tear, and it still cleans up when you play softly."},
+        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 5.9 its edges start to tear, and it still cleans up when you play softly."},
         {"treble", "treble", 0, 1, "Treble: the top of the Top Boost tone stack. Treble and bass lean on each other, so move them slowly."},
         {"bass", "bass", 0, 2, "Bass: the low end of the stack. High bass with high volume blooms into a soft growl."},
         {"body", "body", 0, 3, "Body: the tone stack's mid resistor, made variable. Low = the scooped chime of a Top Boost (about 3 is the classic); up = fuller, flatter, thicker mids, the warm British clean."},

@@ -115,9 +115,10 @@ constexpr double kTrebleLaw[11] = {0.0, 0.3889, 0.5353, 0.64, 0.7191, 0.7597, 0.
 // every context (for Volume and Drive the gain composite, the breakup onset's move plus PDL's on the real DI; the in-band shape for Bass and Body; for Sag the supply composite of soft-pick THD, compression, squash and sustain). The
 // presets, the samples and the spec's named settings are renumbered to the same sounds
 // (Volume, 2026-12-12, the lead's ruling: its halves at Clip 10, where the strings clamp what Volume adds, were 61/39) the same
-// pot, re-tapered: up to 3 as before (the default and the clean settings keep their numbers and sounds), and knob 5 where 4.61
-// was, the rest spread evenly to 10; its worst half is the Clip 10 context's, 59.5 % (the spec's 'volume halves' row)
-inline constexpr double kVolKnob[11] = {0, 0.124, 0.222, 0.3, 0.4039, 0.4986, 0.6211, 0.7373, 0.8419, 0.9344, 1};   // 3 stays 3 (the default); 5 is the law's 4.99 (the old map's 4.61)
+// pot, re-tapered: up to 3 as before (the default and the clean settings keep their numbers and sounds), and knob 5 where 4.58
+// was, the rest spread evenly to 10. Knob 5 is where the two worst contexts meet (the minimax): Clip 10's first half and the base
+// setting's second, 59.8 % each on the TLHR5400 / 1N4007 strings (the spec's halves_watch)
+inline constexpr double kVolKnob[11] = {0, 0.124, 0.222, 0.3, 0.4024, 0.4954, 0.6182, 0.7353, 0.8407, 0.9339, 1};   // 3 stays 3 (the default); 5 is the law's 4.95 (the old map's 4.58)
 inline constexpr double kDriveKnob[11] = {0, 0.165, 0.309, 0.424, 0.529, 0.611, 0.688, 0.771, 0.855, 0.931, 1};   // 5 is 2.2's 6.11
 // (Bass: the pot's travel ends at 0.9161 of the 2.2 law, 5.0k: a 5k specific-taper rheostat, the end of its track (2.2 had a 7.5k
 // rheostat, whose top did 2-3 dB of shape at clean settings and 0.3-0.6 hot), and its law spreads the rest: where the gain stages after
@@ -1927,7 +1928,11 @@ private:
     // straight between these points (Pots::clipR); 2.1.1's 100k 10% log pot put Clip's whole effect in its top quarter at clean
     // settings. The points are the minimax of the suite's Clip halves over its contexts, holding Clip's first quarter (0.1 ->
     // 2.6) audible at clean (tests/sanity/rindu.json, clip_character.halves_guard: the search and its evidence)
-    static constexpr double kClipLawK[5] = {0.1, 2.5, 5, 7.5, 10}, kClipLawR[5] = {1e6, 17915, 8687, 3054, 220};
+    // (below 2.5, three more points so the strings' onset spreads evenly over 0.1-2.5 where the amp is hot: at Volume 10 Clip's
+    // THD rose 2.4 (the suite's offset-log scale) from 1 to 2 and little elsewhere)
+    static constexpr int kClipLawN = 8;
+    static constexpr double kClipLawK[kClipLawN] = {0.1, 0.7, 1.3, 1.9, 2.5, 5, 7.5, 10},
+                            kClipLawR[kClipLawN] = {1e6, 132094, 64899, 37628, 17915, 8687, 3054, 220};
     // the strings' tables at kClipRN nodes of their series resistance (X's Thevenin resistance plus the pot: about 21.7k to 1.02M),
     // log-spaced; between two nodes the current is blended linearly in log R, and so is its antialiasing (the two nodes'
     // antiderivatives on one last input): exact at the nodes (hardware/verify: within 1e-4 of the exact string between them)
@@ -2542,7 +2547,7 @@ inline CorePtr::~CorePtr() = default;
 // ---- the knobs' laws (Pots, declared above): the curves the pots' tracks are made to
 inline double Pots::clipR(double k) {
     const auto& K = Engine::kClipLawK; const auto& R = Engine::kClipLawR;
-    const double c = clampd(k, K[0], K[4]); int i = 0; while (i < 3 && c > K[i + 1]) ++i;
+    constexpr int n = Engine::kClipLawN; const double c = clampd(k, K[0], K[n - 1]); int i = 0; while (i < n - 2 && c > K[i + 1]) ++i;
     return R[i] * std::pow(R[i + 1] / R[i], (c - K[i]) / (K[i + 1] - K[i]));
 }
 inline double Pots::volumeA(double k) { return clampd(lawVolume(clampd(knobMap(kVolKnob, k) / 10, 0, 1)), 0.001, 0.999); }

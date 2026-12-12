@@ -70,9 +70,9 @@
    }
   },
   "sag10_pushed": {
-   "render": "rindu-refs/spice/master9_sag10_volume6.07.wav",
+   "render": "rindu-refs/spice/master9_sag10_volume6.1.wav",
    "render_sha256": "0971bd449501d825a8a5ea0d664b5356aeda282b92d041a3a9a493a8c7d9d883",
-   "render_low": "rindu-refs/spice/master9_sag10_volume6.07_low.wav",
+   "render_low": "rindu-refs/spice/master9_sag10_volume6.1_low.wav",
    "render_low_sha256": "40c91b7c7deb4d4e09a98bc3ed250cd93117077c173b390140c8168bded7068f",
    "source": "ngspice: rindu.cir.tmpl (2.2.0, the Sag reservoir 22u: the LM317 adjust node 4.53k || 22u), Clip at the tapered travel; hardware/verify/onset_spice.py --dt 2.6e-6 (builder 11, on 41d3cec + the working tree)",
    "ducks": {
