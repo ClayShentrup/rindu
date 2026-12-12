@@ -160,15 +160,15 @@ cd hardware/verify
 clang++ -std=c++20 -O3 plugin_nodes.cpp -o plugin_nodes
 (cd ../.. && python3 tools/amp_sanity.py --stamp hardware/verify/plugin_nodes --spec tests/sanity/rindu.json)
 python3 verify_rindu.py volume=3
-python3 verify_rindu.py volume=4.62 clip=6
+python3 verify_rindu.py volume=5.01 clip=6
 python3 verify_rindu.py volume=3 clip=10
-python3 verify_rindu.py volume=7.4 clip=3
-python3 verify_rindu.py volume=3.78 bass=10
-python3 verify_rindu.py volume=4.62 master=8 sag=10
-python3 verify_rindu.py volume=3.78 body=6.57 master=5 glass=9
-python3 verify_rindu.py volume=7.4 master=9
-python3 verify_rindu.py volume=6.41 treble=5 cut=4 master=9 sag=10
-python3 verify_rindu.py pluck volume=6.41 treble=5 cut=4 master=9 sag=10
+python3 verify_rindu.py volume=7.6 clip=3
+python3 verify_rindu.py volume=3.96 bass=10
+python3 verify_rindu.py volume=5.01 master=8 sag=10
+python3 verify_rindu.py volume=3.96 body=6.57 master=5 glass=9
+python3 verify_rindu.py volume=7.6 master=9
+python3 verify_rindu.py volume=6.67 treble=5 cut=4 master=9 sag=10
+python3 verify_rindu.py pluck volume=6.67 treble=5 cut=4 master=9 sag=10
 python3 verify_rindu.py volume=10 treble=10 bass=10 body=10 master=10 clip=10 glass=10 sag=10
 python3 verify_rindu.py fid
 clang++ -std=c++20 -O3 drive_nodes.cpp -o drive_nodes
@@ -189,17 +189,17 @@ Each run feeds 440 Hz tone bursts (-40, -22, -10 and -4 dBFS), or with `pluck` a
 | Setting | Residual, eight nodes | Speaker: fundamental, THD | Sag rail, lowest (ngspice / plug-in) |
 |---|---|---|---|
 | volume 3 | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
-| volume 4.62, clip 6 | -45 to -55 dB | within 0.01 dB, 0.0 points |  |
+| volume 5.01, clip 6 | -45 to -55 dB | within 0.01 dB, 0.0 points |  |
 | volume 3, clip 10 | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
-| volume 7.4, clip 3 | -28 to -50 dB | within 0.02 dB, 0.4 points |  |
-| volume 3.78, body 6.57, master 5, glass 9 | -45 to -57 dB | within 0.01 dB, 0.0 points |  |
-| volume 3.78, bass 10 | -45 to -59 dB | within 0.01 dB, 0.0 points |  |
-| volume 7.4, master 9 | -27 to -50 dB | within 0.01 dB, 0.4 points |  |
-| volume 6.41, treble 5, cut 4, master 9 | -38 to -50 dB | within 0.01 dB, 0.1 points |  |
+| volume 7.6, clip 3 | -28 to -50 dB | within 0.02 dB, 0.4 points |  |
+| volume 3.96, body 6.57, master 5, glass 9 | -45 to -57 dB | within 0.01 dB, 0.0 points |  |
+| volume 3.96, bass 10 | -45 to -59 dB | within 0.01 dB, 0.0 points |  |
+| volume 7.6, master 9 | -27 to -50 dB | within 0.01 dB, 0.4 points |  |
+| volume 6.67, treble 5, cut 4, master 9 | -38 to -50 dB | within 0.01 dB, 0.1 points |  |
 | the same, sag 4.16 | -38 to -50 dB | within 0.01 dB, 0.1 points | 19.89 / 19.89 V |
 | the same, sag 10 | -38 to -50 dB | within 0.01 dB, 0.1 points | 18.42 / 18.42 V |
 | the same, sag 10, plucked | -10 to -19 dB |  | 18.40 / 18.40 V |
-| volume 4.62, master 8, sag 10 | -45 to -50 dB | within 0.01 dB, 0.1 points | 18.47 / 18.47 V |
+| volume 5.01, master 8, sag 10 | -45 to -50 dB | within 0.01 dB, 0.1 points | 18.47 / 18.47 V |
 | everything on 10, clip 10 | -23 to -50 dB | within 0.06 dB, 0.2 points |  |
 | everything on 10, glass 10, sag 10 | -27 to -50 dB | within 0.06 dB, 0.1 points | 18.41 / 18.41 V |
 

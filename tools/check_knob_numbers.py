@@ -4,7 +4,9 @@ kDriveKnob, kBassKnob, kBodyKnob, kSagKnob). The tapers renumbered the knobs; th
 each number must be its pre-taper circuit position read back through the taper (old knob = old law position -> new knob).
 
 Structured (zero tolerance beyond the number's own rounding):
-  presets      source/Presets.h, the web player's docs/play/amp.js, tools/reference_check.py's preset() calls
+  presets      source/Presets.h, the web player's docs/play/amp.js, the reference set's presets (tests/reference/reference.json
+               "settings": "preset ..."; they were reference_check.py's preset() calls until the suite's re-vendoring replaced
+               that file)
   samples      docs/samples/permutations.txt (settings and names) and the README / Pages tables (labels and links)
   spec         tests/sanity/rindu.json: every named setting (context, point, preset, floor key, onset grid and points, cap fades),
                values and names
@@ -47,11 +49,9 @@ def amp_js(text):
     for m in re.finditer(r'\{ name: "([^"]+)", values: \{([^}]*)\}', text):
         kv = dict(re.findall(r"(\w+): ([-0-9.]+)", m.group(2))); out[m.group(1)] = {k: kv[k] for k in K if k in kv}
     return out
-def refcheck(text):
-    out = {}
-    for m in re.finditer(r'"(preset [^"]+)": preset\(([^)]*)\)', text):
-        v = [x.strip() for x in m.group(2).split(",")]; out[m.group(1)] = dict(volume=v[0], bass=v[2], body=v[3], sag=v[8], drive=v[9])
-    return out
+def refjson(text):
+    """the reference set's presets (tests/reference/reference.json "settings"), each knob as written (json numbers: 3, 3.9)"""
+    return {n: {k: repr(v) for k, v in kv.items() if k in K} for n, kv in json.loads(text)["settings"].items() if n.startswith("preset ")}
 def perms(text):
     out = {}
     for ln in text.split("\n"):
@@ -96,7 +96,7 @@ def baseline_from(ref):
     vals, _ = spec_named(sp)
     return {"ref": ref, "about": "the pre-taper knob numbers (each one its circuit position on 2.2's laws), the baseline of tools/check_knob_numbers.py",
             "presets_h": presets_h(show("source/Presets.h")), "amp_js": amp_js(show("docs/play/amp.js")),
-            "reference_check": refcheck(show("tools/reference_check.py")), "samples": perms(show("docs/samples/permutations.txt")),
+            "reference_json": refjson(show("tests/reference/reference.json")), "samples": perms(show("docs/samples/permutations.txt")),
             "spec": [list(v) for v in vals], "spec_extra": [list(v) for v in spec_extra(sp)]}
 
 def main():
@@ -113,7 +113,7 @@ def main():
         if matches(k, float(old), new): ok += 1
         else: bad.append(f"{where}: {k} {new}, expected {expect(k, float(old), digits_of(new))} (was {old}: {'unchanged' if new == old else 'changed wrongly'})")
     allow = json.load(open(ALLOW)) if os.path.exists(ALLOW) else {"samples": {}, "prose": []}
-    for src, fn, parse in (("presets_h", "source/Presets.h", presets_h), ("amp_js", "docs/play/amp.js", amp_js), ("reference_check", "tools/reference_check.py", refcheck)):
+    for src, fn, parse in (("presets_h", "source/Presets.h", presets_h), ("amp_js", "docs/play/amp.js", amp_js), ("reference_json", "tests/reference/reference.json", refjson)):
         cur = parse(rd(fn))
         for name, kv in B[src].items():
             for k, old in kv.items(): cmp(f"{fn} {name}", k, old, cur.get(name, {}).get(k))
@@ -192,10 +192,16 @@ def main():
         for fn, old, new in texts:
             tok = lambda t: re.findall(r"\S+", t); ot, nt = tok(old), tok(new)
             sm = difflib.SequenceMatcher(None, ot, nt, autojunk=False)
+            full = " ".join(nt); at = [0]   # each token's offset in the new text, so a mention's context is its own text around it
+            for w in nt[:-1]: at.append(at[-1] + len(w) + 1)
             for op, i1, i2, j1, j2 in sm.get_opcodes():
-                seg = " ".join(nt[j1:j2]); oseg = " ".join(ot[i1:i2])
+                # the token before the block is read with it, so a number changed on its own (the knob's name kept, "7," ->
+                # "6.41,") is still a mention; one wholly inside that token belongs to the block before
+                pre = nt[j1 - 1] + " " if j1 else ""; seg = pre + " ".join(nt[j1:j2]); o0 = at[j1 - 1] if j1 else 0
+                opre = ot[i1 - 1] + " " if i1 else ""; oseg = opre + " ".join(ot[i1:i2])
                 for m in mention.finditer(seg):
-                    k, n = m.group(1).lower(), m.group(3); ctx = seg[max(0, m.start() - 80):m.end() + 40]
+                    if m.end() <= len(pre): continue
+                    k, n = m.group(1).lower(), m.group(3); ctx = full[max(0, o0 + m.start() - 80):o0 + m.end() + 40]
                     if is_allowed(fn, ctx, k, n): ok += 1; continue
                     law = V.knob_map(k, float(n))
                     if op == "equal":
