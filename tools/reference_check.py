@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""HANWELL'S COPY, NOT A GENERIC TOOL: do not re-vendor this file wholesale into another amp. Its SETTINGS / DEFAULTS, plucks and
-spec path are Hanwell's; each amp keeps its own reference_check.py and merges the suite's changes to it by hand (the generic
-parts: the 32x reference, the masked aliasing gate, PEAQ, the music-NMR gate; see CHANGELOG.md).
+"""RINDU'S COPY of the suite's reference_check (merged by hand from the amp-sanity master; its SETTINGS / DEFAULTS, plucks and
+spec path are Rindu's).
 
 reference_check: the engine against the committed reference set (tests/reference/), rendered once by the reference
 engine. (2026-11-28, round 3) The reference engine is the same source built at 32x oversampling (Hanwell -DHW_OS=32, UH-20
@@ -30,9 +29,9 @@ change passes when, for every signal and setting:
 Waveform residuals against the reference engine (--ref-cli) are reported for information; they are not a gate. PEAQ needs --ref-cli.
 
 Usage:
-  reference_check.py --cli build/hanwell_cli [--ref-cli build/hanwell_cli_ref32] [--quick] [--json out.json]
-  reference_check.py --cli build/hanwell_cli_ref32 --tight   the reference engine reproduces its own set (CI)
-  reference_check.py --write --cli build/hanwell_cli_ref32   render the set again (only when the reference is meant to change)
+  reference_check.py --cli build/rindu_cli [--ref-cli build/rindu_cli_ref32] [--quick] [--json out.json]
+  reference_check.py --cli build/rindu_cli_ref32 --tight   the reference engine reproduces its own set (CI)
+  reference_check.py --write --cli build/rindu_cli_ref32   render the set again (only when the reference is meant to change)
 Needs numpy, scipy, soundfile, pyloudnorm. Exit status: the number of failed checks.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -53,34 +52,54 @@ TIGHT = {"band_db": 0.01, "lufs": 0.01, "alias_audible_db": amp_sanity.LIMITS.ge
 ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz
 
-# the plug-in's defaults (source/PluginProcessor.cpp); every render names every knob
-DEFAULTS = {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.6, "feedback": 5.6, "sag": 0.5, "master": 4.3, "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
+# the amp's knobs at the plug-in's defaults (source/PluginProcessor.cpp) with every effect off; every render names every knob
+DEFAULTS = {"volume": 3, "treble": 5, "bass": 2, "body": 3, "cut": 2, "master": 7, "glass": 2, "clip": 0, "sag": 0,
+            "drive": 0, "fuzz": 0, "level": 5,
+            "chorus": 0, "rate": 3, "chfb": 0, "echo": 0, "time": 380, "repeats": 4, "age": 3, "reverb": 0, "decay": 5, "shimmer": 0,
+            "swell": 0, "trim": 0, "involts": 1.6}
+TORN = {"volume": 7, "treble": 5, "bass": 4, "body": 3, "cut": 4, "master": 9, "glass": 0, "sag": 4}
+EMBER = {"volume": 7, "treble": 5, "bass": 5, "body": 9, "cut": 4, "master": 10, "glass": 3}
+def preset(vo, tr, ba, bo, cu, ma, gl, cl, sa, dr, fz, lv, ch, ra, cf, ec, ti, re, ag, rv, de, sh, sw):   # Presets.h's order
+    return dict(volume=vo, treble=tr, bass=ba, body=bo, cut=cu, master=ma, glass=gl, clip=cl, sag=sa, drive=dr, fuzz=fz, level=lv,
+                chorus=ch, rate=ra, chfb=cf, echo=ec, time=ti, repeats=re, age=ag, reverb=rv, decay=de, shimmer=sh, swell=sw)
 HAND_SETTINGS = {
     "default": {},
-    "clean": {"gain": 2, "master": 4, "bright": 1},
-    "edge": {"gain": 3.5, "middle": 7, "presence": 6, "master": 4.5, "sag": 4, "feedback": 3},
-    "crunch": {"gain": 5, "master": 5},
-    "gain 10": {"gain": 10},
-    "clip 5": {"gain": 6, "clip": 5, "master": 4},
-    "clip 10": {"gain": 6, "clip": 10, "master": 4},
-    "master 10, sag 10": {"master": 10, "sag": 10},
-    "echo and reverb": {"gain": 5, "echo": 5, "time": 380, "reverb": 5},
-    "clip 10, gain 4": {"gain": 4, "clip": 10, "master": 4},
-    "clip 10, gain 10": {"gain": 10, "clip": 10, "master": 4},
-    "sag 5, master 8": {"gain": 6, "master": 8, "sag": 5, "feedback": 3},
-    "sag 10, master 8": {"gain": 6, "master": 8, "sag": 10, "feedback": 3},
-    # the presets (source/Presets.h, written by tools/sync_knobs.py)
-    "preset Hanwell": {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.6, "master": 4.3, "sag": 0.5, "feedback": 5.6, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Clean, blooming": {"gain": 1, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.6, "master": 3.9, "sag": 0.7, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
-    "preset Edge of breakup": {"gain": 3, "clip": 0, "bass": 7.7, "middle": 8.7, "treble": 7.5, "presence": 6, "master": 4.1, "sag": 0.9, "feedback": 3.4, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Crunch": {"gain": 5.5, "clip": 0, "bass": 7.5, "middle": 8.3, "treble": 8.1, "presence": 6, "master": 4.3, "sag": 0.7, "feedback": 5.6, "bright": 1, "echo": 0, "reverb": 1},
-    "preset Singing lead": {"gain": 7, "clip": 6, "bass": 7.7, "middle": 9.2, "treble": 7.5, "presence": 6, "master": 5.1, "sag": 0.7, "feedback": 5.6, "bright": 0, "echo": 3, "time": 380, "reverb": 3},
-    "preset Full gain": {"gain": 9.5, "clip": 0, "bass": 8.5, "middle": 6.8, "treble": 7.5, "presence": 6, "master": 4.3, "sag": 0.5, "feedback": 6.6, "bright": 0, "echo": 0, "reverb": 1},
+    "bare chime": {"volume": 2, "treble": 6, "bass": 4, "body": 2, "cut": 2, "glass": 0},
+    "torn chime": TORN,
+    "glass 9": {"volume": 4, "treble": 8, "bass": 3, "body": 7, "cut": 0, "master": 5, "glass": 9},
+    "ember pushed": EMBER,
+    "clip 5": {"volume": 4, "body": 5, "clip": 5},
+    "clip 7": {"volume": 4, "body": 5, "clip": 7},
+    "sag 5": dict(TORN, master=8, sag=5),
+    "sag 10": dict(EMBER, sag=10),
+    "all on 10": {k: 10 for k in ("volume", "treble", "bass", "body", "cut", "master", "glass", "clip", "sag")},
+    # the pedal in front (its tables and gate solves run inside the oversampled amp)
+    "drive 3": {"drive": 3}, "drive 6": {"drive": 6}, "drive 10": {"drive": 10},
+    "drive 6, fuzz 5": {"drive": 6, "fuzz": 5}, "drive 10, fuzz 10, level 10": {"drive": 10, "fuzz": 10, "level": 10},
+    # the effects, typical and at their maxima (their modulation starts at phase 0 in every render, so renders repeat exactly)
+    "chorus 3": {"chorus": 3, "rate": 3},
+    "chorus 10, rate 10, feedback 10": {"chorus": 10, "rate": 10, "chfb": 10},
+    "echo 3": {"echo": 3, "time": 380, "repeats": 4},
+    "echo 10, 1000 ms, repeats 10, digital": {"echo": 10, "time": 1000, "repeats": 10, "age": 0},
+    "echo 6, tape": {"echo": 6, "time": 300, "repeats": 6, "age": 10},
+    "reverb 4": {"reverb": 4, "decay": 5},
+    "reverb 10, decay 10, shimmer 10": {"reverb": 10, "decay": 10, "shimmer": 10},
+    "swell 3": {"swell": 3},
+    "swell 10": {"swell": 10},
+    "clip 6, volume 7 (Clip as character)": {"volume": 7, "clip": 6},
+    # the presets (source/Presets.h, 2.2's knob numbers; their Output trims are left out: a level only)
+    "preset Kintsugi Station": preset(3, 5, 2, 3, 2, 7, 2, 0, 0, 0, 0, 5, 3, 3, 0, 3, 380, 4, 3, 4, 5, 0, 0),
+    "preset Dimension Wash": preset(3, 5, 2, 3, 2, 7, 3, 0, 0, 0, 0, 5, 4, 2, 0, 2, 420, 3, 2, 6, 7, 0, 0),
+    "preset Underwater Glass": preset(3.7, 5, 2, 5.56, 1.1, 6, 7, 0, 0, 0, 0, 5, 8, 2.5, 6, 3, 300, 4, 4, 4, 6, 0, 0),
+    "preset Tape and Embers": preset(3.7, 3.6, 3.67, 6.57, 2.7, 8, 2, 0, 1.67, 1.93, 0, 5, 2, 2, 0, 4, 360, 5, 9, 3, 5, 0, 0),
+    "preset Honey and Fuzz": preset(3, 5, 2, 4.66, 2.7, 7, 2, 0, 0, 4.36, 1.5, 5, 3, 3, 0, 4, 480, 5, 6, 5, 6, 0, 0),
+    "preset Swell and Cathedral": preset(3.7, 3.6, 2, 5.56, 2, 6, 6, 3, 0, 0, 0, 5, 3, 2, 0, 5, 520, 6, 3, 8, 9, 4, 6),
 }
 # (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec
 # (every knob at both ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias
 # corners), on top of the hand-picked settings and presets above. Each is rendered on top of DEFAULTS, as these are.
-SPEC_PATH = os.path.join(ROOT, "tests", "sanity", "hanwell.json")
+SPEC_PATH = os.path.join(ROOT, "tests", "sanity", "rindu.json")
+SPEC = SPEC_PATH
 def _coverage():
     spec = json.load(open(SPEC_PATH)); amp = amp_sanity.Amp(spec)
     return {f"cover: {n}": dict(k) for n, k in amp_sanity.coverage_settings(amp) if n != "base"}
@@ -89,7 +108,7 @@ DIS = ["the-puzzle-remains-lead", "shape-of-the-almost-rhythm", "shape-of-the-al
 
 
 def plucks(seconds=2.0, peak=0.5):
-    """tests/hanwell_tests.cpp's plucks(): Karplus-Strong on E2 A3 E4 B4 E5, the same generator, sample for sample."""
+    """tests/rindu_tests.cpp's plucks(): Karplus-Strong on E2 A3 E4 B4 E5, the same generator, sample for sample."""
     n = int(seconds * SR); y = np.zeros(n); r = 12345
     for k, f in enumerate([82.41, 220.0, 329.63, 493.88, 659.26]):
         start, ln = int(k * 0.06 * SR), int(round(SR / f)); buf = np.empty(ln)
@@ -116,7 +135,7 @@ class Renderer:
         i = os.path.join(self.tmp, f"{self.n}_{np.random.randint(1 << 30)}"); sf.write(i + ".in.wav", x, SR, subtype="FLOAT")
         subprocess.run([self.cli, i + ".in.wav", i + ".out.wav"] + [f"{a}={b}" for a, b in k.items()], check=True, capture_output=True)
         y, _ = sf.read(i + ".out.wav"); os.remove(i + ".in.wav"); os.remove(i + ".out.wav")
-        return y   # stereo, the input plus the renderer's 4 s tail
+        return y   # stereo, the input plus the renderer's 6 s tail
 
 
 _KW = {}
@@ -166,7 +185,9 @@ def alias_exact(y, f):
 
 def alias_cases(spec):
     base = dict(spec["fixed"]); base.update(spec["base"])
-    return {n: dict(base, **k) for n, k in amp_sanity.hot_corners(amp_sanity.Amp(spec))}
+    c = {n: dict(base, **k) for n, k in amp_sanity.hot_corners(amp_sanity.Amp(spec))}
+    for n, k in (("pedal: drive 10", {"drive": 10}), ("pedal: drive 10, fuzz 10", {"drive": 10, "fuzz": 10})): c[n] = dict(base, **k)   # v2.2
+    return c
 
 
 def measure(render, pool, ref_render=None, shard=None):
