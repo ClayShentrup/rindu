@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i <= 100; ++i) {
             const double k = i * 0.1; Params q = p; q.clip = std::max(k, 0.05); q.cut = k; q.delayMix = k; q.feedback = k; q.hallMix = k; q.decay = k; q.rate = k;
             e.setParams(q);
-            dClip = std::max(dClip, std::abs(e.rClip - Pots::clipR(q.clip)) / e.rClip);
+            dClip = std::max(dClip, std::abs(e.rClip - (Pots::clipR(q.clip) + Engine::kStringRs)) / e.rClip);   // (the strings' bulk resistance joins the pot's)
             Biquad c; const double rc = Pots::cutR(k);
             c.firstOrder(1, rc / 2 * mg::v22::kCutC, 1, (rc / 2 + mg::v22::kCutRo) * mg::v22::kCutC, Biquad::prewarp(1000, e.FSL));
             dCut = std::max({dCut, std::abs(c.b0 - e.cutA.b0), std::abs(c.b1 - e.cutA.b1), std::abs(c.a1 - e.cutA.a1)});
@@ -103,7 +103,7 @@ int main(int argc, char** argv) {
             dT60 = std::max(dT60, std::abs(t60 - mg::v22::decayT60(k)) / t60);
             dRate = std::max(dRate, std::abs(e.chorus.rate - Pots::chorusRate(k)) / e.chorus.rate);
         }
-        check(dClip < 1e-12, "Clip: Pots::clipR is the engine's rClip", "%.2g relative (limit %.0g)", dClip, 1e-12);
+        check(dClip < 1e-12, "Clip: Pots::clipR (plus the strings' bulk resistance) is the engine's rClip", "%.2g relative (limit %.0g)", dClip, 1e-12);
         check(mg::v22::kGlPick == Engine::kGlR, "Glass: the pickoff is the engine's (kGlR)", "%.0f ohm%.0f", mg::v22::kGlPick, 0);
         check(dCut < 1e-12, "Cut: the shelf is the engine's (7.32k, 50.8n)", "%.2g (limit %.0g)", dCut, 1e-12);
         check(dEcho < 1e-12, "Echo: the mix law is the engine's", "%.2g (limit %.0g)", dEcho, 1e-12);

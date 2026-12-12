@@ -175,7 +175,6 @@ struct Pots {
     static double chorusRate(double k);  // the chorus LFO, Hz
     static double chorusFb(double k);    // the chorus loop gain
     static double chorusWet(double k);   // the chorus wet gang (its Feedback gang apart)
-    static double clipR(double k);       // Clip's pot: its resistance in series with the strings, ohms (as update() sets rClip)
     template <class F> static double knobFor(F f, double y) {   // the inverse of any of them: the knob (0..10) giving y
         double lo = 0, hi = 10; const double f0 = f(0.0), f1 = f(10.0); const bool up = f1 > f0;
         if (up ? y <= f0 : y >= f0) return 0;
@@ -1417,7 +1416,7 @@ struct Pedal {
 //   -> buffer -> 5.1k -> 5n -> Volume 47k log (1n across its top)                       [500p into 470k log, scaled]
 //   -> J201 Top Boost stage (82k / 3.3k || 10u) DC-coupled into a J201 follower (100k)  [gain triode + cathode follower]
 //   -> 100n into 3.947M -> TL072 buffer -> 1u -> 22k -> node X (1M to ground) -> buffer       [CLIP, 2.1.1's circuit: from X
-//      to ground the Clip pot (100k reverse-log) in series with a red LED + two 1N4007 one way, a red LED + one 1N4007 the other;
+//      to ground the Clip pot (1M specific taper) in series with a TLHR5400 + two 1N4007 one way, a TLHR5400 + one 1N4007 the other;
 //      the strings switched out at 0]
 //   -> treble/bass stack (Body = its mid resistor: 330R + 10k audio) -> Master 100k (custom law) -> 0.18 divider -> TL072
 //      (Glass's makeup gang B)
@@ -2561,6 +2560,5 @@ inline double Pots::levelA(double k) { return law11(Pedal::kLevelLaw, clampd(k /
 inline double Pots::chorusRate(double k) { return Chorus::rateLaw(k); }
 inline double Pots::chorusFb(double k) { return Chorus::fbLaw(k); }
 inline double Pots::chorusWet(double k) { return Chorus::wetLaw(k); }
-inline double Pots::clipR(double k) { return Engine::kClipPotEnd + Engine::kClipPot * Engine::clipTaper(1 - clampd(k / 10, 0, 1)); }
 
 } // namespace rnd
