@@ -1,0 +1,106 @@
+// state_tests — the plug-in's state hooks (PluginProcessor.cpp get/setStateInformation) on the processor itself:
+//   a 2.2 state saved and reloaded gives back exactly the same knobs (no second migration), and saves the same bytes;
+//   a 2.1 state (no potLaws attribute) is moved once to 2.2's numbers (RinduMigrate.h) and then carries the attribute;
+//   a knob a 2.1 state lacks reads as 2.1.1's default; the knobs new in 2.2 take their defaults;
+//   the editor's 0.1-step knobs don't round a migrated value when it opens.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <juce_gui_basics/juce_gui_basics.h>
+#include "../source/PluginProcessor.h"
+#include "../source/PluginEditor.h"
+#include "../source/dsp/RinduMigrate.h"
+
+static int failures = 0;
+static void check(bool ok, const char* name, const char* fmt, double value, double limit) {
+    std::printf("  %s  %-60s ", ok ? "pass" : "FAIL", name);
+    std::printf(fmt, value, limit); std::printf("\n");
+    if (!ok) ++failures;
+}
+static float get(RinduProcessor& p, const char* id) { return p.apvts.getRawParameterValue(id)->load(); }
+static void set(RinduProcessor& p, const char* id, float v) { auto* r = p.apvts.getParameter(id); r->setValueNotifyingHost(r->convertTo0to1(v)); }
+static juce::MemoryBlock save(RinduProcessor& p) { juce::MemoryBlock m; p.getStateInformation(m); return m; }
+static void load(RinduProcessor& p, const juce::MemoryBlock& m) { p.setStateInformation(m.getData(), (int)m.getSize()); }
+static std::map<juce::String, float> all(RinduProcessor& p) {
+    std::map<juce::String, float> m;
+    for (auto* q : p.getParameters()) if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(q)) m[r->getParameterID()] = get(p, r->getParameterID().toRawUTF8());
+    return m;
+}
+// a state as 2.1.1 saved it: <Rindu><PARAM id=".." value=".."/>...</Rindu>, no potLaws
+static juce::MemoryBlock legacy(const std::vector<std::pair<const char*, double>>& v) {
+    juce::XmlElement x("Rindu");
+    for (auto& [id, val] : v) { auto* c = x.createNewChildElement("PARAM"); c->setAttribute("id", id); c->setAttribute("value", val); }
+    juce::MemoryBlock m; juce::AudioProcessor::copyXmlToBinary(x, m); return m;
+}
+
+int main() {
+    juce::ScopedJuceInitialiser_GUI gui;
+    namespace mg = rnd::migrate;
+
+    {   // 2.2's own state: round trip
+        RinduProcessor a;
+        const std::pair<const char*, float> v[] = {{"volume", 4.637f}, {"bass", 2.37f}, {"body", 5.56f}, {"glass", 7.1234f}, {"clip", 3.3f}, {"sag", 2.2f},
+                                                   {"drive", 1.93f}, {"time", 412.f}, {"decay", 7.333f}, {"rate", 6.385f}, {"cabmode", 1.f}, {"output", -3.5f}};
+        for (auto& [id, val] : v) set(a, id, val);
+        const auto m1 = save(a);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(m1.getData(), (int)m1.getSize());
+        check(xml && xml->getStringAttribute("potLaws") == "2.2", "a 2.2 state is saved with potLaws=\"2.2\"", "%.0f%.0f", 0, 0);
+        // the same knob set: each parameter within a float's step of its normalised value (JUCE keeps a parameter as a float in
+        // 0..1, so a value set by number moves by an ulp on its way through; nothing moves more), and from then on bit-exact
+        RinduProcessor b; load(b, m1);
+        auto norm = [](RinduProcessor& p, const char* id) { return p.apvts.getParameter(id)->getValue(); };
+        double worst = 0;
+        for (auto& [id, val] : all(a)) worst = std::max(worst, (double)std::abs(norm(b, id.toRawUTF8()) - norm(a, id.toRawUTF8())));
+        check(worst <= 2.4e-7, "2.2 state reloaded: every parameter the same (normalised)", "%.2g apart at worst (limit %.1g, 4 float ulps at 1)", worst, 2.4e-7);
+        double kept = 0; for (auto& [id, val] : v) kept = std::max(kept, (double)std::abs(get(b, id) - val) / std::max(1.f, std::abs(val)));
+        check(kept < 1e-6, "2.2 state reloaded: the values set (off the 0.1 steps) kept", "%.2g relative (limit %.0g)", kept, 1e-6);
+        const auto m2 = save(b);
+        check(m1 == m2, "2.2 state reloaded and saved: the same bytes (no second migration)", "%.0f%.0f", 0, 0);
+        RinduProcessor c; load(c, m2); load(c, save(c)); int diff2 = 0;
+        for (auto& [id, val] : all(b)) if (get(c, id.toRawUTF8()) != val) { ++diff2; std::printf("        %s: %.9g then %.9g\n", id.toRawUTF8(), val, get(c, id.toRawUTF8())); }
+        check(diff2 == 0, "2.2 state reloaded twice more: bit-identical knobs", "%.0f differ%.0f", diff2, 0);
+    }
+
+    {   // a 2.1 state: migrated once, then carries the attribute
+        // 2.1.1's "Long Sustain, Wide Water" preset as a session would hold it, Sag set too
+        const std::vector<std::pair<const char*, double>> old = {{"volume", 4}, {"treble", 6}, {"bass", 4}, {"body", 5}, {"cut", 3}, {"master", 7},
+            {"glass", 2}, {"clip", 7}, {"chorus", 5}, {"rate", 2}, {"echo", 6}, {"time", 380}, {"repeats", 7}, {"hall", 7}, {"decay", 9},
+            {"swell", 0}, {"output", -2}, {"involts", 1.6}, {"sag", 3}};
+        rnd::Params p = mg::v211::pluginDefaults();
+        p.volume = 4; p.treble = 6; p.bass = 4; p.body = 5; p.cut = 3; p.master = 7; p.glass = 2; p.clip = 7; p.chorus = 5; p.rate = 2;
+        p.delayMix = 6; p.delayMs = 380; p.feedback = 7; p.hallMix = 7; p.decay = 9; p.swell = 0; p.sag = 3;
+        const rnd::Params p211 = p; mg::from211(p);
+        RinduProcessor a; load(a, legacy(old));
+        const std::pair<const char*, double> want[] = {{"volume", p.volume}, {"treble", p.treble}, {"bass", p.bass}, {"body", p.body}, {"cut", p.cut},
+            {"master", p.master}, {"glass", p.glass}, {"clip", p.clip}, {"chorus", p.chorus}, {"rate", p.rate}, {"echo", p.delayMix},
+            {"time", p.delayMs}, {"repeats", p.feedback}, {"hall", p.hallMix}, {"decay", p.decay}, {"swell", p.swell}, {"sag", p.sag},
+            {"output", -2}, {"involts", 1.6}};
+        double worst = 0; for (auto& [id, val] : want) worst = std::max(worst, std::abs(get(a, id) - val));
+        check(worst < 2e-6, "2.1 state: every knob at its 2.2 number (RinduMigrate.h)", "%.2g off at worst (float; limit %.0g)", worst, 2e-6);
+        // on the circuit: the parameters are floats, so the circuit lands within a float's precision of 2.1.1's
+        const double dv = std::abs(rnd::Pots::volumeA(get(a, "volume")) / mg::v211::volumeA(p211.volume) - 1);
+        const double dc = std::abs(rnd::Pots::clipR(get(a, "clip")) / mg::v211::clipR(p211.clip) - 1);
+        check(dv < 1e-5 && dc < 1e-5, "2.1 state: Volume's divide and Clip's r as 2.1.1's", "%.2g relative (limit %.0g)", std::max(dv, dc), 1e-5);
+        const std::pair<const char*, float> fresh[] = {{"drive", 0.f}, {"fuzz", 0.f}, {"level", 5.f}, {"chfb", 0.f}, {"age", 3.f}, {"shimmer", 0.f}, {"cabmode", 2.f}};
+        bool def = true; for (auto& [id, val] : fresh) def &= get(a, id) == val;
+        check(def, "2.1 state: the knobs new in 2.2 at their defaults (Drive 0)", "%.0f%.0f", 0, 0);
+        const auto m = save(a);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(m.getData(), (int)m.getSize());
+        check(xml && xml->getStringAttribute("potLaws") == "2.2", "2.1 state, saved again: carries potLaws=\"2.2\"", "%.0f%.0f", 0, 0);
+        RinduProcessor b; load(b, m); int diff = 0;
+        for (auto& [id, val] : all(a)) if (get(b, id.toRawUTF8()) != val) ++diff;
+        check(diff == 0, "2.1 state, saved and reopened: not migrated a second time", "%.0f differ%.0f", diff, 0);
+        // the editor opening on it doesn't round the knobs to its 0.1 steps
+        { std::unique_ptr<juce::AudioProcessorEditor> ed(a.createEditor()); }
+        int moved = 0; for (auto& [id, val] : want) if (std::abs(get(a, id) - val) > 2e-6) ++moved;
+        check(moved == 0, "2.1 state: opening the editor leaves the migrated knobs as they are", "%.0f moved%.0f", moved, 0);
+    }
+
+    {   // a 2.1 state missing knobs (Sag came in 2.1, Treble left out here): those read as 2.1.1's defaults, then migrate
+        RinduProcessor a; load(a, legacy({{"volume", 3}, {"bass", 4}, {"body", 3}}));
+        rnd::Params p = mg::v211::pluginDefaults(); mg::from211(p);
+        const double d = std::max({std::abs(get(a, "treble") - p.treble), std::abs(get(a, "sag") - p.sag), std::abs(get(a, "bass") - p.bass)});
+        check(d < 2e-6, "2.1 state missing knobs: 2.1.1's defaults, migrated", "%.2g off (limit %.0g)", d, 2e-6);
+    }
+
+    std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
+    return failures ? 1 : 0;
+}

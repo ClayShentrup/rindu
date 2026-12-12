@@ -103,6 +103,8 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         addAndMakeVisible(*k.s);
         k.a = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, d.id, *k.s);
         if (auto* prm = apvts.getParameter(d.id)) k.s->setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
+        // (2.2) the 0-10 knobs' parameters are continuous (a 2.1 session's settings land between the 0.1 steps); turning one steps 0.1
+        if (std::strcmp(d.id, "time") != 0 && std::strcmp(d.id, "output") != 0) k.s->setRange(0.0, 10.0, 0.1);
         knobs.push_back(std::move(k));
     }
     cab = std::make_unique<Selector>(juce::StringArray{"Line", "Cab", "Mic (classic)", "Mic (SM57)"});

@@ -73,3 +73,13 @@ add_test(NAME rindu_tests COMMAND rindu_tests)
 add_executable(rindu_tests_reference tests/rindu_tests.cpp)
 target_compile_definitions(rindu_tests_reference PRIVATE RND_REFERENCE=1)
 add_test(NAME rindu_tests_reference COMMAND rindu_tests_reference)
+# (2.2) opening a 2.1 session: the knob maps against 2.1.1's laws and the engine (tests/migrate_tests.cpp), and the plug-in's
+# state hooks, a 2.2 state's round trip and a 2.1 state's migration (tests/state_tests.cpp, the processor itself); the renders
+# against 2.1.1's own renderer are tools/migrate_check.py
+add_executable(rindu_migrate_tests tests/migrate_tests.cpp)
+add_test(NAME rindu_migrate_tests COMMAND rindu_migrate_tests)
+juce_add_console_app(rindu_state_tests PRODUCT_NAME "rindu_state_tests")
+target_sources(rindu_state_tests PRIVATE tests/state_tests.cpp source/PluginProcessor.cpp source/PluginEditor.cpp)
+target_compile_definitions(rindu_state_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 RINDU_NO_PLUGIN_ENTRY=1)
+target_link_libraries(rindu_state_tests PRIVATE juce::juce_audio_utils juce::juce_gui_basics RinduFonts PUBLIC juce::juce_recommended_config_flags)
+add_test(NAME rindu_state_tests COMMAND rindu_state_tests)
