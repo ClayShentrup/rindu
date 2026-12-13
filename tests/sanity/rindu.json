@@ -13,6 +13,7 @@
   "extern/rootstock/include/rootstock/**/*.h"
  ],
  "_engine_sources_note": "2026-12-02 (the stale-binary guard, approved early for Rindu): every CLI carries <cli>.stamp, the SHA-256 of these files (amp_sanity.py --stamp CLI ... --spec tests/sanity/rindu.json after each build, locally and in CI); a run whose CLI was built from other sources stops with a FAIL row 'binaries'; the verify scripts' engine binaries (hardware/verify/plugin_nodes, drive_nodes) are stamped the same way and checked by hardware/verify/fresh.py before every ac_check, verify_rindu, verify_drive, node_bands, drive_floor, dynamics_floor, fuzz_expansion and onset_spice run",
+ "_jubilee_stage_note": "2026-12-13, jubilee_ref.py stage (hooks/rindu_stage.py, like for like, 0.15 V sines at 110 Hz): the clip node inside the Jubilee's range at every matched setting (Gain up to 6.02); the output node above the Jubilee's maximum (pdl 12.01, at Gain 10) at Volume 10 with Clip 7.5 and 10, pdl 12.04 and 12.43 (0.03 and 0.42 dB over): within the accepted ballpark (Clay, 2026-12-11: up to about 1.5 dB over the Jubilee's maximum at the top settings)",
  "knob_snap": {
   "arg": {
    "smooth": 0

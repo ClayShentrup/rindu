@@ -16,7 +16,7 @@ VB4 b4 0 DC 4
 AIN %vd([in 0]) insrc
 .model insrc filesource (file="__PWL__" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)
 * input pad (0.168, Thevenin 82k) and V1 (22k / 100R || 470u)
-* (2.2.0) Glass's bias trim: a third digital pot of the controller's sets the pad's ground leg to Vb = kV1Trim x Rs1 (VB), so V1
+* (2.2.0) Glass's bias trim: a gang on Glass's shaft, off an LM4040-2.5, sets the pad's ground leg to Vb = kV1Trim x Rs1 (VB), so V1
 * keeps its Glass-0 current and its drain stays put as the gang moves (Rindu.h kV1Trim)
 VVB vbg 0 DC __VB__
 EPAD g1p vbg in 0 __KPAD__
@@ -32,7 +32,7 @@ RS1D s1 s1b __RS1__
 RS1 s1b 0 100
 CS1 s1b 0 470u
 * buffer (x kVolBuf, AC; x Glass's makeup gang A, its share of V1's lost
-* gain by Volume (Rindu.h kGlMkShare): KVOL carries both) -> 5.1k -> 5n -> Volume
+* gain (Rindu.h kGlShare, 6% here at every Volume): KVOL carries both) -> 5.1k -> 5n -> Volume
 * 47k log (1n across its top)
 CB1 d1 d1a 10u
 RB1 d1a 0 10Meg
@@ -176,7 +176,7 @@ CES spb 0 {5/(2*3.14159265358979*75*35.5556)}
 BX spx 0 V=V(spk)*__SPKN__
 Brailf railf 0 V=1/pow(1+pow(abs(V(spx))/__KRAIL__,8),0.125)
 BVS vs 0 V=V(spx)*V(railf)
-* Glass (2.2): speaker -> 1.47k + 100k (a digital pot on Rindu.h glassR's law) -> node gfb -> 100R || 470n
+* Glass (2.2): speaker -> 1.47k + 100k (a specific-taper pot on Rindu.h glassR's law) -> node gfb -> 100R || 470n
 RGL vs gfb __RGLASS__
 RFB gfb 0 100
 CFB gfb 0 470n

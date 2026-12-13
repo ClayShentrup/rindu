@@ -1,6 +1,6 @@
 * Rindu 2.2: the pedal in front (Drive, Fuzz, Level), as built: J201 (the smooth-cutoff Parker-Skellern card, j201_ps.lib's J201X: the vendor model's channel above threshold and its gate junctions), a 9 V rail (78L09 in hardware), every pot
 * 100k or less. The blend and level stages are ideal buffers (E sources), as the amp's netlist treats its op-amp buffers.
-* Settings substituted by verify_drive.py: RT, RB (the Drive pot's two halves: 100k, a digital pot on Rindu.h's divDb law, over 2k), BLEND (Fuzz pot
+* Settings substituted by verify_drive.py: RT, RB (the Drive pot's two halves: 100k, a specific-taper pot on Rindu.h's divDb law, over 2k), BLEND (Fuzz pot
 * fraction), LEVEL (Level pot's divide); the input is a file read by the XSPICE filesource (guitar volts).
 .include j201_ps.lib
 VDD vdd 0 DC 9
