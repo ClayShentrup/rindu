@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
             if (rel <= 1e-9) { worst = std::max(worst, rel); continue; }
             // past 2.2's travel: 2.1.1's value outside what 2.2 reaches between its floor (the switch, where there is one) and 10,
             // and the knob at the nearer end
-            const double kmin = (w == mg::Clip || w == mg::Sag) ? 0.05 : w == mg::Glass ? std::nextafter(0.1, 1.0) : 0;
+            const double kmin = (w == mg::Clip || w == mg::Sag) ? mg::kSwitchFloor : w == mg::Glass ? mg::kGlassFloor : 0;
             const double e0 = mg::now22(w, kmin), e1 = mg::now22(w, 10), lo = std::min(e0, e1), hi = std::max(e0, e1);
             const bool past = a < lo * (1 - 1e-9) || a > hi * (1 + 1e-9);
             const bool atEnd = std::abs(a - e0) < std::abs(a - e1) ? n == kmin || n == 0 : n == 10;
@@ -78,6 +78,17 @@ int main(int argc, char** argv) {
         bool ok = mg::from211(mg::Clip, 0) == 0 && mg::from211(mg::Clip, 0.1) >= 0.05 && mg::from211(mg::Sag, 0) == 0 && mg::from211(mg::Sag, 0.1) >= 0.05
                   && mg::from211(mg::Glass, 0) == 0 && mg::from211(mg::Glass, 0.2) > 0.1 && mg::from211(mg::Echo, 0) == 0 && mg::from211(mg::Reverb, 0) == 0;
         check(ok, "Clip, Sag, Glass, Echo, Reverb: off stays off, on stays on", "%.0f%.0f", 0, 0);
+        // and still on after the plug-in's float parameter (JUCE: a float in 0..1, linear over 0-10) gives the number back:
+        // every switched-in 2.1.1 value of Clip, Sag and Glass on a 0.01 grid
+        auto viaFloat = [](double n) { const float v = (float)n, q = (v - 0.f) / (10.f - 0.f); return (double)(0.f + (10.f - 0.f) * q); };
+        int offAfter = 0;
+        for (int i = 1; i <= 1000; ++i) {
+            const double k = i * 0.01;
+            if (k >= 0.05 && viaFloat(mg::from211(mg::Clip, k)) < 0.05) ++offAfter;
+            if (k >= 0.05 && viaFloat(mg::from211(mg::Sag, k)) < 0.05) ++offAfter;
+            if (mg::v211::glassOn(k) && !mg::v22::glassOn(viaFloat(mg::from211(mg::Glass, k)))) ++offAfter;
+        }
+        check(offAfter == 0, "switched in stays switched in through a float parameter (Sag 0.1 etc.)", "%.0f switched off%.0f", offAfter, 0);
     }
     {   // a 2.1.1 setting moved twice is not moved again by the second (the state carries potLaws; this is the map's own idempotence
         // where 2.1.1's and 2.2's laws agree: the mixes)

@@ -26,7 +26,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout
     AudioProcessorValueTreeState::ParameterLayout l;
     // (2.2) the knobs are continuous (a pot is), shown to 0.1, so a 2.1 session's settings land exactly where its circuit was
     // (RinduMigrate.h) and the presets' two-place values (Body 5.56) are kept as written; the editor's knobs still step 0.1 when
-    // turned. The normalised range is unchanged (0-10, linear), so automation reads as before
+    // turned. The 0-10 knobs' normalised range is unchanged (linear), so their automation reads as before; Echo time's range
+    // grew from 60-900 to 60-1000 ms, so its automation lanes read a little longer (a 2.1 lane at 250 ms plays about 273 ms)
     auto knob = [&](const char* id, const char* name, float def) {
         l.add(std::make_unique<AudioParameterFloat>(ParameterID{id, 1}, name, NormalisableRange<float>(0.f, 10.f), def,
             AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1); })));
@@ -120,10 +121,10 @@ void RinduProcessor::setCurrentProgram(int i) {
 
 juce::AudioProcessorEditor* RinduProcessor::createEditor() { return new RinduEditor(*this); }
 
-// (2.2) potLaws="2.2": the knobs are on 2.2's laws. A state without it was saved by 2.1 (or earlier): its knobs are moved once, on
-// loading, to the 2.2 numbers that put the circuit where 2.1.1 had it (RinduMigrate.h), and it is saved with the attribute from
-// then on. A knob the old state lacks reads as 2.1.1's default; the knobs new in 2.2 take their defaults. Automation envelopes
-// are not touched
+// (2.2) potLaws="2.2": the knobs are on 2.2's laws. A state without it, and without any knob new in 2.2, was saved by 2.1 (or
+// earlier): its knobs are moved once, on loading, to the 2.2 numbers that put the circuit where 2.1.1 had it (RinduMigrate.h),
+// and it is saved with the attribute from then on. A knob the old state lacks reads as 2.1.1's default; the knobs new in 2.2
+// take their defaults (setStateInformation). Automation envelopes are not touched
 static void migrateFrom211(juce::ValueTree& tree) {
     const std::pair<const char*, double rnd::Params::*> ids[] = {
         {"volume", &rnd::Params::volume}, {"treble", &rnd::Params::treble}, {"bass", &rnd::Params::bass}, {"body", &rnd::Params::body},
@@ -145,13 +146,32 @@ static void migrateFrom211(juce::ValueTree& tree) {
 void RinduProcessor::getStateInformation(juce::MemoryBlock& destData) {
     if (auto xml = apvts.copyState().createXml()) { xml->setAttribute("potLaws", "2.2"); copyXmlToBinary(*xml, destData); }
 }
+// the parameters 2.1 never had: a state holding any of them was saved by 2.2 (a development build from before the potLaws
+// attribute included), so it is on 2.2's laws already and is not migrated
+static bool has22Params(const juce::ValueTree& tree) {
+    for (const char* id : {"drive", "fuzz", "level", "chfb", "age", "shimmer", "cabmode"})
+        for (auto c : tree) if (c.getProperty("id").toString() == id) return true;
+    return false;
+}
 void RinduProcessor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
         if (xml->hasTagName(apvts.state.getType())) {
-            const bool legacy = !xml->hasAttribute("potLaws");
             auto tree = juce::ValueTree::fromXml(*xml);
+            const bool legacy = !xml->hasAttribute("potLaws") && !has22Params(tree);
             tree.removeProperty("potLaws", nullptr);
             if (legacy) migrateFrom211(tree);
+            // a parameter the state lacks takes its default: replaceState alone would leave it at whatever this instance
+            // had (an older state opened into a running instance would keep its Drive, Speaker out and so on)
+            for (auto* p : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*>(p)) {
+                    const auto id = rp->getParameterID();
+                    bool found = false;
+                    for (auto c : tree) if (c.getProperty("id").toString() == id && c.hasProperty("value")) { found = true; break; }
+                    if (!found) {
+                        auto c = juce::ValueTree("PARAM"); c.setProperty("id", id, nullptr);
+                        c.setProperty("value", rp->getNormalisableRange().snapToLegalValue(rp->convertFrom0to1(rp->getDefaultValue())), nullptr); tree.appendChild(c, nullptr);
+                    }
+                }
             apvts.replaceState(tree);
             // replaceState skips a parameter whose rounded value already matches (a switch left at 0.48 reads as "off"),
             // so write every stored value back explicitly

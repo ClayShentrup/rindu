@@ -11,6 +11,8 @@
 // same): the sanity suite's blocking check judges the amp's output against it.
 // smooth=0 bypasses every parameter smoother (knob glides and ramps, switch crossfades) and nothing else: the knob_lag gate's
 // references (the circuit's own memory, its capacitors and supply, stays).
+// clip_strings=0 takes Clip's LED strings out of the circuit and nothing else (Engine::setClipStrings): the sanity suite's
+// strings-idle gate compares Clip 10 with and without them.
 // --from211 (anywhere) reads the knobs as 2.1.1 numbers, as the plug-in loads a 2.1 session (source/dsp/RinduMigrate.h): the
 // knobs not given start at 2.1.1's renderer defaults (Treble 6, Bass 4, Cut 3, Rate 4, Decay 5, Time 250, the effects off), the
 // setting is moved to 2.2 (moves too), and the 2.2 knobs are printed on stderr; the knobs new in 2.2 keep their defaults.
@@ -123,7 +125,7 @@ int main(int argc, char** argv) {
     if (!readWav(argv[1], x, sr, interleaved)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
     // key@seconds=value: knob moves during the render, applied at 64-sample block boundaries as a host would (block=N: at
     // the first N-sample block starting at or after the move)
-    std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed; int block = 0; std::string tapPath; bool snapAll = false;
+    std::vector<std::pair<size_t, std::string>> moves; std::vector<char*> fixed; int block = 0; std::string tapPath; bool snapAll = false, strings = true;
     for (int i = 3; i < argc; ++i) {
         std::string a = argv[i]; const auto at = a.find('@'), eq = a.find('=');
         if (a.rfind("block=", 0) == 0) block = std::max(1, std::atoi(a.c_str() + 6));
@@ -131,13 +133,14 @@ int main(int argc, char** argv) {
             moves.push_back({(size_t)std::llround(std::atof(a.substr(at + 1, eq - at - 1).c_str()) * sr), a.substr(0, at) + a.substr(eq)});
         else if (a.rfind("pedal_tap=", 0) == 0) tapPath = a.substr(10);
         else if (a == "smooth=0" || a == "smooth=1") snapAll = a == "smooth=0";
+        else if (a == "clip_strings=0" || a == "clip_strings=1") strings = a == "clip_strings=1";
         else if (a != "stereo_in=1" && a != "stereo_in=0") fixed.push_back(argv[i]);
     }
     { rnd::Params chk; for (auto& m : moves) applyKnob(chk, m.second); }   // (2.2.0: an unknown name in a move exits before rendering)
     if (!block) for (auto& m : moves) m.first = m.first / 64 * 64;
     std::vector<char*> av = {argv[0], argv[1], argv[2]}; av.insert(av.end(), fixed.begin(), fixed.end());
     rnd::Params p = parse((int)av.size(), av.data(), 3);
-    rnd::Engine e; e.setPedalTap(!tapPath.empty()); e.setSnapSmoothing(snapAll); e.setParams(p); e.prepare(sr);
+    rnd::Engine e; e.setPedalTap(!tapPath.empty()); e.setSnapSmoothing(snapAll); e.setClipStrings(strings); e.setParams(p); e.prepare(sr);
     // the 6 s tail after the input (RINDU_CLI_TAIL=seconds sets it: a caller that keeps only the input's length, as the sanity
     // suite's renders and tools/clip_calibrate.py do, may set 0)
     const char* tenv = std::getenv("RINDU_CLI_TAIL"); const size_t tail = (size_t)(sr * (tenv ? std::max(0.0, std::atof(tenv)) : 6.0));

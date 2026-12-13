@@ -454,6 +454,15 @@ int main(int argc, char** argv) {
         Pedal q; q.prepare(384000); q.set(6, 0, 5); q.reset(); double ge = 0;
         for (CoupledGate* g : {&q.odB, &q.fzB}) for (double u = g->vopen; u < 15.9; u += 0.000377) ge = std::max(ge, std::abs(g->clampTable(u) - jk::gateClampFast(u, g->rth, 0, g->vopen)));
         check(ge < 1e-8, "pedal gate-conduction tables: within 10 nV of the exact clamp", "%.2g V (limit %.0g)", ge, 1e-8);
+        // and the table's origin through a glide: Drive 2 to 8 crosses the seventh module's end (x 0.58), where the gate goes
+        // from the exact solve to its table; every step on the table reads the opening voltage of its own (bare) stopper
+        {   Pedal g; g.prepare(384000); g.set(2, 0, 5); g.reset(); g.set(8, 0, 5); double off = 0; int onTable = 0;
+            for (int i = 0; i < 384000 / 2; ++i) {
+                g.tick(0.2 * std::sin(2 * kPi * 110 * i / 384000.0));
+                if (!g.odBX) { ++onTable; off = std::max(off, std::abs(g.odB.vopen - jk::J201::openBelow(g.odB.rth))); }
+            }
+            check(onTable > 0 && off == 0, "a Drive glide (2 to 8): the gate table's origin exact at every step", "%.2g V off (limit %.0f)", off, 0);
+        }
         // knob moves mid-note: no click
         for (int which = 0; which < 3; ++which) {
             Engine en; Params pp = P({{"drive", 5}, {"fuzz", 3}}); start(en, FS, pp); double prev = 0, normal = 0, atMove = 0;

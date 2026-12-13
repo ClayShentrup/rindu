@@ -101,6 +101,39 @@ int main() {
         check(d < 2e-6, "2.1 state missing knobs: 2.1.1's defaults, migrated", "%.2g off (limit %.0g)", d, 2e-6);
     }
 
+    {   // a 2.1 state with Sag 0.1 (past 2.2's travel, so it lands at the switch): still switched in after JUCE's float round
+        // trip, and after a save and reload
+        RinduProcessor a; load(a, legacy({{"volume", 3}, {"sag", 0.1}, {"clip", 0.1}}));
+        RinduProcessor b; load(b, save(a));
+        const float s = std::min(get(a, "sag"), get(b, "sag")), c = std::min(get(a, "clip"), get(b, "clip"));
+        check(s >= 0.05f && c >= 0.05f, "2.1 state, Sag and Clip 0.1: still switched in (>= 0.05)", "%.9g (limit %.2f)", std::min(s, c), 0.05);
+        check(rnd::Pots::sagG((double)get(a, "sag")) > 0, "2.1 state, Sag 0.1: the engine's Sag law on (sagG > 0)", "%.9g (limit > %.0f)", rnd::Pots::sagG((double)get(a, "sag")), 0);
+    }
+
+    {   // a 2.1 state opened into an instance already running with the 2.2-only knobs moved (and Output, which the state
+        // leaves out here): every knob the state lacks back at its default, not this instance's
+        RinduProcessor a;
+        const std::pair<const char*, float> moved[] = {{"drive", 6.f}, {"fuzz", 4.f}, {"level", 8.f}, {"chfb", 5.f}, {"age", 9.f}, {"shimmer", 7.f},
+                                                       {"cabmode", 0.f}, {"output", -6.f}, {"involts", 2.5f}};
+        for (auto& [id, val] : moved) set(a, id, val);
+        load(a, legacy({{"volume", 4}, {"bass", 4}, {"body", 3}, {"sag", 3}}));
+        const std::pair<const char*, float> fresh[] = {{"drive", 0.f}, {"fuzz", 0.f}, {"level", 5.f}, {"chfb", 0.f}, {"age", 3.f}, {"shimmer", 0.f},
+                                                       {"cabmode", 2.f}, {"output", 0.f}, {"involts", 1.6f}};
+        int kept = 0; for (auto& [id, val] : fresh) if (std::abs(get(a, id) - val) > 1e-5f) { ++kept; std::printf("        %s: %.9g (default %.9g)\n", id, get(a, id), val); }
+        check(kept == 0, "2.1 state into a running instance: missing knobs at their defaults", "%.0f kept%.0f", kept, 0);
+    }
+
+    {   // a state saved by a 2.2 build from before the potLaws attribute (it holds 2.2-only knobs): not migrated
+        juce::XmlElement x("Rindu");
+        const std::pair<const char*, double> v[] = {{"volume", 4.5}, {"bass", 2.37}, {"body", 5.56}, {"clip", 3.3}, {"sag", 2.2}, {"glass", 4},
+                                                    {"drive", 1.5}, {"cabmode", 1}};
+        for (auto& [id, val] : v) { auto* c = x.createNewChildElement("PARAM"); c->setAttribute("id", id); c->setAttribute("value", val); }
+        juce::MemoryBlock m; juce::AudioProcessor::copyXmlToBinary(x, m);
+        RinduProcessor a; load(a, m);
+        double worst = 0; for (auto& [id, val] : v) worst = std::max(worst, std::abs((double)get(a, id) - val));
+        check(worst < 2e-6, "2.2 state without potLaws (holds Drive etc.): not migrated", "%.2g off at worst (limit %.0g)", worst, 2e-6);
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

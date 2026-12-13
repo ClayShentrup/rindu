@@ -134,9 +134,9 @@ inline constexpr double kSagKnob[11] = {0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.69, 0.
 inline double knobMap(const double (&t)[11], double v) { return 10 * law11(t, clampd(v / 10, 0, 1)); }
 inline double taperA(double x) { static const rsd::AudioTaper t(0.5, 0.1); return t(x); }   // a smooth audio law: 0.1 at half way
 // Volume: the exponential law (31^x - 1) / 30 from 3 up (0.06 at 3, the default, as before), and below 3 (2.2, second
-// pass) the same law's slope at 3 carried on, an even 4.64 dB per number, so it no longer turns straight near 0: there its
-// bottom two numbers moved the level 5-6 dB a number and the spectrum's lowest band 15 dB in half a number. Volume 0 is
-// 0.012 (38 dB under Volume 10), not silent; Master fades to off. A specific-taper 47k pot.
+// pass) the same law's slope at 3 carried on (easing off toward 0 since the third pass, below), so it no longer turns straight
+// near 0: there its bottom two numbers moved the level 5-6 dB a number and the spectrum's lowest band 15 dB in half a number.
+// Volume 0 is 0.0137 (37.3 dB under Volume 10), not silent; Master fades to off. A specific-taper 47k pot.
 constexpr double kVolDbPerUnit = 4.9629;   // (2.2 voicing) the slope at 3 of the law above it, read through kVolMap (4.6392 x 1.0698, its slope there), so the join is C1   // d/dx of 20 log10((31.049^x - 1) / 30.049) at x = 0.3, per tenth
 // (2.2, third pass) below 3 the slope eases off toward 0, smoothly: 20 log of the law is 4.96 u + 0.227 u^2 dB (u = 10 x - 3, so
 // u from -3 to 0), its slope 4.96 dB per number at 3 (the mapped law's own, so the join has no kink) and 3.6 at 0. With
@@ -966,7 +966,7 @@ struct Adaa {
 // opening voltage moves 1.2 mV per 5%: below it the gate's current is under 1e-9 V across the resistance, either way)
 struct OpenCache {
     double r = -1, v = 0;
-    double get(double rth, bool exact) { if (exact || r <= 0 || std::abs(rth / r - 1) > 0.05) { r = rth; v = jk::J201::openBelow(rth); } return v; }
+    double get(double rth, bool exact) { if ((exact && rth != r) || r <= 0 || std::abs(rth / r - 1) > 0.05) { r = rth; v = jk::J201::openBelow(rth); } return v; }   // (exact at the resistance it holds: kept, the same value)
 };
 
 // a gate fed through a coupling capacitor from a low-impedance source (an op-amp output through Rs), leaked by Rg to a bias
@@ -1301,7 +1301,10 @@ struct Pedal {
         gA.Rs = (kDrivePot + kDriveLeg) * a * (1 - a) + 10e3; gA.constants(exact);   // the stopper and the wiper's source resistance
         gF.Rs = 10e3 + 82e3 * fzDiv; gF.constants(exact);                            // the stopper and the fuzz divider's (82k || its bottom)
         odLP.lp(1 / (2 * kPi * odR(xd) * 4.7e-9), fs);                         // the overdrive's treble roll-off, on Drive's second gang
-        odB.Rs = kOdBStop + stopB(xd); odBX = odB.Rs > kOdBRs0; odB.constants(exact);   // the second gate's stopper and the seventh module
+        // the second gate's stopper and the seventh module. Out of circuit (odBX false) the gate runs on its table, whose index
+        // origin is the opening voltage at the bare stopper: that one exactly, even mid-glide (a cached one from up to 5% away
+        // put the origin 0.18 mV off for a glide's 150 ms, then stepped back; review 2026-12-13)
+        odB.Rs = kOdBStop + stopB(xd); odBX = odB.Rs > kOdBRs0; odB.constants(exact || !odBX);
     }
     // a path switched in starts from rest: its coupling capacitor charged, its filters at their resting voltages
     void restOd() { double vs; aOd2.reset(); aOo.reset(); odB.reset(); dLeg.reset(); odB.vc = od().rest; od2()(0, vs); sB = vs; odLP.x1 = odLP.y1 = od2().rest; odDC.x1 = outO()(od2().rest, vs); odDC.y1 = 0; }
@@ -1553,7 +1556,7 @@ public:
         // reference engines, run the pedal in their one core)
         if (!sub && kFixedOS == 0 && 2 * OS <= kMaxOS) {
             if (!pc) pc.p = std::make_unique<Engine>();
-            pc->tgt = tgt; pc->tapOn = tapOn; pc->prepareAt(fs, 2 * OS, true);
+            pc->tgt = tgt; pc->tapOn = tapOn; pc->snapSmoothing = snapSmoothing; pc->clipStrings = clipStrings; pc->prepareAt(fs, 2 * OS, true);   // (the test switches too: set before prepare, when there is no core yet)
         } else pc.p.reset();
         if (sub) { update(p, true); resetInner(); return; }
         reset(); update(p, true); if (pc) { pc->probe = probe; xw = hiRate() ? 1 : 0; } settle();
@@ -1749,6 +1752,12 @@ public:
     // measurement only, never in the plug-in
     void setSnapSmoothing(bool on) { snapSmoothing = on; if (pc) pc->setSnapSmoothing(on); }
     bool snapSmoothing = false;
+    // (2.2, for the sanity suite's strings-idle gate; rindu_cli clip_strings=0) Clip's two LED strings taken out of the circuit:
+    // node X sees the coupling, the 22k and the 1M as before, the pot then carries no current. Everything else (the switch, the
+    // rates, the crossfades) as with them, so Clip 10 with and without differs only by what the strings conduct. Set before
+    // prepare(); measurement only, never in the plug-in
+    void setClipStrings(bool on) { clipStrings = on; if (pc) pc->clipStrings = on; }
+    bool clipStrings = true;
     // (2.2) THE PEDAL TAP, for the tools (rindu_cli pedal_tap=): the signal the amp's input sees, after the pedal (or the dry
     // guitar while it is out, and through its relay crossfade), brought back down to the base rate through a second set of
     // the inner rate's converters and expressed in the input's full scale, so it compares with the guitar directly. The
@@ -2334,10 +2343,10 @@ private:
         const double vcs = clipVc + clipHc * clipIc, vth = (fi - vcs) * clipKth;
         double i = 0, xm = vth;
 #if RND_REFERENCE
-        if (clipOn) i = jk::diodeString(vth, clipRth + rClip, ledIsU, ledNvtU, ledIsD, ledNvtD);
+        if (clipOn && clipStrings) i = jk::diodeString(vth, clipRth + rClip, ledIsU, ledNvtU, ledIsD, ledNvtD);
 #else
         xm = 0.5 * (vth + clipVp);
-        if (clipOn) {
+        if (clipOn && clipStrings) {
             if (std::abs(vth) < kClipLim && std::abs(clipVp) < kClipLim) { double ya, yb; adLed.two(tLed[clipJ].cy, tLed[clipJ + 1].cy, vth, ya, yb); i = ya + clipW * (yb - ya); }
             else { adLed.reset(); i = clipLeds(vth); xm = vth; }
         }
@@ -2380,15 +2389,15 @@ private:
     void update(const Params& np, bool force) {
         const bool tone = force || np.treble != p.treble || np.bass != p.bass || np.body != p.body || np.volume != p.volume || np.cut != p.cut
                        || np.master != p.master || np.glass != p.glass || np.clip != p.clip;
-        // (2.2, review) what each knob rebuilds (a glide steps every 62.5 us): Volume its network, Clip's controller and Glass's
-        // makeup share; the stack's three knobs the stack; Cut its shelves; Master its pot and Clip's controller; Glass its
-        // networks and makeups; Clip its controller. The LM3886's filters, the speaker and the cab are fixed (at prepare)
+        // (2.2, review) what each knob rebuilds (a glide steps every 62.5 us): Volume its network; the stack's three knobs the
+        // stack; Cut its shelves; Master its pot; Glass its networks and makeups; Clip its pot (the strings' tables' cell). The
+        // LM3886's filters, the speaker and the cab are fixed (at prepare)
         const bool kVn = force || np.volume != p.volume, kSn = force || np.treble != p.treble || np.bass != p.bass || np.body != p.body,
                    kCn = force || np.cut != p.cut, kMn = force || np.master != p.master, kGn = force || np.glass != p.glass,
                    kKn = force || np.clip != p.clip;
         p = np;
         // the knobs as their 2.2 laws' positions (the knob maps, above)
-        const double kvVol = knobMap(kVolKnob, p.volume), kvDrive = knobMap(kDriveKnob, p.drive);   // (Clip's tables and the pedal's gangs are read on these)
+        const double kvDrive = knobMap(kDriveKnob, p.drive);   // (the pedal's gangs are read on it)
         if (tone) {
           if (kVn) {
             // buffer -> 5.1k (the valve stage's own output resistance, scaled) -> 5n -> Volume 47k log, 1n across its top

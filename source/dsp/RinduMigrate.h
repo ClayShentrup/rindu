@@ -153,6 +153,9 @@ inline double now22(int w, double k) {
     return 0;
 }
 // the 2.2 knob number for a 2.1.1 knob number (one knob; Bass and Body below)
+// the lowest knob numbers a migrated, switched-in Clip / Sag and Glass may land on (past the switch at 0.05 and Glass's
+// "on" above 0.1, with a margin the plug-in's float parameters keep; see below)
+inline constexpr double kSwitchFloor = 0.0501, kGlassFloor = 0.1001;
 inline double from211(int w, double k) {
     k = clampd(k, 0, 10);
     if (w == Glass && !v211::glassOn(k)) return k;          // off in both
@@ -161,9 +164,12 @@ inline double from211(int w, double k) {
     if ((w == Echo || w == Reverb) && k < 0.05) return 0;   // (2.2 switches the mix out under 0.05)
     const double y = old211(w, k);
     double n = Pots::knobFor([w](double x) { return now22(w, x); }, y);
-    // a setting that was switched in stays switched in (a 2.2 law whose start lies above 2.1.1's value lands at the switch)
-    if (w == Glass) n = std::max(n, std::nextafter(0.1, 1.0));
-    if (w == Clip || w == Sag) n = std::max(n, 0.05);
+    // a setting that was switched in stays switched in (a 2.2 law whose start lies above 2.1.1's value lands just past the
+    // switch). The plug-in keeps a knob as a float in 0..1, and 0.05 comes back from that round trip as 0.0499999970 (under
+    // the switch), so the floor sits a ten-thousandth past it: a float-safe margin, no audible change (Clip's pot is flat at
+    // 1M there, Sag's gain moves by 1e-5)
+    if (w == Glass) n = std::max(n, kGlassFloor);
+    if (w == Clip || w == Sag) n = std::max(n, kSwitchFloor);
     return n;
 }
 // Bass and Body: the stack's sum solved (the larger of the two errors, least: a scan over log R, then a golden section in the
