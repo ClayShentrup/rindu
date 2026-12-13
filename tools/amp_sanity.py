@@ -857,6 +857,53 @@ def halves_guard_cfg(spec):
     if E: return None, E
     return {"knob": knob, "limit": float(L), "worst": float(W), "date": g["date"], "ruling": g["ruling"], "law": g.get("law", "")}, []
 
+# (2026-12-12, the coordinator's approval) spec "halves_watch" {knob: {"recorded": fraction, "date": "YYYY-MM-DD", "_note"}}: a knob the
+# half rule judges (in quarter_knobs, class gain, tone or sag; not under quarter_half_max or a Clip halves guard) has its measured worst
+# half share (the largest over the gated contexts, unrounded: the value its PASS / FAIL rows round) held near the recorded one: more than
+# HW_TOL over it FAILs (drift towards the limit shows before the limit fails), more than HW_TOL under it WARNs (the record is stale:
+# re-record it). The half rule itself stays the gate. Every halves-judged knob gets the measured-worst row (data only) either way.
+HW_TOL = 0.005
+HW_FIELDS = ("recorded", "date")
+
+def halves_watch_cfg(spec):
+    """({knob: {recorded, date}}, errors); ({}, []) without the key"""
+    import re
+    w = spec.get("halves_watch")
+    if w is None: return {}, []
+    if not isinstance(w, dict) or not w: return {}, ["halves_watch must be a non-empty {knob: {recorded, date}} object"]
+    E = []; out = {}; ks = spec.get("quarter_knobs") or spec.get("knobs", []); kc = spec.get("knob_class") or {}
+    hg = halves_guard_cfg(spec)[0]; qhm = spec.get("quarter_half_max") or {}
+    for k, v in w.items():
+        if k.startswith("_"): continue
+        if not isinstance(v, dict): E.append(f"halves_watch.{k} must be an object {{recorded, date}}"); continue
+        xf = sorted(f for f in v if f not in HW_FIELDS and not f.startswith("_") and not f.endswith("_note"))
+        if xf: E.append(f"halves_watch.{k} has fields the suite doesn't read: {xf}")
+        r_ = v.get("recorded")
+        if not (isinstance(r_, (int, float)) and not isinstance(r_, bool) and np.isfinite(r_) and 0.5 <= r_ <= 1.0): E.append(f"halves_watch.{k}.recorded must be a half share in [0.5, 1]")
+        if not (isinstance(v.get("date"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v["date"])): E.append(f"halves_watch.{k}.date (YYYY-MM-DD) is required")
+        if k not in ks: E.append(f"halves_watch: {k!r} is not a quarters knob: nothing measures its halves")
+        elif kc.get(k) not in ("gain", "tone", "sag"): E.append(f"halves_watch: {k!r} is class {kc.get(k)!r}: the half rule judges only gain, tone and sag knobs")
+        if k in qhm: E.append(f"halves_watch: {k!r} has a quarter_half_max override: its limit is reference-derived, watch one or the other")
+        if hg and k == hg["knob"]: E.append(f"halves_watch: {k!r} is the Clip under halves_guard, which already holds its worst (the measured-worst row there)")
+        out[k] = v
+    return ({} if E else out), E
+
+def halves_watch_rows(R, HW, seen, judged):
+    """the measured-worst row (data) for every halves-judged knob, and the watch verdict for the watched ones"""
+    for k in sorted(judged | set(HW)):
+        sk = seen.get(k, [])
+        if not sk:
+            R.check("quarters", f"{k} halves: measured worst", True, "[data] no context moves its measure past the gate (quarter_half_min_db): no half share measured")
+            if k in HW: R.check("quarters", f"{k} halves watch", False, f"[not covered] recorded {HW[k]['recorded']:.4f} ({HW[k]['date']}) but no context passes the gate here: the watch judged nothing", warn_only=not STRICT["on"])
+            continue
+        cn, h1, h2 = max(sk, key=lambda t_: max(t_[1], t_[2])); w = max(h1, h2)
+        R.check("quarters", f"{k} halves: measured worst", True, f"[data] measured worst {w:.4f} ({cn}, 0-5 {h1:.1%} / 5-10 {h2:.1%}) over {len(sk)} gated contexts"); R.rows[-1]["data"] = {"worst": w, "context": cn, "h1": h1, "h2": h2}
+        if k in HW:
+            r_ = float(HW[k]["recorded"]); d = w - r_
+            if d > HW_TOL + 1e-12: R.check("quarters", f"{k} halves watch", False, f"measured worst {w:.4f} ({cn}) is {d:+.4f} over the recorded {r_:.4f} ({HW[k]['date']}; tolerance {HW_TOL:g}): drifting towards the half limit")
+            elif d < -HW_TOL - 1e-12: R.check("quarters", f"{k} halves watch", False, f"measured worst {w:.4f} ({cn}) is {d:+.4f} under the recorded {r_:.4f} ({HW[k]['date']}): the record is stale, re-record it", warn_only=True)
+            else: R.check("quarters", f"{k} halves watch", True, f"measured worst {w:.4f} ({cn}) within {HW_TOL:g} of the recorded {r_:.4f} ({HW[k]['date']}; {d:+.4f})")
+
 def halves_guard_worst_row(R, HG, seen):
     """(2026-12-11, the coordinator) the guard's measured worst (the largest half share over the gated contexts, to 4 places: the
     number to declare as minimax_worst) against the declared one: a WARN when they differ by more than half a point (a stale guard,
@@ -866,6 +913,28 @@ def halves_guard_worst_row(R, HG, seen):
     cn, h1, h2 = max(seen, key=lambda t_: max(t_[1], t_[2])); w = max(h1, h2); d = w - HG["worst"]
     R.check("quarters", "Clip halves guard: measured worst", abs(d) <= 0.005, f"measured worst {w:.4f} at {cn} (0-5 {h1:.1%} / 5-10 {h2:.1%}) over {len(seen)} gated contexts; declared minimax_worst "
             f"{HG['worst']:.4f} ({d:+.4f}){': they differ by more than half a point: re-declare from this measure (minimax_worst = the suite measured worst)' if abs(d) > 0.005 else ''}", warn_only=True)
+
+# (2026-12-12, the coordinator's ruling) per-half audibility on an envelope amp: clip_character's halves and clip_wide's kind change are
+# judged at the shipped cap against the standard threshold (1 - w (1 - audible_r)); the clip_ceiling comparison ("audible at margin x
+# hold-legal ceiling") is not made there, the envelope being the ceiling; a context on audibility.inaudible_allowed (its name, or the
+# same knobs laid over fixed and base, the Clip knob aside) is exempt and says so; every other inaudible half FAILs
+def envelope_aud_exempt(spec, name, knobs):
+    """the inaudible_allowed entry this context is (its name, else the same knobs over fixed and base, the Clip knob aside), or None"""
+    cfg = envelope_cfg(spec)[0]
+    if cfg is None: return None
+    if name in cfg["allowed"]: return name
+    kb = (spec.get("clip_character") or {}).get("knob", "clip")
+    norm = lambda kn: {k_: float(v_) for k_, v_ in {**spec.get("fixed", {}), **spec.get("base", {}), **kn}.items() if k_ != kb and isinstance(v_, (int, float))}
+    me = norm(knobs)
+    return next((n for n in cfg["allowed"] if norm(cfg["contexts"].get(n, {})) == me), None)
+
+def envelope_aud_rows(spec, name, knobs, msgs):
+    """(failures, information) for the per-half audibility messages msgs (the halves not audible at the shipped cap) on an envelope amp"""
+    if not msgs: return [], []
+    ex = envelope_aud_exempt(spec, name, knobs)
+    if ex is not None:
+        return [], [f"[accepted_envelope inaudible_allowed: {ex}] per-half audibility exempt here (reported): " + "; ".join(msgs)]
+    return [m_ + " (accepted_envelope: judged at the shipped cap; the envelope is the ceiling, and this context is not on its inaudible_allowed)" for m_ in msgs], []
 
 # (2026-12-11, the lead) the clip_character keys the suite reads; any other key (not a "_" note, not "..._note") is refused
 CC_KEYS = frozenset("accepted_envelope halves_guard audibility_steps audible_r clean_hd_full_db clean_hd_full_db_ci clean_hd_max_db clean_hd_max_db_ci clean_thd_max clip_calib "
@@ -3340,7 +3409,7 @@ def quarters_strict_selftest(verbose=True):
                              ("volume", dict(one, quarter_knobs=["gain"], knob_class={"gain": "volume", "bass": "tone"}), "noreason")):
         Rp = Report()
         with contextlib.redirect_stdout(io.StringIO()): t_quarters(_QMock(kind, extra), Rp, Pool(), True, guitar_di(seed=2))
-        out[key] = Rp.rows
+        out[key] = [r for r in Rp.rows if not r["case"].endswith("halves: measured worst")]   # (2026-12-13: the halves watch's data rows are judged by halves_watch_selftest)
     ev = [r for r in out["even"] if r["case"] not in ("contexts (roles)", "knob classes")]
     bu = [r for r in out["bunched"] if r["case"] not in ("contexts (roles)", "knob classes")]
     chk("even knobs: every quarter and half PASS", ev and all(r["status"] == "PASS" for r in ev), " | ".join(f"{r['case']} {r['status']}: " + r["detail"][r["detail"].find("by quarter"):][:230] for r in ev))
@@ -3402,7 +3471,7 @@ def quarter_half_override_selftest(verbose=True, old_suite=None):
     def run(extra, fn=None):
         Rp = Report()
         with contextlib.redirect_stdout(io.StringIO()): (fn or t_quarters)(_QMock("bunched", dict(one, **extra)), Rp, Pool(), True, guitar_di(seed=2))
-        return {r["case"]: r for r in Rp.rows}
+        return {r["case"]: r for r in Rp.rows if not r["case"].endswith("halves: measured worst")}   # (2026-12-13: the data rows aside)
     base = run({})
     op = old_suite or os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "suite_versions", "amp_sanity_39e9725c.py")
     if os.path.exists(op):
@@ -3465,7 +3534,7 @@ def mono_netlist_selftest(verbose=True, old_suite=None):
     def run(kind, decl=None, base=one, fn=None, mk=None):
         Rp = (mk or Report)(); Rp.quarter_plain = {}
         with contextlib.redirect_stdout(io.StringIO()): (fn or t_quarters)(_QMock(kind, dict(base, **({"quarter_monotone_netlist": decl} if decl is not None else {}))), Rp, Pool(), True, guitar_di(seed=2))
-        return {r["case"]: r for r in Rp.rows}, Rp.quarter_plain
+        return {r["case"]: r for r in Rp.rows if not r["case"].endswith("halves: measured worst")}, Rp.quarter_plain   # (2026-12-13: the data rows aside)
     def D(sh, ctx="clean", knob="bass", tol=0.25, direction=None, bump=()):   # sh: the 5 plain shapes; bump: [(band Hz, value index, dB)]
         arr = [list(map(float, x)) for x in sh]
         for fc, vi, dd in bump: arr[vi][int(np.argmin(np.abs(cs - fc)))] += dd
@@ -4978,6 +5047,102 @@ def halves_guard_selftest(verbose=True):
     if verbose: print(f"halves guard self-test: {7 - fails} of 7 pass")
     return fails
 
+def halves_watch_selftest(verbose=True, old_suite=None):
+    """(2026-12-12) the halves measured-worst rows and halves_watch, on _QMock "bunched" (gain and bass both judged, bunched): (a) a
+    measured-worst row (data) for each halves-judged knob, its value the unrounded max share its PASS / FAIL rows round; (b) the verdict
+    rows are bit-identical to ad923ae6's t_quarters on the same mock (only the data rows are new: the 60 % rule stays the gate); (c) a
+    recorded value 0.006 under the measured worst FAILs, 0.004 under PASSes, 0.006 over WARNs (stale); (d) refused, each with a FAIL
+    declaration row and no watch: an unknown field, no date, recorded out of range, a knob not in quarter_knobs, a level knob, a
+    quarter_half_max knob, the Clip under halves_guard, not an object. Returns the failures."""
+    import io, contextlib, re, importlib.util
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    one = {"contexts": [{"name": "clean", "role": "clean", "knobs": {"gain": 0}}, {"name": "crunch", "role": "crunch", "knobs": {"bass": 3}}]}
+    def run(extra, mod=None):
+        m_ = mod or sys.modules[__name__]; Rp = m_.Report()
+        with contextlib.redirect_stdout(io.StringIO()): m_.t_quarters(m_._QMock("bunched", dict(one, **extra)), Rp, Pool(), True, m_.guitar_di(seed=2))
+        return Rp.rows
+    base = run({}); wr = {r["case"]: r for r in base if r["case"].endswith("halves: measured worst")}
+    sh = {k: max(max(int(a), int(b)) for r in base if r["case"].startswith(k + " (") for a, b in re.findall(r"by half (\d+)%/(\d+)%", r["detail"])) for k in ("gain", "bass")}
+    okA = set(wr) == {"gain halves: measured worst", "bass halves: measured worst"} and all(r["status"] == "PASS" and "[data]" in r["detail"] for r in wr.values()) and \
+          all(abs(wr[f"{k} halves: measured worst"]["data"]["worst"] * 100 - sh[k]) <= 0.5 + 1e-9 for k in sh)
+    chk("(a) a measured-worst row (data) per halves-judged knob, the unrounded value its rows round", okA, "; ".join(f"{c_}: {r['detail'][7:60]}" for c_, r in wr.items()) + f" | rounded in the rows {sh}")
+    op = old_suite or os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "suite_versions", "amp_sanity_ad923ae6.py")
+    try:
+        sp_ = importlib.util.spec_from_file_location("_hw_old", op); om = importlib.util.module_from_spec(sp_); sys.modules["_hw_old"] = om; sp_.loader.exec_module(om)
+        ro = [(r["case"], r["status"], r["detail"]) for r in run({}, om)]; rn = [(r["case"], r["status"], r["detail"]) for r in base if not r["case"].endswith("halves: measured worst")]
+        chk("(b) the verdict rows are bit-identical to ad923ae6's (only the data rows are new)", ro == rn, f"{len(ro)} rows old, {len(rn)} new without the data rows")
+    except Exception as e_: chk("(b) against ad923ae6", False, f"{type(e_).__name__}: {e_}")
+    finally: sys.modules.pop("_hw_old", None)
+    wg = wr["gain halves: measured worst"]["data"]["worst"] if "gain halves: measured worst" in wr else 0.9
+    W_ = lambda r_: {"halves_watch": {"gain": {"recorded": round(r_, 6), "date": "2026-12-12", "_note": "selftest"}}}
+    st_ = {}
+    for nm_, r_ in (("rise 0.006", wg - 0.006), ("rise 0.004", wg - 0.004), ("fall 0.006", wg + 0.006)):
+        rw = [r for r in run(W_(r_)) if r["case"] == "gain halves watch"]; st_[nm_] = rw[0]["status"] if rw else "none"
+    chk("(c) the watch: a rise of 0.006 FAILs, 0.004 PASSes, a fall of 0.006 WARNs (stale)", st_ == {"rise 0.006": "FAIL", "rise 0.004": "PASS", "fall 0.006": "WARN"}, str(st_))
+    sb = _QMock("bunched", dict(one)).s; G0 = {"recorded": 0.6, "date": "2026-12-12"}
+    bad = {"unknown field": {"halves_watch": {"gain": dict(G0, at=5)}}, "no date": {"halves_watch": {"gain": {"recorded": 0.6}}}, "recorded 1.2": {"halves_watch": {"gain": dict(G0, recorded=1.2)}},
+           "not a quarters knob": {"quarter_knobs": ["bass"], "halves_watch": {"gain": G0}}, "level knob": {"knob_class": {"gain": "level", "bass": "tone"}, "halves_watch": {"gain": G0}},
+           "quarter_half_max knob": {"quarter_half_max": {"bass": 0.8}, "_quarter_half_max_note": "n", "halves_watch": {"bass": G0}},
+           "the guarded Clip": {"clip_mode": "plain", "quarter_knobs": ["gain", "bass"], "clip_character": {"knob": "gain", "halves_guard": {"limit": 0.63, "minimax_worst": 0.62, "date": "2026-12-12", "ruling": "delegated"}}, "halves_watch": {"gain": G0}},
+           "not an object": {"halves_watch": [0.6]}}
+    rz = {n_: halves_watch_cfg(dict(sb, **e_)) for n_, e_ in bad.items()}
+    dr = [r for r in run({"halves_watch": {"gain": dict(G0, at=5)}}) if r["case"] in ("halves watch (declaration)", "gain halves watch")]
+    chk("(d) refused (each): unknown field, no date, out of range, not a quarters knob, level knob, quarter_half_max knob, the guarded Clip, not an object; quarters FAILs the declaration and watches nothing",
+        all(not c_ and e_ for c_, e_ in rz.values()) and [r["case"] for r in dr] == ["halves watch (declaration)"] and dr[0]["status"] == "FAIL",
+        ", ".join(f"{n_}: {'refused' if e_ else 'ACCEPTED'}" for n_, (c_, e_) in rz.items()) + f"; rows {[(r['case'], r['status']) for r in dr]}")
+    if verbose: print(f"halves watch self-test: {4 - fails} of 4 pass")
+    return fails
+
+def envelope_aud_selftest(verbose=True, old_suite=None):
+    """(2026-12-12, the coordinator's ruling) per-half audibility on an envelope amp: (a) an inaudible half at a context not on the
+    allow-list FAILs, tagged, at the shipped cap; (b) an allow-listed context (by name) is exempt, reported; (c) by the same knobs over
+    base under another name: exempt; (d) other knobs: FAIL; the Clip knob's own value doesn't matter; (e) no inaudible half: nothing;
+    (f) no envelope (or a refused one): no exemption (envelope_aud_exempt None); (g) both clip_character and clip_wide route an envelope
+    amp's inaudible halves through envelope_aud_rows ahead of the clip_ceiling search; (h) against the previous suite (ad923ae6): only
+    t_clip_character, t_clip_wide and main changed, nothing removed. Returns the failures."""
+    import inspect, importlib.util
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    EV = {"label": "mock", "provenance": {"date": "2026-12-11", "decision": "owner chose it"}, "pdl_mean_db": [-3.6, 4.5], "each_lu_max": 3.0, "mean_lu_max": 1.9, "soft_lu_max": 1.5,
+          "audibility": {"r_max": 0.99, "inaudible_allowed": ["crunch bass 10"]}, "distribution": {"quantiles_pct": [0, 100], "pdl_mean_db": [-3.5, 4.44], "each_lu": [0.19, 2.93],
+          "mean_lu": [0.01, 1.76], "soft_lu": [0.06, 1.43], "R": [0.82, 0.9883]}, "contexts": {"crunch bass 10": {"volume": 7, "master": 7.5, "bass": 10}, "low gain": {"volume": 6.5}}}
+    SP = {"knobs": ["volume", "master", "bass", "clip"], "base": {"volume": 5, "master": 5, "bass": 5, "clip": 0}, "fixed": {}, "clip_character": {"knob": "clip", "accepted_envelope": EV}}
+    M = ["Clip 0 -> 5 not audible (difference R 0.9948, audible under 0.9858 at weight 0.94)"]
+    b, i = envelope_aud_rows(SP, "low gain", {"volume": 6.5}, M)
+    chk("(a) an inaudible half off the allow-list FAILs at the shipped cap, tagged", len(b) == 1 and "judged at the shipped cap" in b[0] and not i, b[0][-110:] if b else "no failure")
+    b, i = envelope_aud_rows(SP, "crunch bass 10", {"volume": 7, "master": 7.5, "bass": 10}, M)
+    chk("(b) an allow-listed context (by name) is exempt and says so", not b and i and "inaudible_allowed: crunch bass 10" in i[0], i[0][:110] if i else "no note")
+    b, i = envelope_aud_rows(SP, "crunch, bass 10", {"volume": 7, "master": 7.5, "bass": 10, "clip": 4}, M)
+    chk("(c) the same knobs over base under another name (Clip aside): exempt", not b and i and "crunch bass 10" in i[0], i[0][:110] if i else "no note")
+    b, i = envelope_aud_rows(SP, "crunch, bass 9", {"volume": 7, "master": 7.5, "bass": 9}, M)
+    chk("(d) other knobs: FAIL", len(b) == 1 and not i, b[0][:90] if b else "no failure")
+    b, i = envelope_aud_rows(SP, "low gain", {"volume": 6.5}, [])
+    chk("(e) no inaudible half: no rows", not b and not i, "")
+    ne = envelope_aud_exempt(dict(SP, clip_character={"knob": "clip"}), "crunch bass 10", {"volume": 7, "master": 7.5, "bass": 10})
+    nr = envelope_aud_exempt(dict(SP, clip_character={"knob": "clip", "accepted_envelope": dict(EV, each_lu_max=3.2)}), "crunch bass 10", {})
+    chk("(f) no envelope, or a refused one: no exemption", ne is None and nr is None, f"{ne} {nr}")
+    sc, sw = inspect.getsource(t_clip_character), inspect.getsource(t_clip_wide)
+    wired = lambda src_: "envelope_aud_rows(" in src_ and src_.index("envelope_aud_rows(") < src_.index("elif af and CE and not bad:")
+    chk("(g) clip_character and clip_wide route an envelope amp's inaudible halves through envelope_aud_rows before the ceiling search", wired(sc) and wired(sw), f"clip_character {wired(sc)}, clip_wide {wired(sw)}")
+    old_suite = old_suite or os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "suite_versions", "amp_sanity_ad923ae6.py")
+    try:
+        sp = importlib.util.spec_from_file_location("_aud_old", old_suite); om = importlib.util.module_from_spec(sp); sys.modules["_aud_old"] = om; sp.loader.exec_module(om)
+        me, ml = provenance_module("def envelope_aud_selftest(", "_aud_prov"); fn = lambda m_: {k: v for k, v in vars(m_).items() if inspect.isfunction(v) and v.__module__ == m_.__name__}
+        fo, fm_ = fn(om), fn(me); diff = sorted(n for n in fo if n in fm_ and inspect.getsource(fo[n]) != inspect.getsource(fm_[n]))
+        chk("(h) against the previous suite (ad923ae6): changed only t_clip_character, t_clip_wide, t_quarters (the halves watch, this cut) and main; nothing removed; the same TESTS",
+            set(diff) <= {"t_clip_character", "t_clip_wide", "t_quarters", "main"} and set(fo) <= set(fm_) and set(me.TESTS) == set(om.TESTS), f"{ml}: changed {diff}")
+    except Exception as e_: chk("(h) against the previous suite", False, f"the previous suite can't be loaded: {type(e_).__name__}: {e_}")
+    finally: sys.modules.pop("_aud_old", None)
+    if verbose: print(f"envelope audibility self-test: {8 - fails} of 8 pass")
+    return fails
+
 def rates_quiet_selftest(verbose=True):
     """(2026-12-06, the lead's ruling) rates_all counts a band's rate difference only where the louder render puts it over the
     threshold in quiet (Terhardt, full scale = 96 dB SPL): a linear mock whose 8 kHz render lifts the 99 Hz third octave 2 dB
@@ -5573,6 +5738,8 @@ def t_quarters(amp, R, pool, quick, di):
     HG, hge = halves_guard_cfg(amp.s)   # (2026-12-11) a plain Clip's halves guard: its uniform limit replaces the 60 % at every context
     if hge: R.check("quarters", "Clip halves guard (declaration)", False, "; ".join(hge) + ": the generic half rule applies to Clip")
     hg_seen = []   # (context, h1, h2) of the guarded Clip where its move passes the gate
+    HW, hwe = halves_watch_cfg(amp.s); hw_seen = {}; hw_judged = set()   # (2026-12-12) every halves-judged knob's shares, for its measured-worst row
+    if hwe: R.check("quarters", "halves watch (declaration)", False, "; ".join(hwe) + ": no knob is watched")
     # a supply knob (pump_supply_knob, default "sag") is judged only where the supply is pushed: its range_knobs supply contexts
     sk = amp.s.get("pump_supply_knob", "sag"); rk = amp.s.get("range_knobs", {}).get(sk, {})
     supply_ctx = [(", ".join(f"{a} {b}" for a, b in c.items() if a != "_limits"), {a: b for a, b in c.items() if a != "_limits"}) for c in rk.get("contexts", [])] if rk.get("measure") == "supply" else None
@@ -5718,6 +5885,7 @@ def t_quarters(amp, R, pool, quick, di):
             htag = f" [ref-derived {hmax:.3f}]" if k in qhm else ""
             if HG and k == HG["knob"]: hmax = HG["limit"]; htag = f" [Clip halves guard {HG['date']}, delegated: minimax worst {HG['worst']:.1%} + 1 point]"
             if kcl in ("gain", "tone", "sag"):
+                hw_judged.add(k)
                 sets_ = [("gain composite (PDL + onset)" if kcl == "gain" else "in-band shape" if kcl == "tone" else "supply composite (soft THD + comp6 + squash + sustain)", mainq)]
                 for nm_, q_ in sets_:
                     q_ = [float(x) for x in q_]; tot = float(np.nansum(q_))
@@ -5725,6 +5893,7 @@ def t_quarters(amp, R, pool, quick, di):
                     if tot >= LIMITS["quarter_half_min_db"]:
                         h1, h2 = (q_[0] + q_[1]) / tot, (q_[2] + q_[3]) / tot; hal += f"; {nm_} by half {h1:.0%}/{h2:.0%} of {tot:.1f}"
                         if HG and k == HG["knob"]: hg_seen.append((cn, h1, h2))
+                        hw_seen.setdefault(k, []).append((cn, h1, h2))
                         if htag: hal += f" (limit {hmax:.1%}{htag})"   # (with no override, the text is as before)
                         if max(h1, h2) > hmax + 1e-9: other.append(f"bunched: {'0-5' if h1 > h2 else '5-10'} carries {max(h1, h2):.1%} of the {nm_} move ({tot:.1f}; max {hmax:.1%}{htag})" if htag else
                                                                    f"bunched: {'0-5' if h1 > h2 else '5-10'} carries {max(h1, h2):.0%} of the {nm_} move ({tot:.1f}; max {LIMITS['quarter_half_max']:.0%})")
@@ -5770,6 +5939,7 @@ def t_quarters(amp, R, pool, quick, di):
                     + ("; breakup onset -30 / -20 dB THD (dBFS in): " + ", ".join(f"{x[9]:.1f}/{x[10]:.1f}" for x in r) if kcl in ("gain", "volume") else "")
                     + (f" (extra measures [{', '.join(xm[k])}]: sustain moves {QUARTER_SUSTAIN_DBS:g} dB/s, comp6 {QUARTER_COMP6_DB:g} dB)" if k in xm else ""))
     if HG: halves_guard_worst_row(R, HG, hg_seen)   # (2026-12-11) after every context
+    halves_watch_rows(R, HW, hw_seen, hw_judged)   # (2026-12-12) the measured-worst rows (data) and the watch
 
 def ss_response(amp, kn, cab):
     rng = np.random.default_rng(1); x = rng.standard_normal(3 * SR) * 0.002
@@ -6395,9 +6565,11 @@ def t_clip_character(amp, R, pool, quick, di):
         dd = {"spread": r10["spread"] - r0["spread"], "crest": r10["crest"] - r0["crest"], "rough": r10["rough"] / max(r0["rough"], 1e-3) - 1,
               "attack": r10["attack"] - r0["attack"], "sharp": r10["sharp"] / r0["sharp"] - 1}
         moved = [k for k in dd if abs(dd[k]) >= wgt * mins[k]]
-        inert = []; within = []; ctxt = ""
+        inert = []; within = []; ctxt = ""; env_note = ""
         af = [] if exempt else aud_fail(M0, wgt)
-        if af and CE and not bad:
+        if af and env_on:   # (2026-12-12, the coordinator's ruling) the envelope is the ceiling: judged at the shipped cap, the allow-list exempt
+            b_, i_ = envelope_aud_rows(amp.s, nm, ck, [m_ for _, m_ in af]); bad += b_; env_note = "; ".join(i_)
+        elif af and CE and not bad:
             s_h, Mh, bind = hold_legal(ci)
             rtx = lambda M_: "{:.4f}, {:.4f}, {:.4f}".format(*M_["R"])
             if Mh is None:   # (the hold breaks within 0.05 of a cap above zero: no hold-legal cap to judge at)
@@ -6426,7 +6598,7 @@ def t_clip_character(amp, R, pool, quick, di):
         itx = ("[inert at the ceiling] not audible at the shipped cap and still not at the hold-legal ceiling, so no hold-legal cap makes it audible (reported, not gating): " + "; ".join(inert)) if inert else ""
         if bad: R.check("clip_character", nm, False, "; ".join(bad) + (" | " + wtx if wtx else "") + (" | inert at the hold-legal ceiling too: " + "; ".join(inert) if inert else "") + (" | " + ctxt if ctxt else "") + " | " + detail)
         elif inert or within: R.check("clip_character", nm, False, " | ".join(t_ for t_ in (itx, wtx) if t_) + " | " + ctxt + " | " + detail, warn_only=True)
-        else: R.check("clip_character", nm, True, detail)
+        else: R.check("clip_character", nm, True, (env_note + " | " if env_note else "") + detail)
 
 def t_range_cc(amp, R, pool, quick, di):
     """the range check without the clip_character knob (its old saturation-range and gain-tracking rules are replaced; 2026-12-11: a
@@ -8021,7 +8193,9 @@ def t_clip_wide(amp, R, pool, quick, di):
                 rr = float(PM.difference_R(r0[a_], r0[b_]))
                 if rr < lim_r: info.append(f"Clip {nm_} R {rr:.3f}")
                 else: af.append((nm_, rr, f"Clip {nm_}: no audible change of kind (difference R {rr:.3f}, needs under {lim_r:.3f})"))
-        if af and CE and not bad:
+        if af and envelope_on(amp.s):   # (2026-12-12, the coordinator's ruling) the envelope is the ceiling: the shipped cap, the allow-list exempt
+            b_, i_ = envelope_aud_rows(amp.s, cn, dict(ck, **seed), [m_ for _, _, m_ in af]); bad += b_; info += i_
+        elif af and CE and not bad:
             ckS = dict(ck, **seed)
             def legal(s_):
                 g_, h_ = wide_measure(ci, CE["ray"](s_)); hb = wide_hold(ci, g_)
@@ -9903,7 +10077,8 @@ def provenance_module(marker, name):
     if not hits: return me, "this suite"
     p = hits[0][1]
     if hashlib.sha256(open(p, "rb").read()).hexdigest() == own: return me, "this suite"
-    sp = importlib.util.spec_from_file_location(name, p); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m, os.path.basename(p)
+    sp = importlib.util.spec_from_file_location(name, p); m = importlib.util.module_from_spec(sp); sys.modules[name] = m   # (2026-12-13) registered: inspect reads a class's source through it
+    sp.loader.exec_module(m); return m, os.path.basename(p)
 
 def lfc_selftest(verbose=True, old_suite=None):
     """(2026-12-10) lf_convergence on mocks: a hard stage whose output carries a slow bias shift (the rectified output, 3 Hz) and a
@@ -10543,7 +10718,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
         try:
             import peaq
         except ImportError:
