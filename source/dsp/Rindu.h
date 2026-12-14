@@ -1520,10 +1520,13 @@ public:
         { JPair t = pi; t.settle(kPiBias); const double q = t.d1(); pi.Vp = q + (24 - q) * kBufR / (47e3 + kBufR); pi.Rd = 47e3 * kBufR / (47e3 + kBufR); }
         pp.Vp = 24; pp.Rd = 4.7e3; pp.Rs = 1000; pp.Rt = 6.8e3;
         for (auto* g : {&ga, &gb}) { g->Rs = 4.7e3; g->C = 0.39e-6; g->Rg = 100e3; g->Vb = kPpBias; g->build(FSL); g->buildTable(); }
-        // (2.2.0) the air at a host rate under 32 kHz runs at 2x or 4x it (32 kHz or more): the chorus's bucket brigades have their
-        // anti-alias and reconstruction filters where the hardware's are (9 kHz), and the echo and the reverb run as on the head's
-        // DSP, whose own rate never drops to the host's (at 8 kHz the shimmer's octave folded the tail's top into the lows)
-        airK = fs >= 32000 ? 1 : fs >= 16000 ? 2 : 4;
+        // (2.2.0) the air at a host rate under 44.1 kHz runs at 2x, 4x or 8x it (44.1 kHz or more): the chorus's bucket brigades
+        // have their anti-alias and reconstruction filters where the hardware's are (9 kHz), and the echo and the reverb run as on
+        // the head's DSP, whose own rate never drops to the host's (at 8 kHz the shimmer's octave folded the tail's top into the
+        // lows). (2.2, the sanity suite's 16 kHz row) At 32 kHz, the rate 2.2.0 gave a 16 kHz host, the chorus's and the echo's
+        // feedback loops at their tops (chorus feedback 9.9, echo 20 ms with repeats 10) drifted 1.9 dB from 48 kHz at 4 kHz;
+        // at 64 kHz 0.3 dB, inside the 44.1-to-48 kHz spread
+        airK = 1; while (fs * airK < 44100 && airK < 8) airK *= 2;
         if (airK > 1) { airUp.prepare(airK, rsd::halfband::standard); airDnL.prepare(airK, rsd::halfband::standard); airDnR.prepare(airK, rsd::halfband::standard); }
         if (!sub) { chorus.prepare(fs * airK); echo.prepare(fs * airK); reverb.prepare(fs * airK); guardL.prepare(fs, 1e3, 64, 0.02); guardR.prepare(fs, 1e3, 64, 0.02); }
         pedal.prepare(FSI);
@@ -1717,7 +1720,7 @@ public:
         if (revMix == 0 && sRev < 1e-4 && sRevM < 1e-4) sRev = sRevM = 0;
         if (sEcho > 0) { double dl, dr; echo.tick(L, R, dl, dr); L += sEcho * dl; R += sEcho * dr; }
         if (sRev > 0) { double hl, hr; reverb.tick(L, R, hl, hr); L += sRev * hl; R += sRev * hr; }
-        } else {   // (2.2.0) under 32 kHz: the air at airK x the host rate (the switches and mixes glide at the host's)
+        } else {   // (2.2.0) under 44.1 kHz: the air at airK x the host rate (the switches and mixes glide at the host's)
             if (chorusOn || chM > 0) chM = chorusOn ? std::min(1.0, chM + chStep) : std::max(0.0, chM - chStep);
             sEchoM += aSm2 * (echoMix - sEchoM); sEcho += aSm2 * (sEchoM - sEcho); sRevM += aSm2 * (revMix - sRevM); sRev += aSm2 * (sRevM - sRev);
             sOutM += aSm2 * (gOut - sOutM); sOut += aSm2 * (sOutM - sOut);
@@ -1811,10 +1814,11 @@ private:
     // pedal's core), so the fade is complementary in amplitude (an equal-power law, for uncorrelated signals, would bump
     // them 3 dB half way).
     static constexpr double kXfadeS = 0.015;
-    // (2.2, review) and with Clip switched in: the strings' hard, one-sided edges into the Glass loop and the power pair left
+    // (2.2, review) and with Clip up from 0.05: the strings' hard, one-sided edges into the Glass loop and the power pair left
     // the lows they rectify 0.4-0.6 dB off the 32x engine's at 384 kHz (Clip lead with Glass 10, the 50-62 Hz third octaves;
-    // the convergence check's 0.5 dB), converged at twice the rate (0.2 at 768 kHz, 0.01 at 1.5 MHz)
-    bool hiRate() const { return pedalOn || clipOn; }
+    // the convergence check's 0.5 dB), converged at twice the rate (0.2 at 768 kHz, 0.01 at 1.5 MHz). Under 0.05 the strings
+    // sit behind the pot's 1M end and barely conduct (clipHi: the rate only; the strings are always in, there is no switch)
+    bool hiRate() const { return pedalOn || clipHi; }
     inline double xfadeInner(double x) {
         pc->cabW = cabW;   // (the output switch's blend: the core runs cabInner on its owner's)
         if (hiRate()) { if (xw < 1) { if (xw == 0) wakePc(); xw = std::min(1.0, xw + xStep); } }
@@ -1916,7 +1920,7 @@ private:
     jk::Network<3> vol; jk::Network<7> stack; jk::Network<3> spk; jk::Network<2> fbN;
     Biquad cab0, cab1, cab2, cab4; TBiquad cutA, cutB, mixHP, otHP, otLP, cab3, cab5, cab6;   // (TBiquad: the inner rate's, for takeState)
     double hP1 = 0, hP2 = 0, gFb = 0, fbStep = 1;   // the LM3886 coupling's last two outputs (the Glass loop's prediction); Glass's switch
-    double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, masS = 0.5; bool fbOn = false, clipOn = false;   // masS: Master, gliding (5 ms)
+    double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, masS = 0.5; bool fbOn = false, clipHi = false;   // masS: Master, gliding (5 ms)
     OnePole clipIn;   // Clip's input coupling (100n into 3.947M, ahead of the buffer: light enough not to load the follower)
     // the fast path's precomputed pieces: the gate clamps' opening tests, the LED string and the limiter at their resistances
     OnePole padLP; double padC = 40e-12;   // V1's input capacitance against the pad (its Miller pole)
@@ -2343,10 +2347,10 @@ private:
         const double vcs = clipVc + clipHc * clipIc, vth = (fi - vcs) * clipKth;
         double i = 0, xm = vth;
 #if RND_REFERENCE
-        if (clipOn && clipStrings) i = jk::diodeString(vth, clipRth + rClip, ledIsU, ledNvtU, ledIsD, ledNvtD);
+        if (clipStrings) i = jk::diodeString(vth, clipRth + rClip, ledIsU, ledNvtU, ledIsD, ledNvtD);
 #else
         xm = 0.5 * (vth + clipVp);
-        if (clipOn && clipStrings) {
+        if (clipStrings) {
             if (std::abs(vth) < kClipLim && std::abs(clipVp) < kClipLim) { double ya, yb; adLed.two(tLed[clipJ].cy, tLed[clipJ + 1].cy, vth, ya, yb); i = ya + clipW * (yb - ya); }
             else { adLed.reset(); i = clipLeds(vth); xm = vth; }
         }
@@ -2410,9 +2414,13 @@ private:
             vol.out = 2; vol.inj = 2; vol.build(FSI);
             volOpen = volOc.get(vol.Zi, !glideFast); volRZi = 1 / vol.Zi;
           }
-          if (kKn) {   // Clip: the pot (its specific-taper law, 1M down to its 220R end) in series with the strings; the switch at 0
-            const bool was = clipOn; clipOn = p.clip >= 0.05;
-            rClip = Pots::clipR(p.clip) + kStringRs; clipSetR(clipOn && !was);
+          if (kKn) {   // Clip: the pot (its specific-taper law, 1M down to its 220R end) in series with the strings, always in
+            // (2.2) no switch: the pot's switch (2.1.1's too) took the strings out under 0.05, cutting the current they carry
+            // there in one sample: a click passing Clip 0 (at the 1M end, 17 dB over the note's masked threshold at 192 kHz;
+            // 2.1.1's, at its 100k, 27 dB over its surroundings). At 1M the strings change the amp by 0.14 dB or less, so Clip 0
+            // is the pot's own end
+            clipHi = p.clip >= 0.05;
+            rClip = Pots::clipR(p.clip) + kStringRs; clipSetR();
           }
           if (kSn) {
             // Top Boost stack, scaled (2.2): buffer -> 100R -> 500p -> treble 100k log; treble end B -> 124k -> node W; end B ->
@@ -2589,7 +2597,7 @@ private:
     // the pedal's core (xfadeInner): pc, the crossfade's position (0: this core, 1: the pedal's) and step; sub: this engine is a
     // pedal's core
     CorePtr pc; bool sub = false; double xw = 0, xStep = 1;
-    int airK = 1; Oversampling airUp, airDnL, airDnR;   // (2.2.0) the air's own rate under 32 kHz (see prepareAt)
+    int airK = 1; Oversampling airUp, airDnL, airDnR;   // (2.2.0) the air's own rate under 44.1 kHz (see prepareAt)
 };
 inline CorePtr::CorePtr(const CorePtr& o) : p(o.p ? std::make_unique<Engine>(*o.p) : nullptr) {}
 inline CorePtr& CorePtr::operator=(const CorePtr& o) { if (this != &o) p = o.p ? std::make_unique<Engine>(*o.p) : nullptr; return *this; }

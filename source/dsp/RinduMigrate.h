@@ -11,7 +11,8 @@
 //   Master   the master pot's divide (its gain)
 //   Glass    the feedback network's DC divide, 470/(R + 470) in 2.1.1, 100/(R + 100) in 2.2 (the networks are the same one
 //            scaled, so the pole lands with it); 0-0.1 is off in both and stays where it is
-//   Clip     the pot's series resistance r (Pots::clipR); below 0.05 the switch is open in both, and stays so
+//   Clip     the pot's series resistance r (Pots::clipR); 2.1.1's switch open (under 0.05) lands at 2.2's 1M end, which has
+//            no switch (the strings behind 1M: 0.14 dB or less from strings out)
 //   Sag      its first gang, the sense divider (2.2's Pots::sagG against 2.1.1's k/10); below 0.05 off, as in both
 //   Rate     the chorus LFO in Hz                            Repeats  the echo loop's gain (2.1.1 0.85 r/10, 2.2 0.93 r/10)
 //   Echo, Reverb   the wet mixes, the same law in both (0.8 and 0.9 of k/10): unchanged
@@ -153,23 +154,23 @@ inline double now22(int w, double k) {
     return 0;
 }
 // the 2.2 knob number for a 2.1.1 knob number (one knob; Bass and Body below)
-// the lowest knob numbers a migrated, switched-in Clip / Sag and Glass may land on (past the switch at 0.05 and Glass's
-// "on" above 0.1, with a margin the plug-in's float parameters keep; see below)
+// the lowest knob numbers a migrated, switched-in Sag and Glass may land on (past Sag's switch at 0.05 and Glass's "on" above
+// 0.1, with a margin the plug-in's float parameters keep; see below)
 inline constexpr double kSwitchFloor = 0.0501, kGlassFloor = 0.1001;
 inline double from211(int w, double k) {
     k = clampd(k, 0, 10);
     if (w == Glass && !v211::glassOn(k)) return k;          // off in both
-    if (w == Clip && !v211::clipOn(k)) return k;            // the switch: off stays off
+    if (w == Clip && !v211::clipOn(k)) return k;            // 2.1.1's switch open: 2.2's pot end (1M from 0 to 0.1)
     if (w == Sag && k < 0.05) return k;                     // the switch: off stays off
     if ((w == Echo || w == Reverb) && k < 0.05) return 0;   // (2.2 switches the mix out under 0.05)
     const double y = old211(w, k);
     double n = Pots::knobFor([w](double x) { return now22(w, x); }, y);
     // a setting that was switched in stays switched in (a 2.2 law whose start lies above 2.1.1's value lands just past the
     // switch). The plug-in keeps a knob as a float in 0..1, and 0.05 comes back from that round trip as 0.0499999970 (under
-    // the switch), so the floor sits a ten-thousandth past it: a float-safe margin, no audible change (Clip's pot is flat at
-    // 1M there, Sag's gain moves by 1e-5)
+    // the switch), so the floor sits a ten-thousandth past it: a float-safe margin, no audible change (Sag's gain
+    // moves by 1e-5)
     if (w == Glass) n = std::max(n, kGlassFloor);
-    if (w == Clip || w == Sag) n = std::max(n, kSwitchFloor);
+    if (w == Sag) n = std::max(n, kSwitchFloor);
     return n;
 }
 // Bass and Body: the stack's sum solved (the larger of the two errors, least: a scan over log R, then a golden section in the

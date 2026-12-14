@@ -589,13 +589,9 @@
    "at": 0.1,
    "min_level_db": -0.5,
    "max_level_db": 0.5
-  },
-  "clip": {
-   "at": 0.1,
-   "min_level_db": -1.0,
-   "max_level_db": 1.0
   }
  },
+ "_clip_no_switch_note": "2026-12-13 (the lead's ruling (a)): 2.2's Clip has no switch (the part is gone: 2.1.1's took the strings out at 0 and clicked, cutting the current they carry at the pot's end in one sample), so Clip's switch_in row (and its switch_dead) is removed; at 0 the pot is at its 1M end, the law holds 1M from 0 to 0.1, and tests/rindu_tests.cpp's 'Clip 0 equals Clip 0.1' row checks the same resistance and output. The switches list keeps Clip 0 <-> 10, now as jumps of the knob",
  "clip_mode": "plain",
  "_clip_mode_note": "2026-12-11, the lead's ruling: 2.2 ships 2.1.1's Clip (a pot in series with LED strings, no controller), a plain clipper and not a character knob; judged as an ordinary knob (quarters, switches, range) with the stage-against-stage Jubilee check kept",
  "clip_character": {

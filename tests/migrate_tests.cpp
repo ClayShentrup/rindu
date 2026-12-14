@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
             if (rel <= 1e-9) { worst = std::max(worst, rel); continue; }
             // past 2.2's travel: 2.1.1's value outside what 2.2 reaches between its floor (the switch, where there is one) and 10,
             // and the knob at the nearer end
-            const double kmin = (w == mg::Clip || w == mg::Sag) ? mg::kSwitchFloor : w == mg::Glass ? mg::kGlassFloor : 0;
+            const double kmin = w == mg::Sag ? mg::kSwitchFloor : w == mg::Glass ? mg::kGlassFloor : 0;   // (2.2's Clip has no switch)
             const double e0 = mg::now22(w, kmin), e1 = mg::now22(w, 10), lo = std::min(e0, e1), hi = std::max(e0, e1);
             const bool past = a < lo * (1 - 1e-9) || a > hi * (1 + 1e-9);
             const bool atEnd = std::abs(a - e0) < std::abs(a - e1) ? n == kmin || n == 0 : n == 10;

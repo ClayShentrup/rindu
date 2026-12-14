@@ -89,11 +89,12 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     tt_ = clamp(np.exp(np.log(0.005) * (1 - law11(TREBLELAW, treble / 10))), 0.001, 0.999)
     rbass = 7.5e3 * np.exp(5.743 * (law11(BASSLAW, bass / 10) - 1))   # Rindu.h bassLaw, bodyLaw: the network's resistance
     rbody = np.exp(3.4587 + 4.2709 * clamp(body / 10, 0, 1) ** 0.4962)
-    # Clip (Rindu.h clipNl): the buffer -> 1u -> 22k -> node X, 1M from X to ground; with Clip above 0 (the pot's switch) the pot
-    # and the strings from X to ground, the parts themselves (a TLHR5400 and two 1N4007; a TLHR5400 and one 1N4007 the other way)
+    # Clip (Rindu.h clipNl): the buffer -> 1u -> 22k -> node X, 1M from X to ground, and the pot and the strings from X to ground,
+    # always (2.2: no switch; at Clip 0 the pot is at its 1M end), the parts themselves (a TLHR5400 and two 1N4007; a TLHR5400 and
+    # one 1N4007 the other way)
     clipin = ["CCLP fb fc 1u", "RCLP fc x 22k", "RCLX x 0 1Meg"]
-    if clip >= 0.05: clipin += [f"RPOT x xl {clip_r(clip):.9g}", "DCLU1 xl clu1 TLHR5400", "DCLU2 clu1 clu2 D1N4007", "DCLU3 clu2 0 D1N4007",
-                                                            "DCLD1 0 cld1 TLHR5400", "DCLD2 cld1 xl D1N4007"]
+    clipin += [f"RPOT x xl {clip_r(clip):.9g}", "DCLU1 xl clu1 TLHR5400", "DCLU2 clu1 clu2 D1N4007", "DCLU3 clu2 0 D1N4007",
+               "DCLD1 0 cld1 TLHR5400", "DCLD2 cld1 xl D1N4007"]
     clipin = "\n".join(clipin)
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
     gl = clamp(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35; rglass = clamp((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12   # Rindu.h glassR
@@ -127,9 +128,9 @@ def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip
     plug = {"V1 drain": pl[:, 0], "follower": pl[:, 1], "Clip node": pl[:, 2], "stack out": pl[:, 3], "phase inverter d1": pl[:, 4], "phase inverter d2": pl[:, 5],
             "power stage (across limiter)": pl[:, 6], "speaker": pl[:, 8]}
     print(f"{mode}: volume {volume} treble {treble} bass {bass} body {body} cut {cut} master {master} clip {clip} glass {glass} sag {sag}")
-    if clip >= 0.05: print(f"   (Clip: the pot at {clip_r(clip) / 1e3:.2f}k in series with the strings)")
-    # (2.2) the plug-in runs the Clip stage at twice the inner rate (two linear-phase half-bands, in and out, also when Clip is
-    # switched out, so the path's delay never jumps), a fixed latency the netlist's stage doesn't have: everything from the Clip
+    print(f"   (Clip: the pot at {clip_r(clip) / 1e3:.2f}k in series with the strings)")
+    # (2.2) the plug-in runs the Clip stage at twice the inner rate (two linear-phase half-bands, in and out, at every Clip, so
+    # the path's delay never jumps), a fixed latency the netlist's stage doesn't have: everything from the Clip
     # node on is aligned by it (measured on the Clip node, a fraction of a sample by the cross-spectrum's phase), and the
     # alignment printed. Unaligned, a 3-sample delay alone reads as a -33 dB residual at 440 Hz
     lag = _lag(spice["Clip node"][act] - spice["Clip node"][pre].mean(), plug["Clip node"][act] - plug["Clip node"][pre].mean())

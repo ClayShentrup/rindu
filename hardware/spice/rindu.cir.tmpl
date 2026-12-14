@@ -50,7 +50,7 @@ CS2 s2 0 10u
 XJ3 dd d2 f J201MX
 RF f 0 100k
 * Clip (2.1.1's circuit), substituted by verify_rindu.py: CLIPIN is the buffer's output -> 1u -> 22k -> node X, 1M from X to
-* ground (the next buffer's DC path), and with Clip above 0 (the pot's switch) the Clip pot (1M specific taper, 220R at its end) in
+* ground (the next buffer's DC path), and the Clip pot (1M specific taper, 220R at its end; no switch: at 0 it is at its 1M) in
 * series with the strings from X to ground (a TLHR5400 and two 1N4007, 1 mA at 2.62 V; a TLHR5400 and one 1N4007 the other way,
 * 1 mA at 2.07 V); X buffered into the stack
 * (2.2, review) the Top Boost follower rests at +16 V: a TL072 on +/-18 V can't follow it DC-coupled, so 100n into 3.947M (0.40 Hz,
