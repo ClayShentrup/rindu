@@ -37,8 +37,22 @@ PARTS = [("Volume", "top (v1-vw)", "v1", "vw"), ("Volume", "bottom (vw-0)", "vw"
          ("Glass", "V1 bias divider (vbg, fixed)", "vbg", "0"),
          ("Power amp", "LM3886 input (p1)", "p1", "0"), ("Power amp", "pair's differential (qd1-qd2)", "qd1", "qd2")]
 
+# (variant, as Rickhouse's work/potdc) the electrolytics' leakage as a resistor across each: 0.03 CV uA after 1 min at rated voltage,
+# 20 C (Nichicon's catalog form), taken as ohmic down to millivolts (conservative: real leakage at a few mV is far lower):
+# R = 1 / (0.03e-6 C[uF]) ohm, divided by POTDC_LEAKX (10 for a hot, aged part). Which: CX (Glass's V1 branch) and POTDC_ELYT_EXTRA
+LEAKX = float(os.environ.get("POTDC_LEAKX", "0"))
+ELYT = ("CX",) + tuple(os.environ.get("POTDC_ELYT_EXTRA", "").split())
+def leak(net):
+    if not LEAKX: return net
+    out = []
+    for ln in net.splitlines():
+        out.append(ln); p = ln.split()
+        if p and p[0] in ELYT:
+            c = float(p[3].lower().replace("u", "e-6").replace("n", "e-9")); out.append(f"RLK{p[0]} {p[1]} {p[2]} {1 / (0.03e-6 * c * 1e6) / LEAKX:.6g}")
+    return "\n".join(out)
+
 def instrument(net):
-    srcs = []
+    srcs = []; net = leak(net)
     net = re.sub(r"^AIN .*$", "RIN in 0 1Meg", net, flags=re.M)
     for nm, pat, node, part, sc in AMPS:
         m = re.search(pat + ".*$", net, flags=re.M); assert m, nm

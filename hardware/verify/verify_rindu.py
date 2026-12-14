@@ -84,7 +84,7 @@ def knob_inv(k, w):   # the knob that sits at position w of the 2.2 law (bisecti
         else: hi = m
     return 0.5 * (lo + hi)
 
-def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, tend=1.0):
+def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, tend=1.0, strings_cap=True):
     """the netlist (rindu.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt); the knobs as the
     plug-in's, read through its knob maps"""
     vknob, sknob = volume, sag; volume, bass, body, sag = knob_map("volume", volume), knob_map("bass", bass), knob_map("body", body), knob_map("sag", sag)
@@ -109,16 +109,21 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * 10 ** (((1 - sh) * mk - law11(GLV1DB, gl)) / 20), KMIX=KMIX * 10 ** (sh * mk / 20), KPP=0.6, KPWR=-242.5,
                      RGLASS=rglass, RGLP=max(glRs1(gl) * R0V1 / (R0V1 - glRs1(gl)), 1e-3), VB=VBV1, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** SAGCLAW if sknob >= 0.05 else 0, KAMPA=3.125 * spkn, KREC=5.0 / LMPAD, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
+    if not strings_cap:   # (2.2, the coordinator's ruling) the Clip strings' junction capacitances out, as the engine has them (fid's first gain row)
+        for mdl in ("TLHR5400", "D1N4007"):
+            m = re.search(rf"^\.model {mdl} D\((.*)\)$", net, flags=re.M)
+            net = net.replace(m.group(0), m.group(0) + f"\n.model {mdl}NC D(" + re.sub(r"\bCJO=[0-9.eE+-]+[a-zA-Z]?", "CJO=0", m.group(1)) + ")")
+            net = re.sub(rf"^(DCL[UD]\d \S+ \S+) {mdl}$", rf"\1 {mdl}NC", net, flags=re.M)
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
 
-def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0):
+def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, strings_cap=True):
     fresh.require(os.path.join(H, "plugin_nodes"))   # (before ngspice runs)
     d = tempfile.mkdtemp()
     u, spans = pluck() if mode == "pluck" else bursts()
     tv = np.arange(len(u)) / FS
     np.savetxt(os.path.join(d, "in.pwl"), np.c_[tv, u], fmt="%.9e")
     u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
-    net = build_net(volume, treble, bass, body, cut, master, clip, glass, sag, len(u) / FS)
+    net = build_net(volume, treble, bass, body, cut, master, clip, glass, sag, len(u) / FS, strings_cap=strings_cap)
     open(os.path.join(d, "r.cir"), "w").write(net)
     subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=6000, cwd=d)
     sp = np.loadtxt(os.path.join(d, "sp.txt")); sv = sp[:, 1::2]
@@ -239,8 +244,11 @@ wrdata ig.txt -i(VG)
     print("      " + ", ".join(f"{k} {ngv[k]:.4f} / {plv[k]:.4f}" for k in plv) + " V (ngspice / engine)")
     verdict("operating point, 13 nodes", worst < 1e-4, f"{worst * 1e6:.1f} uV at most (limit 100 uV)")
     # each stage's small-signal gain (item 2): the -40 dBFS burst's fundamental at every node of the default setting
-    run("bursts"); g = run.gains; worst = max(abs(v) for v in g.values())
-    verdict("each node's gain at -40 dBFS, the default setting", worst < 0.01, f"{worst:.3f} dB at most (limit 0.01 dB)")
+    # (2.2, the coordinator's ruling) against the netlist with the Clip strings' junction capacitances out: the engine leaves junction
+    # capacitances out by design (as the slow sweep's J201s); the second row (clip_caps) bounds that omission against the real parts
+    run("bursts", strings_cap=False); g = run.gains; worst = max(abs(v) for v in g.values())
+    verdict("each node's gain at -40 dBFS, the default setting (the Clip strings' junction capacitances out, as the engine)", worst < 0.01, f"{worst:.3f} dB at most (limit 0.01 dB)")
+    clip_caps(verdict)
     verdict("the pair's rail at rest (item 6)", abs(ngv["vsg"] - 24) < 1e-9 and abs(plv["vsg"] - 24) < 1e-9, f"{ngv['vsg']:.6f} / {plv['vsg']:.6f} V")
     # 3. the power stage's limiter (item 3): the pair at its 4 V bias driven differentially, the 4.7k + 4 + 4 junctions across its drains
     _ng(f"""* power pair and limiter, DC
@@ -301,6 +309,32 @@ wrdata rl.txt v(y)
     # harmonics, the plug-in against ngspice (Volume 8: V1 and Top Boost deep in their curves)
     sweep(d, verdict)
     print("fid: " + ("all PASS" if not bad else "FAIL: " + "; ".join(bad))); return not bad
+
+CLIPS_CAPS = (0.0, 0.5, 1.0, 2.5, 5.0, 7.5, 10.0)
+def clip_caps(verdict, clips=CLIPS_CAPS, db=-50.0):
+    """(2.2, the coordinator's ruling) the engine leaves the Clip strings' junction capacitances out (the TLHR5400's 50 pF, the
+    1N4007s' 10 pF, with the 1N4007s' zero-bias conductance: at Clip 0 they load node X through the 1M pot, 0.1 dB at 13 kHz).
+    This row bounds the omission: the Clip stage's small-signal response (node X over the follower that drives it), the plug-in
+    against the full netlist with the real capacitances, at every Clip, on a multitone of 31 tones at the third-octave centres
+    20 Hz - 20 kHz (each -50 dBFS: the strings stay well under their knees), 0.3 s settled then 0.5 s read; limit 0.2 dB."""
+    T0, T1 = 0.3, 0.5; df = 1 / T1; fc = np.round(20 * 2 ** (np.arange(31) / 3) / df) * df; rng = np.random.default_rng(3)
+    n = int((T0 + T1) * FS); tt = np.arange(n) / FS; ph = rng.uniform(0, 2 * np.pi, len(fc))
+    u = 1.6 * 10 ** (db / 20) * np.sum([np.sin(2 * np.pi * f * tt + p) for f, p in zip(fc, ph)], axis=0) * np.minimum(1, tt / 0.02)
+    u = np.r_[np.zeros(int(0.05 * FS)), u]; a0 = int((0.05 + T0) * FS); a1 = a0 + int(T1 * FS)
+    def one(clip):
+        d = tempfile.mkdtemp(); np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(u)) / FS, u], fmt="%.9e"); u.tofile(os.path.join(d, "in.f64"))
+        open(os.path.join(d, "r.cir"), "w").write(build_net(clip=clip, tend=len(u) / FS))
+        pr = subprocess.Popen(["ngspice", "-b", "r.cir"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=d)
+        subprocess.run([os.path.join(H, "plugin_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(x) for x in (3, 5, 2, 3, 2, 7, clip, 0, 0)], check=True)
+        pr.wait(timeout=6000); sv = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1::2]; pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 11)
+        tw = np.arange(a1 - a0) / FS; E = np.exp(-2j * np.pi * np.outer(fc, tw))
+        H_ = lambda y: (E @ (y[a0:a1, 2] - y[a0:a1, 2].mean())) / (E @ (y[a0:a1, 1] - y[a0:a1, 1].mean()))
+        return clip, 20 * np.log10(np.abs(H_(pl)) / np.abs(H_(sv)))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(3) as ex: res = dict(ex.map(one, clips))
+    for c in clips: print(f"      Clip {c:4.1f}: node X / follower, plug-in against the netlist with the strings' capacitances, dB: " + ", ".join(f"{f:.0f} {v:+.3f}" for f, v in zip(fc, res[c]) if f in (20, 100, 1000, 5000, 10000) or f == fc[-1] or abs(v) == np.max(np.abs(res[c]))))
+    worst = max(float(np.max(np.abs(v))) for v in res.values()); wc = max(res, key=lambda c: np.max(np.abs(res[c])))
+    verdict("the Clip strings' junction capacitances (left out of the engine): node X over the follower, 20 Hz - 20 kHz, every Clip, against the real parts", worst < 0.2, f"{worst:.3f} dB at most (Clip {wc:g}; limit 0.2 dB)")
 
 def sweep(d, verdict, volume=8.0, seconds=1.0, db=-10.0):
     """(item 1) a 1 s exponential sweep 80 Hz -> 1.28 kHz at -10 dBFS through the whole amp (Volume 8: V1 and Top Boost deep in their
