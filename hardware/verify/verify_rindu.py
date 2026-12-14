@@ -226,7 +226,7 @@ wrdata ig.txt -i(VG)
     # 2. the operating point (items 2 and 6): ngspice's .op of the whole amp (the README's default setting) against the engine's rest
     net = build_net(tend=1e-3).replace("in.pwl", os.path.join(d, "z.pwl"))
     open(os.path.join(d, "z.pwl"), "w").write("0 0\n1 0\n")
-    net = re.sub(r"\.tran .*\n", "", net); net = net.replace("reltol=1e-4 abstol=1e-8 vntol=1e-6", "reltol=1e-9 abstol=1e-15 vntol=1e-12")   # (the transient's tolerances leave .op ~2 mV loose)
+    net = re.sub(r"\.tran .*\n", "", net); net = net.replace("reltol=1e-4 abstol=1e-8 vntol=1e-6", "reltol=1e-9 abstol=1e-12 vntol=1e-10")   # (the transient's tolerances leave .op ~2 mV loose; abstol 1e-15 no longer converged once the TLHR5400 card, IS 2.5e-16, went in: 1e-12 gives the same op point to 1e-12 V)
     net = re.sub(r"\.control.*?\.endc", ".control\nset numdgt=15\nop\nprint v(d1) v(s1) v(d2) v(s2) v(f) v(pd1) v(pd2) v(pt) v(qd1) v(qd2) v(qt) v(vsg) v(b4s)\n.endc", net, flags=re.S)
     out = _ng(net, d); ngv = {k: float(v) for k, v in re.findall(r"v\((\w+)\) = ([-0-9.e+]+)", out)}
     plv = {k: float(v) for k, v in (l.split() for l in pn("rest").splitlines())}
