@@ -26,15 +26,15 @@ AMPS = [("pad", r"^EPAD g1p vbg in 0 ", "in", OPA1641, 1.0),
         ("masterstage", r"^EMX mx 0 s5 0 ", "s5", TL, 1.0),
         ("cutA", r"^EA oa 0 pa 0 ", "pa", TL, 1.6 / 0.6),
         ("cutB", r"^EB ob 0 pb 0 ", "pb", TL, 1.6 / 0.6)]
-NODES = "in g1 s1 s1b vbg d1 d1a b1 v1 vw f clc fb fc x xl sb s1t s5 s2t s4 s6b mx gpi g2 pa pb oa ob ca cak cb cbk ca2 cb2 ga gb b4s qd1 qd2 p1 spk vs gfb vsg env".split()
+NODES = "in g1 s1 s1b sx vbg d1 d1a b1 v1 vw f clc fb fc x xl sb s1t s5 s2t s4 s6b mx gpi g2 pa pb oa ob ca cak cb cbk ca2 cb2 ga gb b4s qd1 qd2 p1 spk vs gfb vsg env".split()
 PARTS = [("Volume", "top (v1-vw)", "v1", "vw"), ("Volume", "bottom (vw-0)", "vw", "0"),
          ("Treble", "top (s1t-s5)", "s1t", "s5"), ("Treble", "bottom (s5-s2t)", "s5", "s2t"),
          ("Bass", "rheostat (s4-s6b)", "s4", "s6b"), ("Body", "rheostat (s6b-0)", "s6b", "0"),
          ("Master", "track top (s5, the stack's output)", "s5", "0"),
          ("Clip", "pot (x-xl)", "x", "xl"), ("Clip", "top (x)", "x", "0"),
          ("Cut", "side A (ca-cak)", "ca", "cak"), ("Cut", "side B (cb-cbk)", "cb", "cbk"), ("Cut", "track (ca)", "ca", "0"),
-         ("Glass", "feedback pot (vs-gfb)", "vs", "gfb"), ("Glass", "V1 source rheostat (s1-s1b)", "s1", "s1b"),
-         ("Glass", "V1 trim gang output (vbg)", "vbg", "0"),
+         ("Glass", "feedback pot (vs-gfb)", "vs", "gfb"), ("Glass", "V1 source rheostat (s1-sx, behind 10,000u)", "s1", "sx"), ("Glass", "V1's fixed R0 (s1-s1b)", "s1", "s1b"),
+         ("Glass", "V1 bias divider (vbg, fixed)", "vbg", "0"),
          ("Power amp", "LM3886 input (p1)", "p1", "0"), ("Power amp", "pair's differential (qd1-qd2)", "qd1", "qd2")]
 
 def instrument(net):

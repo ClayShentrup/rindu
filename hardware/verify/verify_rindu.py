@@ -35,6 +35,9 @@ GLMAKE = _table("kGlMakeDb")   # Rindu.h: Glass's makeup (2.2 voicing)
 GLSHARE = float(re.search(r"kGlShare = ([0-9.]+);", _SRC).group(1))   # Rindu.h: its fixed share (in dB) at the stack-to-PI divider, the rest at the V1 buffer (KVOL)
 GLRS1, GLFROM = (float(v) for v in re.search(r"kGlRs1 = ([0-9.e]+), kGlRs1From = ([0-9.e]+);", _SRC).groups())   # Rindu.h: V1's source resistance at Glass 10, from where
 GLRSLAW = _table("kGlRsLaw"); GLV1DB = _table("kGlV1Db"); V1TRIM = float(re.search(r"kV1Trim = ([0-9.e-]+);", _SRC).group(1))   # Rindu.h: the gang's law, and the bias trim's (V per ohm)
+R0V1 = 390.0   # (2.2, DC on the controls) V1's fixed DC source resistor: Glass's rheostat (RGLP, through 10,000u) is across it
+VBV1 = V1TRIM * R0V1 * 1.000745   # its fixed bias divider (0.16267 V): kV1Trim x R0, and 0.07% more for the 0.16 V R0 takes off V1's Vds
+                                  # (the J201's output conductance), so V1 rests at the engine's 0.4168 mA (fid's operating point)
 def glRs1(gl): t = clamp((gl - GLFROM) / (1 - GLFROM), 0, 1); return GLRS1 * law11(GLRSLAW, t, True)   # Rindu.h glRs1   # Rindu.h: Volume's law above 3 read through this map (2.2 voicing)
 BASSLAW, CUTLAW, TREBLELAW = _table("kBassLaw"), _table("kCutLaw"), _table("kTrebleLaw")
 # Clip (2.1.1's circuit, kept in 2.2): the pot (a 1M specific-taper track, 220R at its end; Rindu.h kClipLawK/R, straight in
@@ -104,7 +107,7 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * 10 ** (((1 - sh) * mk - law11(GLV1DB, gl)) / 20), KMIX=KMIX * 10 ** (sh * mk / 20), KPP=0.6, KPWR=-242.5,
-                     RGLASS=rglass, RS1=max(glRs1(gl), 1e-3), VB=V1TRIM * glRs1(gl), KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** SAGCLAW if sknob >= 0.05 else 0, KAMPA=3.125 * spkn, KREC=5.0 / LMPAD, SPKN=spkn, KRAIL=32.0 / 3.125).items():
+                     RGLASS=rglass, RGLP=max(glRs1(gl) * R0V1 / (R0V1 - glRs1(gl)), 1e-3), VB=VBV1, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** SAGCLAW if sknob >= 0.05 else 0, KAMPA=3.125 * spkn, KREC=5.0 / LMPAD, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
     return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
 
@@ -228,8 +231,9 @@ wrdata ig.txt -i(VG)
     net = build_net(tend=1e-3).replace("in.pwl", os.path.join(d, "z.pwl"))
     open(os.path.join(d, "z.pwl"), "w").write("0 0\n1 0\n")
     net = re.sub(r"\.tran .*\n", "", net); net = net.replace("reltol=1e-4 abstol=1e-8 vntol=1e-6", "reltol=1e-9 abstol=1e-12 vntol=1e-10")   # (the transient's tolerances leave .op ~2 mV loose; abstol 1e-15 no longer converged once the TLHR5400 card, IS 2.5e-16, went in: 1e-12 gives the same op point to 1e-12 V)
-    net = re.sub(r"\.control.*?\.endc", ".control\nset numdgt=15\nop\nprint v(d1) v(s1) v(d2) v(s2) v(f) v(pd1) v(pd2) v(pt) v(qd1) v(qd2) v(qt) v(vsg) v(b4s)\n.endc", net, flags=re.S)
+    net = re.sub(r"\.control.*?\.endc", ".control\nset numdgt=15\nop\nprint v(d1) v(s1b) v(d2) v(s2) v(f) v(pd1) v(pd2) v(pt) v(qd1) v(qd2) v(qt) v(vsg) v(b4s)\n.endc", net, flags=re.S)
     out = _ng(net, d); ngv = {k: float(v) for k, v in re.findall(r"v\((\w+)\) = ([-0-9.e+]+)", out)}
+    ngv["s1"] = ngv.pop("s1b")   # (2.2, DC on the controls) the engine's source node is R0's foot: R0 (DC only, its rheostat across it through 10,000u) is not in the engine
     plv = {k: float(v) for k, v in (l.split() for l in pn("rest").splitlines())}
     worst = max(abs(plv[k] - ngv[k]) for k in plv)
     print("      " + ", ".join(f"{k} {ngv[k]:.4f} / {plv[k]:.4f}" for k in plv) + " V (ngspice / engine)")

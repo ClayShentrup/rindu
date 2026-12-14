@@ -16,8 +16,9 @@ VB4 b4 0 DC 4
 AIN %vd([in 0]) insrc
 .model insrc filesource (file="__PWL__" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)
 * input pad (0.168, Thevenin 82k) and V1 (22k / 100R || 470u)
-* (2.2.0) Glass's bias trim: a gang on Glass's shaft, off an LM4040-2.5, sets the pad's ground leg to Vb = kV1Trim x Rs1 (VB), so V1
-* keeps its Glass-0 current and its drain stays put as the gang moves (Rindu.h kV1Trim)
+* (2.2, DC on the controls) V1's bias: a fixed divider off an LM4040-2.5 sets the pad's ground leg to Vb = kV1Trim x R0, +0.07% (VB,
+* 0.1627 V: the 0.07% for the 0.16 V R0 takes off V1's Vds), so V1 rests at its 0.417 mA (Rindu.h kV1Trim) with R0 (below) carrying it. Until 2.2's DC check a gang on Glass's
+* shaft set Vb = kV1Trim x Rs1 as the source rheostat carried the bias current through its wiper
 VVB vbg 0 DC __VB__
 EPAD g1p vbg in 0 __KPAD__
 * (2.2.0, the noise audit) the pad is buffered: an OPA1641-class op-amp (1M in) drives 6.8k over 1.33k (EPAD: its ratio; the gate's
@@ -27,8 +28,12 @@ RPAD g1p g1 1112.4
 CPAD g1 vbg 2.7n
 XJ1 d1 g1 s1 J201MX
 RD1 dd d1 22k
-* (2.2 voicing) Glass's second gang: an unbypassed source resistance (0.001 ohm at Glass 0), above the bypassed 100R || 470u
-RS1D s1 s1b __RS1__
+* (2.2 voicing) Glass's second gang: an unbypassed source resistance above the bypassed 100R || 470u, 0 below Glass 3 and 360R at
+* 10 (Rindu.h glRs1). (2.2, DC on the controls) The DC takes a fixed 390R (R0); the rheostat, in series with 10,000u, is across it,
+* so it carries no DC and the source sees R0 || RGLP = glRs1 at audio (RGLP = R0 glRs1 / (R0 - glRs1): 0 to 4.73k)
+R0 s1 s1b 390
+RGLP s1 sx __RGLP__
+CX sx s1b 10000u
 RS1 s1b 0 100
 CS1 s1b 0 470u
 * buffer (x kVolBuf, AC; x Glass's makeup gang A, its share of V1's lost
