@@ -102,11 +102,12 @@ int main() {
     }
 
     {   // a 2.1 state with Sag 0.1 (past 2.2's travel, so it lands at the switch): still switched in after JUCE's float round
-        // trip, and after a save and reload
+        // trip, and after a save and reload (Clip 0.1: 2.2 has no switch, so past the pot's 1M end, over 0.1)
         RinduProcessor a; load(a, legacy({{"volume", 3}, {"sag", 0.1}, {"clip", 0.1}}));
         RinduProcessor b; load(b, save(a));
         const float s = std::min(get(a, "sag"), get(b, "sag")), c = std::min(get(a, "clip"), get(b, "clip"));
-        check(s >= 0.05f && c >= 0.05f, "2.1 state, Sag and Clip 0.1: still switched in (>= 0.05)", "%.9g (limit %.2f)", std::min(s, c), 0.05);
+        check(s >= 0.05f, "2.1 state, Sag 0.1: still switched in (>= 0.05)", "%.9g (limit %.2f)", s, 0.05);
+        check(c > 0.1f, "2.1 state, Clip 0.1: past 2.2's 1M end (> 0.1)", "%.9g (limit %.2f)", c, 0.1);
         check(rnd::Pots::sagG((double)get(a, "sag")) > 0, "2.1 state, Sag 0.1: the engine's Sag law on (sagG > 0)", "%.9g (limit > %.0f)", rnd::Pots::sagG((double)get(a, "sag")), 0);
     }
 

@@ -183,17 +183,23 @@ int main(int argc, char** argv) {
         const bool sameR = Pots::clipR(0) == Pots::clipR(0.1) && Pots::clipR(0.05) == Pots::clipR(0.1);
         check(sameR, "Clip 0, 0.05 and 0.1: the same pot resistance", "%.0f ohm%.0f", Pots::clipR(0), 0);
         const auto x = plucks(1.5, 0.8);
-        double worst = -300, lv = 0;
+        double worst = -300, lv = 0, lvOut = 0;
         for (auto& [name, p] : std::vector<std::pair<const char*, Params>>{{"base", Params{}}, {"lead", P({{"volume", 9.22}, {"master", 8}})},
                  {"all gain 10", P({{"volume", 10}, {"master", 10}, {"sag", 10}, {"treble", 10}, {"bass", 10}, {"body", 10}})}}) {
             Params p0 = p, p1 = p; p0.clip = 0; p1.clip = 0.1;
             const Out a = render(p0, x), b = render(p1, x);
             worst = std::max(worst, residualDb(b.L, a.L)); lv = std::max(lv, std::abs(20 * std::log10(rms(b.L) / rms(a.L))));
-            std::printf("        %s: residual %.1f dB, level %.3f dB\n", name, residualDb(b.L, a.L), 20 * std::log10(rms(b.L) / rms(a.L)));
+            Engine eo; eo.setClipStrings(false); start(eo, FS, p0); std::vector<double> o(x.size()); double oR;
+            for (size_t i = 0; i < x.size(); ++i) eo.tick(x[i], o[i], oR);
+            const double dOut = 20 * std::log10(rms(a.L) / rms(o)); lvOut = std::max(lvOut, std::abs(dOut));
+            std::printf("        %s: residual %.1f dB, level %.3f dB; Clip 0 against the strings taken out: %+.3f dB, residual %.1f dB\n", name,
+                        residualDb(b.L, a.L), 20 * std::log10(rms(b.L) / rms(a.L)), dOut, residualDb(o, a.L));
         }
         // (the residual is the two cores' rates, 1x under 0.05 and 2x from it, not the circuit: the same circuit and level, the
         // suite's switch-in measures read the same amp)
         check(worst < -35 && lv < 0.01, "Clip 0 and 0.1: the same output, level within 0.01 dB (0.1 runs on the 2x core)", "%.1f dB residual (limit %.0f)", worst, -35.0);
+        // (the README's and the release notes' claim: at the 1M end the strings change the amp by 0.14 dB or less)
+        check(lvOut < 0.15, "Clip 0 against the strings taken out (clip_strings=0): level within 0.15 dB", "%.3f dB (limit %.2f)", lvOut, 0.15);
     }
     std::printf("every solver converges: a 1 ppm change at the input moves the output by about -120 dB\n");
     {

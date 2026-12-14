@@ -75,16 +75,16 @@ int main(int argc, char** argv) {
         if (nClamp) std::printf("        past 2.2's travel: 2.1.1 %s %.2f-%.2f (%d of 201 values), at most %.2f dB off\n", mg::knobId(w), clampLo, clampHi, nClamp, clampWorst);
     }
     {   // the switches: off stays off, on stays on
-        bool ok = mg::from211(mg::Clip, 0) == 0 && mg::from211(mg::Clip, 0.1) >= 0.05 && mg::from211(mg::Sag, 0) == 0 && mg::from211(mg::Sag, 0.1) >= 0.05
+        bool ok = mg::from211(mg::Clip, 0) == 0 && mg::from211(mg::Clip, 0.1) > 0.1 && mg::from211(mg::Sag, 0) == 0 && mg::from211(mg::Sag, 0.1) >= 0.05
                   && mg::from211(mg::Glass, 0) == 0 && mg::from211(mg::Glass, 0.2) > 0.1 && mg::from211(mg::Echo, 0) == 0 && mg::from211(mg::Reverb, 0) == 0;
-        check(ok, "Clip, Sag, Glass, Echo, Reverb: off stays off, on stays on", "%.0f%.0f", 0, 0);
+        check(ok, "Clip, Sag, Glass, Echo, Reverb: off stays off, on stays on (2.1.1's Clip switched in: past 2.2's 1M end, over 0.1)", "%.0f%.0f", 0, 0);
         // and still on after the plug-in's float parameter (JUCE: a float in 0..1, linear over 0-10) gives the number back:
-        // every switched-in 2.1.1 value of Clip, Sag and Glass on a 0.01 grid
+        // every switched-in 2.1.1 value of Clip, Sag and Glass on a 0.01 grid (Clip: 2.2 has no switch, so past the pot's 1M end, over 0.1)
         auto viaFloat = [](double n) { const float v = (float)n, q = (v - 0.f) / (10.f - 0.f); return (double)(0.f + (10.f - 0.f) * q); };
         int offAfter = 0;
         for (int i = 1; i <= 1000; ++i) {
             const double k = i * 0.01;
-            if (k >= 0.05 && viaFloat(mg::from211(mg::Clip, k)) < 0.05) ++offAfter;
+            if (k >= 0.05 && viaFloat(mg::from211(mg::Clip, k)) <= 0.1) ++offAfter;
             if (k >= 0.05 && viaFloat(mg::from211(mg::Sag, k)) < 0.05) ++offAfter;
             if (mg::v211::glassOn(k) && !mg::v22::glassOn(viaFloat(mg::from211(mg::Glass, k)))) ++offAfter;
         }

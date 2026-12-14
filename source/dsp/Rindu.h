@@ -173,7 +173,7 @@ struct Pots {
     static double masterA(double k);     // Master's divide
     static double glassR(double k);      // Glass's feedback series resistance, ohms
     static double glassRs1(double k);    // Glass's V1 source resistance, ohms (0 below Glass 3)
-    static double clipR(double k);       // Clip's pot in series with the strings, ohms (its switch, at 0.05, apart)
+    static double clipR(double k);       // Clip's pot in series with the strings, ohms (no switch: 1M from 0 to 0.1)
     static double sagG(double k);        // Sag's first gang: the sense divider's ratio (0 below the switch at 0.05)
     static double sagClamp(double k);    // Sag's second gang: the converter's clamp, a fraction of its full scale
     static double driveA(double k);      // the pedal's Drive divide
@@ -1463,7 +1463,7 @@ struct Pedal {
 //   -> J201 Top Boost stage (82k / 3.3k || 10u) DC-coupled into a J201 follower (100k)  [gain triode + cathode follower]
 //   -> 100n into 3.947M -> TL072 buffer -> 1u -> 22k -> node X (1M to ground) -> buffer       [CLIP, 2.1.1's circuit: from X
 //      to ground the Clip pot (1M specific taper) in series with a TLHR5400 + two 1N4007 one way, a TLHR5400 + one 1N4007 the other;
-//      the strings switched out at 0]
+//      no switch: at 0 the pot is at its 1M end]
 //   -> treble/bass stack (Body = its mid resistor: 330R + 10k audio) -> Master 100k (custom law) -> 0.18 divider -> TL072
 //      (Glass's makeup gang B)
 //   -> J201 long-tailed pair (47k drains, 47R per side, 47k tail, gates at 4 V)   [the AC30 phase inverter, 0.68%]
@@ -1756,8 +1756,8 @@ public:
     void setSnapSmoothing(bool on) { snapSmoothing = on; if (pc) pc->setSnapSmoothing(on); }
     bool snapSmoothing = false;
     // (2.2, for the sanity suite's strings-idle gate; rindu_cli clip_strings=0) Clip's two LED strings taken out of the circuit:
-    // node X sees the coupling, the 22k and the 1M as before, the pot then carries no current. Everything else (the switch, the
-    // rates, the crossfades) as with them, so Clip 10 with and without differs only by what the strings conduct. Set before
+    // node X sees the coupling, the 22k and the 1M as before, the pot then carries no current. Everything else (the core's
+    // rate, the crossfades) as with them, so Clip 10 with and without differs only by what the strings conduct. Set before
     // prepare(); measurement only, never in the plug-in
     void setClipStrings(bool on) { clipStrings = on; if (pc) pc->clipStrings = on; }
     bool clipStrings = true;
@@ -1968,7 +1968,7 @@ private:
     // to 50 mA; hardware/spice/rindu.cir.tmpl has the parts themselves); their bulk resistance (12R, the LED's) joins the pot's.
     // Their capacitances (CJO 50p, TT 90n) sit behind 21.7k or more: poles above 140 kHz (hardware/verify: led_check). Turning Clip up lowers the
     // pot's resistance, so the strings pull X toward their knees harder: flatter tops, more squash and sustain, unevenly (the two
-    // knees differ, and the coupling capacitor charges as they rectify). A switch on the pot takes the strings out at 0. Clip also
+    // knees differ, and the coupling capacitor charges as they rectify). There is no switch (2.2: 2.1.1's clicked): at 0 the pot is at its 1M end. Clip also
     // lowers the level that reaches the stack and the stages after it (as in 2.0 and 2.1).
     // the cards (at 27 C): TLHR5400 IS 2.5e-16 N 2 RS 12 (Vishay 83012, fitted to its Fig. 5 within 0.03 V over 1-50 mA);
     // 1N4007 IS 7.02767n N 1.80803 RS 0.0341512 (the common D1N4007 model)
@@ -2342,7 +2342,7 @@ private:
     }
     // node X at the stage's rate: the buffer's output fi through the capacitor's companion and the 22k (against the 1M: vth at
     // X's Thevenin resistance), the strings and the pot from X to ground. The tables' current is the mean over the step
-    // (antiderivative antialiasing), so X is the source's mean less it; the strings switched out, the same mean (one path)
+    // (antiderivative antialiasing), so X is the source's mean less it; the strings taken out (clip_strings=0, measurement only), the same mean (one path)
     inline double clipNl(double fi) {
         const double vcs = clipVc + clipHc * clipIc, vth = (fi - vcs) * clipKth;
         double i = 0, xm = vth;
@@ -2416,7 +2416,8 @@ private:
           }
           if (kKn) {   // Clip: the pot (its specific-taper law, 1M down to its 220R end) in series with the strings, always in
             // (2.2) no switch: the pot's switch (2.1.1's too) took the strings out under 0.05, cutting the current they carry
-            // there in one sample: a click passing Clip 0 (at the 1M end, 17 dB over the note's masked threshold at 192 kHz;
+            // there in one sample: a click passing Clip 0 (at the 1M end, 17-18 dB over the note's masked threshold at 48 and 192 kHz alike, the same
+            // step at every rate;
             // 2.1.1's, at its 100k, 27 dB over its surroundings). At 1M the strings change the amp by 0.14 dB or less, so Clip 0
             // is the pot's own end
             clipHi = p.clip >= 0.05;
