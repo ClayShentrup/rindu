@@ -28,12 +28,17 @@ RPAD g1p g1 1112.4
 CPAD g1 vbg 2.7n
 XJ1 d1 g1 s1 J201MX
 RD1 dd d1 22k
-* (2.2 voicing) Glass's second gang: an unbypassed source resistance above the bypassed 100R || 470u, 0 below Glass 3 and 360R at
-* 10 (Rindu.h glRs1). (2.2, DC on the controls) The DC takes a fixed 390R (R0); the rheostat, in series with 10,000u, is across it,
-* so it carries no DC and the source sees R0 || RGLP = glRs1 at audio (RGLP = R0 glRs1 / (R0 - glRs1): 0 to 4.73k)
+* (2.2 voicing) Glass's second gang: an unbypassed source resistance, 0 below Glass 3 and 360R at 10 (Rindu.h glRs1). (2.2, DC on
+* the controls) The DC takes a fixed 390R (R0); the rheostat (RGLP = R0 glRs1 / (R0 - glRs1): 0 to 4.73k), in series with 220u, runs
+* from the source to the servo's node m, an OPA2192 follower of the source through 1M into 10u (10 s): m sits at the source's own DC,
+* so neither the 220u nor the rheostat carries DC, and at audio the source sees R0 || RGLP = glRs1 (Rindu.h kV1R0, kV1Cx, v1Rp: the
+* plug-in has m as a fixed node at the source's rest; CLP at 1e6 F gives the same: verify_rindu.py fid's servo row)
 R0 s1 s1b 390
 RGLP s1 sx __RGLP__
-CX sx s1b 10000u
+CX sx m 220u
+RLP s1 lp 1Meg
+CLP lp 0 __CLP__
+EBUF m 0 lp 0 1
 RS1 s1b 0 100
 CS1 s1b 0 470u
 * buffer (x kVolBuf, AC; x Glass's makeup gang A, its share of V1's lost

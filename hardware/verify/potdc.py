@@ -18,6 +18,9 @@ import verify_rindu as V
 
 TL = dict(vos25=10e-3, voshot=13e-3, ib25=200e-12, ibhot=7e-9)
 OPA1641 = dict(vos25=3.5e-3, voshot=3.5e-3, ib25=20e-12, ibhot=1.3e-9)
+# (2.2, Glass's V1 servo) OPA2192: Vos 25 uV max at 25 C, 50 uV over 0-85 C (its drift bound); Ib 20 pA max at 25 C, 5 nA taken at
+# 85 C (conservative: its own table's hot maximum is lower)
+OPA2192 = dict(vos25=25e-6, voshot=50e-6, ib25=20e-12, ibhot=5e-9)
 # (name, the VCVS line's regex, its input node, part, offset scale at the VCVS input (noise gain / signal gain))
 AMPS = [("pad", r"^EPAD g1p vbg in 0 ", "in", OPA1641, 1.0),
         ("volbuf", r"^EBUF1 b1 0 d1a 0 ", "d1a", TL, 1.0),
@@ -25,21 +28,22 @@ AMPS = [("pad", r"^EPAD g1p vbg in 0 ", "in", OPA1641, 1.0),
         ("stackbuf", r"^EBUF2 sb 0 x 0 ", "x", TL, 1.0),
         ("masterstage", r"^EMX mx 0 s5 0 ", "s5", TL, 1.0),
         ("cutA", r"^EA oa 0 pa 0 ", "pa", TL, 1.6 / 0.6),
-        ("cutB", r"^EB ob 0 pb 0 ", "pb", TL, 1.6 / 0.6)]
-NODES = "in g1 s1 s1b sx vbg d1 d1a b1 v1 vw f clc fb fc x xl sb s1t s5 s2t s4 s6b mx gpi g2 pa pb oa ob ca cak cb cbk ca2 cb2 ga gb b4s qd1 qd2 p1 spk vs gfb vsg env".split()
+        ("cutB", r"^EB ob 0 pb 0 ", "pb", TL, 1.6 / 0.6),
+        ("v1servo", r"^EBUF m 0 lp 0 ", "lp", OPA2192, 1.0)]
+NODES = "in g1 s1 s1b sx m lp vbg d1 d1a b1 v1 vw f clc fb fc x xl sb s1t s5 s2t s4 s6b mx gpi g2 pa pb oa ob ca cak cb cbk ca2 cb2 ga gb b4s qd1 qd2 p1 spk vs gfb vsg env".split()
 PARTS = [("Volume", "top (v1-vw)", "v1", "vw"), ("Volume", "bottom (vw-0)", "vw", "0"),
          ("Treble", "top (s1t-s5)", "s1t", "s5"), ("Treble", "bottom (s5-s2t)", "s5", "s2t"),
          ("Bass", "rheostat (s4-s6b)", "s4", "s6b"), ("Body", "rheostat (s6b-0)", "s6b", "0"),
          ("Master", "track top (s5, the stack's output)", "s5", "0"),
          ("Clip", "pot (x-xl)", "x", "xl"), ("Clip", "top (x)", "x", "0"),
          ("Cut", "side A (ca-cak)", "ca", "cak"), ("Cut", "side B (cb-cbk)", "cb", "cbk"), ("Cut", "track (ca)", "ca", "0"),
-         ("Glass", "feedback pot (vs-gfb)", "vs", "gfb"), ("Glass", "V1 source rheostat (s1-sx, behind 10,000u)", "s1", "sx"), ("Glass", "V1's fixed R0 (s1-s1b)", "s1", "s1b"),
+         ("Glass", "feedback pot (vs-gfb)", "vs", "gfb"), ("Glass", "V1 source rheostat (s1-sx, then 220u to the servo)", "s1", "sx"), ("Glass", "V1's 220u (sx-m)", "sx", "m"), ("Glass", "V1's fixed R0 (s1-s1b)", "s1", "s1b"),
          ("Glass", "V1 bias divider (vbg, fixed)", "vbg", "0"),
          ("Power amp", "LM3886 input (p1)", "p1", "0"), ("Power amp", "pair's differential (qd1-qd2)", "qd1", "qd2")]
 
 # (variant, as Rickhouse's work/potdc) the electrolytics' leakage as a resistor across each: 0.03 CV uA after 1 min at rated voltage,
 # 20 C (Nichicon's catalog form), taken as ohmic down to millivolts (conservative: real leakage at a few mV is far lower):
-# R = 1 / (0.03e-6 C[uF]) ohm, divided by POTDC_LEAKX (10 for a hot, aged part). Which: CX (Glass's V1 branch) and POTDC_ELYT_EXTRA
+# R = 1 / (0.03e-6 C[uF]) ohm, divided by POTDC_LEAKX (10 for a hot, aged part). Which: CX (Glass's V1 branch, 220u) and POTDC_ELYT_EXTRA
 LEAKX = float(os.environ.get("POTDC_LEAKX", "0"))
 ELYT = ("CX",) + tuple(os.environ.get("POTDC_ELYT_EXTRA", "").split())
 def leak(net):

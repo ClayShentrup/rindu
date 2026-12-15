@@ -498,6 +498,42 @@ int main(int argc, char** argv) {
             check(atMove / normal < 2.5, (std::string(kn[which]) + " mid-note does not click").c_str(), "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
         }
     }
+    {   // (2.2, Glass's V1 source network) the note train: the test that caught a 10,000u source capacitor's slow walk (-0.27 dB over
+        // 16 notes) and the fast servo variants (+0.20). Sixteen identical 110 Hz plucks every 0.5 s at the hottest pedal, a 1 s burst
+        // twice as hot, 0.3 s rest, three more plucks; the amp's output level per note (0.5 s each). (a) Notes 2 to 16 stay within
+        // 0.1 dB of each other (note 1 is the warm-up from rest); (b) the first note after the burst sits no more than 0.1 dB further
+        // from the settled third than 0ccc9ae did (before R0 and the 220u: kNtBurst0, this stimulus, this test). Judged at V1's drain
+        // (its AC level per note, read each host sample), where those walks showed: the amp's later stages squash them at the output
+        std::printf("the note train (Glass's V1 source: no slow walk, no burst memory)\n");
+        auto pluck = [](double f, double sec, unsigned seed, double amp) {
+            const int n = (int)(sec * FS), L = (int)std::lround(FS / f); std::vector<double> buf(L), y(n); unsigned r = seed;
+            for (auto& b : buf) { r = r * 1664525u + 1013904223u; b = ((r >> 8) / 16777216.0 - 0.5); }
+            int p = 0; for (int i = 0; i < n; ++i) { const int q = (p + 1) % L; y[i] = buf[p]; buf[p] = 0.4995 * (buf[p] + buf[q]); p = q; }
+            double m = 0; for (double v : y) m = std::max(m, std::abs(v)); for (auto& v : y) v *= amp / m; return y;
+        };
+        const std::vector<double> note = pluck(110, 0.5, 7, 0.5);
+        std::vector<double> chord(FS, 0.0);
+        for (auto [f, sd] : {std::pair{82.41, 11u}, {123.47, 12u}, {164.81, 13u}}) { const auto c = pluck(f, 1.0, sd, 1.0); for (size_t i = 0; i < chord.size(); ++i) chord[i] += c[i] / 3; }
+        std::vector<float> x;
+        for (int k = 0; k < 16; ++k) for (double v : note) x.push_back((float)v);
+        { double m = 0; for (double v : chord) m = std::max(m, std::abs(v)); for (double v : chord) x.push_back((float)(v / m)); }
+        x.insert(x.end(), (size_t)(0.3 * FS), 0.0f);
+        for (int k = 0; k < 3; ++k) for (double v : note) x.push_back((float)v);
+        const double glasses[4] = {0, 4, 7, 10}, kNtBurst0[4] = {-0.188, -0.181, -0.108, -0.053};   // (0ccc9ae, this test)
+        for (int gi = 0; gi < 4; ++gi) {
+            Engine e; start(e, FS, P({{"volume", 5}, {"drive", 10}, {"fuzz", 10}, {"level", 10}, {"glass", glasses[gi]}})); std::vector<double> vd(x.size());
+            for (size_t i = 0; i < x.size(); ++i) { double l, r; e.tick(x[i], l, r); vd[i] = (e.pc.p && e.xw >= 1 ? *e.pc.p : e).v1.vd; }   // (the running core: with the pedal on, the 2x one)
+            auto lv = [&](size_t a) { const size_t b = a + (size_t)(0.5 * FS); double m = 0; for (size_t i = a; i < b; ++i) m += vd[i]; m /= (double)(b - a);
+                                      double q = 0; for (size_t i = a; i < b; ++i) q += (vd[i] - m) * (vd[i] - m); return db(q / (double)(b - a)); };
+            double lo = 1e9, hi = -1e9; for (int k = 1; k < 16; ++k) { const double v = lv((size_t)(k * 0.5 * FS)); lo = std::min(lo, v); hi = std::max(hi, v); }
+            const size_t after = (size_t)((8 + 1 + 0.3) * FS); const double burst = lv(after) - lv(after + FS);
+            char nm[96]; std::snprintf(nm, sizeof nm, "Glass %g: notes 2-16 level spread", glasses[gi]);
+            check(hi - lo <= 0.1, nm, "%.3f dB (limit %.1f)", hi - lo, 0.1);
+            std::snprintf(nm, sizeof nm, "Glass %g: the note after the burst vs settled", glasses[gi]);
+            std::printf("  (before R0 and the 220u: %+.3f dB)\n", kNtBurst0[gi]);
+            check(std::abs(burst) <= std::abs(kNtBurst0[gi]) + 0.1, nm, "%+.3f dB (limit |.| <= before + %.1f)", burst, 0.1);
+        }
+    }
     std::printf("the air: chorus, echo, reverb\n");
     {
         // the chorus's BBD clock stays inside the V3207's 10-200 kHz at every setting (delay = 1024 / (2 f_clock))

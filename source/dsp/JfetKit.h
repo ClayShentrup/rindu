@@ -568,28 +568,47 @@ struct CSStage {
     double Vdd = 18, Rd = 47e3, Rs1 = 0, Rs2 = 2200, Cs = 22e-6;
     double gc = 0, jc = 0, vc = 0;      // bypass capacitor companion (trapezoidal), its voltage
     double id = 0, vd = 0, vs = 0, vd0 = 0;
-    void prepare(double fs) { gc = Cs > 0 ? 2 * Cs * fs : 0; settle(); constants(); }
+    // (2.2, Rindu's V1: no DC through Glass's rheostat) a second source network, used when R0 > 0 (Rs1 is then unused): the source
+    // to the bypassed node (Rs2 || Cs) through R0, which carries the DC; and from the source a branch Rp in series with Cx to a fixed
+    // node Vx (the source's resting voltage, an AC ground: hardware/README.md step 1). Rp carries no DC; at audio the source sees
+    // R0 || Rp. Still linear in the stage's current: vs = reffc I + voff(), with the two capacitors' companions as state
+    double R0 = 0, Rp = 1e9, Cx = 0, Vx = 0, gx = 0, jx = 0, vxc = 0;   // (vxc: Cx's voltage)
+    double na1 = 0, nd1 = 0, na2 = 0, nd2 = 0, nc1 = 0, nc2 = 0;   // the network's coefficients (constants())
+    void prepare(double fs) { gc = Cs > 0 ? 2 * Cs * fs : 0; gx = Cx > 0 ? 2 * Cx * fs : 0; settle(); constants(); }
+    // the source's Thevenin offset from the capacitors' state (vs = reffc I + voffNow())
+    inline double voffNow() const { return R0 > 0 ? nc1 * jc + nc2 * (gx * Vx + jx) : jc * rgc; }
+    // after the current I is known: the source, the bypassed node and the branch's node, and both companions advanced
+    inline void advanceNet(double I) {
+        if (R0 > 0) {
+            const double s = reffc * I + voffNow(), sb = na1 * s + jc * nd1, sx = na2 * s + (gx * Vx + jx) * nd2;
+            vc = sb; const double ic = gc * vc - jc; jc = gc * vc + ic;
+            vxc = sx - Vx; const double ix = gx * vxc - jx; jx = gx * vxc + ix;
+        } else { vc = (I + jc) * rgc; const double ic = gc * vc - jc; jc = gc * vc + ic; }
+    }
     // small-signal input capacitance at the operating point (Miller): Cgs bootstrapped by an unbypassed source resistor,
     // Cgd multiplied by (1 + gain to the drain); rload: the AC load on the drain besides Rd (0 = none)
-    double inputCapacitance(double rload = 0) const {
+    double inputCapacitance(double rload = 0, double vg = 0) const {   // vg: the gate's DC rest (0, or a bias at the pad's ground leg)
         // gm at the operating point (the gate at its DC rest, 0 V), from the channel model: the square law's 2 sqrt(Beta id) no
         // longer holds near cutoff
-        double gm0, gds0; J201::idd(-vs, vd - vs, gm0, gds0); const double gm = std::max(gm0, 1e-9), rdl = rload > 0 ? Rd * rload / (Rd + rload) : Rd;
-        const double rsu = Cs > 0 ? Rs1 : Rs1 + Rs2, a = gm * rdl / (1 + gm * rsu), as = gm * rsu / (1 + gm * rsu);
-        return J201::cj(J201::Cgs0, -vs) * (1 - as) + J201::cj(J201::Cgd0, -vd) * (1 + a);
+        double gm0, gds0; J201::idd(vg - vs, vd - vs, gm0, gds0); const double gm = std::max(gm0, 1e-9), rdl = rload > 0 ? Rd * rload / (Rd + rload) : Rd;
+        const double rsu = R0 > 0 ? R0 * Rp / (R0 + Rp) : Cs > 0 ? Rs1 : Rs1 + Rs2, a = gm * rdl / (1 + gm * rsu), as = gm * rsu / (1 + gm * rsu);
+        return J201::cj(J201::Cgs0, vg - vs) * (1 - as) + J201::cj(J201::Cgd0, vg - vd) * (1 + a);
     }
     void settle() {   // DC operating point (capacitor open, no load current)
         double lo = 0, hi = Vdd / Rd;
-        for (int it = 0; it < 80; ++it) { const double m = 0.5 * (lo + hi), s = m * (Rs1 + Rs2), d = Vdd - Rd * m;
+        for (int it = 0; it < 80; ++it) { const double m = 0.5 * (lo + hi), s = m * (R0 > 0 ? R0 + Rs2 : Rs1 + Rs2), d = Vdd - Rd * m;
             if (J201::id(-s, d - s) > m) lo = m; else hi = m; }
         id = 0.5 * (lo + hi); vs = id * (Rs1 + Rs2); vd = Vdd - Rd * id; vd0 = vd; vc = id * Rs2; jc = -gc * vc - 0; jc = gc * vc + (id - vc / Rs2) * 0;
         jc = gc * vc;   // capacitor at rest: i_c = gc*v - jc = 0
+        if (R0 > 0) atRest(id);
     }
+    // (the R0 network) the stage at rest at current i, whatever its gate: both capacitors at rest
+    void atRest(double i) { id = i; vs = i * (R0 + Rs2); vd = Vdd - Rd * i; vd0 = vd; vc = i * Rs2; jc = gc * vc; vxc = vs - Vx; jx = gx * vxc; }
     // vg: gate voltage; G, J: the drain load's port (i = G vd - J). Returns the drain voltage.
-    inline double poison() { id = vd = vs = vc = jc = kNaN; return kNaN; }
+    inline double poison() { id = vd = vs = vc = jc = kNaN; if (R0 > 0) jx = kNaN; return kNaN; }
     inline double tick(double vg, double G, double J) {
-        if (!(fin(vg) && fin(J) && fin(jc))) return poison();
-        const double gr = 1 / Rs2, reff = Rs1 + 1 / (gr + gc), voff = jc / (gr + gc);
+        if (!(fin(vg) && fin(J) && fin(jc) && fin(jx))) return poison();
+        const double gr = 1 / Rs2, reff = R0 > 0 ? reffc : Rs1 + 1 / (gr + gc), voff = R0 > 0 ? voffNow() : jc / (gr + gc);
         const double gd = 1 / Rd + G, vdk = (Vdd / Rd + J) / gd;   // vd = vdk - Id/gd
         auto f = [&](double I) { const double s = reff * I + voff, d = vdk - I / gd; return J201::id(vg - s, d - s) - I; };
         double lo = 0, hi = std::max(Vdd / Rd + J, 1e-9) + 1e-6, I = std::clamp(id, lo, hi);
@@ -601,15 +620,22 @@ struct CSStage {
             I = n;
         }
         id = I; vs = reff * I + voff; vd = vdk - I / gd;
+        if (R0 > 0) { advanceNet(I); return vd; }
         return advance(I, gr);
     }
     // the same stage with the exact slope (one model evaluation a step instead of two) and its constants worked out once
     // (prepare() and settle() set them: grc = 1/Rs2 + gc)
     double grc = 1, rgc = 1, reffc = 0, gdc = 1, rgd = 1, pid = 0;
-    void constants() { grc = 1 / Rs2 + gc; rgc = 1 / grc; reffc = Rs1 + rgc; gdc = 1 / Rd; rgd = Rd; pid = id; }
+    void constants() {
+        grc = 1 / Rs2 + gc; rgc = 1 / grc; reffc = Rs1 + rgc; gdc = 1 / Rd; rgd = Rd; pid = id;
+        if (R0 > 0) {   // KCL at the bypassed node and the branch's node, each linear in the source: sb = na1 s + jc nd1, sx = na2 s + (gx Vx + jx) nd2
+            const double g0 = 1 / R0, gp = 1 / std::max(Rp, 1e-3); nd1 = 1 / (g0 + 1 / Rs2 + gc); na1 = g0 * nd1; nd2 = 1 / (gp + gx); na2 = gp * nd2;
+            const double G = (1 - na1) * g0 + (1 - na2) * gp; reffc = 1 / G; nc1 = nd1 * g0 / G; nc2 = nd2 * gp / G;
+        }
+    }
     inline double tickFast(double vg) {   // no drain load (G = J = 0)
-        if (!(fin(vg) && fin(jc))) return poison();
-        const double voff = jc * rgc, vdk = Vdd;   // vd = Vdd - Rd I
+        if (!(fin(vg) && fin(jc) && fin(jx))) return poison();
+        const double voff = voffNow(), vdk = Vdd;   // vd = Vdd - Rd I
         // started from the last two samples' currents, extrapolated; the stopping rule (a step under 1e-13 A) is tick()'s
         double lo = 0, hi = Vdd / Rd + 1e-6, I = std::clamp(2 * id - pid, lo, hi); pid = id;
         for (int it = 0; it < 60; ++it) {
@@ -626,8 +652,7 @@ struct CSStage {
             I = n;
         }
         id = I; vs = reffc * I + voff; vd = vdk - rgd * I;
-        vc = (I + jc) * rgc;
-        const double ic = gc * vc - jc; jc = gc * vc + ic;
+        advanceNet(I);
         return vd;
     }
     inline double advance(double I, double gr) {

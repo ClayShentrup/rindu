@@ -35,7 +35,7 @@ GLMAKE = _table("kGlMakeDb")   # Rindu.h: Glass's makeup (2.2 voicing)
 GLSHARE = float(re.search(r"kGlShare = ([0-9.]+);", _SRC).group(1))   # Rindu.h: its fixed share (in dB) at the stack-to-PI divider, the rest at the V1 buffer (KVOL)
 GLRS1, GLFROM = (float(v) for v in re.search(r"kGlRs1 = ([0-9.e]+), kGlRs1From = ([0-9.e]+);", _SRC).groups())   # Rindu.h: V1's source resistance at Glass 10, from where
 GLRSLAW = _table("kGlRsLaw"); GLV1DB = _table("kGlV1Db"); V1TRIM = float(re.search(r"kV1Trim = ([0-9.e-]+);", _SRC).group(1))   # Rindu.h: the gang's law, and the bias trim's (V per ohm)
-R0V1 = 390.0   # (2.2, DC on the controls) V1's fixed DC source resistor: Glass's rheostat (RGLP, through 10,000u) is across it
+R0V1 = 390.0   # (2.2, DC on the controls) V1's fixed DC source resistor (Rindu.h kV1R0): Glass's rheostat (RGLP) and 220u run from the source to the servo's node
 VBV1 = V1TRIM * R0V1 * 1.000745   # its fixed bias divider (0.16267 V): kV1Trim x R0, and 0.07% more for the 0.16 V R0 takes off V1's Vds
                                   # (the J201's output conductance), so V1 rests at the engine's 0.4168 mA (fid's operating point)
 def glRs1(gl): t = clamp((gl - GLFROM) / (1 - GLFROM), 0, 1); return GLRS1 * law11(GLRSLAW, t, True)   # Rindu.h glRs1   # Rindu.h: Volume's law above 3 read through this map (2.2 voicing)
@@ -84,7 +84,7 @@ def knob_inv(k, w):   # the knob that sits at position w of the 2.2 law (bisecti
         else: hi = m
     return 0.5 * (lo + hi)
 
-def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, tend=1.0, strings_cap=True):
+def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, tend=1.0, strings_cap=True, servo=True):
     """the netlist (rindu.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt); the knobs as the
     plug-in's, read through its knob maps"""
     vknob, sknob = volume, sag; volume, bass, body, sag = knob_map("volume", volume), knob_map("bass", bass), knob_map("body", body), knob_map("sag", sag)
@@ -107,7 +107,7 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * 10 ** (((1 - sh) * mk - law11(GLV1DB, gl)) / 20), KMIX=KMIX * 10 ** (sh * mk / 20), KPP=0.6, KPWR=-242.5,
-                     RGLASS=rglass, RGLP=max(glRs1(gl) * R0V1 / (R0V1 - glRs1(gl)), 1e-3), VB=VBV1, KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** SAGCLAW if sknob >= 0.05 else 0, KAMPA=3.125 * spkn, KREC=5.0 / LMPAD, SPKN=spkn, KRAIL=32.0 / 3.125).items():
+                     RGLASS=rglass, RGLP=max(glRs1(gl) * R0V1 / (R0V1 - glRs1(gl)), 1e-3), VB=VBV1, CLP="10u" if servo else "1e6", KFB=0.0756 / KLM * (2.137 / 0.6), GSAG=gsag, GCLAMP=clamp(sag / 10, 0, 1) ** SAGCLAW if sknob >= 0.05 else 0, KAMPA=3.125 * spkn, KREC=5.0 / LMPAD, SPKN=spkn, KRAIL=32.0 / 3.125).items():
         net = net.replace(f"__{k}__", str(v))
     if not strings_cap:   # (2.2, the coordinator's ruling) the Clip strings' junction capacitances out, as the engine has them (fid's first gain row)
         for mdl in ("TLHR5400", "D1N4007"):
@@ -236,9 +236,8 @@ wrdata ig.txt -i(VG)
     net = build_net(tend=1e-3).replace("in.pwl", os.path.join(d, "z.pwl"))
     open(os.path.join(d, "z.pwl"), "w").write("0 0\n1 0\n")
     net = re.sub(r"\.tran .*\n", "", net); net = net.replace("reltol=1e-4 abstol=1e-8 vntol=1e-6", "reltol=1e-9 abstol=1e-12 vntol=1e-10")   # (the transient's tolerances leave .op ~2 mV loose; abstol 1e-15 no longer converged once the TLHR5400 card, IS 2.5e-16, went in: 1e-12 gives the same op point to 1e-12 V)
-    net = re.sub(r"\.control.*?\.endc", ".control\nset numdgt=15\nop\nprint v(d1) v(s1b) v(d2) v(s2) v(f) v(pd1) v(pd2) v(pt) v(qd1) v(qd2) v(qt) v(vsg) v(b4s)\n.endc", net, flags=re.S)
+    net = re.sub(r"\.control.*?\.endc", ".control\nset numdgt=15\nop\nprint v(d1) v(s1) v(d2) v(s2) v(f) v(pd1) v(pd2) v(pt) v(qd1) v(qd2) v(qt) v(vsg) v(b4s)\n.endc", net, flags=re.S)
     out = _ng(net, d); ngv = {k: float(v) for k, v in re.findall(r"v\((\w+)\) = ([-0-9.e+]+)", out)}
-    ngv["s1"] = ngv.pop("s1b")   # (2.2, DC on the controls) the engine's source node is R0's foot: R0 (DC only, its rheostat across it through 10,000u) is not in the engine
     plv = {k: float(v) for k, v in (l.split() for l in pn("rest").splitlines())}
     worst = max(abs(plv[k] - ngv[k]) for k in plv)
     print("      " + ", ".join(f"{k} {ngv[k]:.4f} / {plv[k]:.4f}" for k in plv) + " V (ngspice / engine)")
@@ -249,6 +248,7 @@ wrdata ig.txt -i(VG)
     run("bursts", strings_cap=False); g = run.gains; worst = max(abs(v) for v in g.values())
     verdict("each node's gain at -40 dBFS, the default setting (the Clip strings' junction capacitances out, as the engine)", worst < 0.01, f"{worst:.3f} dB at most (limit 0.01 dB)")
     clip_caps(verdict)
+    servo_row(verdict)
     verdict("the pair's rail at rest (item 6)", abs(ngv["vsg"] - 24) < 1e-9 and abs(plv["vsg"] - 24) < 1e-9, f"{ngv['vsg']:.6f} / {plv['vsg']:.6f} V")
     # 3. the power stage's limiter (item 3): the pair at its 4 V bias driven differentially, the 4.7k + 4 + 4 junctions across its drains
     _ng(f"""* power pair and limiter, DC
@@ -309,6 +309,43 @@ wrdata rl.txt v(y)
     # harmonics, the plug-in against ngspice (Volume 8: V1 and Top Boost deep in their curves)
     sweep(d, verdict)
     print("fid: " + ("all PASS" if not bad else "FAIL: " + "; ".join(bad))); return not bad
+
+def servo_row(verdict, glasses=(0.0, 4.0, 10.0)):
+    """(2.2, DC on the controls) the plug-in returns V1's rheostat-and-220u branch to a fixed node at the source's rest; the hardware
+    to a servo (an OPA2192 follower of the source through 1M into 10u, 10 s) that tracks the source's DC. This row bounds that
+    omission in the netlist itself, servo against a fixed node (CLP 1e6 F: the node held at its rest), on V1's drain: (a) a hot note
+    train (16 notes of 110 Hz every 0.15 s, saturated to 6.7 V peak, 2.1 V rms, at the amp's input as the hottest pedal settings drive
+    it, then a 0.3 s burst at 4 V peak, 3.6 V rms, and three notes), level per note; (b) the clip row's multitone, 20 Hz - 20 kHz at -50 dBFS, the drain's
+    response per tone. Glass 0, 4 and 10; limit 0.01 dB."""
+    rng = np.random.default_rng(7); f0 = 110.0; L = int(round(FS / f0)); n1 = int(0.15 * FS)
+    buf = rng.uniform(-1, 1, L); nt_ = np.zeros(n1)
+    for i in range(n1): nt_[i] = buf[i % L]; buf[i % L] = 0.9996 * 0.5 * (buf[i % L] + buf[(i + 1) % L])
+    note = 6.7 * np.tanh(4 * nt_ / np.abs(nt_).max()) / np.tanh(4); tb = np.arange(int(0.3 * FS)) / FS
+    burst = 4.0 * np.tanh(3 * np.sin(2 * np.pi * 82.4 * tb)) / np.tanh(3)
+    u = np.r_[np.zeros(int(0.05 * FS)), np.tile(note, 16), burst, np.zeros(int(0.1 * FS)), np.tile(note, 3)]
+    st = [int(0.05 * FS) + i * n1 for i in range(16)] + [int(0.05 * FS) + 16 * n1 + len(tb) + int(0.1 * FS) + i * n1 for i in range(3)]
+    T0, T1 = 0.3, 0.5; df = 1 / T1; fc = np.round(20 * 2 ** (np.arange(31) / 3) / df) * df; ph = np.random.default_rng(3).uniform(0, 2 * np.pi, len(fc))
+    tt = np.arange(int((T0 + T1) * FS)) / FS
+    m = np.r_[np.zeros(int(0.05 * FS)), 1.6 * 10 ** (-50 / 20) * np.sum([np.sin(2 * np.pi * f * tt + p) for f, p in zip(fc, ph)], axis=0) * np.minimum(1, tt / 0.02)]
+    a0 = int((0.05 + T0) * FS); a1 = a0 + int(T1 * FS); E = np.exp(-2j * np.pi * np.outer(fc, np.arange(a1 - a0) / FS))
+    def one(arg):
+        g, sv, kind = arg; x = u if kind == "train" else m; d = tempfile.mkdtemp()
+        np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(x)) / FS, x], fmt="%.9e")
+        # (only V1's drain saved and written: every node of a 3.3 s run at this step held 3.8 GB)
+        net = re.sub(r"^wrdata .*$", "wrdata sp.txt v(d1)", build_net(glass=g, tend=len(x) / FS, servo=sv), flags=re.M).replace("\n.tran ", "\n.save v(d1)\n.tran ", 1)
+        open(os.path.join(d, "r.cir"), "w").write(net)
+        subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, cwd=d, timeout=12000)
+        y = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1]; y = y - y[0]
+        if kind == "train": return arg, np.array([10 * np.log10(np.mean(y[s0:s0 + n1] ** 2)) for s0 in st])
+        return arg, 20 * np.log10(np.abs(E @ y[a0:a1]))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(3) as ex: res = dict(ex.map(one, [(g, sv, k) for g in glasses for sv in (True, False) for k in ("train", "tones")]))
+    worst = 0.0
+    for g in glasses:
+        dt = res[(g, True, "train")] - res[(g, False, "train")]; dm = res[(g, True, "tones")] - res[(g, False, "tones")]
+        print(f"      Glass {g:g}: V1's drain, servo less the fixed node: note train per note {np.min(dt):+.4f} .. {np.max(dt):+.4f} dB; multitone {np.min(dm):+.4f} .. {np.max(dm):+.4f} dB")
+        worst = max(worst, float(np.max(np.abs(dt))), float(np.max(np.abs(dm))))
+    verdict("V1's servo (left out of the engine: a fixed node there) against the fixed node, in the netlist: hot note train and multitone, Glass 0 / 4 / 10", worst < 0.01, f"{worst:.4f} dB at most (limit 0.01 dB)")
 
 CLIPS_CAPS = (0.0, 0.5, 1.0, 2.5, 5.0, 7.5, 10.0)
 def clip_caps(verdict, clips=CLIPS_CAPS, db=-50.0):

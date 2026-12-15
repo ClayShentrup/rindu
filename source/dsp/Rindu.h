@@ -1511,8 +1511,11 @@ public:
         // 10M / (Rd + 10M): the operating point is the unloaded one, the gain the loaded one. Left out until then, V1 and the
         // phase inverter ran 0.019 and 0.041 dB over ngspice's gain (verify_rindu.py's per-node line)
         v1.Vdd = 24; v1.Rd = 22e3; v1.Rs1 = 0; v1.Rs2 = 100; v1.Cs = 470e-6;
-        { jk::CSStage t = v1; t.Rs1 = 0; t.prepare(FSI); v1Id0 = t.id; const double q = t.vd;   // V1's resting current with its source fully bypassed (Glass's gang at 0)
+        { jk::CSStage t = v1; t.Rs1 = 0; t.R0 = 0; t.Cx = 0; t.prepare(FSI); v1Id0 = t.id; const double q = t.vd;   // V1's resting current with its source fully bypassed (Glass's gang at 0)
           v1.Vdd = q + (24 - q) * kBufR / (22e3 + kBufR); v1.Rd = 22e3 * kBufR / (22e3 + kBufR); }
+        // (2.2, DC on the controls) R0 carries V1's DC, Glass's rheostat and 220u from the source to the fixed node at the source's
+        // rest (Vx); the gate's fixed bias puts V1 at that same current (v1Bias)
+        v1.R0 = kV1R0; v1.Cx = kV1Cx; v1.Rp = v1Rp(0); v1.Vx = v1Id0 * (kV1R0 + v1.Rs2); v1Vb = v1Bias();
         tb.a.Vdd = 24; tb.a.Rd = 82e3; tb.a.Rs1 = 0; tb.a.Rs2 = 3300; tb.a.Cs = 10e-6; tb.Rf = 100e3; tb.Vr = 0;
         // (the same for the follower: the Clip stage's 100n into 3.947M (CCL, RCLB) loads its 100k source resistor at audio)
         { jk::GainFollower t = tb; t.prepare(FSI); const double q = t.vf; tb.Rf = 100e3 * kClipInR / (100e3 + kClipInR); tb.Vr = q * 100e3 / (100e3 + kClipInR); }
@@ -1532,7 +1535,7 @@ public:
         pedal.prepare(FSI);
         mixHP.hp1(3, FSI);
         padOpen = jk::J201::openBelow(kPadR);
-        { jk::CSStage a = v1; a.prepare(FSI); padC = a.inputCapacitance(); const double fPad = 1 / (2 * kPi * kPadR * (padC + kPadC));
+        { jk::CSStage a = v1; a.Rp = v1Rp(0); a.prepare(FSI); a.atRest(v1Id0); padC = a.inputCapacitance(0, v1Vb); const double fPad = 1 / (2 * kPi * kPadR * (padC + kPadC));
           // (2.2.0) the corner held under 0.46 of the inner rate, as the low-rate work holds every corner (the bilinear map's prewarp
           // can't place a pole past Nyquist: at a low pad resistance it went unstable); continuous in the resistance, and the 82k
           // pad's 50 kHz pole was always under it
@@ -1567,22 +1570,25 @@ public:
     // the tables, per inner rate (the capacitors' companions depend on it), built once and shared by every engine
     void buildTables() {
 #if !RND_REFERENCE
-        struct Set { double fsi; BypassTable v1[kGlN], tb; StringTable lim, led[kClipRN]; double v1d0[kGlN]; };
+        struct Set { double fsi; BypassTable v1[kGlN], tb; StringTable lim, led[kClipRN]; double v1d0[kGlN], v1c1[kGlN], v1c2[kGlN]; };
         static std::vector<std::unique_ptr<Set>> sets; static std::mutex mu; std::lock_guard<std::mutex> lock(mu);
         Set* st = nullptr; for (auto& x : sets) if (x->fsi == FSI) st = x.get();
         if (!st) {
             auto ns = std::make_unique<Set>(); ns->fsi = FSI;
             for (int k = 0; k < kGlN; ++k) {   // V1 at each of Glass's degeneration nodes (k = 0: Glass 0, the source fully bypassed)
-              jk::CSStage a = v1; a.Rs1 = glRs1Node(k); a.prepare(FSI); const double v0 = a.jc * a.rgc;   // its capacitor at rest
-              ns->v1d0[k] = a.vd0;
-              ns->v1[k].build(-6.0, 1.0, v0, [&](double u, double& I, double& F) { a.jc = v0 / a.rgc; a.tickFast(u + v0); I = a.id; F = a.vd; }); }
+              // (2.2, DC on the controls) the node's rheostat in the source network; at rest (Id0, both capacitors at rest) the table's
+              // input u is the gate less the network's offset, voff = c1 jc + c2 (gx Vx + jx), each node with its own c1, c2
+              jk::CSStage a = v1; a.Rp = v1Rp(glRs1Node(k)); a.prepare(FSI); a.atRest(v1Id0); a.constants();
+              const double jc0 = a.jc, jx0 = a.jx, v0 = a.voffNow();
+              ns->v1d0[k] = a.vd0; ns->v1c1[k] = a.nc1; ns->v1c2[k] = a.nc2;
+              ns->v1[k].build(-6.0, 1.0, v0, [&](double u, double& I, double& F) { a.jc = jc0; a.jx = jx0; a.tickFast(u + v0); I = a.id; F = a.vd; }); }
             { jk::GainFollower g = tb; g.prepare(FSI); const double v0 = g.a.jc * g.a.rgc;
               ns->tb.build(-14.0, 3.0, v0, [&](double u, double& I, double& F) { g.a.jc = v0 / g.a.rgc; g.tickFast(u + v0); I = g.a.id; F = g.vf; }); }
             ns->lim.build(limiter);
             for (int k = 0; k < kClipRN; ++k) { jk::DiodeString d; d.set(clipRNode(k), ledIsU, ledNvtU, ledIsD, ledNvtD); ns->led[k].build(d, kClipLim); }   // (Clip's strings at each node of their series resistance)
             sets.push_back(std::move(ns)); st = sets.back().get();
         }
-        tV1 = st->v1; tV1d0 = st->v1d0; tTB = &st->tb; tLim = &st->lim; tLed = st->led;
+        tV1 = st->v1; tV1d0 = st->v1d0; tV1c1 = st->v1c1; tV1c2 = st->v1c2; tTB = &st->tb; tLim = &st->lim; tLed = st->led;
 #endif
     }
     // (2.2) 50 ms of silence run through at prepare, so the engine starts where it settles: the resting state reset() sets
@@ -1848,7 +1854,8 @@ private:
         auto cs = [](jk::CSStage& a, const jk::CSStage& b) {   // a bypassed stage: its capacitor's voltage and current, its operating point
             const double ic = b.jc - b.gc * b.vc; a.vc = b.vc; a.jc = a.gc * b.vc + ic; a.id = b.id; a.pid = b.pid; a.vd = b.vd; a.vs = b.vs;
         };
-        cs(v1, o.v1); cs(tb.a, o.tb.a); tb.vf = o.tb.vf; tb.pId = o.tb.pId; tb.pVd = o.tb.pVd; tb.pVf = o.tb.pVf;
+        cs(v1, o.v1); cs(tb.a, o.tb.a);
+        { const double ix = o.v1.jx - o.v1.gx * o.v1.vxc; v1.vxc = o.v1.vxc; v1.jx = v1.gx * o.v1.vxc + ix; }   // (2.2) V1's 220u, the same way tb.vf = o.tb.vf; tb.pId = o.tb.pId; tb.pVd = o.tb.pVd; tb.pVf = o.tb.pVf;
         vol.takeState(o.vol); stack.takeState(o.stack); spk.takeState(o.spk);
         clipVc = o.clipVc; clipIc = o.clipIc; clipVp = o.clipVp; clipIn.x1 = o.clipIn.x1; clipIn.y1 = o.clipIn.y1;   // (Clip's coupling capacitors)
         clipLeds = o.clipLeds; limiter = o.limiter;
@@ -1858,7 +1865,7 @@ private:
           for (auto [a, b] : {std::pair{&cutA, &o.cutA}, {&cutB, &o.cutB}, {&mixHP, &o.mixHP}, {&otHP, &o.otHP}, {&otLP, &o.otLP},
                               {&cab3, &o.cab3}, {&cab5, &o.cab5}, {&cab6, &o.cab6}, {&fbP, &o.fbP}}) a->takeState(*b, r);
           hP1 = o.hP1; hP2 = o.hP1 + (o.hP2 - o.hP1) * r; }
-        adV1 = o.adV1; adTB = o.adTB; adLim = o.adLim; adLed = o.adLed; ga.ad = o.ga.ad; gb.ad = o.gb.ad;   // (their last inputs)
+        adV1 = o.adV1; adV1.on = false; adTB = o.adTB;   // (V1's per-node previous inputs come from its own state: restarted) adLim = o.adLim; adLed = o.adLed; ga.ad = o.ga.ad; gb.ad = o.gb.ad;   // (their last inputs)
         pi.vt = o.pi.vt; pi.i1 = o.pi.i1; pi.i2 = o.pi.i2; pp.vt = o.pp.vt; pp.i1 = o.pp.i1; pp.i2 = o.pp.i2;
         ga.vc = o.ga.vc; ga.ic = o.ga.ic; gb.vc = o.gb.vc; gb.ic = o.gb.ic;
         vSag = o.vSag; iSense = o.iSense; sagRun = o.sagRun; ga.Vb = o.ga.Vb; gb.Vb = o.gb.Vb; pp.Vp = o.pp.Vp;
@@ -1935,15 +1942,27 @@ private:
     // on a Glass 0 <-> 10 jump in silence at the lead setting (the switches check's -60); two of 25 ms reach -61.2 there, and while a
     // chord rings they are within 0.29 dB of the ideal moves from 150 ms on (the knob_lag gate's 0.5: two of 30 ms trailed 0.78 dB, one
     // of 80 ms 4 dB for 250 ms)
-    static constexpr double kGlRsRamp = 0.01; const double* tV1d0 = nullptr;
+    static constexpr double kGlRsRamp = 0.01; const double* tV1d0 = nullptr; const double* tV1c1 = nullptr; const double* tV1c2 = nullptr;
     // (2.2.0) GLASS'S BIAS TRIM. Glass's gang un-bypasses V1's source (Rs1); on its own that moves V1's DC (the drain 14.8 V at Glass 0,
     // 19.1 V at 10), and through CB1 and the 5n into Volume the drift thumped (-46 dBFS at the lead setting, a 50 ms ramp, the
     // netlist's own behaviour). So a third gang on Glass's shaft (a divider on the same law) sets V1's gate bias, v1Vb = Id0 x Rs1 at the pad's
     // ground leg: the stage keeps its Glass-0 current, so its drain does not move, and Glass changes only the AC degeneration
-    double v1Id0 = 4e-4, v1Vb = 0, v1Ref = 0;
-    void v1AtRest() {   // V1 at rest at the trimmed bias (its current Id0 at any Rs1): the drain, the source, the bypass capacitor
-        v1.prepare(FSI); const double id = v1Id0; v1.id = id; v1.vs = id * (v1.Rs1 + v1.Rs2); v1.vd = v1.Vdd - v1.Rd * id; v1.vd0 = v1.vd;
-        v1.vc = id * v1.Rs2; v1.jc = v1.gc * v1.vc; v1.constants(); v1Ref = v1.vd;
+    // (2.2, DC ON THE CONTROLS) That trim put V1's 0.417 mA through the rheostat's wiper (150 mV across it at Glass 10), and a
+    // wiper carrying DC scratches as it turns (the P11S's 2% contact variation: about -36 dBFS at the input). Now a fixed R0 (390R)
+    // carries the DC and the rheostat, in series with 220u, runs from the source to a node held at the source's resting voltage (a
+    // slow servo in the hardware: an OPA2192 follower of the source through 1M into 10u, whose 10 s state is under 0.001 dB here and
+    // left out, bounded by verify_rindu.py fid). At audio the source sees R0 || the rheostat, Glass's law (v1Rp); at DC R0 + 100R,
+    // whatever Glass, so the gate's bias is fixed (v1Bias: V1 at Id0) and Glass moves no DC
+    static constexpr double kV1R0 = 390, kV1Cx = 220e-6;
+    static double v1Rp(double rs) { return rs < 1e-9 ? 1e-3 : kV1R0 * rs / (kV1R0 - rs); }
+    double v1Id0 = 4e-4, v1Vb = 0, v1Ref = 0, v1pVg = 0, v1pJc = 0, v1pJx = 0;
+    double v1Bias() const {   // the gate's bias for V1 at Id0 through R0 + 100R (the drain at its rest)
+        const double vs0 = v1Id0 * (kV1R0 + v1.Rs2), vd0 = v1.Vdd - v1.Rd * v1Id0; double lo = -2, hi = 3;
+        for (int it = 0; it < 100; ++it) { const double m = 0.5 * (lo + hi); if (jk::J201::id(m - vs0, vd0 - vs0) > v1Id0) hi = m; else lo = m; }
+        return 0.5 * (lo + hi);
+    }
+    void v1AtRest() {   // V1 at rest at its bias (Id0): the drain, the source, both capacitors
+        v1.prepare(FSI); v1.atRest(v1Id0); v1.constants(); v1Ref = v1.vd;
     }
     // (2.2, review) Glass's two makeup gangs follow their targets per sample (1 ms): set at each rebuild of a glide they stepped
     // the level every 0.25 ms, an HF burst at -60 dB re the note on Glass 0 -> 10
@@ -1951,7 +1970,7 @@ private:
     // V1's source resistance follows Glass per sample (a 20 ms glide: stepped at each rebuild it left an HF burst at -12 dB re the
     // note on a Glass jump), its node and the drain's resting voltage with it (a DC servo at the buffer: the bias moves with the
     // degeneration, and its step thumped)
-    inline void setRs1(double rs) { const double x = clampd(rs / kGlRs1 * (kGlN - 1), 0, kGlN - 1); glJ = cellOf(x, kGlN - 2); glW = x - glJ; if (glW < 1e-12) glW = 0; v1.Rs1 = rs; v1.constants(); v1Vb = kV1Trim * rs; }
+    inline void setRs1(double rs) { const double x = clampd(rs / kGlRs1 * (kGlN - 1), 0, kGlN - 1); glJ = cellOf(x, kGlN - 2); glW = x - glJ; if (glW < 1e-12) glW = 0; v1.Rp = v1Rp(rs); v1.constants(); }
     inline void glideRs1() { glRsM += aGlRs * (glRsT - glRsM); glRsS += aGlRs * (glRsM - glRsS); if (std::abs(glRsS - glRsT) < 1e-6 && std::abs(glRsM - glRsT) < 1e-6) glRsS = glRsM = glRsT; setRs1(glRsS); }   // (two one-poles: the ramp starts gently)   // V1's Glass nodes (the lower one, the fraction to the next) and the makeup
     const BypassTable* tV1 = nullptr; const BypassTable* tTB = nullptr; const StringTable* tLim = nullptr; const StringTable* tLed = nullptr; TBiquad fbP; Biquad fbT; double aFbC = 0.01;   // fbT: the pickoff's target coefficients
     Adaa adV1, adTB, adLim, adLed;   // their antialiasing state (adLed: the Clip LEDs)
@@ -2019,7 +2038,7 @@ private:
     static constexpr double kGlRs1 = 360.3, kGlRs1From = 0.3;
     static constexpr double kGlRsLaw[11] = {0, 0.02936, 0.10744, 0.21736, 0.34369, 0.47473, 0.60249, 0.72179, 0.82916, 0.92250, 1};
     static constexpr double kGlV1Db[11] = {0, 0, 0, 0, 0.246, 0.850, 1.614, 2.396, 3.115, 3.728, 4.211};
-    static constexpr double kV1Trim = 4.167966e-4;   // the trim's law, V per ohm: V1's Glass-0 resting current (A), so Vb = kV1Trim x Rs1 (2.2 fidelity: with the J201's 1-ohm Rd and Rs, was 4.173311e-4)
+    static constexpr double kV1Trim = 4.167966e-4;   // V1's resting current (A), its Glass-0 current, which every Glass keeps (2.2, DC on the controls: through R0 + 100R, the gate at v1Bias(); the hardware's bench trim sets it as 162.6 mV across R0; verify_rindu.py reads it. 2.2 fidelity: with the J201's 1-ohm Rd and Rs, was 4.173311e-4)
     // the degeneration's law: none up to Glass 3 (the presets and settings at low Glass unchanged), then half a smoothstep and
     // half a square to the whole of it at 10 (773R; 648 ohm at 9, where the glass point is judged, as with 2.2.0's smoothstep to 686R). (2.2, review) The smoothstep alone
     // arrived flat, so with the bypass's 19.4 Hz coupling Glass's last quarter moved the shape 14.4% of its total (the tone
@@ -2304,23 +2323,20 @@ private:
 
     // V1 and the Top Boost stage from their tables (BypassTable), the bypass capacitor advanced as tickFast does
     inline double stageV1(double vg) {
-        jk::CSStage& a = v1; const double voff = a.jc * a.rgc; double I, vd;
-        const double u = vg - voff;
-        if (glW <= 0) { if (!tV1[glJ].adaa(u, adV1, I, vd)) return a.tickFast(vg); }
-        else {   // between two of Glass's degeneration nodes: both tables' antialiased outputs over the same step, blended (the
-                 // antiderivative's state is the previous input alone, shared, so crossing a node is seamless). (2.2.0) Each node's
-                 // table is read at the input relative to its own bias trim (Id0 x its Rs1): at rest both give the trimmed current,
-                 // so the blend holds V1's drain still as the gang moves (read at the same input, the blend's error moved the drain
-                 // up to 0.1 V between nodes, and that drift thumped)
-            if (!adV1.on) { adV1.a.reset(u); adV1.b.reset(u); adV1.on = true; }
-            const double x1 = adV1.a.previousInput(); double I2, vd2;
-            const double dJ = kV1Trim * glRs1Node(glJ) - v1Vb, dJ1 = kV1Trim * glRs1Node(glJ + 1) - v1Vb;
-            if (!tV1[glJ].adaaAt(x1 + dJ, u + dJ, I, vd) || !tV1[glJ + 1].adaaAt(x1 + dJ1, u + dJ1, I2, vd2)) { adV1.reset(); return a.tickFast(vg); }
-            adV1.a.reset(u); adV1.b.reset(u);
+        // (2.2, DC on the controls) each of Glass's nodes reads its table at the gate less its own network's offset from the shared
+        // capacitors' state (at rest every node gives Id0, so a move of Glass moves no DC); the antiderivative's previous input per
+        // node from the previous sample's gate and state. Between nodes, both tables' antialiased outputs blended
+        jk::CSStage& a = v1; double I, vd; const double e = a.gx * a.Vx, ep = e + v1pJx;
+        const int j = glJ; const double uj = vg - (tV1c1[j] * a.jc + tV1c2[j] * (e + a.jx)), xj = adV1.on ? v1pVg - (tV1c1[j] * v1pJc + tV1c2[j] * ep) : uj;
+        if (!tV1[j].adaaAt(xj, uj, I, vd)) { adV1.on = false; return a.tickFast(vg); }
+        if (glW > 0) {
+            const int k = j + 1; const double uk = vg - (tV1c1[k] * a.jc + tV1c2[k] * (e + a.jx)), xk = adV1.on ? v1pVg - (tV1c1[k] * v1pJc + tV1c2[k] * ep) : uk;
+            double I2, vd2; if (!tV1[k].adaaAt(xk, uk, I2, vd2)) { adV1.on = false; return a.tickFast(vg); }
             I += glW * (I2 - I); vd += glW * (vd2 - vd);
         }
-        a.pid = a.id; a.id = I; a.vs = a.reffc * I + voff; a.vd = vd;
-        a.vc = (I + a.jc) * a.rgc; const double ic = a.gc * a.vc - a.jc; a.jc = a.gc * a.vc + ic;
+        adV1.on = true; v1pVg = vg; v1pJc = a.jc; v1pJx = a.jx;
+        a.pid = a.id; a.id = I; a.vs = a.reffc * I + a.voffNow(); a.vd = vd;
+        a.advanceNet(I);
         return vd;
     }
     inline double stageTB(double vg) {
