@@ -48,7 +48,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout
     knob("hall", "Reverb", 4.f);
     knob("decay", "Reverb decay", 5.f);
     knob("swell", "Swell", 0.f);
-    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"output", 1}, "Output (dB)", NormalisableRange<float>(-24.f, 12.f, 0.1f), 0.f));
+    // (2.2) continuous too, so a 2.1 session's Output offset (RinduMigrate.h kOutputOffset211, +1.07 dB) lands exactly; the editor's
+    // knob still steps 0.1. Its normalised range is unchanged (linear, -24 to +12 dB), so automation reads as before
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"output", 1}, "Output (dB)", NormalisableRange<float>(-24.f, 12.f), 0.f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1); })));
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"involts", 1}, "Input: volts at 0 dBFS", NormalisableRange<float>(0.1f, 4.f, 0.01f), 1.6f));
     knob("sag", "Sag", 0.f);   // v2.1 (added last, so hosts keep the earlier parameters' indices)
     // v2.2: the pedal in front, the chorus's feedback, the echo's age, the reverb's shimmer (added last, as above)
@@ -131,7 +134,7 @@ static void migrateFrom211(juce::ValueTree& tree) {
         {"cut", &rnd::Params::cut}, {"master", &rnd::Params::master}, {"glass", &rnd::Params::glass}, {"clip", &rnd::Params::clip},
         {"chorus", &rnd::Params::chorus}, {"rate", &rnd::Params::rate}, {"echo", &rnd::Params::delayMix}, {"time", &rnd::Params::delayMs},
         {"repeats", &rnd::Params::feedback}, {"hall", &rnd::Params::hallMix}, {"decay", &rnd::Params::decay}, {"swell", &rnd::Params::swell},
-        {"sag", &rnd::Params::sag}};
+        {"sag", &rnd::Params::sag}, {"output", &rnd::Params::trimDb}};
     rnd::Params p = rnd::migrate::v211::pluginDefaults();
     auto child = [&](const char* id) { for (auto c : tree) if (c.getProperty("id").toString() == id && c.hasProperty("value")) return c; return juce::ValueTree(); };
     for (const auto& [id, f] : ids) if (auto c = child(id); c.isValid()) p.*f = (double)c.getProperty("value");

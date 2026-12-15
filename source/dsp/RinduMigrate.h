@@ -208,8 +208,14 @@ inline BassBody bassBodyFrom211(double treble211, double bass211, double body211
     return o;
 }
 
+// (2.2) a 2.1 session's Output, raised so it opens at 2.1.1's level: 2.2's own default setting sits 1.07 dB under 2.1.1's on the
+// same DI (measured, 15 s each of two real DIs: -1.09 and -1.04 dB; tools/migrate_check.py), from the Clip node's strings staying in
+// at Clip 0, the power section's gain staging matched within 0.5 dB, and the cab's new voice. A plain gain after the amp, shown on
+// the Output knob; clamped at Output's +12 dB top (a 2.1 session above +10.93 dB opens at +12, up to 1.07 dB quieter than it was)
+inline constexpr double kOutputOffset211 = 1.07;
 // a whole 2.1.1 setting moved to 2.2 (the fields 2.1 had; the rest are left as they are)
 inline void from211(Params& p) {
+    p.trimDb = clampd(p.trimDb + kOutputOffset211, -24, 12);
     const BassBody bb = bassBodyFrom211(p.treble, p.bass, p.body);
     p.bass = bb.bass; p.body = bb.body;
     double* v[NKnobs] = {&p.volume, &p.treble, &p.cut, &p.master, &p.glass, &p.clip, &p.sag, &p.rate, &p.delayMix, &p.feedback, &p.hallMix, &p.decay};

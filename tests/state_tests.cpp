@@ -72,7 +72,7 @@ int main() {
         const std::pair<const char*, double> want[] = {{"volume", p.volume}, {"treble", p.treble}, {"bass", p.bass}, {"body", p.body}, {"cut", p.cut},
             {"master", p.master}, {"glass", p.glass}, {"clip", p.clip}, {"chorus", p.chorus}, {"rate", p.rate}, {"echo", p.delayMix},
             {"time", p.delayMs}, {"repeats", p.feedback}, {"hall", p.hallMix}, {"decay", p.decay}, {"swell", p.swell}, {"sag", p.sag},
-            {"output", -2}, {"involts", 1.6}};
+            {"output", -2 + mg::kOutputOffset211}, {"involts", 1.6}};
         double worst = 0; for (auto& [id, val] : want) worst = std::max(worst, std::abs(get(a, id) - val));
         check(worst < 2e-6, "2.1 state: every knob at its 2.2 number (RinduMigrate.h)", "%.2g off at worst (float; limit %.0g)", worst, 2e-6);
         // on the circuit: the parameters are floats, so the circuit lands within a float's precision of 2.1.1's
@@ -88,12 +88,25 @@ int main() {
         RinduProcessor b; load(b, m); int diff = 0;
         for (auto& [id, val] : all(a)) if (get(b, id.toRawUTF8()) != val) ++diff;
         check(diff == 0, "2.1 state, saved and reopened: not migrated a second time", "%.0f differ%.0f", diff, 0);
+        // (2.2) the Output offset shows on the knob, once: -2 dB in 2.1, -0.93 opened, still -0.93 after a save and two reopens
+        { RinduProcessor c; load(c, save(b)); load(c, save(c)); const double o = get(c, "output"), want = -2 + mg::kOutputOffset211;
+          check(std::abs(get(a, "output") - want) < 2e-6 && std::abs(o - want) < 2e-6, "2.1 state: Output raised by the offset once (shown; saved and reopened twice)",
+                "%.6g dB after reopening (want %.6g)", o, want); }
         // the editor opening on it doesn't round the knobs to its 0.1 steps
         { std::unique_ptr<juce::AudioProcessorEditor> ed(a.createEditor()); }
         int moved = 0; for (auto& [id, val] : want) if (std::abs(get(a, id) - val) > 2e-6) ++moved;
         check(moved == 0, "2.1 state: opening the editor leaves the migrated knobs as they are", "%.0f moved%.0f", moved, 0);
     }
 
+    {   // (2.2) a 2.1 state with Output near the top: the offset is clamped at Output's +12 dB (above +10.93 the session opens up to
+        // 1.07 dB quieter than it was), and below the top it is exact
+        RinduProcessor a; load(a, legacy({{"volume", 3}, {"output", 11.5}})); RinduProcessor b; load(b, legacy({{"volume", 3}, {"output", 10.9}}));
+        RinduProcessor c; load(c, legacy({{"volume", 3}, {"output", 12}})); RinduProcessor d; load(d, legacy({{"volume", 3}}));
+        const double oa = get(a, "output"), ob = get(b, "output"), oc = get(c, "output"), od = get(d, "output");
+        std::printf("        Output opened: +11.5 -> %.9g, +10.9 -> %.9g, +12 -> %.9g, none -> %.9g\n", oa, ob, oc, od);
+        check(oa == 12 && oc == 12 && std::abs(ob - (10.9 + mg::kOutputOffset211)) < 1e-5 && std::abs(od - mg::kOutputOffset211) < 1e-5,
+              "2.1 state's Output: +11.5 and +12 open at +12 (clamped), +10.9 at +11.97, none (2.1.1's 0) at +1.07 (float, 1e-5)", "%.6g dB from +11.5%.0f", oa, 0);
+    }
     {   // a 2.1 state missing knobs (Sag came in 2.1, Treble left out here): those read as 2.1.1's defaults, then migrate
         RinduProcessor a; load(a, legacy({{"volume", 3}, {"bass", 4}, {"body", 3}}));
         rnd::Params p = mg::v211::pluginDefaults(); mg::from211(p);
@@ -112,14 +125,15 @@ int main() {
     }
 
     {   // a 2.1 state opened into an instance already running with the 2.2-only knobs moved (and Output, which the state
-        // leaves out here): every knob the state lacks back at its default, not this instance's
+        // leaves out here): every knob the state lacks back at its default, not this instance's (Output: 2.1.1's default 0, plus
+        // the 2.1 session's offset, RinduMigrate.h kOutputOffset211)
         RinduProcessor a;
         const std::pair<const char*, float> moved[] = {{"drive", 6.f}, {"fuzz", 4.f}, {"level", 8.f}, {"chfb", 5.f}, {"age", 9.f}, {"shimmer", 7.f},
                                                        {"cabmode", 0.f}, {"output", -6.f}, {"involts", 2.5f}};
         for (auto& [id, val] : moved) set(a, id, val);
         load(a, legacy({{"volume", 4}, {"bass", 4}, {"body", 3}, {"sag", 3}}));
         const std::pair<const char*, float> fresh[] = {{"drive", 0.f}, {"fuzz", 0.f}, {"level", 5.f}, {"chfb", 0.f}, {"age", 3.f}, {"shimmer", 0.f},
-                                                       {"cabmode", 2.f}, {"output", 0.f}, {"involts", 1.6f}};
+                                                       {"cabmode", 2.f}, {"output", (float)mg::kOutputOffset211}, {"involts", 1.6f}};
         int kept = 0; for (auto& [id, val] : fresh) if (std::abs(get(a, id) - val) > 1e-5f) { ++kept; std::printf("        %s: %.9g (default %.9g)\n", id, get(a, id), val); }
         check(kept == 0, "2.1 state into a running instance: missing knobs at their defaults", "%.0f kept%.0f", kept, 0);
     }

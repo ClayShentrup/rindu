@@ -202,6 +202,12 @@ int main(int argc, char** argv) {
         }
     }
 
+    {   // (2.2) Output: raised by kOutputOffset211 (2.2's default sits 1.07 dB under 2.1.1's), clamped at +12
+        rnd::Params a = mg::v211::pluginDefaults(); a.trimDb = -2; mg::from211(a); rnd::Params b = mg::v211::pluginDefaults(); b.trimDb = 11.5; mg::from211(b);
+        check(std::abs(a.trimDb - (-2 + mg::kOutputOffset211)) < 1e-12 && b.trimDb == 12, "Output: +1.07 dB (-2 opens at -0.93), clamped at +12 (+11.5 opens at +12)",
+              "%.6g dB%.0f", a.trimDb, 0);
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

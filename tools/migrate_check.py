@@ -10,6 +10,13 @@ volume  (the required test) 2.1.1's defaults with the effects off, Volume 0, 1, 
         (2.2 - 2.1.1, LU) and that difference less its value at 2.1.1's default Volume 3 (the two engines' fixed offset, from 2.2's
         other changes). Passes when the latter is within 0.1 dB at every Volume 2.2 reaches (2.1.1's Volume 0 to 0.65 is under
         2.2's Volume 0: reported, not judged). Exit status 1 on a failure.
+master  (2.2) 2.1.1's defaults with the effects off, Master 0.5, 1, 2, 3, 5, 7, 8.5, 10: 2.2's Master law below 7 is 4 dB a number
+        where 2.1.1's was 5, so a 2.1.1 Master under 7 opens at a lower 2.2 number (0.5 at 0.26, 1 at 0.60, 2 at 0.92), the same
+        divide. Judged as glass: absolute, by the ungated level (dB rms: at Master 0.5-2 the renders sit at the LUFS absolute gate,
+        -70), within 0.1 dB or at a pinned value.
+glass   (2.2) 2.1.1's defaults and, effects off, Volume 5 and 10 at Glass 0, 4, 7 and 10: 2.1.1 (no pedal, so never the hot-pedal
+        settings where 2.2's first stage differs) against 2.2 --from211, absolute (2.2's Output offset for a 2.1 session in): each
+        within 0.1 dB, or where 2.2 differs by design within 0.1 dB of its pinned value (PINS, each with its reason).
 table   about a dozen 2.1.1 settings (its defaults, its eight presets, and extremes), each through both: the loudness difference
         (LU), the third-octave shape difference (the largest band difference, 50 Hz - 16 kHz, after the mean, dB), and for the amp
         alone (effects off) THD at -16 dBFS (220 Hz, each renderer's --probe) and the perceived distortion level (PDL, the
@@ -52,6 +59,23 @@ SETTINGS = [
     ("Glass 10, Clip 10, Sag 10", dict(D211, glass=10, clip=10, sag=10)),
     ("Volume 1, Bass 0, Body 0, Cut 10", dict(D211, volume=1, bass=0, body=0, cut=10)),
 ]
+
+
+# (2.2) the cells where 2.2 differs from 2.1.1 by design, pinned to their measured value (dB, 2.2 - 2.1.1, absolute) within 0.1 dB,
+# so nothing moves unnoticed: (DI stem, cell) -> (value, reason). Measured on the 15 s excerpts (--seconds 15)
+PINS = {
+    ("the-puzzle-remains-lead", "Volume 10 Glass 0"): (+2.19, "power section driven 3.8 dB softer (kMix 0.18, the LM3886's gain raised to match): it compresses later; both engines follow their netlists (2026-12-14)"),
+    ("the-puzzle-remains-lead", "Volume 10 Glass 4"): (+1.95, "power section driven 3.8 dB softer (kMix 0.18, the LM3886's gain raised to match): it compresses later; both engines follow their netlists (2026-12-14)"),
+    ("the-puzzle-remains-lead", "Volume 10 Glass 7"): (+3.40, "power section driven 3.8 dB softer (kMix 0.18, the LM3886's gain raised to match): it compresses later; both engines follow their netlists (2026-12-14); and Glass's JC-120 voicing (V1's source degeneration from Glass 3, its gain made back after the stack)"),
+    ("the-puzzle-remains-lead", "Volume 10 Glass 10"): (+4.31, "power section driven 3.8 dB softer (kMix 0.18, the LM3886's gain raised to match): it compresses later; both engines follow their netlists (2026-12-14); and Glass's JC-120 voicing (V1's source degeneration from Glass 3, its gain made back after the stack)"),
+    ("shape-of-the-almost-rhythm", "Volume 10 Glass 0"): (+2.02, "power section driven 3.8 dB softer (kMix 0.18, the LM3886's gain raised to match): it compresses later; both engines follow their netlists (2026-12-14)"),
+    ("shape-of-the-almost-rhythm", "Volume 10 Glass 4"): (+1.63, "power section driven 3.8 dB softer (kMix 0.18, the LM3886's gain raised to match): it compresses later; both engines follow their netlists (2026-12-14)"),
+    ("shape-of-the-almost-rhythm", "Volume 10 Glass 7"): (+2.26, "power section driven 3.8 dB softer (kMix 0.18, the LM3886's gain raised to match): it compresses later; both engines follow their netlists (2026-12-14); and Glass's JC-120 voicing (V1's source degeneration from Glass 3, its gain made back after the stack)"),
+    ("shape-of-the-almost-rhythm", "Volume 10 Glass 10"): (+2.49, "power section driven 3.8 dB softer (kMix 0.18, the LM3886's gain raised to match): it compresses later; both engines follow their netlists (2026-12-14); and Glass's JC-120 voicing (V1's source degeneration from Glass 3, its gain made back after the stack)"),
+    ("shape-of-the-almost-rhythm", "Volume 5 Glass 7"): (+0.14, "Glass's JC-120 voicing (V1's source degeneration from Glass 3, its gain made back after the stack)"),
+    ("shape-of-the-almost-rhythm", "Volume 5 Glass 10"): (+0.25, "Glass's JC-120 voicing (V1's source degeneration from Glass 3, its gain made back after the stack)"),
+    ("the-puzzle-remains-lead", "Master 10"): (+0.17, "power section driven 3.8 dB softer (kMix 0.18, the LM3886's gain raised to match): it compresses later; both engines follow their netlists (2026-12-14)"),
+}
 
 
 def excerpt(path, seconds, work):
@@ -102,7 +126,7 @@ def lufs(y): return perceptual.lufs(y, SR)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["volume", "table"])
+    ap.add_argument("mode", choices=["volume", "master", "glass", "table"])
     ap.add_argument("--cli211", required=True, help="2.1.1's renderer (tools/rindu_cli.cpp built at v2.1.1)")
     ap.add_argument("--cli", required=True, help="2.2's renderer (build/rindu_cli)")
     ap.add_argument("--di", action="append", required=True)
@@ -130,6 +154,20 @@ def main():
                 ok = abs(rel) <= 0.1 or not judged; fails += not ok
                 print(f"    Volume {v:2d}: 2.1.1 {l1:7.2f} LUFS  2.2 {l2:7.2f}  dLU {dl:+6.2f}  rel {rel:+6.2f}  "
                       + ("pass" if ok and judged else "FAIL" if not ok else "(2.1.1's Volume 0 is under 2.2's travel: reported)"))
+    elif a.mode in ("glass", "master"):
+        rmsdb = lambda y: 10 * np.log10(np.mean(np.asarray(y, float) ** 2) + 1e-30)
+        cells = [(f"Master {m:g}", dict(D211, master=m)) for m in (0.5, 1, 2, 3, 5, 7, 8.5, 10)] if a.mode == "master" else \
+                [("defaults", dict(D211))] + [(f"Volume {v} Glass {g}", dict(D211, volume=v, glass=g)) for v in (5, 10) for g in (0, 4, 7, 10)]
+        print(f"{a.mode}: 2.1.1's defaults, effects off; 2.2 at the migrated setting (its Output offset in). d = 2.2 - 2.1.1, absolute (dB rms, ungated: "
+              "LUFS gating fails at Master 0.5-2, where the renders sit at its -70 gate). Within 0.1 dB, or at its pinned value within 0.1 dB")
+        for di, x in dis:
+            name = os.path.basename(di); stem = name.rsplit("_", 1)[0]
+            print(f"  {name}")
+            for label, d in cells:
+                l1 = rmsdb(render(a.cli211, di, os.path.join(work, f"{a.mode}211_{label}_{name}".replace(" ", "")), d, False)[:len(x)])
+                l2 = rmsdb(render(a.cli, di, os.path.join(work, f"{a.mode}22_{label}_{name}".replace(" ", "")), d, True)[:len(x)])
+                dl = l2 - l1; pin = PINS.get((stem, label)); want = pin[0] if pin else 0.0; ok = abs(dl - want) <= 0.1; fails += not ok
+                print(f"    {label:22s} 2.1.1 {l1:7.2f} dB  2.2 {l2:7.2f}  d {dl:+6.2f}" + (f"  (pinned {want:+.2f}: {pin[1]})" if pin else "") + ("  pass" if ok else "  FAIL"))
     else:
         print("2.1.1 setting, through 2.1.1 and through 2.2 (--from211). dLU = 2.2 - 2.1.1; shape = the largest third-octave difference after the mean")
         print(f"  {'setting':34s} {'DI':28s} {'amp dLU':>8s} {'shape':>6s} {'full dLU':>9s} {'shape':>6s}   {'THD -16 dBFS':>16s}   {'PDL (dB)':>13s}")
@@ -150,7 +188,7 @@ def main():
                 print(f"  {label:34s} {name:28s} {lufs(a2) - lufs(a1):+8.2f} {shape_db(a1, a2):6.2f} {full[0]:>9s} {full[1]:>6s}   "
                       f"{t1:6.2f}% -> {t2:5.2f}%   {p1:5.1f} -> {p2:5.1f}")
     print(f"\nrenders in {work}")
-    if a.mode == "volume": print("volume: " + ("all passed" if not fails else f"{fails} FAILED"))
+    if a.mode in ("volume", "master", "glass"): print(f"{a.mode}: " + ("all passed" if not fails else f"{fails} FAILED"))
     return 1 if fails else 0
 
 
