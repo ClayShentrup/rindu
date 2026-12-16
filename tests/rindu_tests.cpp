@@ -211,6 +211,18 @@ int main(int argc, char** argv) {
             check(residualDb(a.L, b.L) < -95, name, "%.1f dB (limit %.0f)", residualDb(a.L, b.L), -95);
         }
     }
+    // (2026-12-16, the solver fix ported from UH-20's 15ed38d: solve1 keeps a converged step on the bracket's edge; the gate clamp's
+    // bracket top is the junction's own bound and its steps are limited as SPICE's pnjlim does) where the pedal drives the J201 gates
+    // hardest, every clamp must still converge in a few steps: before the fix, 10,736 of them took 20-26 at fuzz full on hot plucks
+    std::printf("the gate clamps converge fast where they are driven hardest: all on 10, fuzz full, hot plucks\n");
+    {
+        const auto x = plucks(6.0, 1.0); Params p = max10(); p.drive = 10; p.fuzz = 10; p.level = 10;
+        const long u0 = jk::unconverged(), s0 = jk::slowGateSolves();
+        const Out a = render(p, x), b = render(p, x, 1 + 1e-6);
+        check(residualDb(a.L, b.L) < -95, "a 1 ppm change at the input", "%.1f dB (limit %.0f)", residualDb(a.L, b.L), -95);
+        check(jk::unconverged() == u0, "no solve ran out of iterations", "%.0f unconverged (limit %.0f)", (double)(jk::unconverged() - u0), 0);
+        check(jk::slowGateSolves() == s0, "no gate clamp took over 20 Newton steps (prepare included)", "%.0f slow (limit %.0f)", (double)(jk::slowGateSolves() - s0), 0);
+    }
 
     std::printf("hard high notes stay clean: steady sine, share of energy off its harmonics (subharmonics, aliasing)\n");
     for (auto& [name, p, f, lim] : std::vector<std::tuple<const char*, Params, double, double>>{

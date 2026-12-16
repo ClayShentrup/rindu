@@ -377,6 +377,8 @@ inline void unbypassed(double vg, double vdd, double rd, double rs, double& vd, 
 // ---------------------------------------------------------------- solvers
 inline long& unconverged() { static long n = 0; return n; }   // solves that ran out of iterations (tests check this stays 0)
 inline long* unconvergedBy() { static long n[4] = {}; return n; }   // 0 stage, 1 pair, 2 gate clamp, 3 other
+// (2026-12-16) gate clamps that took more than 20 Newton steps (a slow descent from the junction's exponential: tests check this stays 0)
+inline long& slowGateSolves() { static long n = 0; return n; }
 
 // Newton for n <= 4 unknowns with a numeric Jacobian and limited voltage steps; returns the final residual norm
 template <int n, class F> double newton(F&& f, double* x, const double* scale, int maxIt = 40, double tol = 1e-11, bool count = true) {
@@ -464,6 +466,10 @@ template <class F> inline double solve1(F&& f, double lo, double hi, double x, d
         if (hi - lo < tol) return 0.5 * (lo + hi);
         const double d = (f(x + h) - fx) / h;
         double n = d != 0 ? x - fx / d : 0.5 * (lo + hi);
+        // (2026-12-16, from UH-20's 15ed38d) a Newton step under tol is converged even when it lands on the bracket's edge: x has
+        // just become that edge, and the strict test below sent the converged root to the bracket's middle, so the search began
+        // again (UH-20's power pair: 80 iterations, unconverged). Kept, clamped into the bracket
+        if (d != 0 && std::abs(n - x) < tol) return std::clamp(n, lo, hi);
         if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
         if (std::abs(n - x) < tol) return n;
         x = n;
@@ -532,11 +538,20 @@ inline double diodeString(double voc, double rt, double isUp, double nvtUp, doub
 // ---------------------------------------------------------------- gate conduction
 // a gate fed from a Thevenin source (vth, rth): the J201 gate junction conducts once forward-biased against the source.
 // Solve (vth - vg)/rth = Ig(vg - vs) by bracketed Newton (monotone; always converges).
+// (2026-12-16, from UH-20's 15ed38d) an upper bound on the clamped gate: above 0 V, Ig >= Is (e^(v / N VT) - 1) (the recombination
+// term is positive there), and where that reaches (vth - vs) / rth >= (vth - g) / rth the residual below is <= 0. The bracket's top
+// is this bound instead of vth, so a solve that starts high starts at most a little above the root rather than volts into the
+// junction's exponential (vth itself when the source sits at or above it)
+inline double gateHi(double vth, double rth, double vs) {
+    if (!(vth > vs)) return vth;
+    return std::min(vth, vs + J201::N * VT * std::min(std::log1p((vth - vs) / (rth * J201::Is)), 80.0));
+}
 inline double gateClamp(double vth, double rth, double vs) {
     if (!(fin(vth) && fin(vs))) return kNaN;
     if (J201::ig(vth - vs) * rth < 1e-9) return vth;
     // (vth - g)/rth - Ig(g - vs) falls as g rises
-    return solve1([&](double g) { return (vth - g) / rth - J201::ig(g - vs); }, std::min(vth, vs) - 1, vth, std::min(vth, vs + 0.5), 1e-10, 1e-7);
+    const double hi = gateHi(vth, rth, vs);
+    return solve1([&](double g) { return (vth - g) / rth - J201::ig(g - vs); }, std::min(vth, vs) - 1, hi, std::min(hi, vs + 0.5), 1e-10, 1e-7);
 }
 
 // the same clamp with its opening test precomputed (vopen = J201::openBelow(rth)) and the exact slope in the solve
@@ -544,14 +559,22 @@ inline double gateClampFast(double vth, double rth, double vs, double vopen) {
     if (vth - vs < vopen) return vth;
     if (!(fin(vth) && fin(vs))) return kNaN;
     const double gr = 1 / rth;
-    double lo = std::min(vth, vs) - 1, hi = vth, g = std::clamp(std::min(vth, vs + 0.5), lo, hi);
+    // (2026-12-16, from UH-20's 15ed38d) the bracket's top is gateHi's bound (see gateClamp), not vth
+    double lo = std::min(vth, vs) - 1, hi = gateHi(vth, rth, vs), g = std::clamp(std::min(hi, vs + 0.5), lo, hi);
     for (int it = 0; it < 80; ++it) {   // (vth - g)/rth - Ig(g - vs) falls as g rises
+        if (it == 20) ++slowGateSolves();
         double di; const double fx = (vth - g) * gr - J201::igd(g - vs, di);
         if (std::abs(fx) < 1e-16) return g;
         if (fx > 0) lo = g; else hi = g;
         if (hi - lo < 1e-10) return 0.5 * (lo + hi);
         const double d = -gr - di;
         double nx = g - fx / d;
+        // (2026-12-16) SPICE's junction limiting (pnjlim): from the shallow side Newton throws the junction past the root into the
+        // exponential, and from there it comes back one N VT a step (the fuzz gate overdriven by 8 V: 20-26 steps). A forward step
+        // past 2 N VT is taken as the logarithm of its ratio instead
+        if (const double nvt = J201::N * VT, vj = g - vs; nx - g > 2 * nvt && nx - vs > 0.6) nx = vj > 0 ? g + nvt * std::log(1 + (nx - g) / nvt) : vs + nvt * std::log((nx - vs) / nvt);
+        // a converged step is kept even on the bracket's edge (as solve1)
+        if (std::abs(nx - g) < 1e-10) return std::clamp(nx, lo, hi);
         if (!(nx > lo && nx < hi)) nx = 0.5 * (lo + hi);
         if (std::abs(nx - g) < 1e-10) return nx;
         g = nx;
