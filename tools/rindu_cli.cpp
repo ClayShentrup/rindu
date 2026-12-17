@@ -118,6 +118,8 @@ int main(int argc, char** argv) {
         }
         std::printf("\n]\n"); return 0;
     }
+    if (rnd::kInstrumented)   // (2.2.0) never mistaken for the shipped engine's figures: first on stderr, every run
+        std::fprintf(stderr, "instrumented build: RND_OPTRACK=%d RND_RAIL=%.2f (not the shipped engine)\n", (int)RND_OPTRACK, (double)RND_RAIL);
     if (argc < 3) { std::fprintf(stderr, "usage: rindu_cli in.wav out.wav [key=value...]\n"); return 1; }
     std::vector<float> x; int sr = 48000;
     bool interleaved = false;

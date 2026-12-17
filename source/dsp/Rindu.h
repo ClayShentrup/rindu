@@ -86,6 +86,14 @@ namespace rnd {
 // (2.2.0, the op-amp audit: the coordinator's ruling 2026-12-15) RND_OPTRACK=1 builds (rindu_cli_optrack, for
 // hardware/verify/opaudit.py) track every op-amp position's common-mode input and output, in volts, min and max over a render,
 // printed as "optrack" lines at exit. The plug-in and the normal renderer compile it out.
+#ifndef RND_OPTRACK
+#define RND_OPTRACK 0
+#endif
+// (2.2.0, the coordinator's ruling 2026-12-16) true in an instrumented build (RND_OPTRACK on, or the rails moved off 17.75 V):
+// the plug-in refuses to compile with it (PluginProcessor.cpp), rindu_cli prints "instrumented build" first on every run, the
+// fast tier's ctest rindu_cli_not_instrumented fails if the gate renderer prints it, and opaudit / swing_check require it of
+// their instrumented renderers and its absence from the nominal one
+inline constexpr bool kInstrumented = (RND_OPTRACK != 0) || (RND_RAIL != 17.75);
 #if RND_OPTRACK
 struct OpTrack {
     static constexpr int N = 28; double lo[N], hi[N];

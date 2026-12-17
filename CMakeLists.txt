@@ -87,6 +87,10 @@ add_test(NAME rindu_cli_strict_trailing COMMAND rindu_cli none.wav none_out.wav 
 set_tests_properties(rindu_cli_strict_trailing PROPERTIES PASS_REGULAR_EXPRESSION "not one number in volume")
 add_test(NAME rindu_cli_strict_move COMMAND rindu_cli none.wav none_out.wav "clip@1.5=8 drive=3")
 set_tests_properties(rindu_cli_strict_move PROPERTIES PASS_REGULAR_EXPRESSION "not one number in clip")
+# (2.2.0, the coordinator's ruling 2026-12-16) the gate renderer is not instrumented: no RND_OPTRACK, the rails at 17.75 V
+# (Rindu.h kInstrumented; the plug-in has a static_assert on the same flag)
+add_test(NAME rindu_cli_not_instrumented COMMAND rindu_cli none.wav none_out.wav)
+set_tests_properties(rindu_cli_not_instrumented PROPERTIES PASS_REGULAR_EXPRESSION "cannot read none.wav" FAIL_REGULAR_EXPRESSION "instrumented build")
 # (2.2) opening a 2.1 session: the knob maps against 2.1.1's laws and the engine (tests/migrate_tests.cpp), and the plug-in's
 # state hooks, a 2.2 state's round trip and a 2.1 state's migration (tests/state_tests.cpp, the processor itself); the renders
 # against 2.1.1's own renderer are tools/migrate_check.py

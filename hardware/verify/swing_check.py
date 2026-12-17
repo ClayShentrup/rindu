@@ -51,7 +51,9 @@ def main():
             o = []
             for cli in (a.nominal, a.railmin):
                 fo = os.path.join(d, "o.wav")
-                subprocess.run([cli, fi, fo] + kn, env=dict(os.environ, RINDU_CLI_TAIL="0"), check=True, capture_output=True)
+                r = subprocess.run([cli, fi, fo] + kn, env=dict(os.environ, RINDU_CLI_TAIL="0"), check=True, capture_output=True, text=True)
+                if ("instrumented build" in r.stderr) != (cli == a.railmin):   # (2.2.0) the railmin renderer says so; the nominal one must not
+                    sys.exit(f"{cli}: expected {'an instrumented' if cli == a.railmin else 'the shipped (not instrumented)'} build")
                 o.append(sf.read(fo, always_2d=True)[0][:, 0]); os.remove(fo)
             dl = PM.lufs(o[1], SR) - PM.lufs(o[0], SR); R = PM.difference_R(o[0], o[1], SR); peak = float(np.max(np.abs(o[1] - o[0])))
             row.append(f"{n} {dl:+.3f} LU R {R:.5f} (peak sample difference {peak:.2e})")

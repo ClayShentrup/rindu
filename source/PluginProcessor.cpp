@@ -4,6 +4,9 @@
 #include "Presets.h"
 #include "dsp/RinduMigrate.h"
 
+// (2.2.0, the coordinator's ruling 2026-12-16) the shipped plug-in is never an instrumented engine (Rindu.h kInstrumented)
+static_assert(!rnd::kInstrumented, "the plug-in must not be built with RND_OPTRACK or a non-default RND_RAIL");
+
 RinduProcessor::RinduProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)

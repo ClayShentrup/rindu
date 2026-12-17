@@ -96,6 +96,7 @@ def one(a):
     fo = tempfile.mktemp(suffix=".wav")
     r = subprocess.run([cli, fi, fo] + [f"{k}={v}" for k, v in knobs.items()] + PED[ped], capture_output=True, text=True, check=True)
     os.remove(fo)
+    if "instrumented build" not in r.stderr: sys.exit(f"{cli}: not an instrumented build: build rindu_cli_optrack (RND_OPTRACK=1)")
     t = {int(m.group(1)): (float(m.group(2)), float(m.group(3))) for m in re.finditer(r"^optrack (\d+) (\S+) (\S+)$", r.stderr, flags=re.M)}
     if not t: sys.exit("the renderer printed no optrack lines: build rindu_cli_optrack (RND_OPTRACK=1)")
     return (knobs, ped, name), t

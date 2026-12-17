@@ -37,7 +37,8 @@ def stimulus(di, d):
 def render(cli, fi, dur, glass, pedal, d):
     tp = os.path.join(d, "vs.bin"); fo = os.path.join(d, "o.wav")
     kn = ["volume=10", "master=10", "clip=10", f"glass={glass}"] + (["drive=10", "fuzz=10", "level=10"] if pedal else ["drive=0"])
-    subprocess.run([cli, fi, fo] + kn, env=dict(os.environ, RND_TAPVS=tp, RINDU_CLI_TAIL="0"), check=True, capture_output=True)
+    r = subprocess.run([cli, fi, fo] + kn, env=dict(os.environ, RND_TAPVS=tp, RINDU_CLI_TAIL="0"), check=True, capture_output=True, text=True)
+    if "instrumented build" not in r.stderr: sys.exit(f"{cli}: not an instrumented build: build rindu_cli_optrack (RND_OPTRACK=1)")
     vs = np.fromfile(tp, dtype=np.float64); os.remove(tp); os.remove(fo)
     if not len(vs): sys.exit("the renderer wrote no source tap: build rindu_cli_optrack (RND_OPTRACK=1)")
     return vs, len(vs) / dur
