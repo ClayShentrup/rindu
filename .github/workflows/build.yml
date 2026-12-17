@@ -11,7 +11,7 @@ defaults:
     shell: bash
 
 jobs:
-  # Prose-only pushes (Markdown, the page's HTML, the licence) skip the build and x86_rates
+  # Prose-only pushes (Markdown, the page's HTML, the license) skip the build and x86_rates
   # (2026-12-03, Clay: simple text changes don't trigger the full CI; the pattern of Hanwell 53fab97): they can't change a sample of the amp. Anything else, every tag and every manual run, gets the full CI.
   changes:
     runs-on: ubuntu-latest
@@ -114,7 +114,7 @@ jobs:
       - name: Tests
         timeout-minutes: 45
         run: |
-          cmake --build build --config Release --target rindu_tests rindu_tests_reference
+          cmake --build build --config Release --target rindu_tests rindu_tests_reference rindu_cli
           ctest --test-dir build -C Release --output-on-failure
       - name: pluginval (strictness 10, every host rate 44.1-192 kHz, block sizes 32-1024; state save and restore)
         timeout-minutes: 60
@@ -144,6 +144,7 @@ jobs:
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
           python3 tools/amp_sanity.py --stamp build/rindu_cli build/rindu_cli_ref32 --spec tests/sanity/rindu.json
           python3 tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli --tier ci --ci --jobs 3 --json sanity.json
+          python3 tools/named_points.py check --cli build/rindu_cli   # (2026-12-16) the brief's named points against their record
       - name: Reference set (tone, loudness, masked aliasing and PEAQ against the 32x reference engine; touch and sweep)
         timeout-minutes: 180   # (2.2.0: the tight pass alone took 38 min on the hosted runner, the quick pass about twice its local 31 min)
         if: runner.os == 'macOS'

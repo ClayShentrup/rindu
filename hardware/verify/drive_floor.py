@@ -16,6 +16,7 @@ tools/amp_sanity.py quarter_floor): this prints, per quarter, shape / THD / atta
 import argparse, json, os, subprocess, sys, tempfile
 import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard)
 import numpy as np
+import ngrun   # (2026-12-16) every ngspice run checked: exit status, no errors, reached its end, not zero or constant
 from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(H, "..", "..")
 sys.path.insert(0, H); sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -36,7 +37,7 @@ def up(x):
 def pedal(x, fuzz=0):
     """the pedal's output (volts) at FS, for x in dBFS units at SR"""
     d = tempfile.mkdtemp(prefix="drivefloor_"); u = up(x * SN.INVOLTS); t = np.arange(len(u)) / FS
-    np.savetxt(os.path.join(d, "in.pwl"), np.c_[t, u], fmt="%.9e")
+    ngrun.table(os.path.join(d, "in.pwl"), t, u)
     return lambda drive: _pedal_run(d, drive, len(u), fuzz)
 
 def _pedal_run(d, drive, n, fuzz=0):
@@ -45,8 +46,7 @@ def _pedal_run(d, drive, n, fuzz=0):
     net = VD.build_net(drive, fuzz, 5, (n - 2) / FS)
     net = net.replace("wrdata sp.txt v(fa) v(lo) v(lf) v(out) v(ga) v(gb) v(gf)", "wrdata sp.txt v(out)")
     open(os.path.join(dd, "d.cir"), "w").write(net)
-    subprocess.run(["ngspice", "-b", "d.cir"], capture_output=True, timeout=6 * 3600, cwd=dd)
-    o = np.loadtxt(os.path.join(dd, "sp.txt")); return np.interp(np.arange(n) / FS, o[:, 0], o[:, 1])
+    o = ngrun.tran("d.cir", dd, timeout=6 * 3600); return np.interp(np.arange(n) / FS, o[:, 0], o[:, 1])
 
 def amp(v_in, knobs=None):
     """the amp's speaker at SR, for its input in volts at FS: verify_rindu.build_net at the base + knobs (default Volume 10),
@@ -54,14 +54,13 @@ def amp(v_in, knobs=None):
     import re
     from scipy.signal import resample
     d = tempfile.mkdtemp(prefix="drivefloor_"); n = len(v_in); T = n / FS
-    np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(n) / FS, v_in], fmt="%.9e")
+    ngrun.table(os.path.join(d, "in.pwl"), np.arange(n) / FS, v_in)
     kn = {k: v for k, v in dict(A_SPEC["base"], **(knobs if knobs is not None else {"volume": 10})).items() if k in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag")}
     net = VR.build_net(tend=T, **kn)
     net = re.sub(r"^\.tran .*$", f".tran 1.3e-06 {T - 2 / FS:.6f} 0 1.3e-06", net, count=1, flags=re.M)
     net = re.sub(r"^wrdata sp\.txt .*$", "wrdata sp.txt v(spx)", net, count=1, flags=re.M)
     open(os.path.join(d, "r.cir"), "w").write(net)
-    subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=6 * 3600, cwd=d)
-    o = np.loadtxt(os.path.join(d, "sp.txt")); y = np.interp(np.arange(n) / FS, o[:, 0], o[:, 1])
+    o = ngrun.tran("r.cir", d, timeout=6 * 3600); y = np.interp(np.arange(n) / FS, o[:, 0], o[:, 1])
     return resample(y, n // (FS // SR))
 
 def cab_ir(cli):

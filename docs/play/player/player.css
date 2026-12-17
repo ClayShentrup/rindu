@@ -1,4 +1,4 @@
-/* The browser amp player: shared by every amp, scoped to its root (.amp-player) so it can sit inside any page; the amp's colours arrive as --black, --graphite, --steel, --ink, --brass,
+/* The browser amp player: shared by every amp, scoped to its root (.amp-player) so it can sit inside any page; the amp's colors arrive as --black, --graphite, --steel, --ink, --brass,
    --mute and --glow (set by player.js from amp.js), its display face as --display. SPDX-License-Identifier: AGPL-3.0-or-later */
 .amp-player{color-scheme:dark;color:var(--ink);font:15px/1.6 Inter,-apple-system,"Helvetica Neue",Arial,sans-serif;--black:#0a0a0b;--graphite:#161618;--steel:#2b2a28;--ink:#e6d8b8;--brass:#a8885a;--mute:#7b766d;--glow:#ffb347;--display:Michroma;--rule:rgba(230,216,184,.14)}
 .amp-player,.amp-player *{box-sizing:border-box}

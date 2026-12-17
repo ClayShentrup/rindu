@@ -1,0 +1,109 @@
+{
+ "_note": "tools/named_points.py record: the brief's points' stepped THD (dB re 100 %), H2-H5, cab on, at -36 / -18 dBFS",
+ "points": {
+  "JC-120 glass, hard picking (bright clean, volume 3, glass 9) | {\"bass\": 1.35, \"body\": 6.57, \"clip\": 0, \"cut\": 0, \"glass\": 9, \"master\": 4.04, \"treble\": 7.2, \"volume\": 3}": {
+   "-18": -42.841,
+   "-36": -60.845
+  },
+  "JC-120 glass, soft picking (bright clean, volume 3, glass 9) | {\"bass\": 1.35, \"body\": 6.57, \"clip\": 0, \"cut\": 0, \"glass\": 9, \"master\": 4.04, \"treble\": 7.2, \"volume\": 3}": {
+   "-18": -42.841,
+   "-36": -60.845
+  },
+  "Master 6.76 at least Master 6.04 (volume 10) | {\"clip\": 0, \"master\": 6.76, \"volume\": 10}": {
+   "-18": -13.354,
+   "-36": -36.537
+  },
+  "Master 6.76 at least Master 6.04 (volume 6.27) | {\"clip\": 0, \"master\": 6.76, \"volume\": 6.27}": {
+   "-18": -20.261,
+   "-36": -45.093
+  },
+  "Master 6.76 at least Master 6.04 (volume 7.13) | {\"clip\": 0, \"master\": 6.76, \"volume\": 7.13}": {
+   "-18": -15.34,
+   "-36": -42.228
+  },
+  "Orange warmth (warm clean) | {\"body\": 6.57, \"clip\": 0, \"master\": 6.76, \"volume\": 3.98}": {
+   "-18": -34.366,
+   "-36": -52.305
+  },
+  "Top Boost chime (volume 3, master 6.04) | {\"clip\": 0, \"master\": 6.04}": {
+   "-18": -38.591,
+   "-36": -56.568
+  },
+  "Torn chime's tearing edge (volume 7.13, master 6.04) | {\"clip\": 0, \"master\": 6.04, \"volume\": 7.13}": {
+   "-18": -19.992,
+   "-36": -42.192
+  },
+  "at the default: volume 10 | {\"clip\": 0, \"master\": 7, \"volume\": 10}": {
+   "-18": -12.653,
+   "-36": -36.477
+  },
+  "at the default: volume 3 | {\"clip\": 0, \"master\": 7}": {
+   "-18": -38.537,
+   "-36": -56.524
+  },
+  "at the default: volume 3, bass 1.35, body 6.57, cut 0, glass 9, treble 7.2 | {\"bass\": 1.35, \"body\": 6.57, \"clip\": 0, \"cut\": 0, \"glass\": 9, \"master\": 7, \"treble\": 7.2, \"volume\": 3}": {
+   "-18": -42.75,
+   "-36": -60.754
+  },
+  "at the default: volume 3.98, body 6.57 | {\"body\": 6.57, \"clip\": 0, \"master\": 7, \"volume\": 3.98}": {
+   "-18": -34.341,
+   "-36": -52.305
+  },
+  "at the default: volume 5.04 | {\"clip\": 0, \"master\": 7, \"volume\": 5.04}": {
+   "-18": -31.538,
+   "-36": -50.217
+  },
+  "at the default: volume 6.27 | {\"clip\": 0, \"master\": 7, \"volume\": 6.27}": {
+   "-18": -18.402,
+   "-36": -45.101
+  },
+  "at the default: volume 7.13 | {\"clip\": 0, \"master\": 7, \"volume\": 7.13}": {
+   "-18": -14.162,
+   "-36": -42.23
+  },
+  "clean to about 5 (volume 5.04, master 6.04) | {\"clip\": 0, \"master\": 6.04, \"volume\": 5.04}": {
+   "-18": -32.149,
+   "-36": -50.191
+  },
+  "crunch at the top (volume 10, master 6.04) | {\"clip\": 0, \"master\": 6.04, \"volume\": 10}": {
+   "-18": -16.514,
+   "-36": -36.55
+  },
+  "edge at the top (volume 10, master 5.04) | {\"clip\": 0, \"master\": 5.04, \"volume\": 10}": {
+   "-18": -20.915,
+   "-36": -36.479
+  },
+  "edges tearing past 6 (volume 6.27, master 6.04) | {\"clip\": 0, \"master\": 6.04, \"volume\": 6.27}": {
+   "-18": -25.808,
+   "-36": -45.056
+  },
+  "overdrive arriving (drive 4.75) | {\"clip\": 0, \"drive\": 4.75, \"master\": 6.04}": {
+   "-18": -22.415,
+   "-36": -46.995
+  },
+  "pedal push (drive 1.93) | {\"clip\": 0, \"drive\": 1.93, \"master\": 6.04}": {
+   "-18": -35.553,
+   "-36": -53.487
+  },
+  "singing overdrive (drive 10) | {\"clip\": 0, \"drive\": 10, \"master\": 6.04}": {
+   "-18": -12.687,
+   "-36": -37.721
+  },
+  "singing overdrive (drive 7.52) | {\"clip\": 0, \"drive\": 7.52, \"master\": 6.04}": {
+   "-18": -16.117,
+   "-36": -43.024
+  },
+  "starved fuzz (fuzz 10, drive 0.6) | {\"clip\": 0, \"drive\": 0.6, \"fuzz\": 10, \"master\": 6.04}": {
+   "-18": -7.06,
+   "-36": -31.058
+  },
+  "starved fuzz (fuzz 10, drive 10) | {\"clip\": 0, \"drive\": 10, \"fuzz\": 10, \"master\": 6.04}": {
+   "-18": -6.02,
+   "-36": -27.575
+  },
+  "starved fuzz (fuzz 10, drive 3.5) | {\"clip\": 0, \"drive\": 3.5, \"fuzz\": 10, \"master\": 6.04}": {
+   "-18": -4.913,
+   "-36": -29.262
+  }
+ }
+}

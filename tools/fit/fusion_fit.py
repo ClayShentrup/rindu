@@ -1,4 +1,4 @@
-"""One amp, three loves. (1) Fit the speaker/mic filters so that the amp at its centre setting matches the average of the
+"""One amp, three loves. (1) Fit the speaker/mic filters so that the amp at its center setting matches the average of the
 three families of captures (AC30, JC-120, Orange clean; each family weighted equally). (2) For every capture, search the
 knobs for the setting that comes closest (long-term 1/6-octave spectrum, shape only, plus playing dynamics). (3) `lean`
 (v2.2): refit the current filters (kCab) a fraction LAMBDA of the way from where the amp is toward the Orange family's average,

@@ -6,10 +6,10 @@
 06 Edge of breakup, dark ember - volume 5.0, treble 1.9, bass 5.6, body 8.8, cut 5.8, master 9 - no effects|volume=5.0 treble=1.9 bass=5.6 body=8.8 cut=5.8 master=9 glass=3 clip=0
 07 Edge of breakup, torn chime, sag 0 - volume 6.7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=6.7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=0|group=torn
 08 Crunch, torn chime, sag 2.5 - volume 6.7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=6.7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=2.5|group=torn
-09 Crunch, torn chime, sag 5 - volume 6.7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=6.7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=5|group=torn
+09 Crunch, torn chime, sag 6.56 - volume 6.7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=6.7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=6.56|group=torn
 10 Crunch, torn chime, sag 10 - volume 6.7, treble 3.6, body 3, cut 2.7, master 8 - no effects|volume=6.7 treble=3.6 bass=2 body=3 cut=2.7 master=8 glass=0 clip=0 sag=10|group=torn
 11 Crunch, ember pushed, sag 0 - volume 6.7, body 8.8, master 10 - no effects|volume=6.7 treble=3.6 bass=4 body=8.8 cut=2.7 master=10 glass=3 clip=0 sag=0|group=ember
-12 Crunch, ember pushed, sag 4.2 - volume 6.7, body 8.8, master 10 - no effects|volume=6.7 treble=3.6 bass=4 body=8.8 cut=2.7 master=10 glass=3 clip=0 sag=4.2|group=ember
+12 Crunch, ember pushed, sag 5.28 - volume 6.7, body 8.8, master 10 - no effects|volume=6.7 treble=3.6 bass=4 body=8.8 cut=2.7 master=10 glass=3 clip=0 sag=5.28|group=ember
 13 Crunch, ember pushed, sag 10 - volume 6.7, body 8.8, master 10 - no effects|volume=6.7 treble=3.6 bass=4 body=8.8 cut=2.7 master=10 glass=3 clip=0 sag=10|group=ember
 14 Clean, Kintsugi Station - the default - chorus 3, echo 3 at 380 ms, age 3, reverb 4|volume=3 treble=5 bass=2 body=3 cut=2 master=7 glass=2 clip=0 chorus=3 rate=3 chfb=0 echo=3 time=380 repeats=4 age=3 reverb=4 decay=5
 15 Clean, Dimension wash - glass 3 - chorus 4 at rate 2, echo 2 at 420 ms, reverb 6, decay 7|volume=3 treble=5 bass=2 body=3 cut=2 master=7 glass=3 clip=0 chorus=4 rate=2 chfb=0 echo=2 time=420 repeats=3 age=2 reverb=6 decay=7

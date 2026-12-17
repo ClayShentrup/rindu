@@ -314,6 +314,33 @@ int main(int argc, char** argv) {
         const char* kn[8] = {"a treble nudge", "a body nudge", "a glass nudge", "a volume nudge", "a clip nudge", "a sag nudge", "sag switched in (0 to 3)", "sag switched out (5 to 0)"};
         check(atMove / normal < 2.5, (std::string(kn[which]) + " mid-note does not click").c_str(), "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
     }
+    // (2026-12-16) the strings' bootstrapped return (Rindu.h kBootS) under Clip 10: Glass moved mid-note where the return switches
+    // in (3 to 4), deep in it (7 to 7.5, 10 to 9), and back out (6 to 2): no click
+    for (int which = 0; which < 4; ++which) {
+        const double g0[4] = {3, 7, 10, 6}, g1[4] = {4, 7.5, 9, 2};
+        Engine e; Params p = P({{"volume", 6}, {"glass", g0[which]}, {"clip", 10.0}}); start(e, FS, p);
+        double prev = 0, normal = 0, atMove = 0;
+        for (int i = 0; i < 96000; ++i) {
+            if (i == 48123) { p.glass = g1[which]; e.setParams(p); }
+            double l, r; e.tick(0.3 * std::sin(2 * kPi * 110 * i / FS), l, r); const double st = std::abs(l - prev); prev = l;
+            if (i > 24000 && i < 48000) normal = std::max(normal, st); if (i >= 48123 && i < 48200) atMove = std::max(atMove, st);
+        }
+        char nm[96]; std::snprintf(nm, sizeof nm, "Clip 10, Glass %g to %g mid-note (the strings' return) does not click", g0[which], g1[which]);
+        check(atMove / normal < 2.5, nm, "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
+    }
+    // and Clip moved mid-note at Glass 10, where the return's Clip module moves k too: in from Clip 0 (0 to 1), mid (5 to 6), down (10 to 7)
+    for (int which = 0; which < 3; ++which) {
+        const double c0[3] = {0, 5, 10}, c1[3] = {1, 6, 7};
+        Engine e; Params p = P({{"volume", 6}, {"glass", 10.0}, {"clip", c0[which]}}); start(e, FS, p);
+        double prev = 0, normal = 0, atMove = 0;
+        for (int i = 0; i < 96000; ++i) {
+            if (i == 48123) { p.clip = c1[which]; e.setParams(p); }
+            double l, r; e.tick(0.3 * std::sin(2 * kPi * 110 * i / FS), l, r); const double st = std::abs(l - prev); prev = l;
+            if (i > 24000 && i < 48000) normal = std::max(normal, st); if (i >= 48123 && i < 48200) atMove = std::max(atMove, st);
+        }
+        char nm[96]; std::snprintf(nm, sizeof nm, "Glass 10, Clip %g to %g mid-note (the strings' return) does not click", c0[which], c1[which]);
+        check(atMove / normal < 2.5, nm, "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
+    }
     // (2.2.0) "Speaker out", every ordered pair of its four positions: switched mid-note it doesn't click; once its glide is over,
     // the engine switched is the one that started there (every path's filters always run, so nothing restarts; within 1e-12, the
     // converter's and the base-rate filters' fading memory of the glide). With the pedal and Clip in (the pedal's core), too.

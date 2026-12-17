@@ -13,7 +13,8 @@
 //            scaled, so the pole lands with it); 0-0.1 is off in both and stays where it is
 //   Clip     the pot's series resistance r (Pots::clipR); 2.1.1's switch open (under 0.05) lands at 2.2's 1M end, which has
 //            no switch (the strings behind 1M: 0.14 dB or less from strings out)
-//   Sag      its first gang, the sense divider (2.2's Pots::sagG against 2.1.1's k/10); below 0.05 off, as in both
+//   Sag      by its effect: 2.1.1's k goes to u(k) (sagEffect211, below), then the sense divider (2.2's Pots::sagG against
+//            u/10); below 0.05 off, as in both
 //   Rate     the chorus LFO in Hz                            Repeats  the echo loop's gain (2.1.1 0.85 r/10, 2.2 0.93 r/10)
 //   Echo, Reverb   the wet mixes, the same law in both (0.8 and 0.9 of k/10): unchanged
 //   Decay    the reverb's T60 (2.1.1 1.5 + 1.05 k s, 2.2 1.6 (25/1.6)^(k/10) s; 2.1.1's 1.5 s is under 2.2's 1.6)
@@ -153,6 +154,32 @@ inline double now22(int w, double k) {
     }
     return 0;
 }
+// Sag is carried by what it does, not by its divider. 2.2's Sag is a real supply (the rectifier, the reservoir and the sense
+// divider); 2.1.1's was a behavioral sag, and the same divider does two to five times more in 2.2. So a 2.1.1 Sag k is first
+// moved to the 2.1.1-scale number u(k) whose 2.2 rendering changes the loudness by what 2.1.1's k did (from Sag 0), and u goes
+// through the divider match below. u is a minimax fit (the largest loudness-change error, least) over the four DIs x 2.1.1's
+// factory presets and six Volume / Master pairs, with a quarter of the cells held out (2026-12-16; worst 0.23 dB fitted, 0.27 dB
+// held out, at Sag 10). The knots are the fit; between them a monotone cubic (Fritsch-Carlson), so u is smooth, rises with k
+// and is 0 at 0.
+inline double sagEffect211(double k) {
+    static constexpr double X[] = {0, 1, 2.5, 5, 7.5, 10}, Y[] = {0, 0.32, 0.76, 1.61, 2.58, 3.90};
+    constexpr int N = 6;
+    k = clampd(k, 0, 10);
+    double d[N - 1], m[N];
+    for (int i = 0; i < N - 1; ++i) d[i] = (Y[i + 1] - Y[i]) / (X[i + 1] - X[i]);
+    m[0] = d[0]; m[N - 1] = d[N - 2];
+    for (int i = 1; i < N - 1; ++i) {   // the weighted harmonic mean (monotone for rising data)
+        const double h0 = X[i] - X[i - 1], h1 = X[i + 1] - X[i], w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
+        m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+    }
+    int i = 0;
+    while (i < N - 2 && k > X[i + 1]) ++i;
+    const double h = X[i + 1] - X[i], t = (k - X[i]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * Y[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * Y[i + 1] + (t3 - t2) * h * m[i + 1];
+}
+// the circuit value a 2.1.1 knob number is carried to: 2.1.1's own, except Sag's, which goes through the effect map first (its
+// u may sit under 2.1.1's switch, so the divide is taken from u directly)
+inline double target211(int w, double k) { return w == Sag ? clampd(sagEffect211(k) / 10, 0, 1) : old211(w, k); }
 // the 2.2 knob number for a 2.1.1 knob number (one knob; Bass and Body below)
 // the lowest knob numbers a migrated, switched-in Sag and Glass may land on (past Sag's switch at 0.05 and Glass's "on" above
 // 0.1, with a margin the plug-in's float parameters keep; see below)
@@ -163,7 +190,7 @@ inline double from211(int w, double k) {
     if (w == Clip && !v211::clipOn(k)) return k;            // 2.1.1's switch open: 2.2's pot end (1M from 0 to 0.1)
     if (w == Sag && k < 0.05) return k;                     // the switch: off stays off
     if ((w == Echo || w == Reverb) && k < 0.05) return 0;   // (2.2 switches the mix out under 0.05)
-    const double y = old211(w, k);
+    const double y = target211(w, k);
     double n = Pots::knobFor([w](double x) { return now22(w, x); }, y);
     // a setting that was switched in stays switched in (a 2.2 law whose start lies above 2.1.1's value lands just past the
     // switch). The plug-in keeps a knob as a float in 0..1, and 0.05 comes back from that round trip as 0.0499999970 (under

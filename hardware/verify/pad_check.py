@@ -14,6 +14,7 @@ import os, sys, re, json, argparse, subprocess, tempfile
 import numpy as np, soundfile as sf
 from concurrent.futures import ProcessPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(H, "..", ".."); sys.path.insert(0, H); sys.path.insert(0, os.path.join(ROOT, "tools"))
+import ngrun   # (2026-12-16) every ngspice run checked: exit status, no errors, reached its end, not zero or constant
 import verify_rindu as VR
 SR = 48000
 DIS = [("puzzle lead", "~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav"),
@@ -37,11 +38,10 @@ def spice(args):
     from scipy.signal import resample_poly
     v = resample_poly(u, VR.FS // SR, 1) * 1.6; d = tempfile.mkdtemp(prefix="padchk_")
     v = np.concatenate([np.zeros(int(0.1 * VR.FS)), v])
-    np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(v)) / VR.FS, v], fmt="%.9e")
+    ngrun.table(os.path.join(d, "in.pwl"), np.arange(len(v)) / VR.FS, v)
     net = VR.build_net(volume=vol, tend=len(v) / VR.FS).replace("RPAD g1p g1 82k", f"RPAD g1p g1 {rpad}")
     net = re.sub(r"wrdata \S+ .*", "wrdata sp.txt v(d1) v(g1) v(s1) v(spk)", net)
-    open(os.path.join(d, "r.cir"), "w").write(net); subprocess.run(["nice", "ngspice", "-b", "r.cir"], cwd=d, capture_output=True, timeout=20000)
-    sp = np.loadtxt(os.path.join(d, "sp.txt")); return tag, {"d1": sp[:, 1], "g1": sp[:, 3], "s1": sp[:, 5], "spk": sp[:, 7], "in": v}
+    open(os.path.join(d, "r.cir"), "w").write(net); sp = ngrun.tran("r.cir", d, timeout=20000, nice=True); return tag, {"d1": sp[:, 1], "g1": sp[:, 3], "s1": sp[:, 5], "spk": sp[:, 7], "in": v}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cli", required=True); ap.add_argument("--jobs", type=int, default=6); a = ap.parse_args()

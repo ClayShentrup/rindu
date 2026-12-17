@@ -40,7 +40,7 @@ static void check(bool ok, const char* name, const char* fmt, double value, doub
 int main(int argc, char** argv) {
     const bool table = argc > 1 && !std::strcmp(argv[1], "--table");
 
-    std::printf("1. the laws: each 2.1.1 knob value lands on 2.1.1's circuit value (1e-9 relative), or at the end of 2.2's travel\n");
+    std::printf("1. the laws: each 2.1.1 knob value lands on 2.1.1's circuit value (Sag: through its effect map; 1e-9 relative), or at the end of 2.2's travel\n");
     for (int w = 0; w < mg::NKnobs; ++w) {
         double worst = 0, clampWorst = 0, clampLo = 99, clampHi = -1, prev = -1, stepWorst = 0; int nClamp = 0, nonMono = 0, bad = 0, nStep = 0;
         for (int i = 0; i <= 200; ++i) {
@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
                 if (mg::now22(w, n) != 0 && w != mg::Glass && w != mg::Clip) ++bad;   // off stays off
                 continue;
             }
-            const double a = mg::old211(w, k), b = mg::now22(w, n), rel = std::abs(b - a) / std::max(std::abs(a), 1e-300);
+            const double a = mg::target211(w, k), b = mg::now22(w, n), rel = std::abs(b - a) / std::max(std::abs(a), 1e-300);
             if (rel <= 1e-9) { worst = std::max(worst, rel); continue; }
             // past 2.2's travel: 2.1.1's value outside what 2.2 reaches between its floor (the switch, where there is one) and 10,
             // and the knob at the nearer end
@@ -73,6 +73,20 @@ int main(int argc, char** argv) {
         char name[96]; std::snprintf(name, sizeof name, "2.1.1 %s: the same circuit value, monotone", mg::knobId(w));
         check(worst <= 1e-9 && bad == 0 && nonMono == 0, name, "%.2g relative (limit %.0g)", worst, 1e-9);
         if (nClamp) std::printf("        past 2.2's travel: 2.1.1 %s %.2f-%.2f (%d of 201 values), at most %.2f dB off\n", mg::knobId(w), clampLo, clampHi, nClamp, clampWorst);
+    }
+    {   // (2.2, the coordinator's ruling 2026-12-16) Sag's effect map: 0 at 0 exactly, through its fitted knots, rising, and smooth
+        // (its slope continuous: the largest jump of the finite-difference slope across the knots, against the slope's size)
+        const double X[] = {0, 1, 2.5, 5, 7.5, 10}, Y[] = {0, 0.32, 0.76, 1.61, 2.58, 3.90};
+        double knotErr = 0, slopeJump = 0, prev = -1; int nonMono = 0;
+        for (int i = 0; i < 6; ++i) knotErr = std::max(knotErr, std::abs(mg::sagEffect211(X[i]) - Y[i]));
+        for (int i = 0; i <= 10000; ++i) { const double u = mg::sagEffect211(i * 1e-3); if (u <= prev) ++nonMono; prev = u; }
+        for (int i = 1; i < 5; ++i) {
+            const double h = 1e-6, l = (mg::sagEffect211(X[i]) - mg::sagEffect211(X[i] - h)) / h, r = (mg::sagEffect211(X[i] + h) - mg::sagEffect211(X[i])) / h;
+            slopeJump = std::max(slopeJump, std::abs(r - l) / std::max(l, r));
+        }
+        check(mg::sagEffect211(0) == 0 && knotErr < 1e-12 && nonMono == 0, "2.1.1 sag's effect map: 0 at 0, its knots, rising",
+              "knots within %.1g, non-rising steps %.0f", knotErr, nonMono);
+        check(slopeJump < 1e-4, "2.1.1 sag's effect map: smooth (its slope across the knots)", "slope jump %.1g (limit %.0g)", slopeJump, 1e-4);
     }
     {   // the switches: off stays off, on stays on
         bool ok = mg::from211(mg::Clip, 0) == 0 && mg::from211(mg::Clip, 0.1) > 0.1 && mg::from211(mg::Sag, 0) == 0 && mg::from211(mg::Sag, 0.1) >= 0.05

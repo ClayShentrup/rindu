@@ -25,7 +25,7 @@ change passes when, for every signal and setting:
              differences are relative to the reference's own, near zero in held notes; engine A/Bs at Total NMR -56 dB read
              ODG drops of 0.1-2.3). PEAQ's ear model barely weights the top octave (the 1 dB 16-20 kHz boost Clay heard reads
              NMR -36 dB): the third-octave rule to 20 kHz stays the gate for that
-  behaviour  amp_sanity's touch and sweep checks: 0 FAIL
+  behavior  amp_sanity's touch and sweep checks: 0 FAIL
 Waveform residuals against the reference engine (--ref-cli) are reported for information; they are not a gate. PEAQ needs --ref-cli.
 
 Usage:
@@ -50,7 +50,7 @@ import peaq  # noqa: E402
 TOL = {"band_db": 0.5, "lufs": 0.2, "alias_audible_db": amp_sanity.LIMITS.get("alias_audible_db", 0.0), "nmr_db": -10.0, "rdf": 0.01, "music_nmr_db": amp_sanity.LIMITS.get("alias_music_db", 0.0)}
 TIGHT = {"band_db": 0.01, "lufs": 0.01, "alias_audible_db": amp_sanity.LIMITS.get("alias_audible_db", 0.0), "nmr_db": -30.0, "rdf": 0.0, "music_nmr_db": amp_sanity.LIMITS.get("alias_music_db", 0.0)}
 ALIAS_NOTES = (880, 1318, 1760, 2637)
-BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz
+BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centers, 50 Hz .. 20 kHz
 
 # the amp's knobs at the plug-in's defaults (source/PluginProcessor.cpp) with every effect off; every render names every knob
 DEFAULTS = {"volume": 3, "treble": 5, "bass": 2, "body": 3, "cut": 2, "master": 7, "glass": 2, "clip": 0, "sag": 0,
@@ -90,10 +90,10 @@ HAND_SETTINGS = {
     # the presets (source/Presets.h, 2.2's knob numbers; their Output trims are left out: a level only)
     "preset Kintsugi Station": preset(3, 5, 2, 3, 2, 7, 2, 0, 0, 0, 0, 5, 3, 3, 0, 3, 380, 4, 3, 4, 5, 0, 0),
     "preset Dimension Wash": preset(3, 5, 2, 3, 2, 7, 3, 0, 0, 0, 0, 5, 4, 2, 0, 2, 420, 3, 2, 6, 7, 0, 0),
-    "preset Underwater Glass": preset(3.7, 5, 2, 5.56, 1.1, 6, 7, 0, 0, 0, 0, 5, 8, 2.5, 6, 3, 300, 4, 4, 4, 6, 0, 0),
-    "preset Tape and Embers": preset(3.7, 3.6, 3.67, 6.57, 2.7, 8, 2, 0, 1.67, 1.93, 0, 5, 2, 2, 0, 4, 360, 5, 9, 3, 5, 0, 0),
-    "preset Honey and Fuzz": preset(3, 5, 2, 4.66, 2.7, 7, 2, 0, 0, 4.36, 1.5, 5, 3, 3, 0, 4, 480, 5, 6, 5, 6, 0, 0),
-    "preset Swell and Cathedral": preset(3.7, 3.6, 2, 5.56, 2, 6, 6, 3, 0, 0, 0, 5, 3, 2, 0, 5, 520, 6, 3, 8, 9, 4, 6),
+    "preset Underwater Glass": preset(3.9, 5, 2, 5.56, 1.1, 6, 7, 0, 0, 0, 0, 5, 8, 2.5, 6, 3, 300, 4, 4, 4, 6, 0, 0),
+    "preset Tape and Embers": preset(3.9, 3.6, 3.67, 6.57, 2.7, 8, 2, 0, 1.35, 1.93, 0, 5, 2, 2, 0, 4, 360, 5, 9, 3, 5, 0, 0),
+    "preset Honey and Fuzz": preset(3, 5, 2, 4.66, 2.7, 7, 2, 0, 0, 3.94, 1.5, 5, 3, 3, 0, 4, 480, 5, 6, 5, 6, 0, 0),
+    "preset Swell and Cathedral": preset(3.9, 3.6, 2, 5.56, 2, 6, 6, 4.34, 0, 0, 0, 5, 3, 2, 0, 5, 520, 6, 3, 8, 9, 4, 6),
 }
 # (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec
 # (every knob at both ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias
@@ -141,7 +141,7 @@ class Renderer:
 _KW = {}
 def ungated_db(b):
     """(2026-11-30) the ungated K-weighted level (dB) from absolute third-octave bands [channel][band]: each band weighted by the
-    BS.1770 K filter at its centre, powers summed over bands and channels"""
+    BS.1770 K filter at its center, powers summed over bands and channels"""
     if "w" not in _KW:
         from scipy.signal import freqz, sosfreqz, butter
         A = 10 ** (3.99984 / 40); w0 = 2 * np.pi * 1681.97 / SR; al = np.sin(w0) / (2 * 0.7071752); c = np.cos(w0)
@@ -252,7 +252,7 @@ def main():
         tone, al = ({}, {}) if a.shard == "sanity" else measure(Renderer(a.cli), pool, Renderer(a.ref_cli) if a.ref_cli else None, shard)
         if a.write:
             json.dump({"reference_engine": "32x", "about": "Measured from the reference engine (the same source at 32x oversampling) by tools/reference_check.py --write. "
-                       "bands: third-octave levels in dB, 50 Hz - 20 kHz (centres listed), per channel; lufs: integrated loudness; "
+                       "bands: third-octave levels in dB, 50 Hz - 20 kHz (centers listed), per channel; lufs: integrated loudness; "
                        "alias: 880/1318/1760/2637 Hz tones at 0.3 at amp_sanity's hot corners: the masked margin (dB over the masked threshold), the exact off-harmonic share and amp_sanity's old measure.",
                        "band_centres": np.round(BANDS, 2).tolist(), "settings": SETTINGS, "defaults": DEFAULTS,
                        "tone": tone, "alias": al}, open(os.path.join(REF, "reference.json"), "w"), indent=0)

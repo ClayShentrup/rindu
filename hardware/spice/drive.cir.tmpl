@@ -54,11 +54,13 @@ RDA2 vdd da2 15k
 RSSA2 sa2 0 470
 XJFA2 vdd da2 fa2 J201MX
 RFA2 fa2 0 10k
-CFI fa2 fic 1u
+CFI fa2 fic 10n
 RFI fic 0 100k
 EINV fi 0 fic 0 -1
 RSF fi xf 10k
-CF xf gf 1n
+* (2.2.0, the coordinator's ruling 2026-12-15, F3) CF shorted: the starved stage's gate DC-coupled through the stopper, so a
+* conducting gate charges nothing; its low cut is CFI (10n, was 1u) into the inverter's 100k, 159 Hz
+RCF xf gf 1m
 RGF gf 0 1Meg
 XJF df gf 0 J201MX
 RDF vdd df 33k
@@ -83,9 +85,16 @@ ESB lsb 0 lod 0 1
 RSH lsb lps 10k
 CSH lps 0 680n
 * (2.2, review) re-staged: a Drive gang divides the overdrive's side by KFZ ahead of its summer, the blend and Level pots, then the
-* output stage's gain KFZ: a TL072 on the pedal's 18 V (a charge pump from 9 V), its +/-8 V swing rounded within 20 mV
-.func pswing(u) {u - 0.02*ln(1+exp((u-8)/0.02)) + 0.02*ln(1+exp((-u-8)/0.02))}
-EOUT out 0 VALUE={pswing(__KFZ__*__LEVEL__*((1-__BLEND__)*__KOD__*(V(lod)+__KSH__*V(lps))/__KFZ__-__BLEND__*V(lfd)))}
+* output stage's gain KFZ: an OPA2192 half on the amp's +/-17.75 V rails, its swing (17.64 V) rounded within 20 mV
+.func pswing(u) {u - 0.02*ln(1+exp((u-17.64)/0.02)) + 0.02*ln(1+exp((-u-17.64)/0.02))}
+* (2.2.0, the coordinator's ruling 2026-12-15) the blend's follower (EBL) is the pedal's sixth OPA2192 half, DC-coupled into the
+* Level track (100k, the wiper at LEVEL of it): the blend wiper rests at 0 V through each side's 100k return (RDO, RDF2), so the
+* track carries only the half's offset. (A J201 follower there needed 1u into the track, a second subsonic corner behind CDO/CDF
+* that left one note of memory after a hard burst: the note train in tests/rindu_tests.cpp)
+EBL bl 0 VALUE={(1-__BLEND__)*__KOD__*(V(lod)+__KSH__*V(lps))/__KFZ__-__BLEND__*V(lfd)}
+RLT bl lw {100k*(1-__LEVEL__)+1}
+RLW lw 0 {100k*__LEVEL__+1}
+EOUT out 0 VALUE={pswing(__KFZ__*V(lw))}
 * (2.2 fidelity, item 7) no rshunt: ngspice-47 holds the option's resistance at 2^31 - 1 ohm (2.147 G, whatever is asked: 1e12
 * and 1e30 alike), so every node had 2.1 G to ground: the PI's gates (4 V behind 100k) sagged 0.2 mV, the LM317's adjust node
 * 48 uV, each J201's drain lost 8 nA (0.02%). gmin (1e-12, across each junction) is all the solve needs

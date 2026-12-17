@@ -17,6 +17,7 @@ Then the suite measures them into the JSON the spec reads (`measured:<json>#grid
 """
 import argparse, hashlib, json, os, subprocess, sys, tempfile
 import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard)
+import ngrun   # (2026-12-16) every ngspice run checked: exit status, no errors, reached its end, not zero or constant
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(H, "..", "..")
@@ -46,12 +47,12 @@ def nets(spec, kn):
 def pedal(u, kn):
     """the pedal netlist's output (volts at FS) for its input u (guitar volts at FS)"""
     d = tempfile.mkdtemp(prefix="onset_spice_"); n = len(u)
-    np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(n) / FS, u], fmt="%.9e")
+    ngrun.table(os.path.join(d, "in.pwl"), np.arange(n) / FS, u)
     net = VD.build_net(kn["drive"], kn.get("fuzz", 0), kn.get("level", 5), (n - 2) / FS)
     net = net.replace("wrdata sp.txt v(fa) v(lo) v(lf) v(out) v(ga) v(gb) v(gf)", "wrdata sp.txt v(out)")
     open(os.path.join(d, "d.cir"), "w").write(net)
-    subprocess.run(["ngspice", "-b", "d.cir"], capture_output=True, timeout=12 * 3600, cwd=d)
-    o = np.loadtxt(os.path.join(d, "sp.txt")); subprocess.run(["rm", "-rf", d])
+    ngrun.run("d.cir", d, timeout=12 * 3600)
+    o = ngrun.load(os.path.join(d, "sp.txt"), tend=(n - 2) / FS); subprocess.run(["rm", "-rf", d])
     return np.interp(np.arange(n) / FS, o[:, 0], o[:, 1])
 
 def amp(v_in, ak, dt):
@@ -59,13 +60,13 @@ def amp(v_in, ak, dt):
     import re
     from scipy.signal import resample
     d = tempfile.mkdtemp(prefix="onset_spice_"); n = len(v_in); T = n / FS
-    np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(n) / FS, v_in], fmt="%.9e")
+    ngrun.table(os.path.join(d, "in.pwl"), np.arange(n) / FS, v_in)
     net = VR.build_net(tend=T, **ak)
     net = re.sub(r"^\.tran .*$", f".tran {dt:.4g} {T - 2 / FS:.6f} 0 {dt:.4g}", net, count=1, flags=re.M)
     net = re.sub(r"^wrdata sp\.txt .*$", "wrdata sp.txt v(spx)", net, count=1, flags=re.M)
     open(os.path.join(d, "r.cir"), "w").write(net)
-    subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=12 * 3600, cwd=d)
-    o = np.loadtxt(os.path.join(d, "sp.txt")); y = np.interp(np.arange(n) / FS, o[:, 0], o[:, 1]); subprocess.run(["rm", "-rf", d])
+    ngrun.run("r.cir", d, timeout=12 * 3600)
+    o = ngrun.load(os.path.join(d, "sp.txt"), tend=T - 2 / FS); y = np.interp(np.arange(n) / FS, o[:, 0], o[:, 1]); subprocess.run(["rm", "-rf", d])
     return resample(y, n // (FS // SR))
 
 DT = [1.3e-6]

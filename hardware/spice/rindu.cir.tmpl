@@ -1,5 +1,5 @@
 * Rindu: the whole amp to the speaker, as built (J201 (the smooth-cutoff Parker-Skellern card, j201_ps.lib's J201MX, the measured knee: the vendor model's channel above threshold, its gate junctions), ideal op-amp buffers, LED and junction diodes; the LM3886
-* is a behavioural block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
+* is a behavioral block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
 * Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBASS (the Bass rheostat, 5k), RBODY, CLIPIN (the Clip stage's lines), MAS,
 * RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off), GCLAMP (its second gang: the converter's clamp, a fraction of 1.25 V); input is a file read by
 * the XSPICE filesource.
@@ -21,7 +21,7 @@ AIN %vd([in 0]) insrc
 * shaft set Vb = kV1Trim x Rs1 as the source rheostat carried the bias current through its wiper
 VVB vbg 0 DC __VB__
 EPAD g1p vbg in 0 __KPAD__
-* (2.2.0, the noise audit) the pad is buffered: an OPA1641-class op-amp (1M in) drives 6.8k over 1.33k (EPAD: its ratio; the gate's
+* (2.2.0, the noise audit) the pad is buffered: an OPA2192 half (1M in; one op-amp part, the op-amp ruling 2026-12-15) drives 6.8k over 1.33k (EPAD: its ratio; the gate's
 * Thevenin resistance 1.11k, so V1's gate conducts into it as in the plug-in, Rindu.h kPadR), and 2.7n across the gate to the pad's
 * ground leg (Rindu.h kPadC) keeps the pole the passive pad's 82k made with V1's input capacitance. Until 2.2.0: a passive pad, 82k
 RPAD g1p g1 1112.4
@@ -38,7 +38,10 @@ RGLP s1 sx __RGLP__
 CX sx m 220u
 RLP s1 lp 1Meg
 CLP lp 0 __CLP__
-EBUF m 0 lp 0 1
+EBUF ms 0 lp 0 1
+* (2.2.0, the op-amp ruling 2026-12-15) the servo's output filtered, 100R into 1000u (1.6 Hz), so its voltage noise stays off V1's source
+RSV ms m 100
+CSV m 0 1000u
 RS1 s1b 0 100
 CS1 s1b 0 470u
 * buffer (x kVolBuf, AC; x Glass's makeup gang A, its share of V1's lost
@@ -52,8 +55,16 @@ CV1 v0 v1 5n
 RVT v1 vw {47k*(1-__VA__)+1}
 CVT v1 vw 1n
 RVB vw 0 {47k*__VA__+1}
+* (2.2.0, the coordinator's ruling 2026-12-15, G) the wiper buffered: an OPA2192 half on the trimmed +/-17.75 V rails (ideal here, its
+* swing into the stopper rounded at 17.64 V within 20 mV), 56 pF C0G at the wiper (CGW: with the part's 6.4 pF common-mode input,
+* 62.4 pF), and the buffer drives the gate through a 10k stopper, so a conducting gate no longer loads the Volume network. With
+* TI's OPA192 macro in place of EG (hardware/README.md, G) the Top Boost follower matches this within -51 dB
+CGW vw 0 62.4p
+.func gswing(u) {u - 0.02*ln(1+exp((u-17.64)/0.02)) + 0.02*ln(1+exp((-u-17.64)/0.02))}
+EG gbo 0 VALUE={gswing(V(vw))}
+RGS gbo tbg 10k
 * Top Boost stage (82k / 3.3k || 10u) DC-coupled into its follower (100k)
-XJ2 d2 vw s2 J201MX
+XJ2 d2 tbg s2 J201MX
 RD2 dd d2 82k
 RS2 s2 0 3.3k
 CS2 s2 0 10u
@@ -84,7 +95,7 @@ C3 s3 s4 220n
 RBODY s6b 0 __RBODY__
 RSL s3 s0 10k
 RLD s5 0 40k
-* Master and the divider (x kMix, 0.18 since 2.2; x Glass's makeup gang B, the rest of V1's lost gain: a TL072 stage after the
+* Master and the divider (x kMix, 0.28 as in 2.1; x Glass's makeup gang B, the rest of V1's lost gain: a TL072 stage after the
 * divider, KMIX carries both), 3 Hz coupling into the first gate of the phase inverter
 EMX mx 0 s5 0 {__MAS__*__KMIX__}
 CMX mx gpi 0.53u
@@ -133,10 +144,12 @@ ISET 0 adj DC {1.25/249+50e-6}
 RADJ adj 0 {22.75/(1.25/249+50e-6)}
 CADJ adj 0 22u IC=22.75
 BREG vsg 0 V=V(adj)+1.25
-* the pair's bias (v2.2): 100k from the rail and 95k from -15 V into a TL072 follower (4.0 V at 24 V)
-VM15 m15 0 DC -15
-RBA vsg b4n 100k
-RBB m15 b4n 95k
+* the pair's bias (2.2.0, the op-amp ruling 2026-12-15): 113k from the rail, 127k from -17.75 V, 698k to ground, into an OPA2192
+* follower (4.000 V at 24 V)
+VM15 m15 0 DC -17.75
+RBA vsg b4n 113k
+RBB m15 b4n 127k
+RBC b4n 0 698k
 BB4S b4s 0 V=V(b4n)
 * sense (v2.2): the power amp's output current, precision-rectified x66.7 (6.67 V per amp: 2.2 review, 5 V over the LM3886's 0.75 pad); an ideal diode into 1u through 2.2k
 * (the droop), bled by 100k (the recovery); the Sag pot's wiper (GSAG of it) into a V-to-I converter (1k emitter, input
@@ -163,7 +176,7 @@ DM1 qd2 m1 JJ
 DM2 m1 m2 JJ
 DM3 m2 m3 JJ
 DM4 m3 l0 JJ
-* LM3886 (behavioural, as in the plug-in): x kPP, 35 Hz input coupling, 16 kHz (Q 0.6, Sallen-Key) bandwidth, current drive through 70R
+* LM3886 (behavioral, as in the plug-in): x kPP, 35 Hz input coupling, 16 kHz (Q 0.6, Sallen-Key) bandwidth, current drive through 70R
 * into the speaker's electrical model (Re 6.4, Le 0.45m, fs 75 Hz, Qms 5, Qes 0.9); the output is the speaker voltage x the
 * amp's scale, with the rails' soft limit (never reached since v2.1)
 BPR p0 0 V=__KPWR__*(V(qd1)-V(qd2))

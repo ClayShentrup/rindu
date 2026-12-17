@@ -1,10 +1,11 @@
 """ac_check: the high-frequency limits. The whole amp's netlist (rindu.cir.tmpl at a setting) in an ngspice AC analysis, small-
 signal from the guitar input to the speaker, against the plug-in's engine at its 384 kHz inner rate (white noise at -60 dBFS
-through amp(), the response by cross-spectrum), both normalised at 1 kHz; and the netlist again with the J201s' junction
+through amp(), the response by cross-spectrum), both normalized at 1 kHz; and the netlist again with the J201s' junction
 capacitances removed, to show what they do. Every band limit the netlist has must be in the engine (circuit first): this is
 the check. Usage: ac_check.py [knob=value ...]. SPDX-License-Identifier: AGPL-3.0-or-later"""
 import os, re, sys, subprocess, tempfile, numpy as np
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
+import ngrun   # (2026-12-16) every ngspice run checked: exit status, no errors, reached its end, not zero or constant
 import verify_rindu as vr, fresh   # (fresh: the stale-binary guard)
 FR = np.array([1000, 2000, 5000, 8000, 10000, 12500, 16000, 20000, 25000, 31500, 40000])
 
@@ -19,7 +20,7 @@ def spice(knobs, caps=True):
     d = tempfile.mkdtemp(); o = os.path.join(d, "ac.txt")
     freqs = " ".join(f"{f}" for f in FR)
     net = net[:a] + f".ac dec 40 500 50k\n.control\nrun\nwrdata ac.txt v(spx)\n.endc" + net[b:]
-    open(os.path.join(d, "a.cir"), "w").write(net); r = subprocess.run(["ngspice", "-b", "a.cir"], cwd=d, capture_output=True, text=True)
+    open(os.path.join(d, "a.cir"), "w").write(net); r = ngrun.run("a.cir", d)
     if not os.path.exists(o): raise RuntimeError(r.stdout[-800:] + r.stderr[-800:])
     z = np.loadtxt(o); f, re_, im = z[:, 0], z[:, 1], z[:, 2]; g = 20 * np.log10(np.hypot(re_, im))
     return np.interp(FR, f, g) - np.interp(1000, f, g)

@@ -43,13 +43,13 @@ int main() {
         const auto m1 = save(a);
         auto xml = juce::AudioProcessor::getXmlFromBinary(m1.getData(), (int)m1.getSize());
         check(xml && xml->getStringAttribute("potLaws") == "2.2", "a 2.2 state is saved with potLaws=\"2.2\"", "%.0f%.0f", 0, 0);
-        // the same knob set: each parameter within a float's step of its normalised value (JUCE keeps a parameter as a float in
+        // the same knob set: each parameter within a float's step of its normalized value (JUCE keeps a parameter as a float in
         // 0..1, so a value set by number moves by an ulp on its way through; nothing moves more), and from then on bit-exact
         RinduProcessor b; load(b, m1);
         auto norm = [](RinduProcessor& p, const char* id) { return p.apvts.getParameter(id)->getValue(); };
         double worst = 0;
         for (auto& [id, val] : all(a)) worst = std::max(worst, (double)std::abs(norm(b, id.toRawUTF8()) - norm(a, id.toRawUTF8())));
-        check(worst <= 2.4e-7, "2.2 state reloaded: every parameter the same (normalised)", "%.2g apart at worst (limit %.1g, 4 float ulps at 1)", worst, 2.4e-7);
+        check(worst <= 2.4e-7, "2.2 state reloaded: every parameter the same (normalized)", "%.2g apart at worst (limit %.1g, 4 float ulps at 1)", worst, 2.4e-7);
         double kept = 0; for (auto& [id, val] : v) kept = std::max(kept, (double)std::abs(get(b, id) - val) / std::max(1.f, std::abs(val)));
         check(kept < 1e-6, "2.2 state reloaded: the values set (off the 0.1 steps) kept", "%.2g relative (limit %.0g)", kept, 1e-6);
         const auto m2 = save(b);

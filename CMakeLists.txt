@@ -54,6 +54,12 @@ target_compile_definitions(rindu_cli_ref PRIVATE RND_REFERENCE=1)
 # rendered from and the sanity suite's convergence and standard checks compare against (spec cli_32x)
 add_executable(rindu_cli_ref32 tools/rindu_cli.cpp)
 target_compile_definitions(rindu_cli_ref32 PRIVATE RND_OS=32)
+# the op-amp audit's renderer (hardware/verify/opaudit.py): every op-amp position's input and output, min and max, at exit
+add_executable(rindu_cli_optrack tools/rindu_cli.cpp)
+target_compile_definitions(rindu_cli_optrack PRIVATE RND_OPTRACK=1)
+# the same renderer with the op-amps' rails at the bottom of their tolerance (hardware/verify/swing_check.py)
+add_executable(rindu_cli_railmin tools/rindu_cli.cpp)
+target_compile_definitions(rindu_cli_railmin PRIVATE RND_RAIL=17.58)
 add_executable(rindu_bench tools/rindu_bench.cpp)
 add_executable(rindu_bench_ref tools/rindu_bench.cpp)
 target_compile_definitions(rindu_bench_ref PRIVATE RND_REFERENCE=1)
@@ -73,6 +79,14 @@ add_test(NAME rindu_tests COMMAND rindu_tests)
 add_executable(rindu_tests_reference tests/rindu_tests.cpp)
 target_compile_definitions(rindu_tests_reference PRIVATE RND_REFERENCE=1)
 add_test(NAME rindu_tests_reference COMMAND rindu_tests_reference)
+# (2.2, the coordinator's guard) rindu_cli refuses a setting it cannot parse whole: a shell that did not split a variable
+# ("volume=10 master=10" as one word) or trailing text is an error, not a silent render at the first knob
+add_test(NAME rindu_cli_strict_unsplit COMMAND rindu_cli none.wav none_out.wav "volume=10 master=10")
+set_tests_properties(rindu_cli_strict_unsplit PROPERTIES PASS_REGULAR_EXPRESSION "not one number in volume")
+add_test(NAME rindu_cli_strict_trailing COMMAND rindu_cli none.wav none_out.wav volume=10x)
+set_tests_properties(rindu_cli_strict_trailing PROPERTIES PASS_REGULAR_EXPRESSION "not one number in volume")
+add_test(NAME rindu_cli_strict_move COMMAND rindu_cli none.wav none_out.wav "clip@1.5=8 drive=3")
+set_tests_properties(rindu_cli_strict_move PROPERTIES PASS_REGULAR_EXPRESSION "not one number in clip")
 # (2.2) opening a 2.1 session: the knob maps against 2.1.1's laws and the engine (tests/migrate_tests.cpp), and the plug-in's
 # state hooks, a 2.2 state's round trip and a 2.1 state's migration (tests/state_tests.cpp, the processor itself); the renders
 # against 2.1.1's own renderer are tools/migrate_check.py
@@ -83,3 +97,21 @@ target_sources(rindu_state_tests PRIVATE tests/state_tests.cpp source/PluginProc
 target_compile_definitions(rindu_state_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 RINDU_NO_PLUGIN_ENTRY=1)
 target_link_libraries(rindu_state_tests PRIVATE juce::juce_audio_utils juce::juce_gui_basics RinduFonts PUBLIC juce::juce_recommended_config_flags)
 add_test(NAME rindu_state_tests COMMAND rindu_state_tests)
+# (2.2, the coordinator's rule 2026-12-16) named settings re-read in the same change: the brief's points (tools/named_points.py,
+# about a minute, no DIs) and, where the four guitar DIs are (RINDU_DIS at configure time), every shipped preset's knob effects
+# (tools/preset_effects.py). Registered only when the Python (RINDU_PYTHON, else the one found) has numpy, scipy, soundfile and
+# pyloudnorm; CI runs named_points after its own pip install, and the release gate runs both as gates of their own
+find_package(Python3 COMPONENTS Interpreter)
+set(RINDU_PYTHON "$ENV{RINDU_PYTHON}")
+if(NOT RINDU_PYTHON AND Python3_FOUND)
+  set(RINDU_PYTHON "${Python3_EXECUTABLE}")
+endif()
+if(RINDU_PYTHON)
+  execute_process(COMMAND "${RINDU_PYTHON}" -c "import numpy, scipy, soundfile, pyloudnorm" RESULT_VARIABLE RINDU_PY_OK OUTPUT_QUIET ERROR_QUIET)
+  if(RINDU_PY_OK EQUAL 0)
+    add_test(NAME rindu_named_points COMMAND "${RINDU_PYTHON}" ${CMAKE_SOURCE_DIR}/tools/named_points.py check --cli $<TARGET_FILE:rindu_cli>)
+    if(DEFINED ENV{RINDU_DIS})
+      add_test(NAME rindu_preset_effects COMMAND "${RINDU_PYTHON}" ${CMAKE_SOURCE_DIR}/tools/preset_effects.py check --cli $<TARGET_FILE:rindu_cli> --dis "$ENV{RINDU_DIS}")
+    endif()
+  endif()
+endif()

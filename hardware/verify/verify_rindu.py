@@ -7,7 +7,9 @@ Prints the residual of each node (after removing DC) relative to that node's sig
 THD of each burst in both simulations, and the Sag rail's droop and recovery."""
 import numpy as np, subprocess, os, sys, tempfile
 import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard: plugin_nodes must match the checked-out engine)
+import ngrun   # (2026-12-16) every ngspice run checked: exit status, no errors, reached its end, not zero or constant
 H = os.path.dirname(os.path.abspath(__file__)); SP = os.path.join(H, "..", "spice")
+sys.path.insert(0, SP); import topology   # (the netlist's wiring self-check)
 FS = 384000.0
 VT27 = 0.0258649170   # kT/q at 27 C, ngspice's temperature (JfetKit.h jk::VT)
 # The plug-in's laws and tables, read from Rindu.h itself so the two cannot drift apart
@@ -17,8 +19,8 @@ def _table(name):
     m = re.search(name + r"\[[^\]]*\](?:\[[^\]]*\])? = \{(.*?)\};", _SRC, re.S); return np.array([float(v) for v in re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", m.group(1))])
 SAGCLAW = float(re.search(r"kSagClampLaw = ([0-9.]+);", _SRC).group(1))   # Rindu.h: the Sag pot's clamp gang law
 LMPAD = float(re.search(r"kLmPad = ([0-9.]+);", _SRC).group(1))   # Rindu.h kLmPad (2.2, review)
-KLM = 0.15 * 0.28 / 0.18 * LMPAD   # the LM3886's gain relative to v2.0 (Rindu.h kLM)
-KMIX = 0.18                # the stack -> phase inverter divider (Rindu.h kMix)
+KLM = 0.15 * LMPAD   # the LM3886's gain relative to v2.0 (Rindu.h kLM)
+KMIX = 0.28                # the stack -> phase inverter divider (Rindu.h kMix)
 def clamp(x, a, b): return max(a, min(b, x))
 def expLaw(x, b): return (b ** x - 1) / (b - 1)
 def lawVolume(x): return expLaw(law11(VOLMAP, x), 31.049) if x >= 0.3 else 0.06 * 10 ** ((4.9629 * (10 * x - 3) + 0.2271 * (10 * x - 3) ** 2) / 20)   # Rindu.h (2.2: below 3, the slope at 3 carried on)
@@ -33,6 +35,7 @@ def law11(t, x, flat0=False):   # Rindu.h law11: eleven points joined by a monot
 VOLMAP = _table("kVolMap")
 GLMAKE = _table("kGlMakeDb")   # Rindu.h: Glass's makeup (2.2 voicing)
 GLSHARE = float(re.search(r"kGlShare = ([0-9.]+);", _SRC).group(1))   # Rindu.h: its fixed share (in dB) at the stack-to-PI divider, the rest at the V1 buffer (KVOL)
+BOOTKG, BOOTWC = _table("kBootKG"), _table("kBootWC")   # Rindu.h: the strings' bootstrapped return, k = kG(Glass) x wC(Clip) (bootstrap())
 GLRS1, GLFROM = (float(v) for v in re.search(r"kGlRs1 = ([0-9.e]+), kGlRs1From = ([0-9.e]+);", _SRC).groups())   # Rindu.h: V1's source resistance at Glass 10, from where
 GLRSLAW = _table("kGlRsLaw"); GLV1DB = _table("kGlV1Db"); V1TRIM = float(re.search(r"kV1Trim = ([0-9.e-]+);", _SRC).group(1))   # Rindu.h: the gang's law, and the bias trim's (V per ohm)
 R0V1 = 390.0   # (2.2, DC on the controls) V1's fixed DC source resistor (Rindu.h kV1R0): Glass's rheostat (RGLP) and 220u run from the source to the servo's node
@@ -84,6 +87,25 @@ def knob_inv(k, w):   # the knob that sits at position w of the 2.2 law (bisecti
         else: hi = m
     return 0.5 * (lo + hi)
 
+BOOT_RG, BOOT_RIN = 10e3, 100e3
+BOOT_GK = float(BOOTKG[-1])   # kG at Glass 10, the wiper at its end: the inverter's gain (two 1 % resistors)
+BOOT_RC = 10e3   # the Clip module (a divider from the inverter's output; its wiper buffered by the spare OPA2192 half)
+
+
+def bootstrap(gl, cl=None):
+    """(kG, w, wC): the bootstrap at Glass gl and Clip cl (0-1), Rindu.h's laws: kG, the Glass divider's wiper ratio that gives it with
+    the inverter's 100k loading the 10k track (kG = w GK Rin / (Rin + RG w (1 - w))), and the Clip module's ratio wC (k = kG wC)"""
+    k = 0.0 if gl <= 0 else float(law11(BOOTKG, gl, True)); wc = 1.0 if cl is None else (0.0 if cl <= 0 else float(law11(BOOTWC, cl, True)))
+    if k <= 0: return 0.0, 0.0, wc
+    f = lambda w: w * BOOT_GK * BOOT_RIN / (BOOT_RIN + BOOT_RG * w * (1 - w)) - k
+    lo, hi = 0.0, 1.0
+    for _ in range(80):
+        m = 0.5 * (lo + hi)
+        if f(m) < 0: lo = m
+        else: hi = m
+    return k, 0.5 * (lo + hi), wc
+
+
 def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, tend=1.0, strings_cap=True, servo=True):
     """the netlist (rindu.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt); the knobs as the
     plug-in's, read through its knob maps"""
@@ -96,14 +118,20 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     # always (2.2: no switch; at Clip 0 the pot is at its 1M end), the parts themselves (a TLHR5400 and two 1N4007; a TLHR5400 and
     # one 1N4007 the other way)
     clipin = ["CCLP fb fc 1u", "RCLP fc x 22k", "RCLX x 0 1Meg"]
-    clipin += [f"RPOT x xl {clip_r(clip):.9g}", "DCLU1 xl clu1 TLHR5400", "DCLU2 clu1 clu2 D1N4007", "DCLU3 clu2 0 D1N4007",
-               "DCLD1 0 cld1 TLHR5400", "DCLD2 cld1 xl D1N4007"]
+    gl_ = clamp(glass / 10, 0, 1); kb, wb, wc = bootstrap(gl_, clamp(clip / 10, 0, 1)); ret = "xr" if kb * wc > 0 else "0"
+    clipin += [f"RPOT x xl {clip_r(clip):.9g}", "DCLU1 xl clu1 TLHR5400", "DCLU2 clu1 clu2 D1N4007", f"DCLU3 clu2 {ret} D1N4007",
+               f"DCLD1 {ret} cld1 TLHR5400", "DCLD2 cld1 xl D1N4007"]
+    if kb * wc > 0:   # (2026-12-16) the strings' return: the stack buffer (sb = X) -> the 10k Glass divider -> 100k -> the inverter (100k x GK || 22p) -> the 10k Clip divider -> a follower
+        clipin += ["* the strings' bootstrapped return (Rindu.h kBootKG, kBootWC): X buffered, a Glass divider, an inverter, a Clip divider, a follower; R = -kG wC X",
+                   f"RGW1 sb gw {max(BOOT_RG * (1 - wb), 1e-3):.9g}", f"RGW2 gw 0 {max(BOOT_RG * wb, 1e-3):.9g}", f"RBI gw nb {BOOT_RIN:g}",
+                   f"RBF nb xro {BOOT_RIN * BOOT_GK:.9g}", "CBF nb xro 22p", "EBOOT 0 xro nb 0 1e6",
+                   f"RCW1 xro xcw {max(BOOT_RC * (1 - wc), 1e-3):.9g}", f"RCW2 xcw 0 {max(BOOT_RC * wc, 1e-3):.9g}", "ERET xr 0 xcw 0 1"]
     clipin = "\n".join(clipin)
     mas = clamp(taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * law11(CUTLAW, cut / 10))
     gl = clamp(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35; rglass = clamp((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12   # Rindu.h glassR
     gsag = 1 - (1 - clamp(sag / 10, 0, 1)) ** 2 if sknob >= 0.05 else 0   # the Sag pot (2.2: a specific-taper pot on the law 1 - (1 - x)^2, Rindu.h sagLaw)
     spkn = (70 + 8.0) / 8.0 / 70 * KLM
-    mk, sh = law11(GLMAKE, gl), GLSHARE   # Glass's two makeup gangs (Rindu.h glMkA, glMkB)
+    mk, sh = law11(GLMAKE, gl), GLSHARE   # Glass's makeup gangs (Rindu.h glMkA, glMkB)
     net = open(os.path.join(SP, "rindu.cir.tmpl")).read()
     for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", VA=va, TT=tt_, RBASS=rbass, RBODY=rbody, CLIPIN=clipin,
                      MAS=mas, RCUT=rcut, KPAD=0.175 * 1e6 / 1.068e6, KVOL=1.066 * 10 ** (((1 - sh) * mk - law11(GLV1DB, gl)) / 20), KMIX=KMIX * 10 ** (sh * mk / 20), KPP=0.6, KPWR=-242.5,
@@ -114,19 +142,19 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
             m = re.search(rf"^\.model {mdl} D\((.*)\)$", net, flags=re.M)
             net = net.replace(m.group(0), m.group(0) + f"\n.model {mdl}NC D(" + re.sub(r"\bCJO=[0-9.eE+-]+[a-zA-Z]?", "CJO=0", m.group(1)) + ")")
             net = re.sub(rf"^(DCL[UD]\d \S+ \S+) {mdl}$", rf"\1 {mdl}NC", net, flags=re.M)
-    return net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
+    net = net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
+    return topology.check(net, "rindu")   # (2.2.0) the wiring against its record: hardware/spice/topology.py
 
 def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, strings_cap=True):
     fresh.require(os.path.join(H, "plugin_nodes"))   # (before ngspice runs)
     d = tempfile.mkdtemp()
     u, spans = pluck() if mode == "pluck" else bursts()
     tv = np.arange(len(u)) / FS
-    np.savetxt(os.path.join(d, "in.pwl"), np.c_[tv, u], fmt="%.9e")
+    ngrun.table(os.path.join(d, "in.pwl"), tv, u)
     u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
     net = build_net(volume, treble, bass, body, cut, master, clip, glass, sag, len(u) / FS, strings_cap=strings_cap)
     open(os.path.join(d, "r.cir"), "w").write(net)
-    subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=6000, cwd=d)
-    sp = np.loadtxt(os.path.join(d, "sp.txt")); sv = sp[:, 1::2]
+    sp = ngrun.tran("r.cir", d, timeout=6000); sv = sp[:, 1::2]
     exe = os.path.join(H, "plugin_nodes"); fresh.require(exe); subprocess.run([exe, os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(x) for x in (volume, treble, bass, body, cut, master, clip, glass, sag)], check=True)
     pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 11)
     n = min(len(sv), len(pl)); sv = sv[:n]; pl = pl[:n]
@@ -178,7 +206,7 @@ def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip
 
 def _ng(net, d):
     open(os.path.join(d, "f.cir"), "w").write(net)
-    r = subprocess.run(["ngspice", "-b", "f.cir"], capture_output=True, text=True, timeout=6000, cwd=d); return r.stdout + r.stderr
+    r = ngrun.run("f.cir", d, timeout=6000); return r.stdout + r.stderr
 
 def fid():
     """(2.2 fidelity) ngspice against the engine, item by item; each line PASS or FAIL against its limit"""
@@ -330,12 +358,11 @@ def servo_row(verdict, glasses=(0.0, 4.0, 10.0)):
     a0 = int((0.05 + T0) * FS); a1 = a0 + int(T1 * FS); E = np.exp(-2j * np.pi * np.outer(fc, np.arange(a1 - a0) / FS))
     def one(arg):
         g, sv, kind = arg; x = u if kind == "train" else m; d = tempfile.mkdtemp()
-        np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(x)) / FS, x], fmt="%.9e")
+        ngrun.table(os.path.join(d, "in.pwl"), np.arange(len(x)) / FS, x)
         # (only V1's drain saved and written: every node of a 3.3 s run at this step held 3.8 GB)
         net = re.sub(r"^wrdata .*$", "wrdata sp.txt v(d1)", build_net(glass=g, tend=len(x) / FS, servo=sv), flags=re.M).replace("\n.tran ", "\n.save v(d1)\n.tran ", 1)
         open(os.path.join(d, "r.cir"), "w").write(net)
-        subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, cwd=d, timeout=12000)
-        y = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1]; y = y - y[0]
+        y = ngrun.tran("r.cir", d, timeout=12000)[:, 1]; y = y - y[0]
         if kind == "train": return arg, np.array([10 * np.log10(np.mean(y[s0:s0 + n1] ** 2)) for s0 in st])
         return arg, 20 * np.log10(np.abs(E @ y[a0:a1]))
     from concurrent.futures import ThreadPoolExecutor
@@ -352,18 +379,18 @@ def clip_caps(verdict, clips=CLIPS_CAPS, db=-50.0):
     """(2.2, the coordinator's ruling) the engine leaves the Clip strings' junction capacitances out (the TLHR5400's 50 pF, the
     1N4007s' 10 pF, with the 1N4007s' zero-bias conductance: at Clip 0 they load node X through the 1M pot, 0.1 dB at 13 kHz).
     This row bounds the omission: the Clip stage's small-signal response (node X over the follower that drives it), the plug-in
-    against the full netlist with the real capacitances, at every Clip, on a multitone of 31 tones at the third-octave centres
+    against the full netlist with the real capacitances, at every Clip, on a multitone of 31 tones at the third-octave centers
     20 Hz - 20 kHz (each -50 dBFS: the strings stay well under their knees), 0.3 s settled then 0.5 s read; limit 0.2 dB."""
     T0, T1 = 0.3, 0.5; df = 1 / T1; fc = np.round(20 * 2 ** (np.arange(31) / 3) / df) * df; rng = np.random.default_rng(3)
     n = int((T0 + T1) * FS); tt = np.arange(n) / FS; ph = rng.uniform(0, 2 * np.pi, len(fc))
     u = 1.6 * 10 ** (db / 20) * np.sum([np.sin(2 * np.pi * f * tt + p) for f, p in zip(fc, ph)], axis=0) * np.minimum(1, tt / 0.02)
     u = np.r_[np.zeros(int(0.05 * FS)), u]; a0 = int((0.05 + T0) * FS); a1 = a0 + int(T1 * FS)
     def one(clip):
-        d = tempfile.mkdtemp(); np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(u)) / FS, u], fmt="%.9e"); u.tofile(os.path.join(d, "in.f64"))
+        d = tempfile.mkdtemp(); ngrun.table(os.path.join(d, "in.pwl"), np.arange(len(u)) / FS, u); u.tofile(os.path.join(d, "in.f64"))
         open(os.path.join(d, "r.cir"), "w").write(build_net(clip=clip, tend=len(u) / FS))
-        pr = subprocess.Popen(["ngspice", "-b", "r.cir"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=d)
+        pr = ngrun.popen("r.cir", d)
         subprocess.run([os.path.join(H, "plugin_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(x) for x in (3, 5, 2, 3, 2, 7, clip, 0, 0)], check=True)
-        pr.wait(timeout=6000); sv = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1::2]; pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 11)
+        sv = ngrun.tran_wait(pr, "r.cir", d, timeout=6000)[:, 1::2]; pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 11)
         tw = np.arange(a1 - a0) / FS; E = np.exp(-2j * np.pi * np.outer(fc, tw))
         H_ = lambda y: (E @ (y[a0:a1, 2] - y[a0:a1, 2].mean())) / (E @ (y[a0:a1, 1] - y[a0:a1, 1].mean()))
         return clip, 20 * np.log10(np.abs(H_(pl)) / np.abs(H_(sv)))
@@ -386,16 +413,15 @@ def sweep(d, verdict, volume=8.0, seconds=1.0, db=-10.0):
     n = int(seconds * FS); tt = np.arange(n) / FS; f0, f1 = 80.0, 1280.0; k = np.log(f1 / f0)
     ph = 2 * np.pi * f0 * seconds / k * (np.exp(tt / seconds * k) - 1); env = np.minimum(1, np.minimum(tt, tt[::-1]) / 0.01)
     u = np.r_[np.zeros(int(0.15 * FS)), 1.6 * 10 ** (db / 20) * np.sin(ph) * env, np.zeros(int(0.02 * FS))]
-    np.savetxt(os.path.join(d, "in.pwl"), np.c_[np.arange(len(u)) / FS, u], fmt="%.9e"); u.tofile(os.path.join(d, "in.f64"))
+    ngrun.table(os.path.join(d, "in.pwl"), np.arange(len(u)) / FS, u); u.tofile(os.path.join(d, "in.f64"))
     net = build_net(volume=volume, tend=len(u) / FS)
     lib = open(os.path.join(SP, "j201_ps.lib")).read()
     open(os.path.join(d, "j201_nocap.lib"), "w").write(re.sub(r"\b(Cjo|Cgs|Cgd)=[0-9.]+p", r"\1=0", lib))
     open(os.path.join(d, "r.cir"), "w").write(net)
     open(os.path.join(d, "rn.cir"), "w").write(net.replace(os.path.join(SP, "j201_ps.lib"), "j201_nocap.lib").replace("sp.txt", "spn.txt"))
-    pr = [subprocess.Popen(["ngspice", "-b", c], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=d) for c in ("r.cir", "rn.cir")]   # (two at once)
+    pr = [ngrun.popen(c, d) for c in ("r.cir", "rn.cir")]   # (two at once)
     subprocess.run([os.path.join(H, "plugin_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(x) for x in (volume, 5, 2, 3, 2, 7, 0, 0, 0)], check=True)
-    for q in pr: q.wait(timeout=6000)
-    sv, sn = (np.loadtxt(os.path.join(d, f))[:, 1::2] for f in ("sp.txt", "spn.txt"))
+    sv, sn = (ngrun.tran_wait(q, c, d, f, timeout=6000)[:, 1::2] for q, c, f in zip(pr, ("r.cir", "rn.cir"), ("sp.txt", "spn.txt")))
     pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 11); m = min(len(sv), len(sn), len(pl)); a0 = int(0.15 * FS)
     fcs = 1000 * 2 ** (np.arange(6, 22) / 3)   # 4 kHz to 128 kHz
     def bands(y):
@@ -419,6 +445,8 @@ def sweep(d, verdict, volume=8.0, seconds=1.0, db=-10.0):
 
 if __name__ == "__main__":
     a = sys.argv[1:]; mode = "bursts"
+    if a == ["--topology"]:
+        w = topology.wiring(build_net()); print(f"rindu netlist wiring as recorded: {len(w)} elements, {len({n for v in w.values() for n in v[1:]})} nodes"); sys.exit(0)
     if a and "=" not in a[0]: mode = a.pop(0)
     if mode == "fid": sys.exit(0 if fid() else 1)
     args = dict(x.split("=") for x in a); run(mode, **{k: float(v) for k, v in args.items()})

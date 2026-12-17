@@ -26,7 +26,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout
     AudioProcessorValueTreeState::ParameterLayout l;
     // (2.2) the knobs are continuous (a pot is), shown to 0.1, so a 2.1 session's settings land exactly where its circuit was
     // (RinduMigrate.h) and the presets' two-place values (Body 5.56) are kept as written; the editor's knobs still step 0.1 when
-    // turned. The 0-10 knobs' normalised range is unchanged (linear), so their automation reads as before; Echo time's range
+    // turned. The 0-10 knobs' normalized range is unchanged (linear), so their automation reads as before; Echo time's range
     // grew from 60-900 to 60-1000 ms, so its automation lanes read a little longer (a 2.1 lane at 250 ms plays about 273 ms)
     auto knob = [&](const char* id, const char* name, float def) {
         l.add(std::make_unique<AudioParameterFloat>(ParameterID{id, 1}, name, NormalisableRange<float>(0.f, 10.f), def,
@@ -49,7 +49,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout
     knob("decay", "Reverb decay", 5.f);
     knob("swell", "Swell", 0.f);
     // (2.2) continuous too, so a 2.1 session's Output offset (RinduMigrate.h kOutputOffset211, +1.07 dB) lands exactly; the editor's
-    // knob still steps 0.1. Its normalised range is unchanged (linear, -24 to +12 dB), so automation reads as before
+    // knob still steps 0.1. Its normalized range is unchanged (linear, -24 to +12 dB), so automation reads as before
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"output", 1}, "Output (dB)", NormalisableRange<float>(-24.f, 12.f), 0.f,
         AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1); })));
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"involts", 1}, "Input: volts at 0 dBFS", NormalisableRange<float>(0.1f, 4.f, 0.01f), 1.6f));

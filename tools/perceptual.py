@@ -9,7 +9,7 @@ Measures
                        music and speech signals", JAES 52(7/8) 699-711. Both signals through an outer/middle-ear weighting
                        and 40 fourth-order gammatone filters 1 ERB_N wide (50 Hz - 19.7 kHz, equally spaced on the ERB_N
                        scale); 30 ms frames; in every frame and filter the normalized cross-correlation of the distorted
-                       output's frame against the reference's three frames around it, maximised over lags of -10..+10 ms;
+                       output's frame against the reference's three frames around it, maximized over lags of -10..+10 ms;
                        across filters each frame's maxima are weighted by the filter's output level (full weight within 40
                        dB of the frame's loudest filter, none 80 dB down, linear in dB between) and averaged; Rnonlin is the
                        mean over frames. 1 = no distortion. Implementation follows the description and equations in
@@ -92,7 +92,7 @@ def zero_phase_eq(y, sr, gain_db_fn):
 
 def gammatone_bank(y, sr, fcs, order=4):
     """4th-order gammatone filters 1.019 ERB_N wide, as a cascade of complex one-pole filters (Hohmann 2002, Acta Acustica
-    88: numerically stable at any centre frequency; scipy's expanded polynomial form is not at 50 Hz). Unity gain at fc;
+    88: numerically stable at any center frequency; scipy's expanded polynomial form is not at 50 Hz). Unity gain at fc;
     the real output is 2 Re of the analytic band signal."""
     y = np.asarray(y, float); out = np.empty((len(fcs), len(y)))
     for i, fc in enumerate(fcs):
@@ -206,7 +206,7 @@ def set_lufs(y, target=LISTEN_LUFS, sr=48000):
 
 # ------------------------------------------------------------------ Zwicker-type specific loudness
 DZ = 0.1
-Z = np.arange(DZ / 2, 24.0, DZ)            # band centres, Bark
+Z = np.arange(DZ / 2, 24.0, DZ)            # band centers, Bark
 
 def threshold_quiet_db(f):
     k = np.maximum(np.asarray(f, float), 20.0) / 1000
@@ -471,7 +471,7 @@ def pdl_of(y, yl, sr=48000):
 #     25 dB higher at 16 kHz and 32 dB at 18 kHz: Clay hears 1 dB in the 16-20 kHz band, so the young-listener threshold);
 # (2) besides each line on its own, the power of all aliased lines within +/- 0.5 Bark of it (lines a critical band apart
 #     add up in the ear) is reported;
-# (3) the playback level: the tone's harmonics normalised to a full-scale sine at ALIAS_REF_SPL = 96 dB SPL. DECISION (Clay,
+# (3) the playback level: the tone's harmonics normalized to a full-scale sine at ALIAS_REF_SPL = 96 dB SPL. DECISION (Clay,
 #     2026-11-28, through the coordinator): the design playback level is 96 dB SPL for full scale, the audio-coding convention
 #     (and the paper's). The margin falls about 1 dB per dB of playback level (the audible aliases sit below the fundamental,
 #     where the threshold in quiet decides), so the checks also report the level up to which a result would be inaudible.
@@ -547,7 +547,7 @@ def alias_audibility(y, f0, sr, spls=None, tq="iso", downshift=10.0, skirt_hz=2,
     Pa = np.where(al, P, 0.0); c = np.cumsum(Pa); cb = c[hi] - np.where(lo > 0, c[np.maximum(lo - 1, 0)], 0.0)
     out = {nm: {"line": -300.0, "cb": -300.0, "f": 0.0, "nmr": -300.0} for nm, _, _ in ALIAS_BANDS}
     for spl in spls:
-        ph = 0.5 if absolute else P[hk].sum()   # the harmonics' total normalised to a full-scale sine's power
+        ph = 0.5 if absolute else P[hk].sum()   # the harmonics' total normalized to a full-scale sine's power
         if ph <= 0: continue
         sc = 10 ** (spl / 10) / ph; Lh = 10 * np.log10(P[hk] * sc + 1e-300); keep = Lh > -30
         M = np.maximum(T, tonal_mask_db(hk[keep], Lh[keep], f, downshift, combine))
@@ -602,7 +602,7 @@ def alias_model_selftest(verbose=True):
 # squares, align_error), and since 2026-12-01 the best-fit linear time-invariant map too (lti_fit, below: the gate judges
 # aliasing and distortion differences only; linear differences are the tone rule's and PEAQ's). Both are cut
 # into 2048-sample Hann frames (hop 1024). In each frame the reference is the masker: its power in a critical band (1 Bark,
-# Zwicker & Terhardt's rate) around each of 98 centres 0.25 Bark apart, spread with the eq.-22 function of Valimaki, Pekonen &
+# Zwicker & Terhardt's rate) around each of 98 centers 0.25 Bark apart, spread with the eq.-22 function of Valimaki, Pekonen &
 # Nam (2012) less the 10 dB tonal downshift (the largest masker counts, as in alias_audibility), floored at the ISO 389-7
 # threshold in quiet. The error's power in the same critical band over that threshold is the frame's noise-to-mask ratio
 # (NMR) in that band. Level: the reference's loudest tenth of frames (mean power) is played as a full-scale sine at 96 dB SPL
@@ -646,7 +646,7 @@ def align_error(y, r, maxlag=64):
     _, g, Rd = fit(tau); return np.fft.irfft(Y - g * Rd, n), float(tau)
 
 def _cb_powers(S, fr):
-    """per frame, the power in a critical band (+/-0.5 Bark) around each MUSIC_ZC centre (bins from 20 Hz)"""
+    """per frame, the power in a critical band (+/-0.5 Bark) around each MUSIC_ZC center (bins from 20 Hz)"""
     z = bark_zt(fr); S = np.where(fr[None, :] >= 20, S, 0.0); c = np.concatenate([np.zeros((len(S), 1)), np.cumsum(S, 1)], 1)
     lo = np.searchsorted(z, MUSIC_ZC - 0.5); hi = np.searchsorted(z, MUSIC_ZC + 0.5)
     return c[:, hi] - c[:, lo]
@@ -703,7 +703,7 @@ def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=N
     reference's (same input and setting), mono. segments: [(name, s0, s1)] sample ranges judged separately (the level is set
     on the whole). lti: remove the best-fit linear map too (lti_fit; e must then be None). lift_max_db: the level cap
     (default MUSIC_LIFT_MAX_DB; a huge value gives the uncapped measure). Returns
-    {"G": worst 200 ms NMR dB, "f": its band centre Hz, "t": its time s, "seg": segment name, "resid_db": the aligned error re
+    {"G": worst 200 ms NMR dB, "f": its band center Hz, "t": its time s, "seg": segment name, "resid_db": the aligned error re
     the reference, "lti_resid_db": the error left after the linear map re the reference, "lift_db": the level raise over the
     design level (at most MUSIC_LIFT_MAX_DB), "lift_capped", "lag": samples, "per_seg": {name: G}}"""
     spl = ALIAS_REF_SPL if spl is None else spl

@@ -18,3 +18,4 @@ work/
 hardware/verify/drive_nodes
 hardware/verify/drive_nodes
 hardware/verify/*.stamp
+__pycache__/

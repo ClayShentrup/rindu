@@ -116,7 +116,15 @@ def main():
     for src, fn, parse in (("presets_h", "source/Presets.h", presets_h), ("amp_js", "docs/play/amp.js", amp_js), ("reference_json", "tests/reference/reference.json", refjson)):
         cur = parse(rd(fn))
         for name, kv in B[src].items():
-            for k, old in kv.items(): cmp(f"{fn} {name}", k, old, cur.get(name, {}).get(k))
+            for k, old in kv.items():
+                nv = cur.get(name, {}).get(k)
+                # (2026-12-16) a preset re-voiced on purpose: its number listed in the allow file's "presets" with a dated ruling
+                ex = next((x for x in allow.get("presets", []) if x["preset"] in name and x["knob"] == k), None)
+                if ex is not None and nv is not None and re.search(r"ruling \d{4}-\d{2}-\d{2}", ex["reason"]):
+                    if float(nv) == float(ex["value"]): ok += 1
+                    else: bad.append(f"{fn} {name}: {k} {nv}, re-voiced to {ex['value']} ({ex['reason'][:60]}...)")
+                    continue
+                cmp(f"{fn} {name}", k, old, nv)
     cur = perms(rd("docs/samples/permutations.txt")); readme, index = rd("README.md"), rd("docs/index.html")
     for num, e in B["samples"].items():
         c = cur.get(num)

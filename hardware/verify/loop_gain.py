@@ -3,6 +3,7 @@ injection at the phase inverter's second-gate drive, whose input is ideal: the l
 return over the injected side). Usage: loop_gain.py [knob=value ...]. SPDX-License-Identifier: AGPL-3.0-or-later"""
 import os, re, sys, subprocess, tempfile, numpy as np
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
+import ngrun   # (2026-12-16) every ngspice run checked: exit status, no errors, reached its end, not zero or constant
 import verify_rindu as vr
 knobs = {a: float(b) for a, b in (x.split("=") for x in sys.argv[1:])}
 net = vr.build_net(**knobs)
@@ -11,7 +12,7 @@ assert "EG2 g2 b4g gfb 0" in net
 net = net.replace("EG2 g2 b4g gfb 0", "VINJ gfbx gfb DC 0 AC 1\nEG2 g2 b4g gfbx 0")
 net = re.sub(r"^\.tran .*$", "", net, flags=re.M); a = net.index(".control"); b = net.index(".endc") + 5
 net = net[:a] + ".ac dec 50 0.1 200k\n.control\nrun\nwrdata lg.txt v(gfb) v(gfbx)\n.endc" + net[b:]
-d = tempfile.mkdtemp(); open(os.path.join(d, "a.cir"), "w").write(net); r = subprocess.run(["ngspice", "-b", "a.cir"], cwd=d, capture_output=True, text=True)
+d = tempfile.mkdtemp(); open(os.path.join(d, "a.cir"), "w").write(net); r = ngrun.run("a.cir", d)
 z = np.loadtxt(os.path.join(d, "lg.txt")); f = z[:, 0]; ret = z[:, 1] + 1j * z[:, 2]; inj = z[:, 4] + 1j * z[:, 5]; T = -ret / inj
 mag = 20 * np.log10(np.abs(T)); ph = np.degrees(np.angle(T))
 print("Glass loop gain, " + (" ".join(f"{a}={b:g}" for a, b in knobs.items()) or "base") + f": peak |T| {mag.max():+.1f} dB at {f[np.argmax(mag)]:.3g} Hz")

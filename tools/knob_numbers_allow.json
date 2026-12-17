@@ -82,10 +82,10 @@
   },
   {
    "file": "README.md",
-   "snippet": "Sag 1.67",
-   "reason": "a preset's new number",
+   "snippet": "Sag 1.35",
+   "reason": "a preset's re-voiced number (ruling 2026-12-16; see presets)",
    "knob": "sag",
-   "law": 2
+   "law": 1.62
   },
   {
    "file": "README.md",
@@ -417,10 +417,10 @@
   },
   {
    "file": "release notes",
-   "snippet": "Sag 1.67",
-   "reason": "a preset's new number",
+   "snippet": "Sag 1.35",
+   "reason": "a preset's re-voiced number (ruling 2026-12-16; see presets)",
    "knob": "sag",
-   "law": 2
+   "law": 1.62
   },
   {
    "file": "release notes",
@@ -602,6 +602,14 @@
    "reason": "verify_drive's setting just past the Drive switch (the pot's 0.01)",
    "knob": "drive",
    "law": 0.1
+  }
+ ],
+ "presets": [
+  {
+   "preset": "Tape and Embers",
+   "knob": "sag",
+   "value": "1.35",
+   "reason": "re-voiced on the final supply (the coordinator's ruling 2026-12-16): Sag 1.67 did up to 0.24 dB more than it was voiced for on 2026-11-29 (42ef1b2, Sag 2); 1.35 is the minimax over the four DIs (tools/preset_effects.py)"
   }
  ]
 }

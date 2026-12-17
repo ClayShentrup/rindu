@@ -111,7 +111,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     cab = std::make_unique<Selector>(juce::StringArray{"Line", "Cab", "Mic (classic)", "Mic (SM57)"});
     cab->index = [this] { return juce::jlimit(0, 3, (int)std::lround(apvts.getRawParameterValue("cabmode")->load())); };
     cab->onPick = [this](int i) { if (auto* prm = apvts.getParameter("cabmode")) { prm->beginChangeGesture(); prm->setValueNotifyingHost(prm->convertTo0to1((float)i)); prm->endChangeGesture(); } };
-    cab->help = "Speaker out: Line is the speaker terminals, for your own cabinet IR (the speaker still loads the power stage, so the feel and Glass stay). Cab estimates the cabinet heard from in front, no mic. Mic (classic) is the original sound. Mic (SM57) is Cab with a modelled SM57 on the cone. The chorus, echo and reverb come after it, so an IR after Rindu filters them too.";
+    cab->help = "Speaker out: Line is the speaker terminals, for your own cabinet IR (the speaker still loads the power stage, so the feel and Glass stay). Cab estimates the cabinet heard from in front, no mic. Mic (classic) is the original sound. Mic (SM57) is Cab with a modeled SM57 on the cone. The chorus, echo and reverb come after it, so an IR after Rindu filters them too.";
     cab->setMouseCursor(juce::MouseCursor::PointingHandCursor);
     cab->addMouseListener(this, false);
     addAndMakeVisible(*cab);

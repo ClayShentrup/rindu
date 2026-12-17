@@ -1,9 +1,10 @@
-"""node_bands: where the plug-in's large-signal behaviour departs from the netlist. The puzzle lead DI (18 s on, 0.6 s, as
+"""node_bands: where the plug-in's large-signal behavior departs from the netlist. The puzzle lead DI (18 s on, 0.6 s, as
 spice_null plays it, at 384 kHz) through the netlist in ngspice and through the engine's amp() (plugin_nodes), and per probed
 node the residual in each third octave after that band's own least-squares gain and delay (what no linear filter explains).
 Usage: node_bands.py [knob=value ...]. SPDX-License-Identifier: AGPL-3.0-or-later"""
 import os, sys, subprocess, tempfile, numpy as np, soundfile as sf
 import os as _o, sys as _s; _s.path.insert(0, _o.path.dirname(_o.path.abspath(__file__))); import fresh   # (the stale-binary guard)
+import ngrun   # (2026-12-16) every ngspice run checked: exit status, no errors, reached its end, not zero or constant
 from scipy.signal import resample_poly
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
 import verify_rindu as vr
@@ -13,10 +14,9 @@ x, sr = sf.read(os.path.join(H, "..", "..", "tests", "reference", "signals", "th
 x = x[int(18 * sr):int(18.6 * sr)]; x = resample_poly(x, 8, 1) if sr == 48000 else resample_poly(x, 384000, sr)
 x *= 1.6   # dBFS to the guitar's volts (Params::inputVolts)
 pre = np.zeros(int(0.15 * vr.FS)); u = np.concatenate([pre, x]); tv = np.arange(len(u)) / vr.FS
-d = tempfile.mkdtemp(); np.savetxt(os.path.join(d, "in.pwl"), np.c_[tv, u], fmt="%.9e"); u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
+d = tempfile.mkdtemp(); ngrun.table(os.path.join(d, "in.pwl"), tv, u); u.astype(np.float64).tofile(os.path.join(d, "in.f64"))
 open(os.path.join(d, "r.cir"), "w").write(vr.build_net(**k, tend=len(u) / vr.FS))
-subprocess.run(["ngspice", "-b", "r.cir"], capture_output=True, timeout=20000, cwd=d)
-sv = np.loadtxt(os.path.join(d, "sp.txt"))[:, 1::2]
+sv = ngrun.tran("r.cir", d, timeout=20000)[:, 1::2]
 fresh.require(os.path.join(H, "plugin_nodes")); subprocess.run([os.path.join(H, "plugin_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(k[a]) for a in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag")], check=True)
 pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 11); n = min(len(sv), len(pl)); sv, pl = sv[:n], pl[:n]
 nodes = {"V1 drain": (sv[:, 0], pl[:, 0]), "follower": (sv[:, 1], pl[:, 1]), "stack out": (sv[:, 3], pl[:, 3]), "PI d1": (sv[:, 4], pl[:, 4]),

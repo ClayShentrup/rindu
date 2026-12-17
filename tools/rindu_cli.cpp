@@ -122,6 +122,11 @@ int main(int argc, char** argv) {
     std::vector<float> x; int sr = 48000;
     bool interleaved = false;
     for (int i = 3; i < argc; ++i) if (!std::strcmp(argv[i], "stereo_in=1")) interleaved = true;
+    {   // (2.2, the coordinator's guard) every setting parsed, strictly, before anything is read or rendered
+        rnd::Params chk; for (int i = 3; i < argc; ++i) { std::string a = argv[i]; const auto at = a.find('@'), eq = a.find('=');
+            if (a.rfind("block=", 0) == 0 || a.rfind("pedal_tap=", 0) == 0 || a.rfind("smooth=", 0) == 0 || a.rfind("clip_strings=", 0) == 0 || a.rfind("stereo_in=", 0) == 0) continue;
+            applyKnob(chk, at != std::string::npos && eq != std::string::npos && at < eq ? a.substr(0, at) + a.substr(eq) : a); }
+    }
     if (!readWav(argv[1], x, sr, interleaved)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
     // key@seconds=value: knob moves during the render, applied at 64-sample block boundaries as a host would (block=N: at
     // the first N-sample block starting at or after the move)
@@ -140,6 +145,7 @@ int main(int argc, char** argv) {
     if (!block) for (auto& m : moves) m.first = m.first / 64 * 64;
     std::vector<char*> av = {argv[0], argv[1], argv[2]}; av.insert(av.end(), fixed.begin(), fixed.end());
     rnd::Params p = parse((int)av.size(), av.data(), 3);
+    std::fprintf(stderr, "%s\n", appliedLine(p).c_str());   // (the settings as applied, before any knob moves: callers check them)
     rnd::Engine e; e.setPedalTap(!tapPath.empty()); e.setSnapSmoothing(snapAll); e.setClipStrings(strings); e.setParams(p); e.prepare(sr);
     // the 6 s tail after the input (RINDU_CLI_TAIL=seconds sets it: a caller that keeps only the input's length, as the sanity
     // suite's renders and tools/clip_calibrate.py do, may set 0)
