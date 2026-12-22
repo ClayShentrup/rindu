@@ -98,14 +98,14 @@ int main() {
         check(moved == 0, "2.1 state: opening the editor leaves the migrated knobs as they are", "%.0f moved%.0f", moved, 0);
     }
 
-    {   // (2.2) a 2.1 state with Output near the top: the offset is clamped at Output's +12 dB (above +10.93 the session opens up to
-        // 1.07 dB quieter than it was), and below the top it is exact
+    {   // (2.2) a 2.1 state with Output near the top: the offset is clamped at Output's +12 dB (above +11.37 the session opens up to
+        // 0.63 dB quieter than it was), and below the top it is exact
         RinduProcessor a; load(a, legacy({{"volume", 3}, {"output", 11.5}})); RinduProcessor b; load(b, legacy({{"volume", 3}, {"output", 10.9}}));
         RinduProcessor c; load(c, legacy({{"volume", 3}, {"output", 12}})); RinduProcessor d; load(d, legacy({{"volume", 3}}));
         const double oa = get(a, "output"), ob = get(b, "output"), oc = get(c, "output"), od = get(d, "output");
         std::printf("        Output opened: +11.5 -> %.9g, +10.9 -> %.9g, +12 -> %.9g, none -> %.9g\n", oa, ob, oc, od);
         check(oa == 12 && oc == 12 && std::abs(ob - (10.9 + mg::kOutputOffset211)) < 1e-5 && std::abs(od - mg::kOutputOffset211) < 1e-5,
-              "2.1 state's Output: +11.5 and +12 open at +12 (clamped), +10.9 at +11.97, none (2.1.1's 0) at +1.07 (float, 1e-5)", "%.6g dB from +11.5%.0f", oa, 0);
+              "2.1 state's Output: +11.5 and +12 open at +12 (clamped), +10.9 at +11.53, none (2.1.1's 0) at +0.63 (float, 1e-5)", "%.6g dB from +11.5%.0f", oa, 0);
     }
     {   // a 2.1 state missing knobs (Sag came in 2.1, Treble left out here): those read as 2.1.1's defaults, then migrate
         RinduProcessor a; load(a, legacy({{"volume", 3}, {"bass", 4}, {"body", 3}}));

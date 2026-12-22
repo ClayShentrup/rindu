@@ -51,7 +51,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout
     knob("hall", "Reverb", 4.f);
     knob("decay", "Reverb decay", 5.f);
     knob("swell", "Swell", 0.f);
-    // (2.2) continuous too, so a 2.1 session's Output offset (RinduMigrate.h kOutputOffset211, +1.07 dB) lands exactly; the editor's
+    // (2.2) continuous too, so a 2.1 session's Output offset (RinduMigrate.h kOutputOffset211, +0.63 dB) lands exactly; the editor's
     // knob still steps 0.1. Its normalized range is unchanged (linear, -24 to +12 dB), so automation reads as before
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"output", 1}, "Output (dB)", NormalisableRange<float>(-24.f, 12.f), 0.f,
         AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1); })));

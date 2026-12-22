@@ -5,7 +5,7 @@
 //
 // What each knob is matched on (every law on both sides is monotone, so each map is a bisection, to double precision; a value
 // past 2.2's travel goes to the end of it, and the residual is reported by the tests):
-//   Volume   the 47k pot's divide (va)                       Treble   the treble pot's wiper fraction (tt)
+//   Volume   the 47k pot's divide (va), above 5 by its effect (volumeEffect211, below)      Treble   the treble pot's wiper fraction (tt)
 //   Cut      the shelf's time constant, the rheostat's resistance times the network's capacitor (2.2's network is 2.1.1's
 //            scaled by three, 7.32k and 50.8n for 22k and 16.9n: the same shelf for a third of the resistance)
 //   Master   the master pot's divide (its gain)
@@ -154,17 +154,7 @@ inline double now22(int w, double k) {
     }
     return 0;
 }
-// Sag is carried by what it does, not by its divider. 2.2's Sag is a real supply (the rectifier, the reservoir and the sense
-// divider); 2.1.1's was a behavioral sag, and the same divider does two to five times more in 2.2. So a 2.1.1 Sag k is first
-// moved to the 2.1.1-scale number u(k) whose 2.2 rendering changes the loudness by what 2.1.1's k did (from Sag 0), and u goes
-// through the divider match below. u is a minimax fit (the largest loudness-change error, least) over the four DIs x 2.1.1's
-// factory presets and six Volume / Master pairs, with a quarter of the cells held out (2026-12-16; worst 0.23 dB fitted, 0.27 dB
-// held out, at Sag 10). The knots are the fit; between them a monotone cubic (Fritsch-Carlson), so u is smooth, rises with k
-// and is 0 at 0.
-inline double sagEffect211(double k) {
-    static constexpr double X[] = {0, 1, 2.5, 5, 7.5, 10}, Y[] = {0, 0.32, 0.76, 1.61, 2.58, 3.90};
-    constexpr int N = 6;
-    k = clampd(k, 0, 10);
+template <int N> inline double effectMap(const double (&X)[N], const double (&Y)[N], double k) {   // the knots joined by a monotone cubic
     double d[N - 1], m[N];
     for (int i = 0; i < N - 1; ++i) d[i] = (Y[i + 1] - Y[i]) / (X[i + 1] - X[i]);
     m[0] = d[0]; m[N - 1] = d[N - 2];
@@ -177,9 +167,32 @@ inline double sagEffect211(double k) {
     const double h = X[i + 1] - X[i], t = (k - X[i]) / h, t2 = t * t, t3 = t2 * t;
     return (2 * t3 - 3 * t2 + 1) * Y[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * Y[i + 1] + (t3 - t2) * h * m[i + 1];
 }
-// the circuit value a 2.1.1 knob number is carried to: 2.1.1's own, except Sag's, which goes through the effect map first (its
+// Sag is carried by what it does, not by its divider. 2.2's Sag is a real supply (the rectifier, the reservoir and the sense
+// divider); 2.1.1's was a behavioral sag, and the same divider does two to five times more in 2.2. So a 2.1.1 Sag k is first
+// moved to the 2.1.1-scale number u(k) whose 2.2 rendering changes the loudness by what 2.1.1's k did (from Sag 0), and u goes
+// through the divider match below. u is a minimax fit (the largest loudness-change error, least) over the four DIs x 2.1.1's
+// factory presets and six Volume / Master pairs, with a quarter of the cells held out (2026-12-16; worst 0.23 dB fitted, 0.27 dB
+// held out, at Sag 10). The knots are the fit; between them a monotone cubic (Fritsch-Carlson), so u is smooth, rises with k
+// and is 0 at 0.
+inline double sagEffect211(double k) {
+    static constexpr double X[] = {0, 1, 2.5, 5, 7.5, 10}, Y[] = {0, 0.32, 0.76, 1.61, 2.58, 3.90};
+    return effectMap(X, Y, clampd(k, 0, 10));
+}
+// Volume, above 5: the power section is driven 3.8 dB softer in 2.2 and the stages limit elsewhere, so the same divide is a different
+// step in loudness where the amp is hot. A 2.1.1 Volume k is first moved to the 2.1.1-scale number u(k) whose 2.2 rendering changes the
+// loudness from Volume 3 by what 2.1.1's k did, and u goes through the divider match. Fitted knot by knot: the least worst loudness
+// error over 12 tone contexts x 4 DIs with the worst shape held within 0.05 dB of its own minimum there; 8 other contexts held out
+// (2026-12-16; worst 0.65 dB fitted, 0.63 dB held out, both at 9). Up to 5 the divide itself is right (0.19 dB): u = k
+inline double volumeEffect211(double k) {
+    static constexpr double X[] = {4, 5, 5.5, 6, 6.5, 7, 8, 9, 10}, Y[] = {4, 5, 5.496, 6.061, 6.57, 7.069, 8.124, 9.168, 10};
+    k = clampd(k, 0, 10);
+    return k <= 5 ? k : effectMap(X, Y, k);
+}
+// the circuit value a 2.1.1 knob number is carried to: 2.1.1's own, except Sag's and Volume's, which go through their effect maps first (Sag's
 // u may sit under 2.1.1's switch, so the divide is taken from u directly)
-inline double target211(int w, double k) { return w == Sag ? clampd(sagEffect211(k) / 10, 0, 1) : old211(w, k); }
+inline double target211(int w, double k) {
+    return w == Sag ? clampd(sagEffect211(k) / 10, 0, 1) : old211(w, w == Volume ? volumeEffect211(k) : k);
+}
 // the 2.2 knob number for a 2.1.1 knob number (one knob; Bass and Body below)
 // the lowest knob numbers a migrated, switched-in Sag and Glass may land on (past Sag's switch at 0.05 and Glass's "on" above
 // 0.1, with a margin the plug-in's float parameters keep; see below)
@@ -235,11 +248,12 @@ inline BassBody bassBodyFrom211(double treble211, double bass211, double body211
     return o;
 }
 
-// (2.2) a 2.1 session's Output, raised so it opens at 2.1.1's level: 2.2's own default setting sits 1.07 dB under 2.1.1's on the
-// same DI (measured, 15 s each of two real DIs: -1.09 and -1.04 dB; tools/migrate_check.py), from the Clip node's strings staying in
-// at Clip 0, the power section's gain staging matched within 0.5 dB, and the cab's new voice. A plain gain after the amp, shown on
-// the Output knob; clamped at Output's +12 dB top (a 2.1 session above +10.93 dB opens at +12, up to 1.07 dB quieter than it was)
-inline constexpr double kOutputOffset211 = 1.07;
+// (2.2) a 2.1 session's Output, raised so it opens at 2.1.1's level: 2.2's own default setting sits 0.63 dB under 2.1.1's on the
+// same DI (measured, 15 s each of two real DIs: -0.73 and -0.53 dB rms; tools/migrate_check.py), from the Clip node's strings staying
+// in at Clip 0, the power section's gain staging matched within 0.5 dB, and the cab's new voice. (1.07 until 2026-12-22: measured before
+// kMix 0.28.) A plain gain after the amp, shown on the Output knob; clamped at Output's +12 dB top (a 2.1 session above +11.37 dB opens
+// at +12, up to 0.63 dB quieter than it was)
+inline constexpr double kOutputOffset211 = 0.63;
 // a whole 2.1.1 setting moved to 2.2 (the fields 2.1 had; the rest are left as they are)
 inline void from211(Params& p) {
     p.trimDb = clampd(p.trimDb + kOutputOffset211, -24, 12);
