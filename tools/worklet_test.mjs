@@ -121,7 +121,7 @@ const check = (ok, msg) => { if (!ok) failures++; console.log(`${ok ? 'PASS' : '
   const pk = v => v.reduce((m, y, i) => (Math.abs(y) > Math.abs(v[m]) ? i : m), 0);
   check(lat === Math.round(0.5e-3 * SR) && pk(L) === pk(D), `latency: the engine adds ${lat} samples (0.5 ms at ${SR / 1000} kHz); the worklet's impulse peak at sample ${pk(L)}, the engine's own at ${pk(D)} (must agree)`);
 }
-for (const [name, over] of [['defaults', {}], ['clip, sag, master 9, long echoes and hall', { clip: 5, sag: 6, master: 9, volume: 7, echo: 6, time: 600, repeats: 8, hall: 6, decay: 9, chorus: 6 }]]) {
+for (const [name, over] of [['defaults', {}], ['clip, sag, master 9, long echoes and hall', { clip: 4.55, sag: 6, master: 9, volume: 7, echo: 6, time: 600, repeats: 8, hall: 6, decay: 9, chorus: 6 }]]) {
   const v0 = vals(over), rt = await realtime(v0, 2.5), bf = await buffered(v0, 2.5);
   check(same(rt, bf) === 0, `buffered equals real time, ${name}: max difference ${same(rt, bf)} (must be 0); ${bf.underruns} underruns`);
   // a knob change mid-play: the buffered stream goes back to the first chunk start past the playhead and the lead

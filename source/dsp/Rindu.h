@@ -2064,9 +2064,16 @@ private:
     // 1.0), every quarter in every context moves a measure 1.2 dB or more, and the halves' worst is 63.7 % (crunch, 5-10; it was
     // 69.4 % at Master 10). Clip 0 (1M) and 10 (220R) are where they were; the named settings at 3 and 7.5 are renumbered to their
     // resistances (4.34 and 8.23). Fitted on the suite's own measures at 25 constant resistances in 7 contexts (r25 clipgrid))
+    // (2026-12-22, the coordinator's ruling: the shaft re-tapered, this pot and the return's module kBootWC together) that law was fitted
+    // with crunch at Master 9 and Glass not swept; at crunch's own Master, 7.37, and Glass 2, 5-10 carried 70 % of Clip's work. Both tracks
+    // now read the 2026-12-15 laws at phi(Clip), phi a monotone cubic through 0, 1.4 -> 1.0, 2.5, 5 -> 5.47, 7.5 -> 7.57 and 10. 5 is set by
+    // the halves over seven contexts at Glass 2 to 10 (crunch at Glass 2, 5-10, against Master 10 at Glass 6, 0-5), 7.5 keeps every
+    // quarter's best measure 1.1 dB or more (Master 10's third and fourth), and 1.4 spreads the strings' onset over Clip 0 to 2 (from 0 to
+    // 1 it was over 2.3x the knob's median step in loudness at the default). The halves' record: tests/sanity/rindu.json,
+    // clip_character.halves_guard). The named settings keep their resistances: 4.34 is 3.97, 8.23 is 8.22
     static constexpr int kClipLawN = 34;
     static constexpr double kClipLawK[kClipLawN] = {0.1, 0.4, 0.7, 1, 1.3, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 3.4, 3.7, 4, 4.3, 4.6, 4.9, 5.2, 5.5, 5.8, 6.1, 6.4, 6.7, 7, 7.3, 7.6, 7.9, 8.2, 8.5, 8.8, 9.1, 9.4, 9.7, 10},
-                            kClipLawR[kClipLawN] = {1000000, 170629, 64427, 55122, 50524, 47318, 43186, 37526, 31711, 26573, 22514, 19666, 17895, 16603, 15599, 14767, 14015, 13268, 12467, 11568, 10550, 9449, 8307, 7162, 6048, 4999, 4039, 3152, 2299, 1577, 1024, 635, 379, 220};
+                            kClipLawR[kClipLawN] = {1000000, 580358, 175500, 79145, 57886, 51716, 46882, 39707, 31711, 25361, 20877, 18203, 16545, 15379, 14448, 13618, 12807, 11975, 11111, 10227, 9340, 8437, 7523, 6611, 5698, 4789, 3923, 3101, 2297, 1595, 1045, 649, 385, 220};
     // the strings' tables at kClipRN nodes of their series resistance (X's Thevenin resistance plus the pot: about 21.7k to 1.02M),
     // log-spaced; between two nodes the current is blended linearly in log R, and so is its antialiasing (the two nodes'
     // antiderivatives on one last input): exact at the nodes (hardware/verify: within 1e-4 of the exact string between them)
@@ -2142,9 +2149,10 @@ private:
     // (TI's OPAx192 macro, hardware/README.md). Both laws are fitted (2026-12-16) to the quarters' halves at Glass 5, 7 and 10 in seven
     // contexts each and to 2.1.1's Clip loudness pattern: kG monotone through knots at 5, 7 and 10 (PCHIP to 7, straight from 7 to
     // 10; kBootKG[10] set by the pattern), wC monotone through knots at Clip 1, 2.5, 5 and 7.5 (PCHIP; its steepest step, 0 to 1,
-    // no steeper than (Clip / 10)^0.6's), set by the halves of the clean context at Glass 10 against Master 10 at Glass 7
+    // no steeper than (Clip / 10)^0.6's), set by the halves of the clean context at Glass 10 against Master 10 at Glass 7. (2026-12-22)
+    // wC is that law at phi(Clip), the pot's re-taper (kClipLawR above)
     static constexpr double kBootKG[11] = {0, 0, 0, 0, 0.0496, 0.1349, 0.2946, 0.4477, 0.5485, 0.6492, 0.75};
-    static constexpr double kBootWC[11] = {0, 0.2512, 0.4318, 0.5547, 0.6442, 0.7200, 0.7898, 0.8517, 0.9068, 0.9565, 1};
+    static constexpr double kBootWC[11] = {0, 0.1449, 0.3976, 0.5688, 0.6740, 0.7537, 0.8121, 0.8599, 0.9083, 0.9559, 1};
     static constexpr double kBootTau = 100e3 * kBootKG[10] * 22e-12;   // the inverter's Rf (100k x GK) with its 22 pF
     static double bootLaw(const double (&t)[11], double x) { return x <= 0 ? t[0] : law11(t, x, true); }
     static double glRs1Node(int k) { return kGlRs1 * k / (kGlN - 1); }

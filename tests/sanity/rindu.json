@@ -1316,13 +1316,13 @@
    }
   }
  },
- "_touch_contexts_note": "2026-11-30 (the lead, after Hanwell's Clip 10 touch blocker): touch (hard-to-soft clean-up, 3 dB floor) at Clip 7.5 and 10 across the gain range (Volume 7-10, Master 7 and 10) and the pushed presets (2026-12-15: Clip 7.5 renumbered 8.23, the same 3.05k on the re-fitted Clip law)",
+ "_touch_contexts_note": "2026-11-30 (the lead, after Hanwell's Clip 10 touch blocker): touch (hard-to-soft clean-up, 3 dB floor) at Clip 7.5 and 10 across the gain range (Volume 7-10, Master 7 and 10) and the pushed presets (2026-12-15: Clip 7.5 renumbered 8.23, the same 3.05k on the re-fitted Clip law; 2026-12-22: 8.22, the same again on the re-tapered shaft)",
  "touch_contexts": [
   {
-   "name": "clip 8.23, volume 6.69",
+   "name": "clip 8.22, volume 6.69",
    "knobs": {
     "volume": 6.69,
-    "clip": 8.23
+    "clip": 8.22
    }
   },
   {
@@ -1333,10 +1333,10 @@
    }
   },
   {
-   "name": "clip 8.23, volume 7.6",
+   "name": "clip 8.22, volume 7.6",
    "knobs": {
     "volume": 7.6,
-    "clip": 8.23
+    "clip": 8.22
    }
   },
   {
@@ -1347,10 +1347,10 @@
    }
   },
   {
-   "name": "clip 8.23, volume 8.6",
+   "name": "clip 8.22, volume 8.6",
    "knobs": {
     "volume": 8.6,
-    "clip": 8.23
+    "clip": 8.22
    }
   },
   {
@@ -1361,10 +1361,10 @@
    }
   },
   {
-   "name": "clip 8.23, volume 10",
+   "name": "clip 8.22, volume 10",
    "knobs": {
     "volume": 10,
-    "clip": 8.23
+    "clip": 8.22
    }
   },
   {
@@ -1375,10 +1375,10 @@
    }
   },
   {
-   "name": "clip 8.23, volume 6.69, master 10",
+   "name": "clip 8.22, volume 6.69, master 10",
    "knobs": {
     "volume": 6.69,
-    "clip": 8.23,
+    "clip": 8.22,
     "master": 10
    }
   },
@@ -1391,10 +1391,10 @@
    }
   },
   {
-   "name": "clip 8.23, volume 7.6, master 10",
+   "name": "clip 8.22, volume 7.6, master 10",
    "knobs": {
     "volume": 7.6,
-    "clip": 8.23,
+    "clip": 8.22,
     "master": 10
    }
   },
@@ -1407,10 +1407,10 @@
    }
   },
   {
-   "name": "clip 8.23, volume 8.6, master 10",
+   "name": "clip 8.22, volume 8.6, master 10",
    "knobs": {
     "volume": 8.6,
-    "clip": 8.23,
+    "clip": 8.22,
     "master": 10
    }
   },
@@ -1423,10 +1423,10 @@
    }
   },
   {
-   "name": "clip 8.23, volume 10, master 10",
+   "name": "clip 8.22, volume 10, master 10",
    "knobs": {
     "volume": 10,
-    "clip": 8.23,
+    "clip": 8.22,
     "master": 10
    }
   },
@@ -1439,12 +1439,12 @@
    }
   },
   {
-   "name": "Sag 10, pushed, clip 8.23",
+   "name": "Sag 10, pushed, clip 8.22",
    "knobs": {
     "volume": 6.1,
     "master": 7.37,
     "sag": 10,
-    "clip": 8.23
+    "clip": 8.22
    }
   },
   {
@@ -1457,7 +1457,7 @@
    }
   },
   {
-   "name": "Torn chime, clip 8.23",
+   "name": "Torn chime, clip 8.22",
    "knobs": {
     "volume": 6.1,
     "treble": 3.6,
@@ -1466,7 +1466,7 @@
     "cut": 2.7,
     "master": 7.37,
     "glass": 0,
-    "clip": 8.23
+    "clip": 8.22
    }
   },
   {

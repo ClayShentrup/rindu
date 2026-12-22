@@ -68,8 +68,8 @@ HAND_SETTINGS = {
     "torn chime": TORN,
     "glass 9": {"volume": 4, "treble": 8, "bass": 3, "body": 7, "cut": 0, "master": 5, "glass": 9},
     "ember pushed": EMBER,
-    "clip 5": {"volume": 4, "body": 5, "clip": 5},
-    "clip 7": {"volume": 4, "body": 5, "clip": 7},
+    "clip 4.55": {"volume": 4, "body": 5, "clip": 4.55},
+    "clip 6.82": {"volume": 4, "body": 5, "clip": 6.82},
     "sag 5": dict(TORN, master=8, sag=5),
     "sag 10": dict(EMBER, sag=10),
     "all on 10": {k: 10 for k in ("volume", "treble", "bass", "body", "cut", "master", "glass", "clip", "sag")},
@@ -86,14 +86,14 @@ HAND_SETTINGS = {
     "reverb 10, decay 10, shimmer 10": {"reverb": 10, "decay": 10, "shimmer": 10},
     "swell 3": {"swell": 3},
     "swell 10": {"swell": 10},
-    "clip 6, volume 7 (Clip as character)": {"volume": 7, "clip": 6},
+    "clip 5.58, volume 7 (Clip as character)": {"volume": 7, "clip": 5.58},
     # the presets (source/Presets.h, 2.2's knob numbers; their Output trims are left out: a level only)
     "preset Kintsugi Station": preset(3, 5, 2, 3, 2, 7, 2, 0, 0, 0, 0, 5, 3, 3, 0, 3, 380, 4, 3, 4, 5, 0, 0),
     "preset Dimension Wash": preset(3, 5, 2, 3, 2, 7, 3, 0, 0, 0, 0, 5, 4, 2, 0, 2, 420, 3, 2, 6, 7, 0, 0),
     "preset Underwater Glass": preset(3.9, 5, 2, 5.56, 1.1, 6, 7, 0, 0, 0, 0, 5, 8, 2.5, 6, 3, 300, 4, 4, 4, 6, 0, 0),
     "preset Tape and Embers": preset(3.9, 3.6, 3.67, 6.57, 2.7, 8, 2, 0, 1.35, 1.93, 0, 5, 2, 2, 0, 4, 360, 5, 9, 3, 5, 0, 0),
     "preset Honey and Fuzz": preset(3, 5, 2, 4.66, 2.7, 7, 2, 0, 0, 3.94, 1.5, 5, 3, 3, 0, 4, 480, 5, 6, 5, 6, 0, 0),
-    "preset Swell and Cathedral": preset(3.9, 3.6, 2, 5.56, 2, 6, 6, 4.34, 0, 0, 0, 5, 3, 2, 0, 5, 520, 6, 3, 8, 9, 4, 6),
+    "preset Swell and Cathedral": preset(3.9, 3.6, 2, 5.56, 2, 6, 6, 3.97, 0, 0, 0, 5, 3, 2, 0, 5, 520, 6, 3, 8, 9, 4, 6),
 }
 # (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec
 # (every knob at both ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias

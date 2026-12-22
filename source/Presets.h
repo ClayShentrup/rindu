@@ -14,7 +14,7 @@ struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; 
 // busy phrase (the sanity suite's DI) under the presets' median, 11.0 dB at +1.5 on 2.2's Clip and Volume laws (it was 7.8):
 // at +4.5 it is 8.0 dB under (limit 9), and on the four real DIs the suite plays -0.7 to +4.7 LU of Kintsugi
 // Station (the puzzle lead +2.4), inside the presets' spread there (Tape and Embers +2.9 to +4.5). (2026-12-15) Swell and
-// Cathedral's Clip 3 is 4.34: the same 15.5k on the re-fitted Clip law (Rindu.h kClipLawK / R). (2026-12-16) Tape and Embers' Sag is
+// Cathedral's Clip 3 is 3.97: the same 15.5k on the re-fitted Clip law (Rindu.h kClipLawK / R; 4.34 until 2026-12-22). (2026-12-16) Tape and Embers' Sag is
 // 1.35 (was 1.67): re-read on the final supply (the 22u reservoir and the LM317's R2 had come in under it unread), it did up to
 // 0.24 dB more than it was voiced for on 2026-11-29 (42ef1b2, Sag 2); 1.35 is the minimax over the four DIs (loudness change within
 // 0.09 dB of the voicing, shape within 0.45 dB, PDL within 0.15 dB). tools/preset_effects.py now checks every preset this way.
@@ -34,7 +34,7 @@ inline const std::vector<Preset>& presets() {
         RND_PRESET("Underwater Glass",    3.9, 5, 2, 5.56, 1.1, 6, 7, 0, 0,   0, 0, 5,   8, 2.5, 6,   3, 300, 4, 4,   4, 6, 0,   0, 0),
         RND_PRESET("Tape and Embers",     3.9, 3.6, 3.67, 6.57, 2.7, 8, 2, 0, 1.35,   1.93, 0, 5,   2, 2, 0,   4, 360, 5, 9,   3, 5, 0,   0, -7),
         RND_PRESET("Honey and Fuzz",      3, 5, 2, 4.66, 2.7, 7, 2, 0, 0,   3.94, 1.5, 5,   3, 3, 0,   4, 480, 5, 6,   5, 6, 0,   0, -3),
-        RND_PRESET("Swell and Cathedral", 3.9, 3.6, 2, 5.56, 2, 6, 6, 4.34, 0,   0, 0, 5,   3, 2, 0,   5, 520, 6, 3,   8, 9, 4,   6, 4.5),
+        RND_PRESET("Swell and Cathedral", 3.9, 3.6, 2, 5.56, 2, 6, 6, 3.97, 0,   0, 0, 5,   3, 2, 0,   5, 520, 6, 3,   8, 9, 4,   6, 4.5),
         RND_PRESET("Bare Chime",          1.75, 5, 2, 2, 1.1, 7, 0, 0, 0,   0, 0, 5,   0, 3, 0,   0, 380, 4, 3,   0, 5, 0,   0, 4),
     };
     return p;
