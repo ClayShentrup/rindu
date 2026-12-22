@@ -796,6 +796,11 @@
    "reason": "the onset grid's middle Drive (law 5), as in the allow file's spec entry",
    "knob": "drive",
    "law": 5.0004
+  },
+  {
+   "file": "release notes",
+   "snippet": "Drive 0 switches the pedal out",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
   }
  ],
  "presets": [
