@@ -255,7 +255,7 @@ Each run feeds 440 Hz tone bursts (-40, -22, -10 and -4 dBFS), or with `pluck` a
 | volume 3.98, bass 10 | -45 to -59 dB | within 0.01 dB, 0.0 points |  |
 | volume 7.6, master 9 | -27 to -50 dB | within 0.01 dB, 0.4 points |  |
 | volume 6.69, treble 5, cut 4, master 9 | -38 to -50 dB | within 0.01 dB, 0.1 points |  |
-| the same, sag 4.16 | -38 to -50 dB | within 0.01 dB, 0.1 points | 19.89 / 19.89 V |
+| the same, sag 5.28 | -38 to -50 dB | within 0.01 dB, 0.1 points | 19.89 / 19.89 V |
 | the same, sag 10 | -38 to -50 dB | within 0.01 dB, 0.1 points | 18.42 / 18.42 V |
 | the same, sag 10, plucked | -10 to -19 dB |  | 18.40 / 18.40 V |
 | volume 5.04, master 8, sag 10 | -45 to -50 dB | within 0.01 dB, 0.1 points | 18.47 / 18.47 V |

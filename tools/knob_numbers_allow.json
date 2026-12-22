@@ -602,6 +602,200 @@
    "reason": "verify_drive's setting just past the Drive switch (the pot's 0.01)",
    "knob": "drive",
    "law": 0.1
+  },
+  {
+   "file": "README.md",
+   "snippet": "from Volume 3 to 10",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "2.1's Sag 10 opens",
+   "reason": "the 2.1 number, named as such"
+  },
+  {
+   "file": "README.md",
+   "snippet": "every setting of Drive 10, Fuzz 5",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "judged separately, with Sag 0",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "| Sag 0, 0 dB |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "| Sag 0, +12 dB |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "| Sag 10, 0 dB |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "| Sag 10, +12 dB |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Sag 10 less Sag 0, 0 dB",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Sag 10 less Sag 0, +12 dB",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "is there at Sag 0 as well",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Body, Clip, Cut and Sag 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "rail 2.4 V low at Sag 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "12 mV at Sag 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 10, Glass 0 |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 10, Glass 10 |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "search (Volume 10, Glass 0, Clip 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "other hot ones (Volume 10, Glass 0",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Drive 10 with Fuzz 0",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Fuzz 10 Drive 10 (Sag 0)",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "with Drive 10, Fuzz 10, Clip 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "region passes: Drive 10, Fuzz 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 3, Glass 0 |",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 3, Glass 10 |",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 7, Glass 0 |",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 7, Glass 10 |",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Master 0 (Volume 7, Glass 10, Clip 10)",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 3, 1.1 at Volume 7",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 3, 1.1 at Volume 7",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 8, Glass 0, Clip 0",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 8.407
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Glass 10, Clip 10, Volume 7, Master 7",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "0.23 dB at Volume 3 with Glass 0",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 3, 1.1 at Volume 7, 0.3 at Volume 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Fuzz 5 Drive 3.49",
+   "reason": "the onset grid's middle Drive (law 5), as in the allow file's spec entry",
+   "knob": "drive",
+   "law": 5.0004
   }
  ],
  "presets": [
