@@ -138,42 +138,42 @@
  "Swell and Cathedral": {
   "red-rocks-riff": {
    "clip": {
-    "loudness": -1.296,
-    "pdl": 1.003
+    "loudness": -1.78,
+    "pdl": 1.453
    },
    "glass": {
-    "loudness": -2.307,
-    "pdl": -0.876
+    "loudness": -2.791,
+    "pdl": -0.426
    }
   },
   "shape-of-the-almost-chorus-lead": {
    "clip": {
-    "loudness": -1.302,
-    "pdl": 0.482
+    "loudness": -1.886,
+    "pdl": 0.823
    },
    "glass": {
-    "loudness": -2.124,
-    "pdl": -0.908
+    "loudness": -2.709,
+    "pdl": -0.567
    }
   },
   "shape-of-the-almost-rhythm": {
    "clip": {
-    "loudness": -0.158,
-    "pdl": 0.272
+    "loudness": -0.344,
+    "pdl": 0.636
    },
    "glass": {
-    "loudness": -2.823,
-    "pdl": -0.719
+    "loudness": -3.009,
+    "pdl": -0.355
    }
   },
   "the-puzzle-remains-lead": {
    "clip": {
-    "loudness": -1.82,
-    "pdl": 1.518
+    "loudness": -2.513,
+    "pdl": 2.116
    },
    "glass": {
-    "loudness": -2.082,
-    "pdl": -0.941
+    "loudness": -2.775,
+    "pdl": -0.342
    }
   }
  },
