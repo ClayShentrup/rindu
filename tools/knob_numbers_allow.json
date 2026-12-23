@@ -283,7 +283,7 @@
   },
   {
    "file": "hardware/README.md",
-   "snippet": "Treble 6 \u2192 5, Bass 4 \u2192 2",
+   "snippet": "Treble 6 → 5, Bass 4 → 2",
    "reason": "history: what an earlier version or design did, in its own numbers"
   },
   {
@@ -339,12 +339,12 @@
   },
   {
    "file": "hardware/README.md",
-   "snippet": "to \u00d71 at Drive 5",
+   "snippet": "to ×1 at Drive 5",
    "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
   },
   {
    "file": "hardware/README.md",
-   "snippet": "(\u00d74 at Drive 6)",
+   "snippet": "(×4 at Drive 6)",
    "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
   },
   {
@@ -927,6 +927,20 @@
    "reason": "the sanity suite's range context for Sag (tests/sanity/rindu.json range_knobs), its 2.2 numbers",
    "knob": "volume",
    "law": 7.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "-12.9 at Volume 7.6 and Master 9",
+   "reason": "the independent review's circuit check (2026-12-23), measured at 2.2 numbers",
+   "knob": "volume",
+   "law": 8.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "-12.9 at Volume 7.6 and Master 9",
+   "reason": "the independent review's circuit check (2026-12-23), measured at 2.2 numbers",
+   "knob": "volume",
+   "law": 8.0
   }
  ],
  "presets": [

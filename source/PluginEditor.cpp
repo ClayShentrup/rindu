@@ -68,14 +68,14 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     help = kIdleHelp;
     struct Def { const char* id; const char* label; int row, col; const char* help; };
     const Def defs[] = {
-        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Up to about 4 it rings clean even when you dig in; around 5 a hard pick starts to break up, by 6 its edges tear, and it still cleans up when you play softly."},
+        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Up to about 4 it rings clean even when you dig in; around 5 a hard pick starts to break up, by 6 its edges tear, and it still cleans up when you play softly. 0 is quiet, not off (Master at 0 is off)."},
         {"treble", "treble", 0, 1, "Treble: the top of the Top Boost tone stack. Treble and bass lean on each other, so move them slowly."},
-        {"bass", "bass", 0, 2, "Bass: the low end of the stack. High bass with high volume blooms into a soft growl."},
+        {"bass", "bass", 0, 2, "Bass: fills in the low mids and thickens the note, more than it adds deep lows. High bass with high volume blooms into a soft growl."},
         {"body", "body", 0, 3, "Body: the tone stack's mid resistor, made variable. Low = the scooped chime of a Top Boost (about 3 is the classic); up = fuller, flatter, thicker mids, the warm British clean."},
-        {"cut", "cut", 0, 4, "Cut: a capacitor across the phase inverter's two sides that files the sharpest edge off the treble after the tone stack. Subtle to about 5, then darker and darker toward 10."},
-        {"master", "master", 0, 5, "Master: how hard the power stage is pushed (a JFET pair built to bend like four EL84 valves). Higher = more compression and a warm, rounded edge."},
-        {"sag", "sag", 0, 6, "Sag: the power stage's supply gives under the playing, like a valve rectifier. Dig in and the notes break up sooner, squeeze and ring on longer, and the amp sits lower while you play hard; play softly and it stays as it was. Half way is already a lot. 0 = a stiff supply, switched out."},
-        {"glass", "glass", 0, 7, "Glass: feedback from the speaker back into the phase inverter. 0 = loose and blooming, the speaker shaping the sound like a valve amp with no feedback; up = tighter lows and a flatter, steadier, cleaner response, toward solid-state glass."},
+        {"cut", "cut", 0, 4, "Cut: a capacitor across the phase inverter's two sides that files the sharpest edge off the treble after the tone stack. Darker and darker toward 10, evenly from about 2 up."},
+        {"master", "master", 0, 5, "Master: how hard the power stage is pushed (a JFET pair built to bend like four EL84 tubes). Higher = more compression and a warm, rounded edge."},
+        {"sag", "sag", 0, 6, "Sag: the power stage's supply gives under the playing, like a tube rectifier. Dig in and the notes break up sooner, squeeze and ring on longer, and the amp sits lower while you play hard; play softly and it stays as it was. Half way is already a lot. 0 = a stiff supply, switched out."},
+        {"glass", "glass", 0, 7, "Glass: feedback from the speaker back into the phase inverter. 0 = loose and blooming, the speaker shaping the sound like a tube amp with no feedback; up = tighter lows and a flatter, steadier, cleaner response, toward solid-state glass."},
         {"clip", "clip", 0, 8, "Clip: red LEDs clip the peaks before the tone stack, the diode-clipping idea of Marshall's split-channel JCM800 heads (1982), carried into the Silver Jubilee (1987), which used LEDs. Flatter tops, more squash and sustain, thicker because they clip unevenly (a red LED and two diodes one way, a red LED and one diode the other). Up = lower peaks, so the amp also gets a little quieter. At 0 they sit behind the pot's whole 1M and barely touch the sound."},
         {"output", "output", 0, 9, "Output: the final level, in decibels. Doesn't change the tone."},
         {"chorus", "chorus", 1, 0, "Chorus: two bucket-brigade lines swept in opposite directions by one LFO, so their wobbles cancel and the sound just widens. Low = the steady, wide shimmer of a Dimension; up = deeper and wetter, toward a classic deep chorus. 0 = off."},
@@ -90,7 +90,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         {"shimmer", "shimmer", 1, 9, "Shimmer: octaves gather in the reverb's tail, a soft halo above the note. 0 = none."},
         {"swell", "swell", 1, 10, "Swell: fades every new note in, like a volume pedal under your foot. 0 = off; higher = slower, longer swells."},
         {"drive", "drive", 2, 0, "Drive: a JFET overdrive pedal in front of the amp. Low is a light push and thickening; up is a warm, singing overdrive. 0 = the pedal is switched out and the amp is as it is."},
-        {"fuzz", "fuzz", 2, 1, "Fuzz: blends from the overdrive (0) to a starved JFET fuzz (10), which squares the notes off and sputters on hard chords. In between, the two together."},
+        {"fuzz", "fuzz", 2, 1, "Fuzz: blends from the overdrive (0) to a starved JFET fuzz (10), which squares hard playing off and holds it, while softer notes break up and die away. In between, the two together. It gets quieter as it comes up on a driven amp: raise Level to make up for it."},
         {"level", "level", 2, 2, "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder."},
     };
     for (auto& d : defs) {
