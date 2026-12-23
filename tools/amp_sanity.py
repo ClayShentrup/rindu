@@ -2371,6 +2371,10 @@ def t_rates_all(amp, R, pool, quick, di):
         yl = None
         if sr in lowset:   # (2026-12-03, ruled) and the natural rate-to-rate spread on that same input: 44.1 vs 48, 88.2 vs 96 kHz
             xb = resample_poly(x, d, u)[:len(clip)]; yl = {48000: amp.render(xb, kn, keep_channels=True)[:len(clip)]}
+            # (2026-12-22, the coordinator's ruling) and the same input 10 ms later, realigned: the low-rate path arrives a few ms
+            # late, so a time-variant effect (the chorus's sweep) meets the note elsewhere; the rate pairs below are all in step
+            # with it. 0 for anything that does not move with time
+            nl = int(0.01 * SR); yl["late"] = amp.render(np.concatenate([np.zeros(nl), xb]), kn, keep_channels=True)[nl:nl + len(clip)]
             for r2, (u2, d2) in ((44100, (147, 160)), (88200, (147, 80)), (96000, (2, 1))):
                 yl[r2] = resample_poly(amp.render(resample_poly(xb, u2, d2), kn, sr=r2, keep_channels=True), d2, u2, axis=0)[:len(clip)]
         return j, (fin, yb[:len(clip)], yl)
@@ -2405,7 +2409,7 @@ def t_rates_all(amp, R, pool, quick, di):
                 # where the low-rate render puts a band over that threshold
                 bl0 = (cs >= 60) & (cs <= 0.4 * sr); ld = []; alw = amp.s.get("rate_low_band_allowance_db")
                 for c in range(y.shape[1]):
-                    r48, r44, r88, r96 = (yl[k][:, min(c, yl[k].shape[1] - 1)] for k in (48000, 44100, 88200, 96000))
+                    r48, r44, r88, r96, rlt = (yl[k][:, min(c, yl[k].shape[1] - 1)] for k in (48000, 44100, 88200, 96000, "late"))
                     B48, By = third_octaves(r48)[1], third_octaves(y[:, c])[1]; bm = bl0 & masked_bands(cs, B48, By)
                     # (2026-12-06, the lead's ruling, every amp) and only where the louder of the two renders puts the band over the
                     # threshold in quiet at the design calibration (a band at -125 dBFS is no difference anyone hears)
@@ -2414,11 +2418,11 @@ def t_rates_all(amp, R, pool, quick, di):
                         dq = abs(By[b_] - B48[b_])
                         if alw is not None and dq > float(alw): quiet_x.append(f"{sr / 1000:g} kHz ch{c + 1} {cs[b_]:.0f} Hz: {dq:.1f} dB apart, at {Lq[b_]:.0f} dB SPL under the threshold in quiet {tq[b_]:.0f}")
                     T = lambda v: third_octaves(v)[1][bl]
-                    dl = loud_level(y[:, c]) - loud_level(r48); sl = abs(loud_level(r44) - loud_level(r48))
-                    if bl.any(): bd = float(np.max(np.abs(T(y[:, c]) - T(r48)))); sb = max(float(np.max(np.abs(T(r44) - T(r48)))), float(np.max(np.abs(T(r88) - T(r96)))))
+                    dl = loud_level(y[:, c]) - loud_level(r48); sl = max(abs(loud_level(r44) - loud_level(r48)), abs(loud_level(rlt) - loud_level(r48)))
+                    if bl.any(): bd = float(np.max(np.abs(T(y[:, c]) - T(r48)))); sb = max(float(np.max(np.abs(T(a_) - T(b_)))) for a_, b_ in ((r44, r48), (r88, r96), (rlt, r48)))
                     else: bd = sb = 0.0   # (no audible band in range: the level rule still judges)
                     ld.append((dl, bd, sl, sb)); lim_l = LIMITS["rate_low_level_db"] + sl
-                    if not abs(dl) <= lim_l: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB against 48 kHz on the same band-limited input (limit {LIMITS['rate_low_level_db']:g} + the 44.1/48 spread {sl:.2f})")
+                    if not abs(dl) <= lim_l: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB against 48 kHz on the same band-limited input (limit {LIMITS['rate_low_level_db']:g} + the natural spread {sl:.2f})")
                     if alw is not None and not bd <= sb + float(alw): bad.append(f"{sr / 1000:g} kHz ch{c + 1}: worst band {bd:.1f} dB (60 Hz - {0.4 * sr / 1000:.1f} kHz) against 48 kHz on the same band-limited input (limit: the natural spread {sb:.1f} + the allowance {float(alw):g})")
                 if alw is None: bad.append("[not covered] the spec sets no rate_low_band_allowance_db (required, no default): the low rates' bands can't be judged")
                 lowd.append(f"{sr / 1000:g} kHz level {max(ld, key=lambda t: abs(t[0]))[0]:+.2f} dB (spread {max(t[2] for t in ld):.2f}), bands {max(t[1] for t in ld):.1f} dB (spread {max(t[3] for t in ld):.1f})")
@@ -5217,6 +5221,43 @@ def rates_quiet_selftest(verbose=True):
     chk("a 2 dB 99 Hz band at 8 kHz FAILs at a normal level", bool(lb) and lb[0]["status"] == "FAIL" and "worst band" in lb[0]["detail"], lb[0]["detail"][:140] if lb else "no row")
     chk("the same 80 dB down PASSes, the band in an information row with its level vs the threshold", bool(qb) and qb[0]["status"] == "PASS" and bool(qi) and qi[0]["status"] == "PASS" and "99 Hz" in qi[0]["detail"] and "under the threshold in quiet" in qi[0]["detail"],
         (qb[0]["detail"][:100] if qb else "no row") + " | " + (qi[0]["detail"][:160] if qi else "no info row"))
+    return fails
+
+def rates_late_selftest(verbose=True):
+    """(2026-12-22) rates_all's low-rate spread includes the 48 kHz render of the same input 10 ms later: a time-invariant mock's
+    spread stays 0; a mock whose 99 Hz lift follows where the note falls in time (as a chorus's sweep), its low-rate path 9 ms
+    late, passes; the same mock with a static 12 dB fault at 8 kHz, and one unstable at 8 kHz, still FAIL. Returns the number of
+    failures."""
+    import contextlib, io, re
+    from scipy.signal import butter, sosfilt
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class LMock:
+        def __init__(s_, mode): s_.mode = mode; s_.s = {"knobs": ["gain"], "gain_knobs": ["gain"], "base": {"gain": 5}, "fixed": {}, "mute_knobs": [], "rate_low_band_allowance_db": 1.5}
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            x = np.asarray(x, float); y = 0.3 * x
+            if s_.mode != "still":   # the lift in dB: 300 per second of the note's place in time (10 ms: 3 dB)
+                t0 = np.flatnonzero(np.abs(x) > 1e-9)[0] / sr if np.any(np.abs(x) > 1e-9) else 0.0
+                db_ = 3.0 + 300 * (t0 + (0.009 if sr <= 16000 else 0.0))
+                if sr == 8000 and s_.mode == "fault": db_ += 12.0
+                y = y + 0.3 * (10 ** (db_ / 20) - 1) * sosfilt(butter(2, [89, 110], "bandpass", fs=sr, output="sos"), x)
+            if sr == 8000 and s_.mode == "unstable": y = y * np.exp(4 * np.arange(len(x)) / sr)
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    out = {}
+    for m in ("still", "moving", "fault", "unstable"):
+        R_ = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_rates_all(LMock(m), R_, Pool(), True, guitar_di(seed=2))
+        out[m] = [r for r in R_.rows if r["case"] == "base"][0]
+    sl_ = re.findall(r"level \S+ dB \(spread ([0-9.]+)", out["still"]["detail"]); sb_ = re.findall(r"bands \S+ dB \(spread ([0-9.]+)", out["still"]["detail"])
+    chk("a time-invariant mock: PASS, its spread unchanged (only the resampler's 0.01 dB of level)", out["still"]["status"] == "PASS" and len(sl_) == 3 and all(float(v) <= 0.01 for v in sl_)
+        and len(sb_) == 3 and all(float(v) == 0 for v in sb_), out["still"]["detail"][-180:])
+    chk("a lift that moves with the note's place, the low rates 9 ms late: PASS", out["moving"]["status"] == "PASS", out["moving"]["detail"][-200:])
+    chk("the same with a static 12 dB fault at 8 kHz FAILs", out["fault"]["status"] == "FAIL" and "8 kHz" in out["fault"]["detail"], out["fault"]["detail"][:180])
+    chk("unstable at 8 kHz FAILs", out["unstable"]["status"] == "FAIL", out["unstable"]["detail"][:150])
     return fails
 
 def pump_fx_selftest(verbose=True, t_fn=None):
@@ -10783,7 +10824,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest() + fuzz_silent_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest() + fuzz_silent_selftest() + rates_late_selftest()
         try:
             import peaq
         except ImportError:
