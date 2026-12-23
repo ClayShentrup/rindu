@@ -8260,16 +8260,20 @@ def t_end_steps(amp, R, pool, quick, di):
     jobs = [(ci, k, e, j) for ci in range(len(cl)) for k in ks for e in (0, 1) for j in (0, 1, 2)]
     def run(jb):
         ci, k, e, j = jb; lo, hi = rng_(k); end = lo if e == 0 else hi; sgn = 1 if e == 0 else -1; v = end + sgn * (0.0, 0.001, 0.01)[j] * (hi - lo)
-        y = amp.render(x, dict(cl[ci][1], **fx_off, **{k: round(v, 6)}), cab=False); return jb, (shape_of(y), loud_level(y))
+        y = amp.render(x, dict(cl[ci][1], **fx_off, **{k: round(v, 6)}), cab=False); return jb, (shape_of(y), env_db(y))
     res = dict(pool.map(run, jobs)); base_l = loud_level(amp.render(x, dict(fx_off), cab=False)); silent = []
     for k in ks:
         bad = []; worst = (0.0, "")
         for ci, (cn, _) in enumerate(cl):
             for e in (0, 1):
-                s0, l0 = res[(ci, k, e, 0)]
+                s0, e0 = res[(ci, k, e, 0)]
+                # (2026-12-22, the coordinator's ruling) one set of frames for all three renders, the END render's own frames within
+                # 15 dB of its peak (loud_level's set): with each render choosing its own, one frame crossing that line moved the
+                # mean 0.09 dB where the audio differs by -80 dB (Rindu Body 0 -> 0.001, Volume 1.24)
+                loud = e0 > e0.max() - 15; lv = lambda env: float(np.mean(env[loud])); l0 = lv(e0)
                 if l0 - base_l <= -LIMITS["mute_level_db"]:   # (an end that measures silent: a level from silence has no continuity to judge; logged)
                     silent.append(f"{k} {'0' if e == 0 else '10'} ({cn}, {l0 - base_l:.0f} dB re base)"); MUTE_SKIPS.append({"check": "end_steps", "setting": f"{k}={'lo' if e == 0 else 'hi'} in {cn}", "level_db": round(float(l0 - base_l), 1)}); continue
-                d = [max(float(np.max(np.abs(res[(ci, k, e, j)][0] - s0))), abs(res[(ci, k, e, j)][1] - l0)) for j in (1, 2)]
+                d = [max(float(np.max(np.abs(res[(ci, k, e, j)][0] - s0))), abs(lv(res[(ci, k, e, j)][1]) - l0)) for j in (1, 2)]
                 lab = f"{k} {'0' if e == 0 else '10'} -> +-0.001 ({cn})"
                 if d[0] > worst[0]: worst = (d[0], f"{d[0]:.2f} dB at the first step ({lab}; {d[1]:.2f} at 0.01)")
                 if not (d[0] <= LIMITS["end_step_floor_db"] or d[0] < 0.5 * d[1]):
@@ -8302,6 +8306,24 @@ def end_steps_selftest(verbose=True):
         out[m] = R_.rows[0]
     chk("a 1.5 dB bass step the moment the knob leaves 0 FAILs", out["jump"]["status"] == "FAIL", out["jump"]["detail"][:130])
     chk("a continuous knob passes; a proportional crossfade passes", out["linear"]["status"] == "PASS" and out["fade"]["status"] == "PASS", out["linear"]["detail"][:80] + " | " + out["fade"]["detail"][:80])
+    # (2026-12-22) the level on one set of frames: a real 0.1 dB step at the end still FAILs; a frame sitting on the 15 dB line,
+    # which an inaudible move carries across, passes (each render choosing its own frames reads that as a 0.15 dB step)
+    class LMock(EMock):
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            d = float(kn.get("drive", 0)); n = len(x); moved = 0 < d < 10
+            y = np.sin(2 * np.pi * 1000 * np.arange(n) / sr)
+            if s_.mode == "step": y = y * 10 ** ((0.1 if moved else 0.0) / 20)
+            else:
+                g = np.full(n, 10 ** (-40 / 20)); g[:100 * FL] = 1.0
+                g[200 * FL - FL // 2:200 * FL + FL // 2 + 1] = 10 ** ((-15 + (0.001 if moved else -0.001)) / 20)
+                y = y * g
+            return np.stack([y, y], 1) if keep_channels else y
+    for m in ("step", "line"):
+        R_ = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_end_steps(LMock(m), R_, Pool(), False, guitar_di(seed=2))
+        out[m] = R_.rows[0]
+    chk("end level: a real 0.1 dB step off the end still FAILs", out["step"]["status"] == "FAIL", out["step"]["detail"][:130])
+    chk("end level: a frame on the 15 dB line passes (the END render's frames in all three)", out["line"]["status"] == "PASS", out["line"]["detail"][:130])
     return fails
 
 TESTS["end_steps"] = t_end_steps
