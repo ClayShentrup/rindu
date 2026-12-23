@@ -920,6 +920,13 @@
    "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
    "knob": "body",
    "law": 10
+  },
+  {
+   "file": "README.md",
+   "snippet": "at Volume 6.69, Body 8.82 and Master 10",
+   "reason": "the sanity suite's range context for Sag (tests/sanity/rindu.json range_knobs), its 2.2 numbers",
+   "knob": "volume",
+   "law": 7.0
   }
  ],
  "presets": [
