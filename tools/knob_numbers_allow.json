@@ -801,6 +801,125 @@
    "file": "release notes",
    "snippet": "Drive 0 switches the pedal out",
    "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 7.6, master 9",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "README.md",
+   "snippet": "rows from Volume 6.69 up",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 7
+  },
+  {
+   "file": "README.md",
+   "snippet": "Volume 6.69 and 7.6 null",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 7
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 7.6, master 9",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "rows from Volume 6.69 up",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 7
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Volume 6.69 and 7.6 null",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 7
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "volume 7.6, clip 2.89</td>",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "rows at Volume 7.6 and",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 3.98, bass 10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 4
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 3.98, bass 10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "bass",
+   "law": 9.16
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 3.98, bass 10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 4
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 10, Glass 4",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 10
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 3.98, bass 10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "bass",
+   "law": 9.16
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 10, Glass 4",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "bass",
+   "law": 9.16
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume=10 treble=10 bass=10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 10
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume=10 treble=10 bass=10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "bass",
+   "law": 9.16
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume=10 treble=10 bass=10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "body",
+   "law": 10
   }
  ],
  "presets": [

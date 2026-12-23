@@ -131,21 +131,22 @@ Every pot is 100k or less except Clip (Volume 47k; Treble, Master, Cut, Glass an
 
 | Setting | Residual, eight nodes | Speaker: fundamental, THD (4 levels) | Sag rail, lowest (ngspice / plug-in) |
 |---|---|---|---|
-| volume 3 (the default) | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
-| volume 5.04, clip 5.58 | -45 to -55 dB | within 0.01 dB, 0.0 points |  |
-| volume 3, clip 10 | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
-| volume 7.6, clip 2.89 | -28 to -50 dB | within 0.02 dB, 0.4 points |  |
-| volume 3.98, body 6.57, master 5, glass 9 | -45 to -57 dB | within 0.01 dB, 0.0 points |  |
-| volume 3.98, bass 10 | -45 to -59 dB | within 0.01 dB, 0.0 points |  |
-| volume 7.6, master 9 | -27 to -50 dB | within 0.01 dB, 0.4 points |  |
-| volume 6.69, treble 5, cut 4, master 9 | -38 to -50 dB | within 0.01 dB, 0.1 points |  |
-| the same, sag 5.28 | -38 to -50 dB | within 0.01 dB, 0.1 points | 19.89 / 19.89 V |
-| the same, sag 10 | -38 to -50 dB | within 0.01 dB, 0.1 points | 18.42 / 18.42 V |
-| volume 5.04, master 8, sag 10 | -45 to -50 dB | within 0.01 dB, 0.1 points | 18.47 / 18.47 V |
-| everything on 10, clip 10 | -23 to -50 dB | within 0.06 dB, 0.2 points |  |
-| everything on 10, glass 10, sag 10 | -27 to -50 dB | within 0.06 dB, 0.1 points | 18.41 / 18.41 V |
+| volume 3 (the default) | -46 to -64 dB | within 0.02 dB, 0.0 points |  |
+| volume 5.04, clip 5.58 | -43 to -50 dB | within 0.01 dB, 0.1 points |  |
+| volume 3, clip 10 | -44 to -49 dB | within 0.04 dB, 0.3 points |  |
+| volume 7.6, clip 2.89 | -18 to -48 dB | within 0.02 dB, 1.0 points |  |
+| volume 3.98, body 6.57, master 5, glass 9 | -47 to -57 dB | within 0.03 dB, 0.0 points |  |
+| glass 7 and 10, clip 2.5, 5 and 10 | -37 to -58 dB | within 0.03 dB, 0.2 points | |
+| volume 3.98, bass 10 | -46 to -59 dB | within 0.01 dB, 0.0 points |  |
+| volume 7.6, master 9 | -17 to -48 dB | within 0.01 dB, 0.8 points |  |
+| volume 6.69, treble 5, cut 4, master 9 | -31 to -48 dB | within 0.01 dB, 0.2 points |  |
+| the same, sag 5.28 | -32 to -48 dB | within 0.01 dB, 0.1 points | 19.89 / 19.89 V |
+| the same, sag 10 | -33 to -48 dB | within 0.01 dB, 0.1 points | 18.51 / 18.51 V |
+| volume 5.04, master 8, sag 10 | -44 to -50 dB | within 0.01 dB, 0.1 points | 18.63 / 18.63 V |
+| everything on 10, clip 10 | -7 to -48 dB | within 0.05 dB, 1.6 points |  |
+| everything on 10, glass 10, sag 10 | -19 to -50 dB | within 0.09 dB, 0.5 points | 19.18 / 19.21 V |
 
-At sag 10 the rail's droop reaches 63% 42 to 62 ms into the softer bursts and at once in the hard ones, the same in both. On a hard plucked string at Volume 6.69, Treble 5, Cut 4, Master 9 with sag 10 the rail sinks to its floor, 5.60 V down (63% of it after 101.9 / 101.2 ms, ngspice / plug-in), and is still within 30 mV of it 0.5 s after the pluck in both. The plug-in's Clip stage runs at twice the inner rate, two linear-phase half-bands that add 2.6 to 3.0 inner samples of latency (also with Clip out, so the delay never jumps); the comparison aligns it from the Clip node on. Everything on 10 is the loosest match: when every stage clips at once, small timing differences between the two solvers show up as residual, though the speaker's level and THD still agree. In ngspice the Clip drive stage and makeup are behavioral sources clamped at their op-amps' swings (the drive's high-voltage op-amp 32 V, the makeup's OPA2134 16.5 V; rounded within 20 mV), where the plug-in's clamp is hard: a hard clamp stops ngspice at a too-small timestep. Neither reaches its swing on these bursts.
+At sag 10 the rail's droop reaches 63% 42 to 62 ms into the softer bursts and at once in the hard ones (20 ms in the softer ones with everything on 10), the same in both. On a hard plucked string at Volume 6.69, Treble 5, Cut 4, Master 9 with sag 10 the rail sinks 5.18 V (63% of it after 97.1 / 95.2 ms, ngspice / plug-in), and 0.5 s after the pluck is still within 60 mV of that lowest point in both. The plug-in's Clip stage runs at twice the inner rate, two linear-phase half-bands that add 2.9 to 3.4 inner samples of latency (also with Clip out, so the delay never jumps); the comparison aligns it from the Clip node on. The rows from Volume 6.69 up, and everything on 10, null less deeply than the others: on the loud bursts the Volume wiper's buffer clips with a hard edge at 17.64 V, and what is left over is that edge's timing between the two solvers. With only the two quieter bursts (-40 and -22 dBFS), Volume 6.69 and 7.6 null to -46 dB or better at the follower, the stack output and the speaker, and everything on 10 with Clip 10 to -35 dB or better. Everything on 10 is the loosest match: when every stage clips at once, small timing differences between the two solvers show up as residual, though the speaker's level and THD still agree. In ngspice the Clip drive stage and makeup are behavioral sources clamped at their op-amps' swings (the drive's high-voltage op-amp 32 V, the makeup's OPA2134 16.5 V; rounded within 20 mV), where the plug-in's clamp is hard: a hard clamp stops ngspice at a too-small timestep. Neither reaches its swing on these bursts.
 
 [`hardware/README.md`](hardware/README.md) describes the schematic, lists the parts, and explains how to run the verification.
 

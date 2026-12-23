@@ -165,15 +165,18 @@ brew install --cask rindu</pre>
 <p style="font-size:15px">The plug-in's circuit was checked node by node against ngspice running the netlist, which since 2.1 runs all the way to the speaker: the LM3886, the speaker's electrical model, Glass and Sag (tone bursts from -40 to -4 dBFS, eight nodes; the speaker's level and THD for each burst; the Sag rail):</p>
 <div class="scroll"><table>
 <tr><th>Setting</th><th>Residual</th><th>Speaker level, THD</th></tr>
-<tr><td>volume 3 (the default)</td><td>-40 to -47 dB</td><td>within 0.10 dB, 0.1 points</td></tr>
-<tr><td>volume 5.04, clip 5.58 / volume 3, clip 10 / volume 7.6, clip 2.89</td><td>-29 to -52 dB</td><td>within 0.11 dB, 0.3 points</td></tr>
-<tr><td>volume 3.98, body 6.57, master 5, glass 9</td><td>-40 to -45 dB</td><td>within 0.08 dB, 0.1 points</td></tr>
-<tr><td>volume 7.6, master 9</td><td>-25 to -45 dB</td><td>within 0.11 dB, 0.3 points</td></tr>
-<tr><td>Torn chime, sag 0 / 5.28 / 10</td><td>-34 to -45 dB</td><td>within 0.10 dB, 0.2 points; Sag rail within 0.01 V at its lowest</td></tr>
-<tr><td>everything on 10, glass 10, sag 10</td><td>-30 to -49 dB</td><td>within 0.09 dB, 0.1 points</td></tr>
+<tr><td>volume 3 (the default)</td><td>-46 to -64 dB</td><td>within 0.02 dB, 0.0 points</td></tr>
+<tr><td>volume 5.04, clip 5.58 / volume 3, clip 10</td><td>-43 to -50 dB</td><td>within 0.04 dB, 0.3 points</td></tr>
+<tr><td>volume 7.6, clip 2.89</td><td>-18 to -48 dB</td><td>within 0.02 dB, 1.0 points</td></tr>
+<tr><td>volume 3.98, body 6.57, master 5, glass 9</td><td>-47 to -57 dB</td><td>within 0.03 dB, 0.0 points</td></tr>
+<tr><td>glass 7 and 10, clip 2.5, 5 and 10</td><td>-37 to -58 dB</td><td>within 0.03 dB, 0.2 points</td></tr>
+<tr><td>volume 7.6, master 9</td><td>-17 to -48 dB</td><td>within 0.01 dB, 0.8 points</td></tr>
+<tr><td>Torn chime, sag 0 / 5.28 / 10</td><td>-31 to -48 dB</td><td>within 0.01 dB, 0.2 points; Sag rail within 0.01 V at its lowest</td></tr>
+<tr><td>everything on 10, clip 10</td><td>-7 to -48 dB</td><td>within 0.05 dB, 1.6 points</td></tr>
+<tr><td>everything on 10, glass 10, sag 10</td><td>-19 to -50 dB</td><td>within 0.09 dB, 0.5 points</td></tr>
 </table></div>
 <p style="font-size:15px">The pedal in front was checked the same way, against its own netlist (seven nodes, 196 Hz bursts from -40 to -4 dBFS): residuals of -31 to -43 dB, the output's level within 0.13 dB and its THD within 0.5 points at every setting measured, from just past 0 to Drive 10 with Fuzz and Level 10 (hardware/README.md).</p>
-<p style="font-size:15px">Everything on 10 is the loosest match. When every stage clips at once, the sound there is close, not exact. Every pot is 100k or less except Clip&apos;s 1M, Glass included since 2.1 (its network scaled by ten, with the same response), each a specific-taper part made to its knob&apos;s law; the Sag pot only sets a control voltage. The schematic, parts list and verification scripts are in <a href="https://github.com/ClayShentrup/rindu/tree/main/hardware">hardware/</a>.</p>
+<p style="font-size:15px">The rows at Volume 7.6 and with everything on 10 null less deeply: on the loud bursts the Volume wiper's buffer clips with a hard edge, and what is left over is that edge's timing. The speaker's level and distortion still agree as the table shows. Every pot is 100k or less except Clip&apos;s 1M, Glass included since 2.1 (its network scaled by ten, with the same response), each a specific-taper part made to its knob&apos;s law; the Sag pot only sets a control voltage. The schematic, parts list and verification scripts are in <a href="https://github.com/ClayShentrup/rindu/tree/main/hardware">hardware/</a>.</p>
 
 <p style="font-size:13px;color:var(--mist)">Vox, AC30, Roland, Jazz Chorus, JC-120, Dimension, Boss, Orange, Marshall, JCM800, Silver Jubilee, Electro-Harmonix, Clone Theory, Polychorus and Yamaha are trademarks of their owners, named here only to describe the circuits studied. Rindu is not affiliated with them.</p>
 <footer>for kintsugi station</footer>

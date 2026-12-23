@@ -226,8 +226,10 @@ python3 verify_rindu.py volume=3.98 bass=10
 python3 verify_rindu.py volume=5.04 master=8 sag=10
 python3 verify_rindu.py volume=3.98 body=6.57 master=5 glass=9
 python3 verify_rindu.py volume=7.6 master=9
+python3 verify_rindu.py glass=10 clip=10
 python3 verify_rindu.py volume=6.69 treble=5 cut=4 master=9 sag=10
 python3 verify_rindu.py pluck volume=6.69 treble=5 cut=4 master=9 sag=10
+python3 verify_rindu.py volume=10 treble=10 bass=10 body=10 master=10 clip=10
 python3 verify_rindu.py volume=10 treble=10 bass=10 body=10 master=10 clip=10 glass=10 sag=10
 python3 verify_rindu.py fid
 clang++ -std=c++20 -O3 drive_nodes.cpp -o drive_nodes
@@ -247,22 +249,23 @@ Each run feeds 440 Hz tone bursts (-40, -22, -10 and -4 dBFS), or with `pluck` a
 
 | Setting | Residual, eight nodes | Speaker: fundamental, THD | Sag rail, lowest (ngspice / plug-in) |
 |---|---|---|---|
-| volume 3 | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
-| volume 5.04, clip 5.58 | -45 to -55 dB | within 0.01 dB, 0.0 points |  |
-| volume 3, clip 10 | -45 to -74 dB | within 0.01 dB, 0.0 points |  |
-| volume 7.6, clip 2.89 | -28 to -50 dB | within 0.02 dB, 0.4 points |  |
-| volume 3.98, body 6.57, master 5, glass 9 | -45 to -57 dB | within 0.01 dB, 0.0 points |  |
-| volume 3.98, bass 10 | -45 to -59 dB | within 0.01 dB, 0.0 points |  |
-| volume 7.6, master 9 | -27 to -50 dB | within 0.01 dB, 0.4 points |  |
-| volume 6.69, treble 5, cut 4, master 9 | -38 to -50 dB | within 0.01 dB, 0.1 points |  |
-| the same, sag 5.28 | -38 to -50 dB | within 0.01 dB, 0.1 points | 19.89 / 19.89 V |
-| the same, sag 10 | -38 to -50 dB | within 0.01 dB, 0.1 points | 18.42 / 18.42 V |
-| the same, sag 10, plucked | -10 to -19 dB |  | 18.40 / 18.40 V |
-| volume 5.04, master 8, sag 10 | -45 to -50 dB | within 0.01 dB, 0.1 points | 18.47 / 18.47 V |
-| everything on 10, clip 10 | -23 to -50 dB | within 0.06 dB, 0.2 points |  |
-| everything on 10, glass 10, sag 10 | -27 to -50 dB | within 0.06 dB, 0.1 points | 18.41 / 18.41 V |
+| volume 3 | -46 to -64 dB | within 0.02 dB, 0.0 points |  |
+| volume 5.04, clip 5.58 | -43 to -50 dB | within 0.01 dB, 0.1 points |  |
+| volume 3, clip 10 | -44 to -49 dB | within 0.04 dB, 0.3 points |  |
+| volume 7.6, clip 2.89 | -18 to -48 dB | within 0.02 dB, 1.0 points |  |
+| volume 3.98, body 6.57, master 5, glass 9 | -47 to -57 dB | within 0.03 dB, 0.0 points |  |
+| glass 7 and 10, clip 2.5, 5 and 10 | -37 to -58 dB | within 0.03 dB, 0.2 points | |
+| volume 3.98, bass 10 | -46 to -59 dB | within 0.01 dB, 0.0 points |  |
+| volume 7.6, master 9 | -17 to -48 dB | within 0.01 dB, 0.8 points |  |
+| volume 6.69, treble 5, cut 4, master 9 | -31 to -48 dB | within 0.01 dB, 0.2 points |  |
+| the same, sag 5.28 | -32 to -48 dB | within 0.01 dB, 0.1 points | 19.89 / 19.89 V |
+| the same, sag 10 | -33 to -48 dB | within 0.01 dB, 0.1 points | 18.51 / 18.51 V |
+| the same, sag 10, plucked | -10 to -19 dB |  | 18.82 / 18.82 V |
+| volume 5.04, master 8, sag 10 | -44 to -50 dB | within 0.01 dB, 0.1 points | 18.63 / 18.63 V |
+| everything on 10, clip 10 | -7 to -48 dB | within 0.05 dB, 1.6 points |  |
+| everything on 10, glass 10, sag 10 | -19 to -50 dB | within 0.09 dB, 0.5 points | 19.18 / 19.21 V |
 
-With Sag on, the rail's droop reaches 63% 42 to 62 ms into the softer bursts and at once in the hard ones, the same in both, and on the hard plucked string the rail reaches its floor, 5.60 V down (63% of it after 101.9 / 101.2 ms), and is still within 30 mV of it 0.5 s after the pluck in both. The plug-in's Clip stage runs at twice the inner rate, through two linear-phase half-bands (also with Clip out, so the delay never jumps), which delay it 2.6 to 3.0 inner samples; the script measures that latency on the Clip node and aligns the nodes after it (unaligned, it alone reads as a -33 dB residual at 440 Hz). Everything on 10 is the loosest, and so is the hard pluck: with every stage clipping, small timing differences between the two solvers add up as residual, while the speaker's level, THD and the rail still agree.
+With Sag on, the rail's droop reaches 63% 42 to 62 ms into the softer bursts and at once in the hard ones (20 ms in the softer ones with everything on 10), the same in both, and on the hard plucked string the rail sinks 5.18 V (63% of it after 97.1 / 95.2 ms), and 0.5 s after the pluck is still within 60 mV of that lowest point in both. The plug-in's Clip stage runs at twice the inner rate, through two linear-phase half-bands (also with Clip out, so the delay never jumps), which delay it 2.9 to 3.4 inner samples; the script measures that latency on the Clip node and aligns the nodes after it (unaligned, it alone reads as a -33 dB residual at 440 Hz). The rows from Volume 6.69 up, and everything on 10, null less deeply than the others: on the loud bursts the Volume wiper's buffer clips with a hard edge at 17.64 V, and what is left over is that edge's timing between the two solvers. With only the two quieter bursts (-40 and -22 dBFS), Volume 6.69 and 7.6 null to -46 dB or better at the follower, the stack output and the speaker, and everything on 10 with Clip 10 to -35 dB or better. Everything on 10 is the loosest, and so is the hard pluck: with every stage clipping, small timing differences between the two solvers add up as residual, while the speaker's level, THD and the rail still agree.
 
 The netlist uses ideal voltage sources for the op-amp buffers and gain stages. **Known gaps** (2.2, DC on the controls): the op-amp stages' resistors, the LM3886's feedback network and the pedal's summer, makeup, blend and Level (one behavioral expression in [`spice/drive.cir.tmpl`](spice/drive.cir.tmpl)) aren't given at component level, so [`verify/potdc.py`](verify/potdc.py) checks them by data-sheet bounds on their documented gains rather than in the netlist (the Fuzz and Level pots, with the blend's follower DC-coupled to Level: [`verify/leveldc.py`](verify/leveldc.py), 0.39 mV at most at 85 °C (limit 3 mV), with each 1u (PET, KEMET R82) at the leakage bound ruled for every amp: its sheet's 25 °C insulation-resistance minimum × 0.5 after endurance × 1/25 to 85 °C); and the J201's data-sheet spread (Idss 0.2-1 mA, Vgs(off) -0.3 to -1.5 V) moves V1's drain from 7.4 to 19.0 V untrimmed (4.4 to 19.9 V before the Glass rheostat's fix; V1's servo carries no DC and leaves it as it is): the stages are designed on the typical card, so a build selects its J201s near it or trims each stage's bias. The engine leaves junction capacitances out by design (the J201s', and the Clip strings': the TLHR5400's 50 pF and the 1N4007s' 10 pF, which with the 1N4007s' zero-bias conductance load node X through the pot, at Clip 0 through its 1M as well: in the netlist 0.02 dB at 500 Hz, 0.05 dB at 6 kHz, 0.10 dB at 13 kHz, 0.16 dB at 30 kHz against the 1M alone). `verify_rindu.py fid` compares the engine against the netlist with those capacitances out (each node within 0.01 dB) and bounds the omission against the real parts (node X over the follower, 20 Hz to 20 kHz, every Clip: within 0.2 dB, 0.094 dB at Clip 0, 20 kHz). The engine also leaves out V1's servo (its source branch returns to a fixed node at the source's rest instead): `verify_rindu.py fid` bounds that in the netlist itself, the servo against a fixed node, on a hot note train and a multitone at Glass 0, 4 and 10 (within 0.01 dB). Power-on and power-off are not simulated for Rindu (the netlist starts at its operating point; the LM3886s' turn-on mute, step 10, and the servo's 10 s settling are by design, not checked in simulation). That matters because no raw supply is specified yet (transformer, bridge, reservoirs, the 24 V and 4 V JFET supplies, the regulators' inputs): every rail in the netlist is an ideal source, and the op-amps' swing does not follow their supplies. Two facts are established for the power work to come. Nothing in Rindu senses the speaker (the only servo is V1's, in the preamp), so nothing can wind on a muted output. And the speaker's DC while the LM3886 is muted is not bounded by any figure on TI's sheet, so Rindu needs a speaker switch and power-order rules, as the family's other amps do. That work (the raw supply, the speaker switch with its referenced detector and fast fault opening, real-rail power-event simulation with supply-following op-amp models, the minimum speaker rating from delivered power) is to be taken from the family's settled design once it is done. The LED models carry 1 Ω and 10 pF, so ngspice's timestep doesn't collapse where a string turns on. It is solved with `.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 itl4=200`, and reads its input through the XSPICE `filesource` model. (Until 2.2's fidelity pass it also set `rshunt=1e12`: ngspice caps that option at 2^31 − 1 Ω, so it put 2.1 GΩ from every node to ground, which shifted the gates' and the bias nodes' rest by up to a few mV.) ngspice lowercases file paths, so the script runs it from a temporary folder with relative names.
 
