@@ -175,6 +175,8 @@
   "sag"
  ],
  "soft_thd_max_db": -10.0,
+ "soft_thd_reference": {"source": "2.1.1, the released amp", "knobs": ["volume", "master", "clip"], "grid": {"volume": [6.69, 7.6, 8.6, 10], "master": [7, 8.2, 10], "clip": [0, 8.22, 10]}, "soft_db": [[[-31.62, -31.75, -31.75], [-29.06, -29.11, -29.11], [-15.51, -15.52, -15.52]], [[-28.25, -28.6, -28.6], [-16.82, -16.87, -16.87], [-8.4, -8.43, -8.43]], [[-20.13, -20.17, -20.16], [-10.59, -10.86, -10.87], [-5.14, -5.23, -5.23]], [[-12.54, -13.45, -13.48], [-6.12, -7.02, -7.13], [-3.21, -3.56, -3.6]]]},
+ "_soft_thd_reference_note": "2026-12-22 (the coordinator's ruling): the released amp's own soft-pick distortion at the same knob numbers, measured with the suite's touch measure (the worse of 110 and 196 Hz at 0.03, the spec's base otherwise); soft_db is indexed [volume][master][clip]. soft_thd_max_db was set in 2.1 for one knob up at a time; 2.2 is cleaner than 2.1.1 at every measured point with Master 10 or Volume 8.6 and over (by 2.4 to 7.9 dB). 2.2 is NOT cleaner than 2.1.1 only at Volume 6.69, Master 7 (Clip 0, 8.22 and 10): by 0.3 to 0.4 dB, at -31 dB re the fundamental, far under the ceiling",
  "alive_context": {
   "sag": {
    "volume": 6.69,
@@ -559,9 +561,9 @@
   "Clip lead (volume 4.64, clip 10)"
  ],
  "dynamics_min": {
-  "Sag 10, pushed (volume 6.1, master 7.37)": 6.3
+  "Sag 10, pushed (volume 6.1, master 7.37)": 5.77
  },
- "_dynamics_min_note": "2026-11-29 (the lead's ruling (a)): at Sag 10 pushed the supply's brown-out compresses by design, in the reference circuit too: the amp's netlist (hardware/spice/rindu.cir.tmpl) in ngspice gives 6.60 dB out for the dynamics check's 15.6 dB pick difference (196 Hz at 0.03 and 0.18, cab off), the engine 6.56 (hardware/verify/dynamics_floor.py; 2026-12-02, re-derived with Clip's couplings on both sides of its switch: 5.32 / 5.28 before). The floor is the netlist's figure less 0.3 dB",
+ "_dynamics_min_note": "2026-11-29 (the lead's ruling (a)): at Sag 10 pushed the supply's brown-out compresses by design, in the reference circuit too: the amp's netlist (hardware/spice/rindu.cir.tmpl) in ngspice gives 6.60 dB out for the dynamics check's 15.6 dB pick difference (196 Hz at 0.03 and 0.18, cab off), the engine 6.56 (hardware/verify/dynamics_floor.py; 2026-12-02, re-derived with Clip's couplings on both sides of its switch: 5.32 / 5.28 before). The floor is the netlist's figure less 0.3 dB. 2026-12-22: with the power section's drive restored to 0.28 the netlist at Master 7.37 gives 6.07 dB, the engine 6.07 (the same script, run 2026-12-22): floor 5.77",
  "dynamics_contexts": [
   {
    "name": "moderate (volume 5.04, master 5.04)",
@@ -1220,7 +1222,7 @@
   },
   "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners",
   "reference": {
-   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-1.93 (each + 1.5 dB; captures measured into the same JSON, no audio committed), the blend relaxed toward SPICE + 0.5 over Fuzz 0-3, where the starved fuzz's gating is judged against its own circuit",
+   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-1.93 (each + 1.5 dB; captures measured into the same JSON, no audio committed), the blend relaxed toward SPICE + 0.5 over Fuzz 0-3, where the starved fuzz's gating is judged against its own circuit. 2026-12-22: every netlist entry re-measured on the renders of 2026-12-16 (the power section's drive at 0.28; the earlier entries were measured at 0.18); the sag10_pushed match removed (it named Master 9, the setting is at 7.37): the strict rule judges that preset",
    "margin_db": 0.5,
    "cap": [
     {
@@ -1261,19 +1263,13 @@
     "to": 3
    },
    "renders": {
-    "all_gain_10": "measured:tests/sanity/rindu_onset_spice.json#all_gain_10",
-    "sag10_pushed": "measured:tests/sanity/rindu_onset_spice.json#sag10_pushed"
+    "all_gain_10": "measured:tests/sanity/rindu_onset_spice.json#all_gain_10"
    },
    "match": {
     "all_gain_10": {
      "volume": 10,
      "master": 10,
      "clip": 10,
-     "sag": 10
-    },
-    "sag10_pushed": {
-     "volume": 6.1,
-     "master": 9,
      "sag": 10
     }
    },
@@ -1317,7 +1313,7 @@
    }
   }
  },
- "_touch_contexts_note": "2026-11-30 (the lead, after Hanwell's Clip 10 touch blocker): touch (hard-to-soft clean-up, 3 dB floor) at Clip 7.5 and 10 across the gain range (Volume 7-10, Master 7 and 10) and the pushed presets (2026-12-15: Clip 7.5 renumbered 8.23, the same 3.05k on the re-fitted Clip law; 2026-12-22: 8.22, the same again on the re-tapered shaft)",
+ "_touch_contexts_note": "2026-11-30 (the lead, after Hanwell's Clip 10 touch blocker): touch (hard-to-soft clean-up, 3 dB floor) at Clip 7.5 and 10 across the gain range (Volume 7-10, Master 7 and 10) and the pushed presets (2026-12-15: Clip 7.5 renumbered 8.23, the same 3.05k on the re-fitted Clip law; 2026-12-22: 8.22, the same again on the re-tapered shaft). 2026-12-22: the Clip 0 rows at Volume 6.69 to 10, Master 7 (the base; Volume 10 is the hot corner) and Master 10, so the region under soft_thd_reference has no gap",
  "touch_contexts": [
   {
    "name": "clip 8.22, volume 6.69",
@@ -1481,6 +1477,59 @@
     "master": 7.37,
     "glass": 0,
     "clip": 10
+   }
+  },
+  {
+   "name": "volume 6.69, clip 0",
+   "knobs": {
+    "volume": 6.69,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 7.6, clip 0",
+   "knobs": {
+    "volume": 7.6,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 8.6, clip 0",
+   "knobs": {
+    "volume": 8.6,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 6.69, master 10, clip 0",
+   "knobs": {
+    "volume": 6.69,
+    "master": 10,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 7.6, master 10, clip 0",
+   "knobs": {
+    "volume": 7.6,
+    "master": 10,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 8.6, master 10, clip 0",
+   "knobs": {
+    "volume": 8.6,
+    "master": 10,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 10, master 10, clip 0",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "clip": 0
    }
   }
  ],

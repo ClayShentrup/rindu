@@ -1238,6 +1238,23 @@ def touch_clip_rows(amp, rows):
         else: nn = f"{n} at Clip 0"; out.append((nn, k0)); comp[nn] = n; info[n] = nn
     return out, info, comp
 
+def soft_thd_ceiling(amp, kn):
+    """(2026-12-22, the coordinator's ruling) a touch row's soft-picking ceiling and the words for it: (dB, text). The spec's
+    soft_thd_max_db, or, with soft_thd_reference {"source", "knobs": [..], "grid": {knob: [values]}, "soft_db": nested list in
+    the knobs' order}, the higher of it and the released amp's own soft-pick distortion interpolated linearly at the row's
+    settings. The reference was measured with every other knob at the spec's base: a row outside its grid, or with another knob
+    off the base, is judged by the ceiling alone"""
+    ceil = amp.s.get("soft_thd_max_db", -6.0); ref = amp.s.get("soft_thd_reference")
+    if not ref: return ceil, f"ceiling {ceil}"
+    base = {**amp.s.get("fixed", {}), **amp.s.get("base", {})}; full = {**base, **kn}; ks = list(ref["knobs"])
+    if any(k not in ks and full[k] != base.get(k) for k in full): return ceil, f"ceiling {ceil}; off the reference's settings"
+    axes = [[float(v) for v in ref["grid"][k]] for k in ks]; at = [float(full[k]) for k in ks]
+    if any(not (a[0] <= v <= a[-1]) for a, v in zip(axes, at)): return ceil, f"ceiling {ceil}; outside the reference's grid"
+    from scipy.interpolate import RegularGridInterpolator
+    r = float(RegularGridInterpolator(axes, np.asarray(ref["soft_db"], float))(at)[0])
+    if r <= ceil: return ceil, f"ceiling {ceil}; the reference is {r:.1f}"
+    return r, f"ceiling {r:.1f}: the reference's own at these settings, {ref.get('source', '?')}; over the spec's {ceil}"
+
 def t_touch(amp, R, pool, quick):
     print("touch: the amp cleans up with softer picking, and soft-picking distortion stays under the spec's ceiling")
     ceil = amp.s.get("soft_thd_max_db", -6.0)
@@ -1267,7 +1284,8 @@ def t_touch(amp, R, pool, quick):
         if k.startswith("_"): continue
         if k not in names or k == "all gain 10":
             R.check("touch", f"touch_min_cleanup {k!r}", False, f"names no touch row this floor can apply to (rows: {', '.join(n for n in names if n != 'all gain 10')})")
-    for n, _ in rows:
+    for n, kn_ in rows:
+        ceil_r, ct = soft_thd_ceiling(amp, kn_)
         soft = max(res[(n, f, 0.03)] for f in (110, 196)); clean = min(res[(n, f, 0.2)] - res[(n, f, 0.03)] for f in (110, 196))
         if n in info:
             R.check("touch", f"{n} (information: Clip > 0)", True, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil} applies at Clip 0), cleans up by "
@@ -1275,13 +1293,13 @@ def t_touch(amp, R, pool, quick):
         nb = comp.get(n, n); maxed = nb == "all gain 10"   # (a Clip 0 companion keeps its row's floor and rule)
         if not maxed and nb in tmc:
             fl, src = tfloor(tmc[nb])
-            R.check("touch", n, clean >= fl and soft <= ceil, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil}), cleans up by {clean:.1f} dB "
+            R.check("touch", n, clean >= fl and soft <= ceil_r, f"soft-picking distortion {soft:.1f} dB re fundamental ({ct}), cleans up by {clean:.1f} dB "
                     f"from hard to soft (min {fl:.1f}, touch_min_cleanup{src})"); continue
         # (round 2, UH-20 review 11) at all gain 10 the soft-picking ceiling and the 3 dB clean-up are waived, but the amp must
         # still clean up at least touch_maxed_db: FAIL. (round 3) touch_maxed_db is -3: soft may not distort more than hard by
         # over 3 dB, the touch_region rule, which holds over the whole hot region (no exception at all gain 10)
-        ok = (clean >= LIMITS["touch_db"] and soft <= ceil) if not maxed else clean >= LIMITS.get("touch_maxed_db", 0.0)
-        R.check("touch", n, ok, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil}), cleans up by {clean:.1f} dB "
+        ok = (clean >= LIMITS["touch_db"] and soft <= ceil_r) if not maxed else clean >= LIMITS.get("touch_maxed_db", 0.0)
+        R.check("touch", n, ok, f"soft-picking distortion {soft:.1f} dB re fundamental ({ct}), cleans up by {clean:.1f} dB "
                 f"from hard to soft (min {LIMITS['touch_db'] if not maxed else LIMITS.get('touch_maxed_db', 0.0)})")
 
 def t_alias(amp, R, pool, quick):
@@ -2085,13 +2103,20 @@ def level_laws(amp, x, fx_off):
     _LAWS[key] = laws; return laws
 
 def predicted_level(amp, kn, x, fx_off, ch=0):
-    """the setting's playing level as its level knobs predict it: rendered with them at base, plus each one's law at its value"""
+    """(the setting's playing level as its turned-down level knobs predict it, the level of the render they were predicted from):
+    the setting rendered with every level knob whose law at its value is below its law at base put at base, plus each of those
+    knobs' laws from base to its value. (2026-12-22, the coordinator's ruling) a level knob turned UP stays where the setting has
+    it: its small-signal law adds gain a clamped preamp never delivers (Rindu random 152: Volume 10, Clip 10, Master 0.7
+    predicted -68 dBFS and measured -78)"""
     laws = level_laws(amp, x, fx_off)
     if not laws: return None
     n_play = int(4 * SR); kb = dict(kn); base = {**amp.s.get("fixed", {}), **amp.s["base"]}
-    for k in laws: kb[k] = base.get(k, 5)
+    down = {}
+    for k, (g, l) in laws.items():
+        d = float(np.interp(kn.get(k, base.get(k, 5)), g, l)) - float(np.interp(base.get(k, 5), g, l))
+        if d < 0: down[k] = d; kb[k] = base.get(k, 5)
     y = amp.render(x, kb, keep_channels=True); ref = db(np.mean(y[:n_play, min(ch, y.shape[1] - 1)] ** 2))
-    return ref + sum(float(np.interp(kn.get(k, base.get(k, 5)), g, l)) - float(np.interp(base.get(k, 5), g, l)) for k, (g, l) in laws.items())
+    return ref + sum(down.values()), ref
 
 
 def fuzz_one(amp, kn, x, fx_off):
@@ -2132,11 +2157,16 @@ def fuzz_one(amp, kn, x, fx_off):
         if dc > LIMITS["fuzz_dc_dbfs"] and rp > -60: bad.append(f"ch{c + 1} DC {dc:.0f} dBFS")
         if rp < LIMITS["fuzz_silent_dbfs"] and not mutes:
             # (2026-11-29) not a fault when the level knobs (level_knobs, else cliff_lu_exempt) near their minimum predict it: the
-            # same setting with them at base, less each one's measured small-signal law from base to its value (level_laws),
-            # under the floor + fuzz_silent_margin_db. An amp the level knobs say should be heard, yet silent, is the bug
+            # same setting with the turned-down ones at base, less each one's measured small-signal law from base to its value
+            # (predicted_level), under the floor + fuzz_silent_margin_db. An amp the level knobs say should be heard, yet silent,
+            # is the bug. (2026-12-22, the coordinator's ruling) and an amp silent even with them at base is a fault, not its own
+            # prediction
             pred = predicted_level(amp, kn, x, fx_off, c)
-            if pred is None or pred >= LIMITS["fuzz_silent_dbfs"] + LIMITS["fuzz_silent_margin_db"]:
-                bad.append(f"ch{c + 1} silent while playing ({rp:.0f} dBFS" + (f"; the level knobs predict {pred:.0f}" if pred is not None else "") + ")")
+            why = None
+            if pred is None: why = ""
+            elif pred[1] < LIMITS["fuzz_silent_dbfs"]: why = f"; still {pred[1]:.0f} with the turned-down level knobs at base"
+            elif pred[0] >= LIMITS["fuzz_silent_dbfs"] + LIMITS["fuzz_silent_margin_db"]: why = f"; the level knobs predict {pred[0]:.0f}"
+            if why is not None: bad.append(f"ch{c + 1} silent while playing ({rp:.0f} dBFS{why})")
         t1, tN = db(np.mean(tail[:SR] ** 2)), db(np.mean(tail[-SR:] ** 2))
         pk_play = 20 * np.log10(np.abs(play).max() + 1e-12); pk_tail = 20 * np.log10(np.abs(tail).max() + 1e-12)
         if tN > -70 and tN > t1 + LIMITS["fuzz_tail_grow_db"]: bad.append(f"ch{c + 1} tail grows {t1:.0f} -> {tN:.0f} dBFS (runaway)")
@@ -2162,6 +2192,37 @@ def fuzz_one(amp, kn, x, fx_off):
     # aliasing, effects off: a top note at hard picking (reported apart: see t_fuzz)
     alias = harmonic_shares(amp.render(sine(1318, 0.2), dict(kn, **fx_off)), 1318)[1] if not mutes else -200.0
     return bad, alias
+
+def fuzz_silent_selftest(verbose=True):
+    """(2026-12-22) the fuzz check's "silent while playing": a dead amp FAILs (it used to predict its own silence); a preamp that
+    clamps, turned up with the clamp on and Master low, passes (its Volume's small-signal law is gain the clamp never delivers);
+    the same amp with a fault that mutes it at an audible Master FAILs. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class SMock:
+        def __init__(s_, mode):
+            s_.mode = mode; s_.s = {"knobs": ["volume", "master", "clip"], "gain_knobs": ["volume", "master", "clip"], "level_knobs": ["volume", "master"],
+                                    "base": {"volume": 3, "master": 7, "clip": 0}, "fixed": {}}
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            k = dict(s_.s["base"], **kn); x = np.asarray(x, float); y = x * 10 ** (3 * (float(k["volume"]) - 3) / 20)
+            if float(k["clip"]) > 0: y = np.clip(y, -0.004, 0.004)
+            y = y * 10 ** (5 * (float(k["master"]) - 7) / 20)
+            if s_.mode == "dead" or (s_.mode == "cut" and float(k["clip"]) > 0): y = y * 1e-6
+            return np.stack([y, y], 1) if keep_channels else y
+    x = fuzz_signal(); ms = {m: SMock(m) for m in ("dead", "clamp", "cut")}   # (kept alive: level_laws caches by id)
+    for m in ms.values(): _LAWS.pop(id(m), None)
+    silent = lambda bad: [b for b in bad if "silent while playing" in b]
+    d = silent(fuzz_one(ms["dead"], {"volume": 3, "master": 7, "clip": 0}, x, {})[0])
+    chk("a dead amp FAILs", bool(d), "; ".join(d) or "no fault")
+    kn = {"volume": 10, "master": 1, "clip": 10}
+    c_ = silent(fuzz_one(ms["clamp"], kn, x, {})[0]); rp = db(np.mean(ms["clamp"].render(x, kn)[:int(4 * SR)] ** 2))
+    chk("a clamped preamp with Master low passes (and is under the silence floor)", not c_ and rp < LIMITS["fuzz_silent_dbfs"], f"{rp:.0f} dBFS; " + ("; ".join(c_) or "no fault"))
+    q = silent(fuzz_one(ms["cut"], kn, x, {})[0])
+    chk("an amp muted by a fault at its Clip FAILs with Master low too", bool(q), "; ".join(q) or "no fault")
+    for m in ms.values(): _LAWS.pop(id(m), None)
+    return fails
 
 def t_fuzz(amp, R, pool, quick):
     n = 16 if TIER["name"] == "ci" else 60 if quick else amp.s.get("fuzz_settings", 300)
@@ -2328,6 +2389,10 @@ def t_rates_all(amp, R, pool, quick, di):
         yl = None
         if sr in lowset:   # (2026-12-03, ruled) and the natural rate-to-rate spread on that same input: 44.1 vs 48, 88.2 vs 96 kHz
             xb = resample_poly(x, d, u)[:len(clip)]; yl = {48000: amp.render(xb, kn, keep_channels=True)[:len(clip)]}
+            # (2026-12-22, the coordinator's ruling) and the same input 10 ms later, realigned: the low-rate path arrives a few ms
+            # late, so a time-variant effect (the chorus's sweep) meets the note elsewhere; the rate pairs below are all in step
+            # with it. 0 for anything that does not move with time
+            nl = int(0.01 * SR); yl["late"] = amp.render(np.concatenate([np.zeros(nl), xb]), kn, keep_channels=True)[nl:nl + len(clip)]
             for r2, (u2, d2) in ((44100, (147, 160)), (88200, (147, 80)), (96000, (2, 1))):
                 yl[r2] = resample_poly(amp.render(resample_poly(xb, u2, d2), kn, sr=r2, keep_channels=True), d2, u2, axis=0)[:len(clip)]
         return j, (fin, yb[:len(clip)], yl)
@@ -2362,7 +2427,7 @@ def t_rates_all(amp, R, pool, quick, di):
                 # where the low-rate render puts a band over that threshold
                 bl0 = (cs >= 60) & (cs <= 0.4 * sr); ld = []; alw = amp.s.get("rate_low_band_allowance_db")
                 for c in range(y.shape[1]):
-                    r48, r44, r88, r96 = (yl[k][:, min(c, yl[k].shape[1] - 1)] for k in (48000, 44100, 88200, 96000))
+                    r48, r44, r88, r96, rlt = (yl[k][:, min(c, yl[k].shape[1] - 1)] for k in (48000, 44100, 88200, 96000, "late"))
                     B48, By = third_octaves(r48)[1], third_octaves(y[:, c])[1]; bm = bl0 & masked_bands(cs, B48, By)
                     # (2026-12-06, the lead's ruling, every amp) and only where the louder of the two renders puts the band over the
                     # threshold in quiet at the design calibration (a band at -125 dBFS is no difference anyone hears)
@@ -2371,11 +2436,11 @@ def t_rates_all(amp, R, pool, quick, di):
                         dq = abs(By[b_] - B48[b_])
                         if alw is not None and dq > float(alw): quiet_x.append(f"{sr / 1000:g} kHz ch{c + 1} {cs[b_]:.0f} Hz: {dq:.1f} dB apart, at {Lq[b_]:.0f} dB SPL under the threshold in quiet {tq[b_]:.0f}")
                     T = lambda v: third_octaves(v)[1][bl]
-                    dl = loud_level(y[:, c]) - loud_level(r48); sl = abs(loud_level(r44) - loud_level(r48))
-                    if bl.any(): bd = float(np.max(np.abs(T(y[:, c]) - T(r48)))); sb = max(float(np.max(np.abs(T(r44) - T(r48)))), float(np.max(np.abs(T(r88) - T(r96)))))
+                    dl = loud_level(y[:, c]) - loud_level(r48); sl = max(abs(loud_level(r44) - loud_level(r48)), abs(loud_level(rlt) - loud_level(r48)))
+                    if bl.any(): bd = float(np.max(np.abs(T(y[:, c]) - T(r48)))); sb = max(float(np.max(np.abs(T(a_) - T(b_)))) for a_, b_ in ((r44, r48), (r88, r96), (rlt, r48)))
                     else: bd = sb = 0.0   # (no audible band in range: the level rule still judges)
                     ld.append((dl, bd, sl, sb)); lim_l = LIMITS["rate_low_level_db"] + sl
-                    if not abs(dl) <= lim_l: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB against 48 kHz on the same band-limited input (limit {LIMITS['rate_low_level_db']:g} + the 44.1/48 spread {sl:.2f})")
+                    if not abs(dl) <= lim_l: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB against 48 kHz on the same band-limited input (limit {LIMITS['rate_low_level_db']:g} + the natural spread {sl:.2f})")
                     if alw is not None and not bd <= sb + float(alw): bad.append(f"{sr / 1000:g} kHz ch{c + 1}: worst band {bd:.1f} dB (60 Hz - {0.4 * sr / 1000:.1f} kHz) against 48 kHz on the same band-limited input (limit: the natural spread {sb:.1f} + the allowance {float(alw):g})")
                 if alw is None: bad.append("[not covered] the spec sets no rate_low_band_allowance_db (required, no default): the low rates' bands can't be judged")
                 lowd.append(f"{sr / 1000:g} kHz level {max(ld, key=lambda t: abs(t[0]))[0]:+.2f} dB (spread {max(t[2] for t in ld):.2f}), bands {max(t[1] for t in ld):.1f} dB (spread {max(t[3] for t in ld):.1f})")
@@ -4470,6 +4535,41 @@ def touch_clip_selftest(verbose=True):
     chk("names: stereo_input's argument and the renderer's preset parameters pass; undeclared and typos raise", isinstance(n1, list) and isinstance(n2, list) and str(n3).startswith("raised") and str(n4).startswith("raised"), f"{n1}; {n2}; {n3}; {n4}")
     return fails
 
+def touch_reference_selftest(verbose=True):
+    """(2026-12-22) touch with soft_thd_reference: a row over the spec's ceiling but no dirtier than the reference passes; dirtier
+    than both FAILs; the reference is interpolated linearly; outside its grid, or with another knob off the base, the ceiling
+    judges alone; the clean-up floor is untouched. Returns the number of failures."""
+    import contextlib, io
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class RMock:
+        def __init__(s_):
+            row = lambda n, v, t=5: {"name": n, "knobs": {"volume": v, "tone": t}}
+            s_.s = {"knobs": ["volume", "tone"], "gain_knobs": [], "base": {"volume": 5, "tone": 5}, "fixed": {}, "soft_thd_max_db": -10.0,
+                    "soft_thd_reference": {"source": "mock", "knobs": ["volume"], "grid": {"volume": [6, 10]}, "soft_db": [-7.0, -3.0]},
+                    "touch_contexts": [row("under", 8), row("dirtier", 6), row("outside", 4), row("off base", 8, 9), row("no clean-up", 9)]}
+        def render(s_, x, kn, cab=True, keep_channels=False, **a):
+            k = dict(s_.s["base"], **kn); x = np.asarray(x, float); A_ = np.abs(x).max()
+            # (a second harmonic at this many dB at 0.03, rising with the level, except at volume 9: no clean-up)
+            db_ = {(8, 5): -6, (6, 5): -6, (4, 5): -8, (8, 9): -8, (9, 5): -6}.get((k["volume"], k["tone"]), -30)
+            r = 10 ** (db_ / 20) * (1.0 if k["volume"] == 9 else A_ / 0.03); ph = x / (A_ + 1e-30)
+            y = x + r * A_ * (1 - 2 * ph ** 2)
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    m = RMock()
+    R_ = _QuietReport()
+    with contextlib.redirect_stdout(io.StringIO()): t_touch(m, R_, Pool(), True)
+    r = {q["case"]: q for q in R_.rows}; say = lambda n: f"{r[n]['status']}: {r[n]['detail']}"
+    chk("over the ceiling, no dirtier than the reference (interpolated: -5 at volume 8): PASS", r["under"]["status"] == "PASS" and "ceiling -5.0: the reference" in r["under"]["detail"], say("under"))
+    chk("dirtier than the ceiling and the reference (-7 at volume 6): FAIL", r["dirtier"]["status"] == "FAIL", say("dirtier"))
+    chk("outside the grid the ceiling judges: FAIL", r["outside"]["status"] == "FAIL" and "outside the reference's grid" in r["outside"]["detail"], say("outside"))
+    chk("another knob off the base: the ceiling judges: FAIL", r["off base"]["status"] == "FAIL" and "off the reference's settings" in r["off base"]["detail"], say("off base"))
+    chk("the clean-up floor is untouched: FAIL", r["no clean-up"]["status"] == "FAIL", say("no clean-up"))
+    return fails
+
 def clip_ceiling_selftest(verbose=True, which=("wide", "char")):
     """(2026-12-06, the lead's rulings) clip_ceiling and the HOLD-LEGAL ceiling, on mocks whose Clip adds an allpass (phase
     only: audible at the full effect, loudness and pdl held) scaled by Clip x the cap (the renderer's test-only clip_cap; shipped cap 0, so Clip is inert as
@@ -5174,6 +5274,43 @@ def rates_quiet_selftest(verbose=True):
     chk("a 2 dB 99 Hz band at 8 kHz FAILs at a normal level", bool(lb) and lb[0]["status"] == "FAIL" and "worst band" in lb[0]["detail"], lb[0]["detail"][:140] if lb else "no row")
     chk("the same 80 dB down PASSes, the band in an information row with its level vs the threshold", bool(qb) and qb[0]["status"] == "PASS" and bool(qi) and qi[0]["status"] == "PASS" and "99 Hz" in qi[0]["detail"] and "under the threshold in quiet" in qi[0]["detail"],
         (qb[0]["detail"][:100] if qb else "no row") + " | " + (qi[0]["detail"][:160] if qi else "no info row"))
+    return fails
+
+def rates_late_selftest(verbose=True):
+    """(2026-12-22) rates_all's low-rate spread includes the 48 kHz render of the same input 10 ms later: a time-invariant mock's
+    spread stays 0; a mock whose 99 Hz lift follows where the note falls in time (as a chorus's sweep), its low-rate path 9 ms
+    late, passes; the same mock with a static 12 dB fault at 8 kHz, and one unstable at 8 kHz, still FAIL. Returns the number of
+    failures."""
+    import contextlib, io, re
+    from scipy.signal import butter, sosfilt
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class LMock:
+        def __init__(s_, mode): s_.mode = mode; s_.s = {"knobs": ["gain"], "gain_knobs": ["gain"], "base": {"gain": 5}, "fixed": {}, "mute_knobs": [], "rate_low_band_allowance_db": 1.5}
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            x = np.asarray(x, float); y = 0.3 * x
+            if s_.mode != "still":   # the lift in dB: 300 per second of the note's place in time (10 ms: 3 dB)
+                t0 = np.flatnonzero(np.abs(x) > 1e-9)[0] / sr if np.any(np.abs(x) > 1e-9) else 0.0
+                db_ = 3.0 + 300 * (t0 + (0.009 if sr <= 16000 else 0.0))
+                if sr == 8000 and s_.mode == "fault": db_ += 12.0
+                y = y + 0.3 * (10 ** (db_ / 20) - 1) * sosfilt(butter(2, [89, 110], "bandpass", fs=sr, output="sos"), x)
+            if sr == 8000 and s_.mode == "unstable": y = y * np.exp(4 * np.arange(len(x)) / sr)
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    out = {}
+    for m in ("still", "moving", "fault", "unstable"):
+        R_ = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_rates_all(LMock(m), R_, Pool(), True, guitar_di(seed=2))
+        out[m] = [r for r in R_.rows if r["case"] == "base"][0]
+    sl_ = re.findall(r"level \S+ dB \(spread ([0-9.]+)", out["still"]["detail"]); sb_ = re.findall(r"bands \S+ dB \(spread ([0-9.]+)", out["still"]["detail"])
+    chk("a time-invariant mock: PASS, its spread unchanged (only the resampler's 0.01 dB of level)", out["still"]["status"] == "PASS" and len(sl_) == 3 and all(float(v) <= 0.01 for v in sl_)
+        and len(sb_) == 3 and all(float(v) == 0 for v in sb_), out["still"]["detail"][-180:])
+    chk("a lift that moves with the note's place, the low rates 9 ms late: PASS", out["moving"]["status"] == "PASS", out["moving"]["detail"][-200:])
+    chk("the same with a static 12 dB fault at 8 kHz FAILs", out["fault"]["status"] == "FAIL" and "8 kHz" in out["fault"]["detail"], out["fault"]["detail"][:180])
+    chk("unstable at 8 kHz FAILs", out["unstable"]["status"] == "FAIL", out["unstable"]["detail"][:150])
     return fails
 
 def pump_fx_selftest(verbose=True, t_fn=None):
@@ -8260,16 +8397,20 @@ def t_end_steps(amp, R, pool, quick, di):
     jobs = [(ci, k, e, j) for ci in range(len(cl)) for k in ks for e in (0, 1) for j in (0, 1, 2)]
     def run(jb):
         ci, k, e, j = jb; lo, hi = rng_(k); end = lo if e == 0 else hi; sgn = 1 if e == 0 else -1; v = end + sgn * (0.0, 0.001, 0.01)[j] * (hi - lo)
-        y = amp.render(x, dict(cl[ci][1], **fx_off, **{k: round(v, 6)}), cab=False); return jb, (shape_of(y), loud_level(y))
+        y = amp.render(x, dict(cl[ci][1], **fx_off, **{k: round(v, 6)}), cab=False); return jb, (shape_of(y), env_db(y))
     res = dict(pool.map(run, jobs)); base_l = loud_level(amp.render(x, dict(fx_off), cab=False)); silent = []
     for k in ks:
         bad = []; worst = (0.0, "")
         for ci, (cn, _) in enumerate(cl):
             for e in (0, 1):
-                s0, l0 = res[(ci, k, e, 0)]
+                s0, e0 = res[(ci, k, e, 0)]
+                # (2026-12-22, the coordinator's ruling) one set of frames for all three renders, the END render's own frames within
+                # 15 dB of its peak (loud_level's set): with each render choosing its own, one frame crossing that line moved the
+                # mean 0.09 dB where the audio differs by -80 dB (Rindu Body 0 -> 0.001, Volume 1.24)
+                loud = e0 > e0.max() - 15; lv = lambda env: float(np.mean(env[loud])); l0 = lv(e0)
                 if l0 - base_l <= -LIMITS["mute_level_db"]:   # (an end that measures silent: a level from silence has no continuity to judge; logged)
                     silent.append(f"{k} {'0' if e == 0 else '10'} ({cn}, {l0 - base_l:.0f} dB re base)"); MUTE_SKIPS.append({"check": "end_steps", "setting": f"{k}={'lo' if e == 0 else 'hi'} in {cn}", "level_db": round(float(l0 - base_l), 1)}); continue
-                d = [max(float(np.max(np.abs(res[(ci, k, e, j)][0] - s0))), abs(res[(ci, k, e, j)][1] - l0)) for j in (1, 2)]
+                d = [max(float(np.max(np.abs(res[(ci, k, e, j)][0] - s0))), abs(lv(res[(ci, k, e, j)][1]) - l0)) for j in (1, 2)]
                 lab = f"{k} {'0' if e == 0 else '10'} -> +-0.001 ({cn})"
                 if d[0] > worst[0]: worst = (d[0], f"{d[0]:.2f} dB at the first step ({lab}; {d[1]:.2f} at 0.01)")
                 if not (d[0] <= LIMITS["end_step_floor_db"] or d[0] < 0.5 * d[1]):
@@ -8302,6 +8443,24 @@ def end_steps_selftest(verbose=True):
         out[m] = R_.rows[0]
     chk("a 1.5 dB bass step the moment the knob leaves 0 FAILs", out["jump"]["status"] == "FAIL", out["jump"]["detail"][:130])
     chk("a continuous knob passes; a proportional crossfade passes", out["linear"]["status"] == "PASS" and out["fade"]["status"] == "PASS", out["linear"]["detail"][:80] + " | " + out["fade"]["detail"][:80])
+    # (2026-12-22) the level on one set of frames: a real 0.1 dB step at the end still FAILs; a frame sitting on the 15 dB line,
+    # which an inaudible move carries across, passes (each render choosing its own frames reads that as a 0.15 dB step)
+    class LMock(EMock):
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            d = float(kn.get("drive", 0)); n = len(x); moved = 0 < d < 10
+            y = np.sin(2 * np.pi * 1000 * np.arange(n) / sr)
+            if s_.mode == "step": y = y * 10 ** ((0.1 if moved else 0.0) / 20)
+            else:
+                g = np.full(n, 10 ** (-40 / 20)); g[:100 * FL] = 1.0
+                g[200 * FL - FL // 2:200 * FL + FL // 2 + 1] = 10 ** ((-15 + (0.001 if moved else -0.001)) / 20)
+                y = y * g
+            return np.stack([y, y], 1) if keep_channels else y
+    for m in ("step", "line"):
+        R_ = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_end_steps(LMock(m), R_, Pool(), False, guitar_di(seed=2))
+        out[m] = R_.rows[0]
+    chk("end level: a real 0.1 dB step off the end still FAILs", out["step"]["status"] == "FAIL", out["step"]["detail"][:130])
+    chk("end level: a frame on the 15 dB line passes (the END render's frames in all three)", out["line"]["status"] == "PASS", out["line"]["detail"][:130])
     return fails
 
 TESTS["end_steps"] = t_end_steps
@@ -10718,7 +10877,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest() + fuzz_silent_selftest() + rates_late_selftest() + touch_reference_selftest()
         try:
             import peaq
         except ImportError:
