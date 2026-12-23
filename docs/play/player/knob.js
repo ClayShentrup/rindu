@@ -139,3 +139,18 @@ export function createToggle(p, value, { onChange, onFocus, onBlur }) {
   draw();
   return { el: b, set: nv => { v = nv; draw(); }, get: () => v };
 }
+
+// (Rindu 2.2.0) a switch of several positions (p.options, one label per value from 0), in the header beside the toggles
+export function createChoice(p, value, { onChange, onFocus, onBlur }) {
+  const w = document.createElement('label'); w.className = 'toggle on choice';
+  const sel = document.createElement('select'); sel.setAttribute('aria-label', p.label);
+  p.options.forEach((t, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = t; sel.append(o); });
+  const dot = document.createElement('span'); dot.className = 'dot'; w.append(dot, sel);
+  let v = value;
+  const draw = () => { sel.value = String(Math.round(v)); };
+  sel.addEventListener('change', () => { v = Number(sel.value); onChange(v); });
+  for (const ev of ['pointerenter', 'focusin']) w.addEventListener(ev, () => onFocus && onFocus(p));
+  for (const ev of ['pointerleave', 'focusout']) w.addEventListener(ev, () => onBlur && onBlur(p));
+  draw();
+  return { el: w, set: nv => { v = nv; draw(); }, get: () => v };
+}

@@ -1,0 +1,264 @@
+{
+ "Blue Cascade": {
+  "red-rocks-riff": {
+   "glass": {
+    "loudness": -0.756,
+    "pdl": -0.037
+   }
+  },
+  "shape-of-the-almost-chorus-lead": {
+   "glass": {
+    "loudness": -0.734,
+    "pdl": -0.055
+   }
+  },
+  "shape-of-the-almost-rhythm": {
+   "glass": {
+    "loudness": -0.802,
+    "pdl": 0.017
+   }
+  },
+  "the-puzzle-remains-lead": {
+   "glass": {
+    "loudness": -0.739,
+    "pdl": -0.056
+   }
+  }
+ },
+ "Dimension Wash": {
+  "red-rocks-riff": {
+   "glass": {
+    "loudness": -1.223,
+    "pdl": -0.047
+   }
+  },
+  "shape-of-the-almost-chorus-lead": {
+   "glass": {
+    "loudness": -1.188,
+    "pdl": -0.078
+   }
+  },
+  "shape-of-the-almost-rhythm": {
+   "glass": {
+    "loudness": -1.294,
+    "pdl": 0.035
+   }
+  },
+  "the-puzzle-remains-lead": {
+   "glass": {
+    "loudness": -1.195,
+    "pdl": -0.081
+   }
+  }
+ },
+ "Honey and Fuzz": {
+  "red-rocks-riff": {
+   "drive": {
+    "loudness": 3.993,
+    "pdl": 1.586
+   },
+   "fuzz": {
+    "loudness": -0.25,
+    "pdl": -0.382
+   },
+   "glass": {
+    "loudness": -0.636,
+    "pdl": -0.056
+   }
+  },
+  "shape-of-the-almost-chorus-lead": {
+   "drive": {
+    "loudness": 4.561,
+    "pdl": 1.805
+   },
+   "fuzz": {
+    "loudness": 0.251,
+    "pdl": -0.167
+   },
+   "glass": {
+    "loudness": -0.642,
+    "pdl": -0.042
+   }
+  },
+  "shape-of-the-almost-rhythm": {
+   "drive": {
+    "loudness": 4.623,
+    "pdl": 0.962
+   },
+   "fuzz": {
+    "loudness": -1.017,
+    "pdl": -0.309
+   },
+   "glass": {
+    "loudness": -0.721,
+    "pdl": -0.019
+   }
+  },
+  "the-puzzle-remains-lead": {
+   "drive": {
+    "loudness": 4.322,
+    "pdl": 3.415
+   },
+   "fuzz": {
+    "loudness": 0.849,
+    "pdl": -0.626
+   },
+   "glass": {
+    "loudness": -0.638,
+    "pdl": -0.027
+   }
+  }
+ },
+ "Kintsugi Station": {
+  "red-rocks-riff": {
+   "glass": {
+    "loudness": -0.756,
+    "pdl": -0.037
+   }
+  },
+  "shape-of-the-almost-chorus-lead": {
+   "glass": {
+    "loudness": -0.734,
+    "pdl": -0.055
+   }
+  },
+  "shape-of-the-almost-rhythm": {
+   "glass": {
+    "loudness": -0.802,
+    "pdl": 0.017
+   }
+  },
+  "the-puzzle-remains-lead": {
+   "glass": {
+    "loudness": -0.739,
+    "pdl": -0.056
+   }
+  }
+ },
+ "Swell and Cathedral": {
+  "red-rocks-riff": {
+   "clip": {
+    "loudness": -1.78,
+    "pdl": 1.453
+   },
+   "glass": {
+    "loudness": -2.791,
+    "pdl": -0.426
+   }
+  },
+  "shape-of-the-almost-chorus-lead": {
+   "clip": {
+    "loudness": -1.886,
+    "pdl": 0.823
+   },
+   "glass": {
+    "loudness": -2.709,
+    "pdl": -0.567
+   }
+  },
+  "shape-of-the-almost-rhythm": {
+   "clip": {
+    "loudness": -0.344,
+    "pdl": 0.636
+   },
+   "glass": {
+    "loudness": -3.009,
+    "pdl": -0.355
+   }
+  },
+  "the-puzzle-remains-lead": {
+   "clip": {
+    "loudness": -2.513,
+    "pdl": 2.116
+   },
+   "glass": {
+    "loudness": -2.775,
+    "pdl": -0.342
+   }
+  }
+ },
+ "Tape and Embers": {
+  "red-rocks-riff": {
+   "drive": {
+    "loudness": 1.831,
+    "pdl": 0.622
+   },
+   "glass": {
+    "loudness": -0.43,
+    "pdl": -0.146
+   },
+   "sag": {
+    "loudness": -0.448,
+    "pdl": 0.026
+   }
+  },
+  "shape-of-the-almost-chorus-lead": {
+   "drive": {
+    "loudness": 1.718,
+    "pdl": 0.653
+   },
+   "glass": {
+    "loudness": -0.381,
+    "pdl": -0.117
+   },
+   "sag": {
+    "loudness": -0.687,
+    "pdl": 0.03
+   }
+  },
+  "shape-of-the-almost-rhythm": {
+   "drive": {
+    "loudness": 2.284,
+    "pdl": 0.428
+   },
+   "glass": {
+    "loudness": -0.569,
+    "pdl": -0.127
+   },
+   "sag": {
+    "loudness": -0.364,
+    "pdl": 0.009
+   }
+  },
+  "the-puzzle-remains-lead": {
+   "drive": {
+    "loudness": 1.437,
+    "pdl": 1.31
+   },
+   "glass": {
+    "loudness": -0.237,
+    "pdl": -0.274
+   },
+   "sag": {
+    "loudness": -0.76,
+    "pdl": 0.178
+   }
+  }
+ },
+ "Underwater Glass": {
+  "red-rocks-riff": {
+   "glass": {
+    "loudness": -3.827,
+    "pdl": -0.52
+   }
+  },
+  "shape-of-the-almost-chorus-lead": {
+   "glass": {
+    "loudness": -3.814,
+    "pdl": -0.67
+   }
+  },
+  "shape-of-the-almost-rhythm": {
+   "glass": {
+    "loudness": -4.095,
+    "pdl": -0.142
+   }
+  },
+  "the-puzzle-remains-lead": {
+   "glass": {
+    "loudness": -3.98,
+    "pdl": -0.839
+   }
+  }
+ }
+}

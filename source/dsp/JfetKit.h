@@ -4,8 +4,32 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <limits>
+// the J201's channel: Rootstock's Parker-Skellern model (ngspice JFET level 2, the smooth-cutoff card j201::kSmooth)
+#include "../../extern/rootstock/include/rootstock/dsp/jfet.h"
 
 namespace jk {
+// (2.2.0, the Rootstock review's principle) NaN stays visible. Every solver here is a bracketed Newton whose bisection fallback
+// turns a NaN input or state into a finite answer (every comparison with NaN is false, so the bracket closes on one end): a
+// stuck NaN upstream would come out as a finite value, a silent DC the divergence guard never sees. So each runtime solve
+// checks its inputs and states first: one not finite, and the stage's states and its output are NaN, until the guard resets
+// the engine (guard_trips counts it). Finite inputs take exactly the path they always did
+inline bool fin(double a) { return std::abs(a) < HUGE_VAL; }   // false for NaN and +/-Inf
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+// (2.2) exp in plain arithmetic: Cody-Waite reduction by ln 2 and a degree-13 Taylor polynomial (|r| <= 0.35: error under
+// 2e-17 relative before rounding), scaled by ldexp. Every IEEE double machine without fused multiply-add computes it to the
+// same bit, where each platform's libm differs in the last bit; the native renderer and the WebAssembly engine must agree
+// (tools/web_parity.mjs, the strict check), and the gates' exponentials run on every sample a gate conducts
+inline double dexp(double x) {
+    if (!(x < 709.0)) return x != x ? x : HUGE_VAL;
+    if (x < -745.0) return 0.0;
+    const double k = std::nearbyint(x * 1.4426950408889634);
+    const double r = (x - k * 0.693147180369123816490) - k * 1.90821492927058770002e-10;
+    double p = 1.0 / 6227020800.0;
+    for (double c : {1.0 / 479001600.0, 1.0 / 39916800.0, 1.0 / 3628800.0, 1.0 / 362880.0, 1.0 / 40320.0, 1.0 / 5040.0, 1.0 / 720.0,
+                     1.0 / 120.0, 1.0 / 24.0, 1.0 / 6.0, 0.5, 1.0, 1.0}) p = p * r + c;
+    return std::ldexp(p, (int)k);
+}
 
 // ---------------------------------------------------------------- linear networks (state-space, solved once per knob move)
 template <int N>
@@ -15,10 +39,10 @@ struct Network {
     // The state survives a rebuild (a pot moving), matched part by part, so turning a knob does not discharge the capacitors.
     struct El { int a, b, type; double val, g = 0, s = 0; };   // type 0 R, 1 C, 2 L; s: history current
     static constexpr int KMAX = 6;
-    std::vector<El> el, old;
+    std::vector<El> el, old; std::vector<char> used;
     double rs = 1;
     int out = N - 1, K = 0, ri[KMAX] = {};
-    double A[KMAX * KMAX] = {}, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {};
+    double A[KMAX * KMAX] = {}, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {}, sp[KMAX] = {};   // sp: the state a sample before
     double P0[KMAX] = {}, PD = 0, rOut = 0;   // node-0 voltage = PD vs + P0.st (for the current drawn); Thevenin resistance at out
     // current injection at node 'inj' (into the node): its effect on the state, the output, node 0 and the node itself
     int inj = -1; double Ei[KMAX] = {}, Yi = 0, Pi = 0, Zi = 0, Vi_vs = 0, Qi[KMAX] = {};
@@ -35,7 +59,7 @@ struct Network {
         };
         if (rs > 0) stamp(0, -1, 1 / rs);
         K = 0;
-        std::vector<bool> used(old.size(), false);
+        used.assign(old.size(), 0);   // (a member: its capacity is kept, so a rebuild on the audio thread doesn't allocate)
         for (size_t n = 0; n < el.size(); ++n) {
             auto& e = el[n];
             e.g = e.type == 0 ? 1 / e.val : (e.type == 1 ? 2 * e.val * fs : 1 / (2 * e.val * fs));
@@ -80,7 +104,7 @@ struct Network {
         if (inj >= 0) { nodes(0, -2, V); Yi = V[out]; Pi = V[0]; Zi = V[inj]; for (int j = 0; j < K; ++j) Ei[j] = next(V, j, 0); }
         for (int k = 0; k < K; ++k) st[k] = el[(size_t)ri[k]].s;
     }
-    void reset() { for (auto& e : el) e.s = 0; for (auto& x : st) x = 0; }
+    void reset() { for (auto& e : el) e.s = 0; for (auto& x : st) x = 0; for (auto& x : sp) x = 0; }
     // start at the DC operating point for a source held at vsDC: capacitors charged (open), inductors carrying their current
     // (short); a capacitor's history current is then -g v, an inductor's +i
     void initDC(double vsDC, double iInjDC = 0) {
@@ -116,39 +140,166 @@ struct Network {
         double y = D * vs + Yi * i, ns[KMAX];
         for (int k = 0; k < K; ++k) y += Cv[k] * st[k];
         for (int j = 0; j < K; ++j) { double t = Bv[j] * vs + Ei[j] * i; for (int k = 0; k < K; ++k) t += A[j * KMAX + k] * st[k]; ns[j] = t; }
-        for (int j = 0; j < K; ++j) st[j] = ns[j];
+        for (int j = 0; j < K; ++j) { sp[j] = st[j]; st[j] = ns[j]; }
         return y;
     }
     inline double process(double vs) {
         double y = D * vs, ns[KMAX];
         for (int k = 0; k < K; ++k) y += Cv[k] * st[k];
         for (int j = 0; j < K; ++j) { double t = Bv[j] * vs; for (int k = 0; k < K; ++k) t += A[j * KMAX + k] * st[k]; ns[j] = t; }
-        for (int j = 0; j < K; ++j) st[j] = ns[j];
+        for (int j = 0; j < K; ++j) { sp[j] = st[j]; st[j] = ns[j]; }
         return y;
+    }
+    // (2.2) take the state of the same network built at another rate: each capacitor's and inductor's voltage and current at
+    // the last sample, from its two last history currents (a capacitor's history is -(g v + i), so v = -(s + s_prev) / 2g; an
+    // inductor's g v + i), carried into this network's history currents (its g = 2C fs or 1/(2L fs))
+    void takeState(const Network& o) {
+        for (int k = 0; k < K && k < o.K; ++k) {
+            const auto& e = el[(size_t)ri[k]]; const double go = o.el[(size_t)o.ri[k]].g, g = e.g;
+            if (e.type == 1) { const double v = -(o.st[k] + o.sp[k]) / (2 * go), i = -o.st[k] - go * v; st[k] = -(g * v + i); sp[k] = -(2 * g * v + st[k]); }
+            else { const double v = (o.st[k] - o.sp[k]) / (2 * go), i = o.st[k] - go * v; st[k] = g * v + i; sp[k] = st[k] - 2 * g * v; }
+        }
     }
 };
 
 
-constexpr double VT = 0.025852;   // kT/q at 27 C
+// kT/q at ngspice's default temperature, 27 C = 300.15 K (k/q = 8.6173303e-5 V/K), the temperature the netlists run at: the
+// J201's gate junctions, the power stage's limiter and the Clip LEDs. (2.2 fidelity, item 2) Until then 0.025852, kT/q at 300 K:
+// every junction in the engine ran 0.05% steeper than ngspice's (the limiter's knee 0.05% low; a gate's conduction 0.05% early)
+constexpr double VT = 0.0258649170;
 
-// SPICE NJF level 1 (Shichman-Hodges) with the J201 parameters; the drain/source series resistances (1 ohm each) are left out
+// (2.2 fidelity, item 4) THE J201'S FAST PATH, Rindu's own copy. Rootstock's FastParkerSkellern (extern/rootstock, read-only here)
+// tabulates the Parker-Skellern knee h(a), a = Vds/Vsat, every 1/4 from a = 4 to a = 46 and sets h = 1 (with zero slope) past it:
+// a truncation of up to 5e-7 of the current and a C1 join that a stage near saturation reads as harmonics (the UH-20's fid05: 30 dB
+// over the true ones at a clean speaker). This is the same device with the knee run on to a = infinity: from a = 4 it is tabulated
+// in t = 1 / (sqrt(1 + Z) a) over (0, 1/(4 sqrt(1 + Z))] in 64 cells, where h = 2 / (sqrt((1+t)^2 + Z t^2) + sqrt((1-t)^2 + Z t^2))
+// is smooth and exactly 1 at t = 0 (within 4e-12 for the measured knee), and the u table's cells are 1/16 (were 1/8: their error,
+// periodic in the cell, 6.4e-7 of S, is now 4e-8). The equivalent of Rootstock 4f500b1 (branch fid05-jfet-tables), written here.
+// Everything else (the card, the u table's construction, gm and gds as the exact slopes of what is computed) is Rootstock's.
+template <class Card>
+class FastPS {
+public:
+    static constexpr double kBeta = Card::beta, kVto = Card::vto, kLambda = Card::lambda, kVst = Card::vst, kZ = Card::z;
+    static constexpr double kInvVst = 1 / Card::vst, kK = Card::xi * (Card::vbi - Card::vto), kInvK = 1 / kK;
+    static_assert(Card::z > 0, "the fast knee needs Z > 0");
+    FastPS() {
+        rootBeta_ = std::sqrt(kBeta); invRootBetaK_ = 1 / (rootBeta_ * kK);
+        auto knot = [&](double u, double& S, double& dS, double& q, double& dq) {   // S and q = 1/sp with exact slopes (d/du)
+            double sp, sg; rootstock::dsp::jfet_detail::softplusAndLogistic(u, sp, sg);
+            const double g = kVst * sp, dg = kVst * sg, r = g * kInvK, P = (1 + 2 * r) / ((1 + r) * (1 + r));
+            const double dPdr = -2 * r / ((1 + r) * (1 + r) * (1 + r)), rootP = std::sqrt(P);
+            S = rootBeta_ * rootP * g; dS = rootBeta_ * (rootP * dg + g * 0.5 / rootP * dPdr * dg * kInvK);
+            q = 1 / sp; dq = -sg / (sp * sp);
+        };
+        double S0, dS0, q0, dq0; knot(kU0, S0, dS0, q0, dq0); sTail_ = S0;
+        for (int k = 0; k < kCells; ++k) {
+            const double ua = kU0 + double(k) / kSteps, h = 1.0 / kSteps; double S1, dS1, q1, dq1; knot(ua + h, S1, dS1, q1, dq1);
+            hermite(S0, dS0 * h, S1, dS1 * h, cells_[k]); hermite(q0, dq0 * h, q1, dq1 * h, cells_[k] + 4);
+            S0 = S1; dS0 = dS1; q0 = q1; dq0 = dq1;
+        }
+        const double c = std::sqrt(1 + kZ);
+        auto hk = [&](double a, double& d) {
+            const double x = c * a, p = std::sqrt((x + 1) * (x + 1) + kZ), m = std::sqrt((x - 1) * (x - 1) + kZ);
+            d = 0.5 * c * ((x + 1) / p - (x - 1) / m); return 2 * x / (p + m);
+        };
+        for (int k = 0; k < kFine; ++k) {   // a in [0, 4], every 1/64
+            const double a0 = double(k) / kFineSteps, st = 1 / kFineSteps; double d0, d1; const double y0 = hk(a0, d0), y1 = hk(a0 + st, d1);
+            hermite(y0, d0 * st, y1, d1 * st, fine_[k]);
+        }
+        c_ = c; tScale_ = kTail * c * kA1;   // the tail in t = 1 / (c a): cells per unit t, t over (0, 1/(c a1)]
+        auto ht = [&](double t, double& d) {
+            const double P = std::sqrt((1 + t) * (1 + t) + kZ * t * t), M = std::sqrt((1 - t) * (1 - t) + kZ * t * t), s = P + M;
+            d = -2 / (s * s) * (((1 + t) + kZ * t) / P + (kZ * t - (1 - t)) / M); return 2 / s;
+        };
+        for (int k = 0; k < kTail; ++k) {
+            const double t0 = double(k) / tScale_, t1 = double(k + 1) / tScale_, w = 1 / tScale_; double d0, d1; const double y0 = ht(t0, d0), y1 = ht(t1, d1);
+            hermite(y0, d0 * w, y1, d1 * w, tail_[k]);
+        }
+    }
+    double id(double vgs, double vds) const noexcept { return eval(vgs, vds).id; }
+    rootstock::dsp::JfetEval eval(double vgs, double vds) const noexcept {
+        if (vds >= 0) return forward(vgs, vds);
+        const rootstock::dsp::JfetEval f = forward(vgs - vds, -vds);
+        return {-f.id, -f.gm, f.gm + f.gds};
+    }
+private:
+    static constexpr int kSteps = 16, kCells = 1280, kFine = 256, kTail = 64;
+    static constexpr double kU0 = -40, kFineSteps = 64, kA1 = 4;
+    static void hermite(double y0, double m0, double y1, double m1, double* c) { c[0] = y0; c[1] = m0; c[2] = 3 * (y1 - y0) - 2 * m0 - m1; c[3] = 2 * (y0 - y1) + m0 + m1; }
+    inline void knee(double a, double& h, double& dh) const noexcept {   // h(a) and dh/da for any a >= 0
+        if (a < kA1) {
+            const double t = a * kFineSteps, fl = std::floor(t), f = t - fl, f2 = f * f; const double* c = fine_[(int)fl];
+            h = (c[0] + c[1] * f) + f2 * (c[2] + c[3] * f); dh = ((c[1] + 2 * c[2] * f) + 3 * c[3] * f2) * kFineSteps; return;
+        }
+        const double t = 1 / (c_ * a), s = t * tScale_, fl = std::floor(s); int i = (int)fl; if (i >= kTail) i = kTail - 1;
+        const double f = s - i, f2 = f * f; const double* c = tail_[i];
+        h = (c[0] + c[1] * f) + f2 * (c[2] + c[3] * f);
+        dh = -((c[1] + 2 * c[2] * f) + 3 * c[3] * f2) * tScale_ * c_ * t * t;   // dh/dt dt/da, dt/da = -c t^2
+    }
+    rootstock::dsp::JfetEval forward(double vgs, double vds) const noexcept {
+        constexpr double kT = kInvVst * kSteps, kT0 = (-kVto * kInvVst - kU0) * kSteps;
+        const double t = vgs * kT + kT0, l = 1 + kLambda * vds; double S, dS, q, dq;
+        if (t >= 0 && t < kCells) {
+            const double fl = std::floor(t), f = t - fl, f2 = f * f; const double* c = cells_[(int)fl];
+            S = (c[0] + c[1] * f) + f2 * (c[2] + c[3] * f); dS = ((c[1] + 2 * c[2] * f) + 3 * c[3] * f2) * kSteps;
+            q = (c[4] + c[5] * f) + f2 * (c[6] + c[7] * f); dq = ((c[5] + 2 * c[6] * f) + 3 * c[7] * f2) * kSteps;
+        } else if (t >= kCells) {   // u >= 40: the exact forms
+            const double u = (vgs - kVto) * kInvVst, g = kVst * u, r = g * kInvK, P = (1 + 2 * r) / ((1 + r) * (1 + r));
+            const double rootP = std::sqrt(P), dPdr = -2 * r / ((1 + r) * (1 + r) * (1 + r));
+            S = rootBeta_ * rootP * g; dS = rootBeta_ * kVst * (rootP + g * 0.5 / rootP * dPdr * kInvK); q = 1 / u; dq = -q * q;
+        } else {   // u < -40 (Id < 1e-40 A): a C1 quadratic to zero over two units of u
+            const double w = t * (1.0 / kSteps) + 2; if (w <= 0) return {0, 0, 0};
+            const double s = 0.25 * sTail_ * w * w, ds = 0.5 * sTail_ * w, i0 = s * s;
+            return {i0 * l, l * 2 * s * ds * kInvVst, kLambda * i0};
+        }
+        const double is = q * kInvVst + kInvK, a = vds * is, S2 = S * S; double h, dh; knee(a, h, dh);
+        const double r = S * invRootBetaK_, w = 1 - 2 * r + 4 * r * r, wr = -2 + 8 * r, e = 1 - h;
+        const double H = h * (1 + e * w), Hh = 1 + w * (e - h), Hr = h * e * wr, i0 = S2 * H;
+        const double Sv = dS * kInvVst, hv = dh * vds * dq * (kInvVst * kInvVst);
+        const double dI0 = 2 * S * Sv * H + S2 * (Hh * hv + Hr * Sv * invRootBetaK_);
+        return {i0 * l, l * dI0, l * S2 * Hh * dh * is + kLambda * i0};
+    }
+    alignas(64) double cells_[kCells][8]; double fine_[kFine][4], tail_[kTail][4];
+    double rootBeta_ = 0, invRootBetaK_ = 0, sTail_ = 0, c_ = 1, tScale_ = 1;
+};
+
+// The J201. Its channel (2.2): Rootstock's Parker-Skellern model with the measured-knee card (rootstock::dsp::j201::kMeasured,
+// ngspice NJF level 2: hardware/spice/j201_ps.lib, J201MX): the vendor level-1 card's Beta, Vto and Lambda, so the bias points
+// and small-signal gains are level 1's, but its current turns off smoothly below Vto, at 60 mV a decade, as a real JFET does
+// (level 1's square law stopped dead at Vto, its curvature jumping from 2 Beta to 0: harmonics falling only as 1/k^3, which
+// folded back audibly at the hottest settings), and its triode knee is the J201's own (Z = 8, fitted to the Vishay datasheet's
+// measured output curves: 92% of saturation at Vds = Vgt, where level 1's knee was a corner). Its gate junction is the vendor card's,
+// unchanged (diffusion + recombination, the depletion capacitances), at 27 C (VT).
+// The exact model is the reference (rootstock::dsp::ParkerSkellern, matched to ngspice); the engine runs the fast path above
+// (FastPS: tables built exactly once, about 92 kB), as one shared instance outside every engine object (the browser player
+// copies engines).
+inline const rootstock::dsp::ParkerSkellern kJ201Channel{rootstock::dsp::j201::kMeasured};
+inline const FastPS<rootstock::dsp::j201::Measured> kJ201Fast{};
 struct J201 {
     static constexpr double Beta = 1.304e-3, Vto = -0.5961, Lambda = 2.8e-3, Is = 114.5e-15, N = 1, Isr = 1.091e-12, Nr = 2, M = 0.3876, Pb = 0.5;
-    // drain current for vds >= 0 (the stages here never reverse it)
-    static double id(double vgs, double vds) {
-        const double vov = vgs - Vto;
-        if (vov <= 0 || vds <= 0) return 0;
-        const double cl = 1 + Lambda * vds;
-        return vds >= vov ? Beta * vov * vov * cl : Beta * vds * (2 * vov - vds) * cl;
+    // (2.2 fidelity, item 2) THE CARD'S OHMIC RESISTANCES. j201_ps.lib's J201MX (the netlist's J201, as the vendor card) has
+    // Rd = Rs = 1 ohm in series with the channel (Rd d di 1, Rs s si 1). chId / chIdd are the channel at its intrinsic nodes; id /
+    // idd take the TERMINALS' voltages: I = chId(vgs - RS I, vds - (RD + RS) I), one Newton step from the channel's current at the
+    // terminals (the step contracts by gm RS + gds (RD + RS), about 1e-3, and the residual's curvature in I is the channel's times
+    // RS^2: the step leaves under 1e-16 A), with the terminal slopes gm / (1 + gm RS + gds (RD + RS)) and gds / (the same). The
+    // per-sample pair solver (Rindu.h JPair) folds RS and RD into its own source and drain resistances instead (exact, at no
+    // cost); every other caller (the stages' tables, operating points, the exact solves) reads these. The gate junctions stay
+    // referred to the terminals except where a solver says otherwise (RS times a gate's microamps). Until then the channel took
+    // the terminals' voltages (the UH-20's stages ran 0.02-0.09 % over ngspice's gain without them)
+    static constexpr double RD = 1.0, RS = 1.0, RDS = RD + RS;
+    static inline double chId(double vgs, double vds) { return kJ201Fast.id(vgs, vds); }
+    static inline double chIdd(double vgs, double vds, double& gm, double& gds) {
+        const rootstock::dsp::JfetEval e = kJ201Fast.eval(vgs, vds); gm = e.gm; gds = e.gds; return e.id;
     }
-    // the same drain current with its exact partial derivatives (gm = d id / d vgs, gds = d id / d vds), for Newton
+    // drain current at the terminals (both signs of vds, as SPICE: the drain and source swap below 0), with its partial
+    // derivatives (gm = d id / d vgs, gds = d id / d vds), for Newton
     static inline double idd(double vgs, double vds, double& gm, double& gds) {
-        const double vov = vgs - Vto;
-        if (vov <= 0 || vds <= 0) { gm = gds = 0; return 0; }
-        const double cl = 1 + Lambda * vds;
-        if (vds >= vov) { const double q = Beta * vov * vov; gm = 2 * Beta * vov * cl; gds = q * Lambda; return q * cl; }
-        const double q = Beta * vds * (2 * vov - vds); gm = 2 * Beta * vds * cl; gds = 2 * Beta * (vov - vds) * cl + q * Lambda; return q * cl;
+        double g0, d0; const double i0 = chIdd(vgs, vds, g0, d0);
+        double g1, d1; const double i1 = chIdd(vgs - RS * i0, vds - RDS * i0, g1, d1);
+        const double k = 1 / (1 + RS * g1 + RDS * d1);
+        gm = g1 * k; gds = d1 * k; return i0 + (i1 - i0) * k;
     }
+    static inline double id(double vgs, double vds) { double gm, gds; return idd(vgs, vds, gm, gds); }
     static constexpr double Cgd0 = 4.06e-12, Cgs0 = 3.002e-12, Fc = 0.5;
     // junction depletion capacitance at reverse bias v (SPICE form, linear above Fc*Pb)
     static double cj(double c0, double v) {
@@ -157,17 +308,19 @@ struct J201 {
         return c0 / f2 * (f3 + M * v / Pb);
     }
     // gate-junction current (gate to source), diffusion + recombination terms as in SPICE
+    // (2.2 fidelity, item 2) the junction factor runs on past Pb, as ngspice's diode has it (measured: ngspice-47's J201XGS at
+    // 0.6 V is 1.3594049e-3 A, the factor held at 0.99 Pb gave 2.2e-8 A less); until then it was held from 0.99 Pb up
     static double ig(double v) {
         const double diff = Is * (std::exp(std::min(v / (N * VT), 80.0)) - 1);
-        const double fac = std::pow((1 - std::min(v, 0.99 * Pb) / Pb) * (1 - std::min(v, 0.99 * Pb) / Pb) + 0.005, M / 2);
+        const double fac = std::pow((1 - v / Pb) * (1 - v / Pb) + 0.005, M / 2);
         return diff + Isr * (std::exp(std::min(v / (Nr * VT), 80.0)) - 1) * fac;
     }
     // the same gate current with its exact derivative; one exponential (N = 1 and Nr = 2: the diffusion term's exponential is
     // the square of the recombination term's) and one power
     // the recombination term's junction factor fac(v) = ((1 - v/Pb)^2 + 0.005)^(M/2) and its slope, exact
     static inline double facExact(double v, double& dfac) {
-        const bool lin = v >= 0.99 * Pb; const double t = 1 - (lin ? 0.99 * Pb : v) / Pb, q = t * t + 0.005;
-        const double fac = std::pow(q, M / 2); dfac = lin ? 0 : -fac * M * t / (Pb * q); return fac;
+        const double t = 1 - v / Pb, q = t * t + 0.005;
+        const double fac = std::pow(q, M / 2); dfac = -fac * M * t / (Pb * q); return fac;
     }
     // ... and from a table under reverse bias (-32 V < v < 0, where a gate rests): cubic Hermite cells of 1/64 V on the exact
     // values and slopes, within 2e-9 of fac (so within 2e-20 A of the gate current), at no cost of a power
@@ -187,7 +340,7 @@ struct J201 {
     }
     static inline double igd(double v, double& dv) {
         static_assert(N == 1 && Nr == 2, "igd squares the recombination exponential");
-        const double u = v / (Nr * VT), e2 = std::exp(std::min(u, 40.0)), e1 = u < 40 ? e2 * e2 : std::exp(80.0);
+        const double u = v / (Nr * VT), e2 = dexp(std::min(u, 40.0)), e1 = u < 40 ? e2 * e2 : dexp(80.0);
         double dfac; const double fac = J201::fac(v, dfac);
         dv = (u < 40 ? Is * e1 / VT + Isr * e2 / (Nr * VT) * fac : 0) + Isr * (e2 - 1) * dfac;
         return Is * (e1 - 1) + Isr * (e2 - 1) * fac;
@@ -224,6 +377,8 @@ inline void unbypassed(double vg, double vdd, double rd, double rs, double& vd, 
 // ---------------------------------------------------------------- solvers
 inline long& unconverged() { static long n = 0; return n; }   // solves that ran out of iterations (tests check this stays 0)
 inline long* unconvergedBy() { static long n[4] = {}; return n; }   // 0 stage, 1 pair, 2 gate clamp, 3 other
+// (2026-12-16) gate clamps that took more than 20 Newton steps (a slow descent from the junction's exponential: tests check this stays 0)
+inline long& slowGateSolves() { static long n = 0; return n; }
 
 // Newton for n <= 4 unknowns with a numeric Jacobian and limited voltage steps; returns the final residual norm
 template <int n, class F> double newton(F&& f, double* x, const double* scale, int maxIt = 40, double tol = 1e-11, bool count = true) {
@@ -265,13 +420,16 @@ template <int n> inline bool gaussStep(const double* Jm, const double* r, double
 
 // Accepting a Newton step without evaluating the residual after it. After a full (unlimited) step the residual of an equation
 // id(v) - (linear terms) = 0 is exactly the Taylor remainder of id along the step dv (the linear parts cancel), and id's
-// gradient is Lipschitz with constant L <= 6 Beta wherever 0 < vds <= 40 and vgs <= 39 (the Shichman-Hodges model is C1 there:
-// the saturation, triode and cut-off pieces join with equal gradients; the largest second-derivative norm is 4.7 Beta, in
-// triode). So |residual| <= 3 Beta |dv|^2, which is under 4e-16 A, inside the 1e-15 A that newton()'s tol = 1e-11 (on residuals
-// scaled by 1e4) asks for, whenever |dv|^2 < 1e-13 V^2. For a gate junction between -50 and 0 V, ig'' < 3e-9 A/V^2 (diffusion
+// gradient is Lipschitz: the smooth J201's Hessian has a spectral norm of at most 3.26 Beta wherever vgs <= 0.5 V and
+// 0 < vds <= 30 V (Rootstock's bound for the Parker-Skellern card with level 1's sharp knee, docs/techniques/smooth-jfet-cutoff.md;
+// the measured card's knee, spread over volts, curves less; level 1's was
+// (1 + sqrt 5) Beta = 3.24 Beta, in triode). Taken as |residual| <= 3.26 Beta |dv|^2 (twice the Taylor bound's margin), that is
+// under 4.3e-16 A, inside the 1e-15 A that newton()'s tol = 1e-11 (on residuals scaled by 1e4) asks for, whenever
+// |dv|^2 < 1e-13 V^2. jfetInBound is that region (a gate above 0.5 V conducts hard; the solves then check the residual). For a gate junction between -50 and 0 V, ig'' < 3e-9 A/V^2 (diffusion
 // 1.7e-10, recombination 2.4e-9 with its fac term < 6, the fac derivatives 4e-11), so its remainder there is under 1e-21 A.
 constexpr double kSmallStep2 = 1e-13;
-inline bool jfetInBound(double vgs, double vds) { return vds > 0 && vds <= 40 && vgs <= 39; }
+constexpr double kHessBeta = 3.26;   // the bound above, in units of Beta
+inline bool jfetInBound(double vgs, double vds) { return vds > 0 && vds <= 30 && vgs <= 0.5; }
 
 // the same Newton with the exact Jacobian: fj(x, r, J) fills the residual and its Jacobian in one pass (one model evaluation a
 // step instead of n + 1); the same step limit and the same stopping rule (residual norm under tol)
@@ -299,6 +457,7 @@ template <int n, class FJ> double newtonJ(FJ&& fj, double* x, const double* scal
 // bracketed Newton for a strictly monotone residual f on [lo, hi] (f(lo), f(hi) of opposite signs); x is the start
 template <class F> inline double solve1(F&& f, double lo, double hi, double x, double tol, double h) {
     double flo = f(lo); const bool inc = flo < 0;   // increasing if f(lo) < 0
+    if (flo != flo || x != x || lo != lo || hi != hi) return kNaN;   // (2.2.0: a NaN input or warm start stays NaN; see fin)
     x = std::clamp(x, lo, hi);
     for (int it = 0; it < 80; ++it) {
         const double fx = f(x);
@@ -307,6 +466,10 @@ template <class F> inline double solve1(F&& f, double lo, double hi, double x, d
         if (hi - lo < tol) return 0.5 * (lo + hi);
         const double d = (f(x + h) - fx) / h;
         double n = d != 0 ? x - fx / d : 0.5 * (lo + hi);
+        // (2026-12-16, from UH-20's 15ed38d) a Newton step under tol is converged even when it lands on the bracket's edge: x has
+        // just become that edge, and the strict test below sent the converged root to the bracket's middle, so the search began
+        // again (UH-20's power pair: 80 iterations, unconverged). Kept, clamped into the bracket
+        if (d != 0 && std::abs(n - x) < tol) return std::clamp(n, lo, hi);
         if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
         if (std::abs(n - x) < tol) return n;
         x = n;
@@ -375,24 +538,43 @@ inline double diodeString(double voc, double rt, double isUp, double nvtUp, doub
 // ---------------------------------------------------------------- gate conduction
 // a gate fed from a Thevenin source (vth, rth): the J201 gate junction conducts once forward-biased against the source.
 // Solve (vth - vg)/rth = Ig(vg - vs) by bracketed Newton (monotone; always converges).
+// (2026-12-16, from UH-20's 15ed38d) an upper bound on the clamped gate: above 0 V, Ig >= Is (e^(v / N VT) - 1) (the recombination
+// term is positive there), and where that reaches (vth - vs) / rth >= (vth - g) / rth the residual below is <= 0. The bracket's top
+// is this bound instead of vth, so a solve that starts high starts at most a little above the root rather than volts into the
+// junction's exponential (vth itself when the source sits at or above it)
+inline double gateHi(double vth, double rth, double vs) {
+    if (!(vth > vs)) return vth;
+    return std::min(vth, vs + J201::N * VT * std::min(std::log1p((vth - vs) / (rth * J201::Is)), 80.0));
+}
 inline double gateClamp(double vth, double rth, double vs) {
+    if (!(fin(vth) && fin(vs))) return kNaN;
     if (J201::ig(vth - vs) * rth < 1e-9) return vth;
     // (vth - g)/rth - Ig(g - vs) falls as g rises
-    return solve1([&](double g) { return (vth - g) / rth - J201::ig(g - vs); }, std::min(vth, vs) - 1, vth, std::min(vth, vs + 0.5), 1e-10, 1e-7);
+    const double hi = gateHi(vth, rth, vs);
+    return solve1([&](double g) { return (vth - g) / rth - J201::ig(g - vs); }, std::min(vth, vs) - 1, hi, std::min(hi, vs + 0.5), 1e-10, 1e-7);
 }
 
 // the same clamp with its opening test precomputed (vopen = J201::openBelow(rth)) and the exact slope in the solve
 inline double gateClampFast(double vth, double rth, double vs, double vopen) {
     if (vth - vs < vopen) return vth;
+    if (!(fin(vth) && fin(vs))) return kNaN;
     const double gr = 1 / rth;
-    double lo = std::min(vth, vs) - 1, hi = vth, g = std::clamp(std::min(vth, vs + 0.5), lo, hi);
+    // (2026-12-16, from UH-20's 15ed38d) the bracket's top is gateHi's bound (see gateClamp), not vth
+    double lo = std::min(vth, vs) - 1, hi = gateHi(vth, rth, vs), g = std::clamp(std::min(hi, vs + 0.5), lo, hi);
     for (int it = 0; it < 80; ++it) {   // (vth - g)/rth - Ig(g - vs) falls as g rises
+        if (it == 20) ++slowGateSolves();
         double di; const double fx = (vth - g) * gr - J201::igd(g - vs, di);
         if (std::abs(fx) < 1e-16) return g;
         if (fx > 0) lo = g; else hi = g;
         if (hi - lo < 1e-10) return 0.5 * (lo + hi);
         const double d = -gr - di;
         double nx = g - fx / d;
+        // (2026-12-16) SPICE's junction limiting (pnjlim): from the shallow side Newton throws the junction past the root into the
+        // exponential, and from there it comes back one N VT a step (the fuzz gate overdriven by 8 V: 20-26 steps). A forward step
+        // past 2 N VT is taken as the logarithm of its ratio instead
+        if (const double nvt = J201::N * VT, vj = g - vs; nx - g > 2 * nvt && nx - vs > 0.6) nx = vj > 0 ? g + nvt * std::log(1 + (nx - g) / nvt) : vs + nvt * std::log((nx - vs) / nvt);
+        // a converged step is kept even on the bracket's edge (as solve1)
+        if (std::abs(nx - g) < 1e-10) return std::clamp(nx, lo, hi);
         if (!(nx > lo && nx < hi)) nx = 0.5 * (lo + hi);
         if (std::abs(nx - g) < 1e-10) return nx;
         g = nx;
@@ -409,24 +591,47 @@ struct CSStage {
     double Vdd = 18, Rd = 47e3, Rs1 = 0, Rs2 = 2200, Cs = 22e-6;
     double gc = 0, jc = 0, vc = 0;      // bypass capacitor companion (trapezoidal), its voltage
     double id = 0, vd = 0, vs = 0, vd0 = 0;
-    void prepare(double fs) { gc = Cs > 0 ? 2 * Cs * fs : 0; settle(); constants(); }
+    // (2.2, Rindu's V1: no DC through Glass's rheostat) a second source network, used when R0 > 0 (Rs1 is then unused): the source
+    // to the bypassed node (Rs2 || Cs) through R0, which carries the DC; and from the source a branch Rp in series with Cx to a fixed
+    // node Vx (the source's resting voltage, an AC ground: hardware/README.md step 1). Rp carries no DC; at audio the source sees
+    // R0 || Rp. Still linear in the stage's current: vs = reffc I + voff(), with the two capacitors' companions as state
+    double R0 = 0, Rp = 1e9, Cx = 0, Vx = 0, gx = 0, jx = 0, vxc = 0;   // (vxc: Cx's voltage)
+    double na1 = 0, nd1 = 0, na2 = 0, nd2 = 0, nc1 = 0, nc2 = 0;   // the network's coefficients (constants())
+    void prepare(double fs) { gc = Cs > 0 ? 2 * Cs * fs : 0; gx = Cx > 0 ? 2 * Cx * fs : 0; settle(); constants(); }
+    // the source's Thevenin offset from the capacitors' state (vs = reffc I + voffNow())
+    inline double voffNow() const { return R0 > 0 ? nc1 * jc + nc2 * (gx * Vx + jx) : jc * rgc; }
+    // after the current I is known: the source, the bypassed node and the branch's node, and both companions advanced
+    inline void advanceNet(double I) {
+        if (R0 > 0) {
+            const double s = reffc * I + voffNow(), sb = na1 * s + jc * nd1, sx = na2 * s + (gx * Vx + jx) * nd2;
+            vc = sb; const double ic = gc * vc - jc; jc = gc * vc + ic;
+            vxc = sx - Vx; const double ix = gx * vxc - jx; jx = gx * vxc + ix;
+        } else { vc = (I + jc) * rgc; const double ic = gc * vc - jc; jc = gc * vc + ic; }
+    }
     // small-signal input capacitance at the operating point (Miller): Cgs bootstrapped by an unbypassed source resistor,
     // Cgd multiplied by (1 + gain to the drain); rload: the AC load on the drain besides Rd (0 = none)
-    double inputCapacitance(double rload = 0) const {
-        const double gm = 2 * std::sqrt(J201::Beta * std::max(id, 1e-12)), rdl = rload > 0 ? Rd * rload / (Rd + rload) : Rd;
-        const double rsu = Cs > 0 ? Rs1 : Rs1 + Rs2, a = gm * rdl / (1 + gm * rsu), as = gm * rsu / (1 + gm * rsu);
-        return J201::cj(J201::Cgs0, -vs) * (1 - as) + J201::cj(J201::Cgd0, -vd) * (1 + a);
+    double inputCapacitance(double rload = 0, double vg = 0) const {   // vg: the gate's DC rest (0, or a bias at the pad's ground leg)
+        // gm at the operating point (the gate at its DC rest, 0 V), from the channel model: the square law's 2 sqrt(Beta id) no
+        // longer holds near cutoff
+        double gm0, gds0; J201::idd(vg - vs, vd - vs, gm0, gds0); const double gm = std::max(gm0, 1e-9), rdl = rload > 0 ? Rd * rload / (Rd + rload) : Rd;
+        const double rsu = R0 > 0 ? R0 * Rp / (R0 + Rp) : Cs > 0 ? Rs1 : Rs1 + Rs2, a = gm * rdl / (1 + gm * rsu), as = gm * rsu / (1 + gm * rsu);
+        return J201::cj(J201::Cgs0, vg - vs) * (1 - as) + J201::cj(J201::Cgd0, vg - vd) * (1 + a);
     }
     void settle() {   // DC operating point (capacitor open, no load current)
         double lo = 0, hi = Vdd / Rd;
-        for (int it = 0; it < 80; ++it) { const double m = 0.5 * (lo + hi), s = m * (Rs1 + Rs2), d = Vdd - Rd * m;
+        for (int it = 0; it < 80; ++it) { const double m = 0.5 * (lo + hi), s = m * (R0 > 0 ? R0 + Rs2 : Rs1 + Rs2), d = Vdd - Rd * m;
             if (J201::id(-s, d - s) > m) lo = m; else hi = m; }
         id = 0.5 * (lo + hi); vs = id * (Rs1 + Rs2); vd = Vdd - Rd * id; vd0 = vd; vc = id * Rs2; jc = -gc * vc - 0; jc = gc * vc + (id - vc / Rs2) * 0;
         jc = gc * vc;   // capacitor at rest: i_c = gc*v - jc = 0
+        if (R0 > 0) atRest(id);
     }
+    // (the R0 network) the stage at rest at current i, whatever its gate: both capacitors at rest
+    void atRest(double i) { id = i; vs = i * (R0 + Rs2); vd = Vdd - Rd * i; vd0 = vd; vc = i * Rs2; jc = gc * vc; vxc = vs - Vx; jx = gx * vxc; }
     // vg: gate voltage; G, J: the drain load's port (i = G vd - J). Returns the drain voltage.
+    inline double poison() { id = vd = vs = vc = jc = kNaN; if (R0 > 0) jx = kNaN; return kNaN; }
     inline double tick(double vg, double G, double J) {
-        const double gr = 1 / Rs2, reff = Rs1 + 1 / (gr + gc), voff = jc / (gr + gc);
+        if (!(fin(vg) && fin(J) && fin(jc) && fin(jx))) return poison();
+        const double gr = 1 / Rs2, reff = R0 > 0 ? reffc : Rs1 + 1 / (gr + gc), voff = R0 > 0 ? voffNow() : jc / (gr + gc);
         const double gd = 1 / Rd + G, vdk = (Vdd / Rd + J) / gd;   // vd = vdk - Id/gd
         auto f = [&](double I) { const double s = reff * I + voff, d = vdk - I / gd; return J201::id(vg - s, d - s) - I; };
         double lo = 0, hi = std::max(Vdd / Rd + J, 1e-9) + 1e-6, I = std::clamp(id, lo, hi);
@@ -438,14 +643,22 @@ struct CSStage {
             I = n;
         }
         id = I; vs = reff * I + voff; vd = vdk - I / gd;
+        if (R0 > 0) { advanceNet(I); return vd; }
         return advance(I, gr);
     }
     // the same stage with the exact slope (one model evaluation a step instead of two) and its constants worked out once
     // (prepare() and settle() set them: grc = 1/Rs2 + gc)
     double grc = 1, rgc = 1, reffc = 0, gdc = 1, rgd = 1, pid = 0;
-    void constants() { grc = 1 / Rs2 + gc; rgc = 1 / grc; reffc = Rs1 + rgc; gdc = 1 / Rd; rgd = Rd; pid = id; }
+    void constants() {
+        grc = 1 / Rs2 + gc; rgc = 1 / grc; reffc = Rs1 + rgc; gdc = 1 / Rd; rgd = Rd; pid = id;
+        if (R0 > 0) {   // KCL at the bypassed node and the branch's node, each linear in the source: sb = na1 s + jc nd1, sx = na2 s + (gx Vx + jx) nd2
+            const double g0 = 1 / R0, gp = 1 / std::max(Rp, 1e-3); nd1 = 1 / (g0 + 1 / Rs2 + gc); na1 = g0 * nd1; nd2 = 1 / (gp + gx); na2 = gp * nd2;
+            const double G = (1 - na1) * g0 + (1 - na2) * gp; reffc = 1 / G; nc1 = nd1 * g0 / G; nc2 = nd2 * gp / G;
+        }
+    }
     inline double tickFast(double vg) {   // no drain load (G = J = 0)
-        const double voff = jc * rgc, vdk = Vdd;   // vd = Vdd - Rd I
+        if (!(fin(vg) && fin(jc) && fin(jx))) return poison();
+        const double voff = voffNow(), vdk = Vdd;   // vd = Vdd - Rd I
         // started from the last two samples' currents, extrapolated; the stopping rule (a step under 1e-13 A) is tick()'s
         double lo = 0, hi = Vdd / Rd + 1e-6, I = std::clamp(2 * id - pid, lo, hi); pid = id;
         for (int it = 0; it < 60; ++it) {
@@ -454,16 +667,15 @@ struct CSStage {
             const double df = -gm * reffc - gds * (rgd + reffc) - 1;
             double n = I - fv / df; const bool full = n > lo && n < hi; if (!full) n = 0.5 * (lo + hi);
             if (std::abs(n - I) < 1e-13) { I = n; break; }
-            // a full step this small: the next one is under 3 Beta |dv|^2 / |f'| (|f'| >= 1; see kSmallStep2), here under 1e-16 A,
+            // a full step this small: the next one is under 3.26 Beta |dv|^2 / |f'| (|f'| >= 1; see kSmallStep2), here under 1e-16 A,
             // a thousandth of the 1e-13 A step that ends the loop, so stop at n
             const double dI = n - I, ns = reffc * n + voff;
-            if (full && 3 * J201::Beta * (reffc * reffc + (rgd + reffc) * (rgd + reffc)) * dI * dI < 1e-16
+            if (full && kHessBeta * J201::Beta * (reffc * reffc + (rgd + reffc) * (rgd + reffc)) * dI * dI < 1e-16
                 && jfetInBound(vg - s, d - s) && jfetInBound(vg - ns, vdk - rgd * n - ns)) { I = n; break; }
             I = n;
         }
         id = I; vs = reffc * I + voff; vd = vdk - rgd * I;
-        vc = (I + jc) * rgc;
-        const double ic = gc * vc - jc; jc = gc * vc + ic;
+        advanceNet(I);
         return vd;
     }
     inline double advance(double I, double gr) {
@@ -479,6 +691,7 @@ struct SourceFollower {
     double Vdd = 18, Rs = 10e3, vs = 0, vs0 = 0;
     void settle(double vgDC) { double lo = 0, hi = Vdd; for (int it = 0; it < 80; ++it) { const double m = 0.5 * (lo + hi); if (J201::id(vgDC - m, Vdd - m) > m / Rs) lo = m; else hi = m; } vs = vs0 = 0.5 * (lo + hi); }
     inline double tick(double vg, double G, double J) {
+        if (!(fin(vg) && fin(J) && fin(vs))) return vs = kNaN;
         auto f = [&](double s) { return J201::id(vg - s, Vdd - s) - s / Rs - (G * s - J); };
         double lo = -1, hi = Vdd, s = std::clamp(vs, lo, hi);
         for (int it = 0; it < 60; ++it) {
@@ -498,31 +711,40 @@ struct SourceFollower {
 struct GainFollower {
     CSStage a;                     // the gain stage (its Rd, source network, Vdd)
     double Rf = 10e3;              // follower source resistor
+    double Vr = 0;                 // (2.2 fidelity) where Rf returns (0: ground; a Thevenin return when the follower drives an AC load)
     double vf = 0, vf0 = 0;        // follower source voltage
     void prepare(double fs) {
         a.prepare(fs);
         // DC: follower gate current is tiny at rest but solve the pair anyway
-        double x[3] = {a.id, a.vd, 0}; { double lo = 0, hi = a.Vdd; for (int it = 0; it < 80; ++it) { const double m = 0.5 * (lo + hi); if (J201::id(a.vd - m, a.Vdd - m) > m / Rf) lo = m; else hi = m; } x[2] = 0.5 * (lo + hi); }
+        double x[3] = {a.id, a.vd, 0}; { double lo = 0, hi = a.Vdd; for (int it = 0; it < 80; ++it) { const double m = 0.5 * (lo + hi); if (J201::id(a.vd - m, a.Vdd - m) > (m - Vr) / Rf) lo = m; else hi = m; } x[2] = 0.5 * (lo + hi); }
         vf = vf0 = x[2];
         pId = a.id; pVd = a.vd; pVf = vf;
     }
+    inline double poison() { a.poison(); return vf = kNaN; }
     inline double tick(double vg, double G, double J) {
+        if (!(fin(vg) && fin(J) && fin(a.jc) && fin(vf))) return poison();
         const double gr = 1 / a.Rs2, reff = a.Rs1 + 1 / (gr + a.gc), voff = a.jc / (gr + a.gc);
         double I = a.id, vd = a.vd, sf = vf;
         auto F = [&](const double* x, double* f) {
             const double vs = reff * x[0] + voff, ig = J201::ig(x[1] - x[2]);
             f[0] = (J201::id(vg - vs, x[1] - vs) - x[0]) * 1e4;
             f[1] = ((a.Vdd - x[1]) / a.Rd - x[0] - ig) * 1e4;
-            f[2] = (J201::id(x[1] - x[2], a.Vdd - x[2]) + ig - x[2] / Rf - (G * x[2] - J)) * 1e4;
+            f[2] = (J201::id(x[1] - x[2], a.Vdd - x[2]) + ig - (x[2] - Vr) / Rf - (G * x[2] - J)) * 1e4;
         };
         double x[3] = {I, vd, sf}; const double sc[3] = {1e-4, 1.0, 1.0};
-        if (!(newton<3>(F, x, sc, 12, 1e-11, false) < 1e-11 && x[0] >= 0)) {
+        // (2.2) a root with the follower's source above its drain (the rail) is not the circuit's: the model's reverse-conduction
+        // branch has one, and Newton from a hard-driven gate could land on it (the reference engine at Volume 8 / Master 10: the
+        // follower at 28 V on a 24 V rail, the stage blocked). The physical solution has both nodes at or under the rail
+        if (!(newton<3>(F, x, sc, 12, 1e-11, false) < 1e-11 && x[0] >= 0 && x[1] <= a.Vdd + 1e-6 && x[2] <= a.Vdd)) {
             // robust path: for a drain voltage, J3's current and the follower's source are each a monotone 1-D solve; the drain
-            // node's KCL then falls as the drain voltage rises
-            double iL = I, sL = sf;
-            auto Iof = [&](double v) { iL = solve1([&](double i) { const double vs = reff * i + voff; return J201::id(vg - vs, v - vs) - i; }, 0.0, 4e-3, iL, 1e-14, 1e-11); return iL; };
-            auto Sof = [&](double v) { sL = solve1([&](double t) { return J201::id(v - t, a.Vdd - t) + J201::ig(v - t) - t / Rf - (G * t - J); }, -5.0, a.Vdd + 5, sL, 1e-10, 1e-6); return sL; };
-            x[1] = solve1([&](double v) { return (a.Vdd - v) / a.Rd - Iof(v) - J201::ig(v - Sof(v)); }, -5.0, a.Vdd + 5, vd, 1e-10, 1e-6);
+            // node's KCL then falls as the drain voltage rises (both bracketed under the rail)
+            double iL = I, sL = std::min(sf, a.Vdd);
+            // (2.2) a drain at or under the source carries no forward current: I = 0 there. (Bracketed from -5 V, the current's
+            // solve had no root below the source and ran to its 4 mA edge, which turned the drain's KCL the wrong way round and
+            // sent the drain to the rail: the reference engine's 1 ppm convergence failures at Torn chime and everything on 10)
+            auto Iof = [&](double v) { if (J201::id(vg - voff, v - voff) <= 0) return iL = 0.0; iL = solve1([&](double i) { const double vs = reff * i + voff; return J201::id(vg - vs, v - vs) - i; }, 0.0, 4e-3, iL, 1e-14, 1e-11); return iL; };
+            auto Sof = [&](double v) { sL = solve1([&](double t) { return J201::id(v - t, a.Vdd - t) + J201::ig(v - t) - (t - Vr) / Rf - (G * t - J); }, -5.0, a.Vdd, sL, 1e-10, 1e-6); return sL; };
+            x[1] = solve1([&](double v) { return (a.Vdd - v) / a.Rd - Iof(v) - J201::ig(v - Sof(v)); }, voff, a.Vdd, std::clamp(vd, voff, a.Vdd), 1e-10, 1e-6);
             x[0] = Iof(x[1]); x[2] = Sof(x[1]);
         }
         a.id = std::max(x[0], 0.0); a.vd = x[1]; vf = x[2]; a.vs = reff * a.id + voff;
@@ -534,6 +756,7 @@ struct GainFollower {
     // newton()'s (residuals under 1e-11, scaled by 1e4), met either by evaluating it or, after a full step small enough, by the
     // bound above (kSmallStep2). The robust path is tick()'s.
     inline double tickFast(double vg) {
+        if (!(fin(vg) && fin(a.jc) && fin(vf))) return poison();
         const double reff = a.reffc, voff = a.jc * a.rgc, rRd = 1 / a.Rd, rRf = 1 / Rf;
         double x[3] = {2 * a.id - pId, 2 * a.vd - pVd, 2 * vf - pVf};
         pId = a.id; pVd = a.vd; pVf = vf;
@@ -545,7 +768,7 @@ struct GainFollower {
             const double i1 = J201::idd(vgs1, vds1, gm1, gd1), i2 = J201::idd(vgs2, vds2, gm2, gd2);
             f[0] = (i1 - x[0]) * 1e4;
             f[1] = ((a.Vdd - x[1]) * rRd - x[0] - ig) * 1e4;
-            f[2] = (i2 + ig - x[2] * rRf) * 1e4;
+            f[2] = (i2 + ig - (x[2] - Vr) * rRf) * 1e4;
             if (std::max(std::abs(f[0]), std::max(std::abs(f[1]), std::abs(f[2]))) < 1e-11) { ok = x[0] >= 0; break; }
             if (it == 12) break;
             Jm[0] = (-(gm1 + gd1) * reff - 1) * 1e4; Jm[1] = gd1 * 1e4; Jm[2] = 0;
@@ -591,6 +814,7 @@ struct JStage {
         id = 0.5 * (lo + hi); src.initDC(0, id); vs = vsFor(id); vd = vd0 = Vdd - Rd * id;
     }
     template <class L> inline double tick(double vg, L&& load) {
+        if (!(fin(vg) && fin(id) && fin(vd) && fin(src.injV(0)))) { id = vs = kNaN; return vd = kNaN; }
         {   // fast path: Newton on (I, vd) from last sample's solution
             double x[2] = {id, vd}; const double sc[2] = {1e-4, 1.0};
             auto F = [&](const double* y, double* r) { const double sv = vsFor(y[0]); r[0] = (J201::id(vg - sv, y[1] - sv) - y[0]) * 1e4; r[1] = ((Vdd - y[1]) / Rd - y[0] - load(y[1])) * 1e4; };
@@ -607,33 +831,6 @@ struct JStage {
         const double I = solve1([&](double i) { const double sv = vsFor(i), d = vdOf(i); return J201::id(vg - sv, d - sv) - i; }, 0.0, imax, id, 1e-14, 1e-11);
         id = std::max(I, 0.0); vd = vdOf(id); vs = vsFor(id); src.process(0, id);
         return vd;
-    }
-};
-
-// J201 long-tailed pair: both sources on a tail resistor to Vn, drains on Rd from Vp; drain 2 carries a load (port G, J).
-// Unknowns: tail voltage, the two drain currents. Output: drain 2 (non-inverting from gate 1, inverting from gate 2).
-struct LongTailPair {
-    double Vp = 15, Vn = -15, Rd = 22e3, Rt = 30e3, vt = 0, i1 = 0, i2 = 0, d2 = 0, d20 = 0;
-    void settle() {
-        double x[3] = {-0.2, 2.5e-4, 2.5e-4}; const double sc[3] = {1.0, 1e-4, 1e-4};
-        auto F = [&](const double* y, double* r) { const double d1 = Vp - Rd * y[1], dd = Vp - Rd * y[2];
-            r[0] = (J201::id(-y[0], d1 - y[0]) - y[1]) * 1e4; r[1] = (J201::id(-y[0], dd - y[0]) - y[2]) * 1e4; r[2] = (y[1] + y[2] - (y[0] - Vn) / Rt) * 1e4; };
-        newton<3>(F, x, sc, 200); vt = x[0]; i1 = x[1]; i2 = x[2]; d2 = d20 = Vp - Rd * i2;
-    }
-    inline double tick(double g1, double g2, double G, double J) {
-        const double gd = 1 / Rd + G, imax = 4e-3;
-        {   // fast path
-            double x[3] = {vt, i1, i2}; const double sc[3] = {1.0, 1e-4, 1e-4};
-            auto F = [&](const double* y, double* r) { const double d1 = Vp - Rd * y[1], dd = (Vp / Rd + J - y[2]) / gd;
-                r[0] = (J201::id(g1 - y[0], d1 - y[0]) - y[1]) * 1e4; r[1] = (J201::id(g2 - y[0], dd - y[0]) - y[2]) * 1e4; r[2] = (y[1] + y[2] - (y[0] - Vn) / Rt) * 1e4; };
-            if (newton<3>(F, x, sc, 12, 1e-11, false) < 1e-11 && x[1] >= 0 && x[2] >= 0) { vt = x[0]; i1 = x[1]; i2 = x[2]; d2 = (Vp / Rd + J - i2) / gd; return d2; }
-        }
-        // each side's current for a given tail voltage (monotone in the current), then the tail (monotone in vt)
-        auto I1 = [&](double t) { i1 = solve1([&](double i) { return J201::id(g1 - t, Vp - Rd * i - t) - i; }, 0.0, imax, i1, 1e-14, 1e-11); return i1; };
-        auto I2 = [&](double t) { i2 = solve1([&](double i) { const double dd = (Vp / Rd + J - i) / gd; return J201::id(g2 - t, dd - t) - i; }, 0.0, imax, i2, 1e-14, 1e-11); return i2; };
-        vt = solve1([&](double t) { return I1(t) + I2(t) - (t - Vn) / Rt; }, Vn, Vp, vt, 1e-10, 1e-6);
-        I1(vt); I2(vt); d2 = (Vp / Rd + J - i2) / gd;
-        return d2;
     }
 };
 

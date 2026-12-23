@@ -2,7 +2,7 @@
 //   node tools/web_parity.mjs --cli build/rindu_cli --wasm docs/play/rindu.wasm --in guitar.wav [--bench] [--limit -100]
 // Renders the input through both at each setting in web/parity.json (unset knobs at the plug-in's defaults, from
 // docs/play/amp.js), and fails if any output sample, left or right, differs by more than --limit dB relative to that
-// output's peak. The input can be any mono or stereo WAV (averaged to mono, as the plug-in does); CI uses a built-in
+// output's peak. The input can be any mono or stereo WAV (channel 1, as the plug-in takes it); CI uses a built-in
 // recording, decoded. The native renderer (tools/rindu_cli) writes stereo float32 with a 6 s tail after the input (the
 // echoes and the hall ring on), so the WebAssembly engine is fed the same length with silence after the input.
 // --bench also reports the realtime CPU fraction of the WebAssembly engine here (seconds of processing per second of
@@ -33,7 +33,7 @@ const { loadAmp } = await import(pathToFileURL(join(root, 'docs/play/player/wasm
 const settings = JSON.parse(readFileSync(join(root, 'web/parity.json'), 'utf8')).settings.filter(s => !only || s.name.includes(only));
 for (const s of settings) for (const k of Object.keys(s.knobs)) if (!amp.params.some(p => p.key === k)) { console.error(`web/parity.json: no parameter ${k}`); process.exit(2); }
 
-// WAV reading as the native renderer does it: channels averaged in double, then rounded to float
+// WAV reading as the native renderer does it: channel 1 (as the plug-in takes it), rounded to float
 function readWav(path) {
   const b = readFileSync(path); let o = 12, ch = 0, bits = 0, fmt = 0, sr = 0, data = null;
   while (o + 8 <= b.length) {
@@ -54,7 +54,7 @@ function readWav(path) {
         : bits === 24 ? data.readIntLE(p, 3) / 8388608 : data.readInt32LE(p) / 2147483648;
       chans[c][i] = v; s += v;
     }
-    mono[i] = s / ch;
+    mono[i] = chans[0][i];   // channel 1, as the plug-in and the native renderer take it
   }
   return { x: mono, chans, sr };
 }
@@ -65,6 +65,34 @@ function writeMonoFloatWav(path, x, sr) {
   b.write('data', 36); b.writeUInt32LE(4 * x.length, 40);
   Buffer.from(x.buffer, x.byteOffset, x.byteLength).copy(b, 44);
   writeFileSync(path, b);
+}
+
+// (2.2) the page's defaults and presets are the plug-in's: every default in source/PluginProcessor.cpp (createLayout) and
+// every factory preset (tools/rindu_cli --presets, from source/Presets.h) must be in docs/play/amp.js as they are there
+let metaBad = 0;
+{
+  const src = readFileSync(join(root, 'source/PluginProcessor.cpp'), 'utf8');
+  const defs = {};
+  for (const m of src.matchAll(/knob\("(\w+)",\s*"[^"]*",\s*([-\d.]+)f\)/g)) defs[m[1]] = Number(m[2]);
+  for (const m of src.matchAll(/ParameterID\{"(\w+)", 1\}, "[^"]*", NormalisableRange<float>\(([-\d.]+)f, ([-\d.]+)f[^)]*\), ([-\d.]+)f\)/g)) defs[m[1]] = Number(m[4]);
+  for (const m of src.matchAll(/AudioParameterBool>\(ParameterID\{"(\w+)", 1\}, "[^"]*", (true|false)\)/g)) defs[m[1]] = m[2] === 'true' ? 1 : 0;
+  for (const m of src.matchAll(/AudioParameterChoice>\(ParameterID\{"(\w+)", 1\}, "[^"]*", StringArray\{[^}]*\}, (\d+)\)/g)) defs[m[1]] = Number(m[2]);   // (2.2.0: "Speaker out")
+  for (const [k, v] of Object.entries(defs)) {
+    const p = amp.params.find(q => q.key === k);
+    if (!p) { console.log(`FAIL defaults: the plug-in's ${k} is not in docs/play/amp.js`); metaBad++; }
+    else if (Math.abs(p.def - v) > 1e-6) { console.log(`FAIL defaults: ${k} is ${p.def} on the page, ${v} in the plug-in`); metaBad++; }
+  }
+  const cliPresets = JSON.parse(execFileSync(cli, ['--presets']).toString());
+  if (cliPresets.length !== amp.presets.length) { console.log(`FAIL presets: ${amp.presets.length} on the page, ${cliPresets.length} in the plug-in`); metaBad++; }
+  cliPresets.forEach((q, i) => {
+    const w = amp.presets[i];
+    if (!w || w.name !== q.name) { console.log(`FAIL presets: #${i + 1} is "${w ? w.name : '-'}" on the page, "${q.name}" in the plug-in`); metaBad++; return; }
+    for (const [ck, v] of Object.entries(q.knobs)) {
+      const p = amp.params.find(r => r.cli === ck) || amp.params.find(r => r.key === ck);
+      if (!p || Math.abs((w.values[p.key] ?? NaN) - v) > 1e-6) { console.log(`FAIL presets: ${q.name} ${p ? p.key : ck} is ${p ? w.values[p.key] : '-'} on the page, ${v} in the plug-in`); metaBad++; }
+    }
+  });
+  console.log(metaBad ? `defaults and presets: ${metaBad} differences` : `PASS defaults (${Object.keys(defs).length}) and presets (${cliPresets.length}) match the plug-in`);
 }
 
 const { x, sr } = readWav(input);
@@ -109,6 +137,13 @@ for (const s of settings) {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${s.name.padEnd(44)} peak ${db(peak).toFixed(1)} dBFS, max diff ${diff === 0 ? 'none (bit-identical)' : `${db(diff).toFixed(1)} dBFS = ${rel.toFixed(1)} dB re peak`}`
     + `, ${(100 * same / NT).toFixed(1)}% of samples identical` + (bench ? `, realtime CPU ${(secs / (NT / sr)).toFixed(3)} (${(1e9 * secs / NT).toFixed(0)} ns per sample)` : ''));
 }
+// (2.2) the latency the engine adds (the swell's 0.5 ms lookahead, in whole samples): the parity above shows the browser's
+// output lands sample for sample where the native one does; here, that both report what the plug-in reports to its host
+for (const rate of [44100, 48000, 96000, 192000]) {
+  const a = engine.create(rate), lat = a.latency(), want = Math.round(0.5e-3 * rate); a.destroy();
+  const ok = lat === want; if (!ok) fail = true;
+  console.log(`${ok ? 'PASS' : 'FAIL'} latency at ${rate / 1000} kHz: ${lat} samples (the swell's 0.5 ms lookahead: ${want})`);
+}
 rmSync(tmp, { recursive: true, force: true });
 console.log(`worst: ${worst === -Infinity ? 'bit-identical' : worst.toFixed(1) + ' dB re peak'} (limit ${limitDb} dB)`);
-process.exit(fail ? 1 : 0);
+process.exit(fail || metaBad ? 1 : 0);

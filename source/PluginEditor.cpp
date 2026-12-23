@@ -62,29 +62,36 @@ void KnobLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, f
 
 // ------------------------------------------------------------------ panel
 static const char* kIdleHelp = "Hover over anything to hear what it does.";
+static constexpr int kBand = 550;   // the help band's top
 
 Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl) : apvts(state), level(lvl) {
     help = kIdleHelp;
     struct Def { const char* id; const char* label; int row, col; const char* help; };
     const Def defs[] = {
-        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Up to about 5 it rings clean even when you dig in; past 6 its edges start to tear, and it still cleans up when you play softly."},
+        {"volume", "volume", 0, 0, "Volume: how hard the first JFET stages are driven. Up to about 4 it rings clean even when you dig in; around 5 a hard pick starts to break up, by 6 its edges tear, and it still cleans up when you play softly. 0 is quiet, not off (Master at 0 is off)."},
         {"treble", "treble", 0, 1, "Treble: the top of the Top Boost tone stack. Treble and bass lean on each other, so move them slowly."},
-        {"bass", "bass", 0, 2, "Bass: the low end of the stack. High bass with high volume blooms into a soft growl."},
+        {"bass", "bass", 0, 2, "Bass: fills in the low mids and thickens the note, more than it adds deep lows. High bass with high volume blooms into a soft growl."},
         {"body", "body", 0, 3, "Body: the tone stack's mid resistor, made variable. Low = the scooped chime of a Top Boost (about 3 is the classic); up = fuller, flatter, thicker mids, the warm British clean."},
-        {"cut", "cut", 0, 4, "Cut: a capacitor across the phase inverter that files the sharpest edge off the treble after the tone stack. Up = darker."},
-        {"master", "master", 0, 5, "Master: how hard the power stage is pushed (a JFET pair built to bend like four EL84 valves). Higher = more compression and a warm, rounded edge."},
-        {"sag", "sag", 0, 6, "Sag: the power stage's supply gives under hard playing. Each pick's attack comes through, then the note settles a little lower and swells back as it decays, the way a valve amp's supply does. 0 = a stiff supply, switched out."},
-        {"glass", "glass", 0, 7, "Glass: feedback from the speaker back into the phase inverter. 0 = loose and blooming, the speaker shaping the sound like a valve amp with no feedback; up = tighter lows and a flatter, steadier, cleaner response, toward solid-state glass."},
-        {"clip", "clip", 0, 8, "Clip: red LEDs clip the peaks before the tone stack, the diode-clipping idea of Marshall's split-channel JCM800 heads (1982), carried into the Silver Jubilee (1987), which used LEDs. Flatter tops, more squash and sustain, thicker because they clip unevenly (two one way, one the other). 0 switches them out."},
+        {"cut", "cut", 0, 4, "Cut: a capacitor across the phase inverter's two sides that files the sharpest edge off the treble after the tone stack. Darker and darker toward 10, evenly from about 2 up."},
+        {"master", "master", 0, 5, "Master: how hard the power stage is pushed (a JFET pair built to bend like four EL84 tubes). Higher = more compression and a warm, rounded edge."},
+        {"sag", "sag", 0, 6, "Sag: the power stage's supply gives under the playing, like a tube rectifier. Dig in and the notes break up sooner, squeeze and ring on longer, and the amp sits lower while you play hard; play softly and it stays as it was. Half way is already a lot. 0 = a stiff supply, switched out."},
+        {"glass", "glass", 0, 7, "Glass: feedback from the speaker back into the phase inverter. 0 = loose and blooming, the speaker shaping the sound like a tube amp with no feedback; up = tighter lows and a flatter, steadier, cleaner response, toward solid-state glass."},
+        {"clip", "clip", 0, 8, "Clip: red LEDs clip the peaks before the tone stack, the diode-clipping idea of Marshall's split-channel JCM800 heads (1982), carried into the Silver Jubilee (1987), which used LEDs. Flatter tops, more squash and sustain, thicker because they clip unevenly (a red LED and two diodes one way, a red LED and one diode the other). Up = lower peaks, so the amp also gets a little quieter. At 0 they sit behind the pot's whole 1M and barely touch the sound."},
         {"output", "output", 0, 9, "Output: the final level, in decibels. Doesn't change the tone."},
-        {"chorus", "chorus", 1, 0, "Chorus: the bucket-brigade chorus of the solid-state stereo amp. Dry in the left speaker, chorus in the right, so the room itself does the swirling. 0 = off."},
-        {"rate", "rate", 1, 1, "Rate: how fast the chorus moves, from a slow tide (0.1 Hz) to a shimmer (3 Hz)."},
-        {"echo", "echoes", 1, 2, "Echoes: two delays, left and right, feeding each other, filtered and gently wobbling, stacked the way Robin Guthrie stacks them."},
-        {"time", "time", 1, 3, "Time: the left echo's time (60-900 ms). The right one is half again as long, so the repeats fall between each other."},
-        {"repeats", "repeats", 1, 4, "Repeats: how long the echoes keep answering each other. Past 8 they hang in the air for a long time."},
-        {"hall", "hall", 1, 5, "Hall: a large, slowly moving hall, for the space after the note."},
-        {"decay", "decay", 1, 6, "Decay: how long the hall rings, from 1.5 to 12 seconds."},
-        {"swell", "swell", 1, 7, "Swell: fades every new note in, like a volume pedal under your foot. 0 = off; higher = slower, longer swells."},
+        {"chorus", "chorus", 1, 0, "Chorus: two bucket-brigade lines swept in opposite directions by one LFO, so their wobbles cancel and the sound just widens. Low = the steady, wide shimmer of a Dimension; up = deeper and wetter, toward a classic deep chorus. 0 = off."},
+        {"rate", "rate", 1, 1, "Rate: how fast the chorus sweeps, from a slow tide (0.08 Hz) to a vibrato-like flutter (6 Hz). About 3 is the Dimension's own pace."},
+        {"chfb", "feedback", 1, 2, "Feedback: sends each chorus line back into itself, so the sweep starts to ring: a resonant, flanging shimmer. 0 = a plain chorus."},
+        {"echo", "echo", 1, 3, "Echo: the level of two echoes, left and right, the right half again as long, answering each other: repeats stacked the way Robin Guthrie stacks them. 0 = off."},
+        {"time", "time", 1, 4, "Time: the left echo's time, 60 ms to 1 s (the right is half again as long). A move glides, like tape changing speed."},
+        {"repeats", "repeats", 1, 5, "Repeats: how long the echoes keep answering each other. Near 10 they hang in the air for a long time."},
+        {"age", "age", 1, 6, "Age: 0 = a 1980s rack digital delay, dark and gently modulated; up = toward tape: darker and darker repeats, wow and flutter, a warm bass bump, and repeats that saturate."},
+        {"hall", "reverb", 1, 7, "Reverb: the level of a long, slowly swirling ambient reverb, stereo in and out. 0 = off."},
+        {"decay", "decay", 1, 8, "Decay: how long the reverb rings, from 1.6 to 25 seconds. The highs fade first, so long tails stay soft."},
+        {"shimmer", "shimmer", 1, 9, "Shimmer: octaves gather in the reverb's tail, a soft halo above the note. 0 = none."},
+        {"swell", "swell", 1, 10, "Swell: fades every new note in, like a volume pedal under your foot. 0 = off; higher = slower, longer swells."},
+        {"drive", "drive", 2, 0, "Drive: a JFET overdrive pedal in front of the amp. Low is a light push and thickening; up is a warm, singing overdrive. 0 = the pedal is switched out and the amp is as it is."},
+        {"fuzz", "fuzz", 2, 1, "Fuzz: blends from the overdrive (0) to a starved JFET fuzz (10), which squares hard playing off and holds it, while softer notes break up and die away. In between, the two together. It gets quieter as it comes up on a driven amp: raise Level to make up for it."},
+        {"level", "level", 2, 2, "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder."},
     };
     for (auto& d : defs) {
         Knob k; k.id = d.id; k.label = d.label; k.help = d.help; k.row = d.row; k.col = d.col;
@@ -96,8 +103,19 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         addAndMakeVisible(*k.s);
         k.a = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, d.id, *k.s);
         if (auto* prm = apvts.getParameter(d.id)) k.s->setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
+        // (2.2) the 0-10 knobs' parameters are continuous (a 2.1 session's settings land between the 0.1 steps); turning one steps 0.1
+        if (std::strcmp(d.id, "time") != 0 && std::strcmp(d.id, "output") != 0) k.s->setRange(0.0, 10.0, 0.1);
+        else if (!std::strcmp(d.id, "output")) k.s->setRange(-24.0, 12.0, 0.1);   // (its parameter is continuous: a 2.1 session's offset)
         knobs.push_back(std::move(k));
     }
+    cab = std::make_unique<Selector>(juce::StringArray{"Line", "Cab", "Mic (classic)", "Mic (SM57)"});
+    cab->index = [this] { return juce::jlimit(0, 3, (int)std::lround(apvts.getRawParameterValue("cabmode")->load())); };
+    cab->onPick = [this](int i) { if (auto* prm = apvts.getParameter("cabmode")) { prm->beginChangeGesture(); prm->setValueNotifyingHost(prm->convertTo0to1((float)i)); prm->endChangeGesture(); } };
+    cab->help = "Speaker out: Line is the speaker terminals, for your own cabinet IR (the speaker still loads the power stage, so the feel and Glass stay). Cab estimates the cabinet heard from in front, no mic. Mic (classic) is the original sound. Mic (SM57) is Cab with a modeled SM57 on the cone. The chorus, echo and reverb come after it, so an IR after Rindu filters them too.";
+    cab->setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    cab->addMouseListener(this, false);
+    addAndMakeVisible(*cab);
+    apvts.addParameterListener("cabmode", this);
     buildArt();
     setSize(W, H);
     handleAsyncUpdate();
@@ -105,29 +123,56 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
 }
 
 Panel::~Panel() {
+    apvts.removeParameterListener("cabmode", this);
     for (auto& k : knobs) k.s->setLookAndFeel(nullptr);
 }
 
 void Panel::handleAsyncUpdate() { repaint(); }
+
+void Selector::paint(juce::Graphics& g) {
+    const bool hover = isMouseOver(); const int i = index ? index() : 2;
+    auto b = getLocalBounds().toFloat().reduced(1);
+    g.setColour(kGold.withAlpha(0.10f)); g.fillRoundedRectangle(b, b.getHeight() / 2);
+    g.setColour(kGold.withAlpha(hover ? 0.85f : 0.6f)); g.drawRoundedRectangle(b, b.getHeight() / 2, 1.f);
+    const float dx = b.getX() + 12, dy = b.getCentreY();
+    juce::ColourGradient glow(kGoldHi.withAlpha(0.55f), dx, dy, kGoldHi.withAlpha(0.f), dx + 9, dy, true); g.setGradientFill(glow); g.fillEllipse(dx - 9, dy - 9, 18, 18);
+    g.setColour(kGoldHi); g.fillEllipse(dx - 3, dy - 3, 6, 6);
+    g.setFont(sans(10.5f, true));
+    spaced(g, kIvory.withAlpha(0.9f), names[i].toUpperCase(), b.withTrimmedLeft(22).withTrimmedRight(16), juce::Justification::left, 2.0f);
+    juce::Path caret; const float cx = b.getRight() - 12, cy = dy; caret.addTriangle(cx - 3.5f, cy - 2, cx + 3.5f, cy - 2, cx, cy + 2.5f);
+    g.setColour(kGold.withAlpha(hover ? 0.9f : 0.6f)); g.fillPath(caret);
+}
+void Selector::mouseUp(const juce::MouseEvent& e) {
+    if (!e.mouseWasClicked()) return;
+    juce::PopupMenu m; const int cur = index ? index() : 2;
+    m.addSectionHeader("Speaker out");
+    for (int i = 0; i < names.size(); ++i) m.addItem(i + 1, names[i], true, i == cur);
+    juce::Component::SafePointer<Selector> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [self](int r) { if (self != nullptr && r > 0 && self->onPick) { self->onPick(r - 1); self->repaint(); } });
+}
 
 void Panel::timerCallback() {
     if (still) return;
     const double target = juce::jlimit(0.0, 1.0, (double)(level ? level->load() : 0.f) * 14.0);
     glow += (target > glow ? 0.35 : 0.06) * (target - glow);
     phase += 0.035;
-    repaint(0, 0, W, 478);
+    repaint(0, 0, W, kBand);
 }
 
+// rows: 0 the amp, 1 the air (chorus | echo | reverb | swell, a small gap between the groups), 2 the pedal, in the header
+static int knobSize(int row) { return row == 0 ? 84 : 72; }
 juce::Point<int> Panel::knobCentre(int row, int col) const {
-    if (row == 0) return {96 + (int)std::lround(col * 784.0 / 9.0), 222};
-    return {96 + col * 112, 398};
+    if (row == 0) return {96 + (int)std::lround(col * 784.0 / 9.0), 258};
+    if (row == 1) { const int group = col < 3 ? 0 : (col < 7 ? 1 : (col < 10 ? 2 : 3)); return {70 + col * 79 + group * 14, 438}; }
+    return {646 + col * 104, 86};
 }
 
 void Panel::resized() {
     for (auto& k : knobs) {
-        const auto c = knobCentre(k.row, k.col); const int d = 84;
+        const auto c = knobCentre(k.row, k.col); const int d = knobSize(k.row);
         k.s->setBounds(c.x - d / 2, c.y - d / 2, d, d);
     }
+    if (cab) cab->setBounds(W - 50 - 150, 180, 150, 22);   // at the end of the amp's rule
 }
 
 // the ground, and the mend: a few cracks crossing the lacquer, seeded so the panel is always the same panel
@@ -167,9 +212,9 @@ void Panel::buildArt() {
         seams.push_back(path.createPathWithRoundedCorners(5.f));
         juce::ignoreUnused(width);
     };
-    crack({-10.f, 310.f}, -0.06f, 90, 1.f);          // across the whole panel, between the amp and the air
-    crack({520.f, -10.f}, 1.75f, 22, 1.f);           // falling from the top edge
-    crack({(float)W + 10, 470.f}, 3.30f, 34, 1.f);   // in from the lower right
+    crack({-10.f, 344.f}, -0.10f, 90, 1.f);          // across the whole panel, between the amp and the air
+    crack({560.f, -10.f}, 1.66f, 12, 1.f);           // falling from the top edge, between the name and the pedal
+    crack({(float)W + 10, 532.f}, 3.19f, 30, 1.f);   // in from the lower right
     seamsDim = juce::Image(juce::Image::ARGB, iw, ih, true);
     seamsGlow = juce::Image(juce::Image::ARGB, iw, ih, true);
     {
@@ -207,20 +252,32 @@ void Panel::paint(juce::Graphics& g) {
     spaced(g, kMist, "THREE LOVES, ONE AMP", juce::Rectangle<float>(50, 104, 400, 16), juce::Justification::left, 2.6f);
 
     // section marks
-    auto mark = [&](const juce::String& s, float y) {
+    auto mark = [&](const juce::String& s, float y, float end) {
         g.setFont(sans(11.f, true));
         spaced(g, kGold.withAlpha(0.9f), s, juce::Rectangle<float>(50, y, 300, 14), juce::Justification::left, 3.4f);
-        g.setColour(kGold.withAlpha(0.28f)); g.drawHorizontalLine((int)y + 7, 168.f, (float)W - 50);
+        g.setColour(kGold.withAlpha(0.28f)); g.drawHorizontalLine((int)y + 7, 168.f, end);
     };
-    mark("THE AMP", 148);
-    mark("THE AIR", 320);
+    mark("THE AMP", 184, cab ? (float)cab->getX() - 12 : (float)W - 50);   // (the rule stops short of the output switch)
+    mark("THE AIR", 364, (float)W - 50);
+    {   // the pedal, in the header's right side
+        g.setFont(sans(11.f, true));
+        spaced(g, kGold.withAlpha(0.9f), "THE PEDAL", juce::Rectangle<float>(600, 22, 300, 14), juce::Justification::left, 3.4f);
+        g.setColour(kGold.withAlpha(0.28f)); g.drawHorizontalLine(29, 726.f, (float)W - 50);
+        // the air's groups
+        g.setFont(sans(9.5f));
+        const char* grp[4] = {"CHORUS", "ECHO", "REVERB", ""}; const int first[4] = {0, 3, 7, 10}, last[4] = {2, 6, 9, 10};
+        for (int i = 0; i < 3; ++i) {
+            const float x0 = (float)knobCentre(1, first[i]).x - 30, x1 = (float)knobCentre(1, last[i]).x + 30;
+            spaced(g, kMist.withAlpha(0.75f), grp[i], juce::Rectangle<float>(x0, 386, x1 - x0, 12), juce::Justification::horizontallyCentred, 2.4f);
+        }
+    }
 
     // knob labels
     for (auto& k : knobs) {
         if (!k.s->isVisible()) continue;
         const auto c = knobCentre(k.row, k.col); const bool on = true;
-        const float y = (float)c.y + (k.row == 0 ? 46.f : 42.f);
-        g.setFont(sans(11.5f));
+        const float y = (float)c.y + (k.row == 0 ? 46.f : 38.f);
+        g.setFont(sans(k.row == 0 ? 11.5f : 10.5f));
         spaced(g, kIvory.withAlpha(on ? 0.9f : 0.35f), k.label.toUpperCase(), juce::Rectangle<float>((float)c.x - 60, y, 120, 16), juce::Justification::horizontallyCentred, 2.2f);
         g.setFont(serif(12.5f, true));
         juce::String val = k.id == "time" ? juce::String((int)k.s->getValue()) + " ms" : (k.id == "output" ? juce::String(k.s->getValue(), 1) + " dB" : juce::String(k.s->getValue(), 1));
@@ -229,23 +286,24 @@ void Panel::paint(juce::Graphics& g) {
     }
 
     // help band
-    const juce::Rectangle<float> band(0, 478, (float)W, 82);
+    const juce::Rectangle<float> band(0, (float)kBand, (float)W, (float)(H - kBand));
     g.setColour(kNight.withAlpha(0.72f)); g.fillRect(band);
-    g.setColour(kGold.withAlpha(0.35f)); g.drawHorizontalLine(478, 0, (float)W);
+    g.setColour(kGold.withAlpha(0.35f)); g.drawHorizontalLine(kBand, 0, (float)W);
     g.setFont(serif(15.f, true)); g.setColour(kIvory.withAlpha(0.92f));
-    g.drawFittedText(help, juce::Rectangle<int>(50, 490, W - 330, 58), juce::Justification::centredLeft, 3);
+    g.drawFittedText(help, juce::Rectangle<int>(50, kBand + 12, W - 330, 64), juce::Justification::centredLeft, 3);
     g.setFont(serif(12.5f, true)); g.setColour(kGold.withAlpha(0.75f));
-    g.drawText("for kintsugi station", juce::Rectangle<float>((float)W - 270, 500, 220, 18), juce::Justification::centredRight);
+    g.drawText("for kintsugi station", juce::Rectangle<float>((float)W - 270, (float)kBand + 24, 220, 18), juce::Justification::centredRight);
     g.setFont(sans(10.5f));
-    spaced(g, kMist.withAlpha(0.8f), "CHRISTMAS 2026", juce::Rectangle<float>((float)W - 270, 522, 220, 14), juce::Justification::right, 2.4f);
+    spaced(g, kMist.withAlpha(0.8f), "CHRISTMAS 2026", juce::Rectangle<float>((float)W - 270, (float)kBand + 46, 220, 14), juce::Justification::right, 2.4f);
 }
 
 void Panel::mouseEnter(const juce::MouseEvent& e) {
-    for (auto& k : knobs) if (e.eventComponent == k.s.get()) { help = k.help; repaint(0, 478, W, 82); return; }
+    for (auto& k : knobs) if (e.eventComponent == k.s.get()) { help = k.help; repaint(0, kBand, W, H - kBand); return; }
+    if (cab && e.eventComponent == cab.get()) { help = cab->help; cab->repaint(); repaint(0, kBand, W, H - kBand); return; }
     if (auto* c = dynamic_cast<juce::SettableTooltipClient*>(e.eventComponent)) { help = c->getTooltip(); }
-    repaint(0, 478, W, 82);
+    repaint(0, kBand, W, H - kBand);
 }
-void Panel::mouseExit(const juce::MouseEvent&) { help = kIdleHelp; repaint(0, 478, W, 82); }
+void Panel::mouseExit(const juce::MouseEvent& e) { if (cab && e.eventComponent == cab.get()) cab->repaint(); help = kIdleHelp; repaint(0, kBand, W, H - kBand); }
 
 } // namespace kui
 

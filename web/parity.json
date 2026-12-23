@@ -81,7 +81,7 @@
       }
     },
     {
-      "name": "everything at 10 (output +12)",
+      "name": "everything at 10 (output +12, the pedal and the 2.2 air too)",
       "knobs": {
         "volume": 10,
         "treble": 10,
@@ -100,7 +100,13 @@
         "decay": 10,
         "swell": 10,
         "output": 12,
-        "sag": 10
+        "sag": 10,
+        "drive": 10,
+        "fuzz": 10,
+        "level": 10,
+        "chfb": 10,
+        "age": 10,
+        "shimmer": 10
       }
     },
     {
@@ -123,6 +129,115 @@
         "decay": 0,
         "output": -24,
         "involts": 0.6
+      }
+    },
+    {
+      "name": "pedal: drive 6, fuzz 5",
+      "knobs": {
+        "drive": 6,
+        "fuzz": 5
+      }
+    },
+    {
+      "name": "pedal: drive 10, fuzz 10, level 10, volume 7",
+      "knobs": {
+        "drive": 10,
+        "fuzz": 10,
+        "level": 10,
+        "volume": 7
+      }
+    },
+    {
+      "name": "chorus 8, feedback 6, rate 2.5",
+      "knobs": {
+        "chorus": 8,
+        "chfb": 6,
+        "rate": 2.5
+      }
+    },
+    {
+      "name": "echo 6, tape (age 9)",
+      "knobs": {
+        "echo": 6,
+        "age": 9,
+        "repeats": 6,
+        "time": 360
+      }
+    },
+    {
+      "name": "reverb 8, decay 9, shimmer 6",
+      "knobs": {
+        "hall": 8,
+        "decay": 9,
+        "shimmer": 6
+      }
+    },
+    {
+      "name": "clip 10, volume 5",
+      "knobs": {
+        "clip": 10,
+        "volume": 5
+      }
+    },
+    {
+      "name": "swell 6",
+      "knobs": {
+        "swell": 6
+      }
+    },
+    {
+      "name": "clip 6, volume 8 (Clip as character: gang B and the LEDs)",
+      "knobs": {
+        "clip": 6,
+        "volume": 8
+      }
+    },
+    {
+      "name": "sag 5, volume 7, master 9",
+      "knobs": {
+        "sag": 5,
+        "volume": 7,
+        "master": 9
+      }
+    },
+    {
+      "name": "Speaker out: Line (2.2.0's output switch), crunch with the air",
+      "knobs": {
+        "cabmode": 0,
+        "volume": 6.4,
+        "treble": 3.6,
+        "body": 3,
+        "cut": 2.7,
+        "master": 8
+      }
+    },
+    {
+      "name": "Speaker out: Line, the pedal and Clip 10",
+      "knobs": {
+        "cabmode": 0,
+        "drive": 5,
+        "fuzz": 5,
+        "clip": 10,
+        "volume": 5
+      }
+    },
+    {
+      "name": "Speaker out: Cab, glass 9 with the air",
+      "knobs": {
+        "cabmode": 1,
+        "volume": 3.8,
+        "treble": 7.2,
+        "glass": 9
+      }
+    },
+    {
+      "name": "Speaker out: Mic (SM57), the pedal and Clip 10",
+      "knobs": {
+        "cabmode": 3,
+        "drive": 5,
+        "fuzz": 5,
+        "clip": 10,
+        "volume": 5
       }
     }
   ]

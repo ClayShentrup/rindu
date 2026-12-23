@@ -1,18 +1,59 @@
 {
  "name": "Rindu",
  "cli": "build/rindu_cli",
+ "cli_32x": "build/rindu_cli_ref32",
+ "engine_sources": [
+  "source/dsp/*.h",
+  "source/Presets.h",
+  "tools/rindu_cli.cpp",
+  "tools/cli_params.h",
+  "hardware/verify/plugin_nodes.cpp",
+  "hardware/verify/drive_nodes.cpp",
+  "extern/rootstock/include/rootstock/*.h",
+  "extern/rootstock/include/rootstock/**/*.h"
+ ],
+ "_engine_sources_note": "2026-12-02 (the stale-binary guard, approved early for Rindu): every CLI carries <cli>.stamp, the SHA-256 of these files (amp_sanity.py --stamp CLI ... --spec tests/sanity/rindu.json after each build, locally and in CI); a run whose CLI was built from other sources stops with a FAIL row 'binaries'; the verify scripts' engine binaries (hardware/verify/plugin_nodes, drive_nodes) are stamped the same way and checked by hardware/verify/fresh.py before every ac_check, verify_rindu, verify_drive, node_bands, drive_floor, dynamics_floor, fuzz_expansion and onset_spice run",
+ "_jubilee_stage_note": "2026-12-13, jubilee_ref.py stage (hooks/rindu_stage.py, like for like, 0.15 V sines at 110 Hz): the clip node inside the Jubilee's range at every matched setting (Gain up to 6.02); the output node above the Jubilee's maximum (pdl 12.01, at Gain 10) at Volume 10 with Clip 7.5 and 10, pdl 12.04 and 12.43 (0.03 and 0.42 dB over): within the accepted ballpark (Clay, 2026-12-11: up to about 1.5 dB over the Jubilee's maximum at the top settings)",
+ "halves_watch": {
+  "volume": {
+   "recorded": 0.5978,
+   "date": "2026-12-13",
+   "_note": "the lead's ruling (2026-12-12): Volume keeps the 60% halves rule with no guard; its measured worst on the final build (TLHR5400 / 1N4007 strings, kVolKnob with knob 5 at the old map's 4.58) is 59.78%, Clip 10's first half and the base setting's second meeting at the minimax. This records it to 4 places: a rise over 0.005 FAILs, a fall over 0.005 WARNs (stale record)"
+  }
+ },
+ "knob_snap": {
+  "arg": {
+   "smooth": 0
+  }
+ },
+ "_knob_snap_note": "2026-12-02 (the knob_lag gate, the lead's ruling): rindu_cli smooth=0 bypasses every parameter smoother (Engine::setSnapSmoothing: the knob glides, Glass's V1 ramp, Clip's gangs, Master, the pedal's gangs, the mixes, the effects' knob smoothing, every switch crossfade) and nothing else",
+ "guard_report": {
+  "stderr_regex": "^guard_trips=(\\d+)$"
+ },
+ "_guard_report_note": "2026-12-03 (the lead's ruling): rindu_cli prints its guard trips (inputs sanitized + divergence resets, Engine::guardTrips) on stderr after every render; any trip outside nan_recovery FAILs",
+ "block_arg": true,
  "io": "wav",
  "fixed": {
   "chorus": 0,
-  "delaymix": 0,
-  "hallmix": 0,
-  "swell": 0
+  "echo": 0,
+  "reverb": 0,
+  "swell": 0,
+  "drive": 0
  },
  "cab_on": {
-  "cab": 1
+  "cabmode": 2
  },
  "cab_off": {
-  "cab": 0
+  "cabmode": 0
+ },
+ "cab_switch": {
+  "param": "cabmode",
+  "positions": {
+   "Line": 0,
+   "Cab": 1,
+   "Mic (classic)": 2,
+   "Mic (SM57)": 3
+  }
  },
  "knobs": [
   "volume",
@@ -27,10 +68,10 @@
  ],
  "base": {
   "volume": 3,
-  "treble": 6,
-  "bass": 4,
+  "treble": 5,
+  "bass": 2,
   "body": 3,
-  "cut": 3,
+  "cut": 2,
   "master": 7,
   "glass": 2,
   "clip": 0,
@@ -46,19 +87,86 @@
   "volume",
   "master"
  ],
+ "_std_contexts_note": "2026-11-30 (the lead's ruling on Volume 10's CCIF d2, 8x -37.1 / 16x -39.2 / 32x -40.1 dB: the perceptual route): the standard rows at the gain contexts plus Volume 9.5 / 10 and Glass 0 / 5 at Volume 10, each tone row's excess over the 32x judged by alias_music at its own setting (the suite's deferral)",
+ "std_contexts": [
+  {
+   "name": "base",
+   "knobs": {}
+  },
+  {
+   "name": "volume 10",
+   "knobs": {
+    "volume": 10
+   }
+  },
+  {
+   "name": "master 10",
+   "knobs": {
+    "master": 10
+   }
+  },
+  {
+   "name": "volume 9.22",
+   "knobs": {
+    "volume": 9.22
+   }
+  },
+  {
+   "name": "volume 10, glass 0",
+   "knobs": {
+    "volume": 10,
+    "glass": 0
+   }
+  },
+  {
+   "name": "volume 10, glass 5",
+   "knobs": {
+    "volume": 10,
+    "glass": 5
+   }
+  },
+  {
+   "name": "clip 10",
+   "knobs": {
+    "clip": 10
+   }
+  },
+  {
+   "name": "sag 10",
+   "knobs": {
+    "sag": 10
+   }
+  }
+ ],
  "presets": [
   {
    "name": "Torn chime",
    "knobs": {
-    "volume": 7,
-    "treble": 5,
-    "bass": 4,
+    "volume": 6.1,
+    "treble": 3.6,
+    "bass": 2,
     "body": 3,
-    "cut": 4,
-    "master": 9,
+    "cut": 2.7,
+    "master": 7.37,
     "glass": 0,
     "clip": 0,
     "sag": 0
+   }
+  },
+  {
+   "name": "Clip lead (volume 4.64, clip 10)",
+   "knobs": {
+    "volume": 4.64,
+    "clip": 10,
+    "master": 6.04
+   }
+  },
+  {
+   "name": "Sag 10, pushed (volume 6.1, master 7.37)",
+   "knobs": {
+    "volume": 6.1,
+    "master": 7.37,
+    "sag": 10
    }
   }
  ],
@@ -67,19 +175,1441 @@
   "sag"
  ],
  "soft_thd_max_db": -10.0,
+ "soft_thd_reference": {"source": "2.1.1, the released amp", "knobs": ["volume", "master", "clip"], "grid": {"volume": [6.69, 7.6, 8.6, 10], "master": [7, 8.2, 10], "clip": [0, 8.22, 10]}, "soft_db": [[[-31.62, -31.75, -31.75], [-29.06, -29.11, -29.11], [-15.51, -15.52, -15.52]], [[-28.25, -28.6, -28.6], [-16.82, -16.87, -16.87], [-8.4, -8.43, -8.43]], [[-20.13, -20.17, -20.16], [-10.59, -10.86, -10.87], [-5.14, -5.23, -5.23]], [[-12.54, -13.45, -13.48], [-6.12, -7.02, -7.13], [-3.21, -3.56, -3.6]]]},
+ "_soft_thd_reference_note": "2026-12-22 (the coordinator's ruling): the released amp's own soft-pick distortion at the same knob numbers, measured with the suite's touch measure (the worse of 110 and 196 Hz at 0.03, the spec's base otherwise); soft_db is indexed [volume][master][clip]. soft_thd_max_db was set in 2.1 for one knob up at a time; 2.2 is cleaner than 2.1.1 at every measured point with Master 10 or Volume 8.6 and over (by 2.4 to 7.9 dB). 2.2 is NOT cleaner than 2.1.1 only at Volume 6.69, Master 7 (Clip 0, 8.22 and 10): by 0.3 to 0.4 dB, at -31 dB re the fundamental, far under the ceiling",
  "alive_context": {
   "sag": {
-   "volume": 7,
+   "volume": 6.69,
    "master": 9
   }
  },
  "fx_knobs": [
   "chorus",
-  "delaymix",
-  "hallmix",
+  "echo",
+  "reverb",
   "swell"
  ],
  "fx_dynamic": [
   "swell"
- ]
+ ],
+ "fx_context": {
+  "chorus": {
+   "rate": 5,
+   "chfb": 5
+  },
+  "echo": {
+   "time": 380,
+   "repeats": 7,
+   "age": 5
+  },
+  "reverb": {
+   "decay": 8,
+   "shimmer": 5
+  }
+ },
+ "stability_knobs": [
+  "rate",
+  "chfb",
+  "time",
+  "repeats",
+  "age",
+  "decay",
+  "shimmer",
+  "drive",
+  "fuzz",
+  "level"
+ ],
+ "pedal": {
+  "drive": "drive",
+  "others": {
+   "fuzz": 7,
+   "level": 9
+  },
+  "sensible": [
+   {
+    "drive": 1.93,
+    "fuzz": 0,
+    "level": 5
+   },
+   {
+    "drive": 3.5,
+    "fuzz": 0,
+    "level": 5
+   },
+   {
+    "drive": 2.8,
+    "fuzz": 0.3,
+    "level": 5
+   },
+   {
+    "drive": 1.93,
+    "fuzz": 1.5,
+    "level": 5
+   }
+  ],
+  "sweep_blends": [
+   {
+    "fuzz": 0,
+    "level": 5
+   },
+   {
+    "fuzz": 5,
+    "level": 5
+   },
+   {
+    "fuzz": 10,
+    "level": 5
+   }
+  ],
+  "contexts": [
+   {
+    "name": "warm clean",
+    "knobs": {
+     "volume": 3.98,
+     "body": 6.57,
+     "master": 6.76
+    }
+   },
+   {
+    "name": "bright clean",
+    "knobs": {
+     "volume": 3.98,
+     "treble": 7.2,
+     "bass": 1.35,
+     "body": 6.57,
+     "cut": 0,
+     "master": 4.04,
+     "glass": 9
+    }
+   }
+  ],
+  "_sensible_note": "2026-11-29 (the voicing): the blends re-translated by distortion to the 2.2 fuzz (Drive 4 / Fuzz 2 -> 4 / 0.3 at 2.2 %, Drive 3 / Fuzz 3 -> 3 / 1.5 at 3.8 %, THD at -18 dBFS: the same as before), as the presets were"
+ },
+ "range_knobs": {
+  "drive": {
+   "measure": "saturation",
+   "contexts": [
+    {},
+    {
+     "fuzz": 5,
+     "_limits": {
+      "steps": [
+       0.1,
+       2.5,
+       5,
+       7.5,
+       10
+      ]
+     }
+    },
+    {
+     "fuzz": 10,
+     "_limits": {
+      "steps": [
+       0.1,
+       2.5,
+       5,
+       7.5,
+       10
+      ],
+      "compression_ref": {
+       "steps": [
+        0.1,
+        2.5,
+        5,
+        7.5,
+        10
+       ],
+       "db": [
+        -2.1,
+        -3.0,
+        -4.6,
+        -7.1,
+        -10.2
+       ],
+       "tol_db": 2.0,
+       "source": "hardware/verify/fuzz_expansion.py (drive.cir.tmpl into rindu.cir.tmpl, ngspice), the 2.2 voicing's ganged fuzz",
+       "_note": "2026-11-29 (the lead's ruling (a)): the starved fuzz gates, soft notes sputtering down while hard ones saturate, so at Fuzz 10 its compression is an expansion that deepens with Drive, the brief's 'sags and sputters'; the netlist gives -2.1 / -3.0 / -4.6 / -7.1 / -10.2 dB (the engine -2.3 / -3.4 / -5.3 / -8.5 / -11.7); judged against it within 2 dB (the engine and netlist differ by up to 1.5), so a change that broke the sputter fails; distortion keeps its rules (netlist -14.1 -> -5.6, engine -13.6 -> -5.1 dB re fundamental)"
+      }
+     }
+    }
+   ]
+  },
+  "sag": {
+   "measure": "supply",
+   "contexts": [
+    {
+     "volume": 6.1,
+     "treble": 3.6,
+     "cut": 2.7,
+     "master": 9,
+     "glass": 0
+    },
+    {
+     "volume": 6.69,
+     "body": 8.82,
+     "master": 10
+    }
+   ],
+   "max_level_drop_db": 6.5
+  }
+ },
+ "pump_fx": {
+  "grid": {
+   "sag": [
+    0,
+    2.5,
+    5,
+    7.5,
+    10
+   ],
+   "master": [
+    3,
+    5,
+    7,
+    9,
+    10
+   ]
+  },
+  "contexts": [
+   {
+    "volume": 3
+   },
+   {
+    "volume": 6.69,
+    "treble": 3.6,
+    "cut": 2.7,
+    "glass": 0
+   },
+   {
+    "volume": 10,
+    "body": 8.82
+   },
+   {
+    "volume": 5.04,
+    "clip": 10
+   },
+   {
+    "volume": 5.04,
+    "drive": 4.75,
+    "fuzz": 5
+   }
+  ],
+  "fx": [
+   {
+    "chorus": 6,
+    "rate": 5,
+    "chfb": 5
+   },
+   {
+    "chorus": 3,
+    "echo": 5,
+    "time": 380,
+    "repeats": 7,
+    "age": 5,
+    "reverb": 6,
+    "decay": 8,
+    "shimmer": 5
+   }
+  ]
+ },
+ "pump_grid": {
+  "volume": [
+   3,
+   7
+  ],
+  "sag": [
+   0,
+   5,
+   10
+  ],
+  "master": [
+   3,
+   6,
+   8,
+   10
+  ]
+ },
+ "knob_ranges": {
+  "time": [
+   20,
+   1000
+  ]
+ },
+ "mute_knobs": {
+  "volume": {},
+  "master": {},
+  "level": {
+   "drive": 0.05
+  }
+ },
+ "sustain_by_design": [
+  {
+   "echo": 0.5,
+   "repeats": 9
+  }
+ ],
+ "automation": true,
+ "presets_cli": true,
+ "fx_max": [
+  {
+   "name": "chorus 10, feedback 10, rate 10",
+   "knobs": {
+    "chorus": 10,
+    "chfb": 10,
+    "rate": 10
+   },
+   "tail_s": 6
+  },
+  {
+   "name": "chorus 10, feedback 10, rate 0",
+   "knobs": {
+    "chorus": 10,
+    "chfb": 10,
+    "rate": 0
+   },
+   "tail_s": 6
+  },
+  {
+   "name": "echo 10, repeats 10, 1 s, age 0 (sustains by design)",
+   "knobs": {
+    "echo": 10,
+    "repeats": 10,
+    "time": 1000,
+    "age": 0
+   },
+   "tail_s": 30,
+   "sustain": true
+  },
+  {
+   "name": "echo 10, repeats 10, 20 ms, age 10 (sustains by design)",
+   "knobs": {
+    "echo": 10,
+    "repeats": 10,
+    "time": 20,
+    "age": 10
+   },
+   "tail_s": 30,
+   "sustain": true
+  },
+  {
+   "name": "echo 10, repeats 8, 1 s",
+   "knobs": {
+    "echo": 10,
+    "repeats": 8,
+    "time": 1000,
+    "age": 5
+   },
+   "tail_s": 30
+  },
+  {
+   "name": "reverb 10, decay 10 (25 s), shimmer 10",
+   "knobs": {
+    "reverb": 10,
+    "decay": 10,
+    "shimmer": 10
+   },
+   "tail_s": 40
+  },
+  {
+   "name": "reverb 10, decay 10, shimmer 0",
+   "knobs": {
+    "reverb": 10,
+    "decay": 10,
+    "shimmer": 0
+   },
+   "tail_s": 40
+  },
+  {
+   "name": "everything at 10 but repeats 8",
+   "knobs": {
+    "chorus": 10,
+    "chfb": 10,
+    "rate": 10,
+    "echo": 10,
+    "repeats": 8,
+    "time": 1000,
+    "age": 10,
+    "reverb": 10,
+    "decay": 10,
+    "shimmer": 10,
+    "volume": 10,
+    "master": 10,
+    "clip": 10,
+    "sag": 10,
+    "drive": 10,
+    "fuzz": 10,
+    "level": 10
+   },
+   "tail_s": 40
+  }
+ ],
+ "tone_contexts": [
+  {
+   "body": 7.66
+  },
+  {
+   "treble": 1.9,
+   "volume": 5.9
+  }
+ ],
+ "cliff_lu_exempt": [
+  "volume",
+  "master"
+ ],
+ "dynamics_exempt": [
+  "Clip lead (volume 4.64, clip 10)"
+ ],
+ "dynamics_min": {
+  "Sag 10, pushed (volume 6.1, master 7.37)": 5.77
+ },
+ "_dynamics_min_note": "2026-11-29 (the lead's ruling (a)): at Sag 10 pushed the supply's brown-out compresses by design, in the reference circuit too: the amp's netlist (hardware/spice/rindu.cir.tmpl) in ngspice gives 6.60 dB out for the dynamics check's 15.6 dB pick difference (196 Hz at 0.03 and 0.18, cab off), the engine 6.56 (hardware/verify/dynamics_floor.py; 2026-12-02, re-derived with Clip's couplings on both sides of its switch: 5.32 / 5.28 before). The floor is the netlist's figure less 0.3 dB. 2026-12-22: with the power section's drive restored to 0.28 the netlist at Master 7.37 gives 6.07 dB, the engine 6.07 (the same script, run 2026-12-22): floor 5.77",
+ "dynamics_contexts": [
+  {
+   "name": "moderate (volume 5.04, master 5.04)",
+   "knobs": {
+    "volume": 5.04,
+    "master": 5.04
+   }
+  },
+  {
+   "name": "moderate (volume 5.9, master 6.04)",
+   "knobs": {
+    "volume": 5.9,
+    "master": 6.04
+   }
+  },
+  {
+   "name": "moderate (volume 6.69, master 6.04)",
+   "knobs": {
+    "volume": 6.69,
+    "master": 6.04
+   }
+  }
+ ],
+ "switch_in": {
+  "drive": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "max_level_db": 0.5
+  }
+ },
+ "_clip_no_switch_note": "2026-12-13 (the lead's ruling (a)): 2.2's Clip has no switch (the part is gone: 2.1.1's took the strings out at 0 and clicked, cutting the current they carry at the pot's end in one sample), so Clip's switch_in row (and its switch_dead) is removed; at 0 the pot is at its 1M end, the law holds 1M from 0 to 0.1, and tests/rindu_tests.cpp's 'Clip 0 equals Clip 0.1' row checks the same resistance and output. The switches list keeps Clip 0 <-> 10, now as jumps of the knob",
+ "clip_mode": "plain",
+ "_clip_mode_note": "2026-12-11, the lead's ruling: 2.2 ships 2.1.1's Clip (a pot in series with LED strings, no controller), a plain clipper and not a character knob; judged as an ordinary knob (quarters, switches, range) with the stage-against-stage Jubilee check kept",
+ "clip_character": {
+  "knob": "clip",
+  "gain_knob": "volume",
+  "contexts": [
+   {
+    "name": "base (volume 3: clean, exempt from texture)",
+    "knobs": {}
+   },
+   {
+    "name": "between (volume 3.98)",
+    "knobs": {
+     "volume": 3.98
+    }
+   },
+   {
+    "name": "edge (volume 5.04)",
+    "knobs": {
+     "volume": 5.04
+    }
+   },
+   {
+    "name": "crunch (volume 6.69)",
+    "knobs": {
+     "volume": 6.69
+    }
+   },
+   {
+    "name": "full (volume 10)",
+    "knobs": {
+     "volume": 10
+    }
+   },
+   {
+    "name": "Torn chime (volume 6.1, master 7.37)",
+    "knobs": {
+     "volume": 6.1,
+     "treble": 3.6,
+     "cut": 2.7,
+     "master": 7.37,
+     "glass": 0
+    }
+   },
+   {
+    "name": "low master (volume 7.6, master 4)",
+    "knobs": {
+     "volume": 7.6,
+     "master": 4
+    }
+   }
+  ],
+  "loudness_dis": {
+   "seconds": 20,
+   "mean_tol_lu": 1.0,
+   "each_tol_lu": 1.0
+  },
+  "_note": "2026-12-11 (clip_mode plain): kept for its knob, contexts and loudness DIs, which switch_in, lf_convergence and the jubilee check read; the character criteria (hold, texture, ceiling) don't apply to 2.1.1's plain Clip",
+  "halves_guard": {
+   "limit": 0.6729,
+   "minimax_worst": 0.6629,
+   "date": "2026-12-22",
+   "ruling": "Rindu delegated ruling (the lead, 2026-12-11 and 2026-12-12): the plain Clip keeps the suite's class exemption from the 60% halves rule, guarded at the minimax law's measured worst + 1 point, uniform across contexts",
+   "law": "Rindu.h kClipLawK / kClipLawR and kBootWC (2026-12-22): the 2026-12-15 law (fitted to kMix 0.28: a monotone cubic in log R through 1M at 0.1, 64.4k at 0.7, 43.2k at 1.9, 19.0k at 3.5, 10.9k at 6, 3.74k at 8 and 220R at 10, tabulated every 0.3) read at phi(Clip), phi a monotone cubic through 0, 1.4 -> 1.0, 2.5, 5 -> 5.47, 7.5 -> 7.57 and 10; the strings' return (kBootWC) reads its own law at the same phi",
+   "_note": "Measured: the suite's 'Clip halves guard: measured worst' row on the final build, 0.6885 at master 10 (0-5 68.9 %). The search (2026-12-12, on the TLHR5400 + D1N4007 strings): every context's Clip descriptors (in-band shape, medium THD, attack, the real-DI and synthetic PDL, the breakup onset) collected with the suite's own measures at 17 constant pot resistances from 1M to 220R plus switched out (7 contexts), interpolated in log(21.5k + R); laws with points at 2.5, 5 and 7.5 searched over a 55-point log grid from 2.6k to 200k (the end at 2.1.1's 220R), keeping every quarter alive in every context (margin 1.05) and Clip's first quarter (0.1 -> 2.6) at 1.2 or more of shape or attack (the suite's floor 1.0, which a proxy 1.1 had met only at 1.0 in the real suite); among those, the least worst halves split over the contexts: 0.689 at master 10 (base 0.65, sag 10 0.66, volume 10 0.66, crunch 0.53, lead 0.46). No law with every half under 0.60 keeps the first quarter audible at clean: the strings' effect at clean lives in the last 21.5k + R, so the halves concentrate below the pot's 18k. Ends above 220R were searched too (1k to 4.7k: 2 to 5 rows failing) and the lead ruled the 220R end (2026-12-12). Below 2.5 three more points (0.7, 1.3, 1.9) spread the strings' onset evenly where the amp is hot (at Volume 10, 0.1-2.5 was a 2.4 THD step from 1 to 2 with the straight segment); they leave the halves unchanged (they depend on 0.1, 5 and 10). Real suite on this law: quarters, cliffs, switch-in and Clip 0.1 -> 2.6 all pass (clean 1.2 shape, 1.2 attack).",
+   "_note_2026_12_15": "Re-declared from the suite's 'Clip halves guard: measured worst' row after the law change (the coordinator's ruling, 2026-12-15: the law re-opens the guard; re-declare from the run after it, not before): 0.6370 at crunch (volume 6.69, master 9), 0-5 36.3 % / 5-10 63.7 %, over the 7 gated contexts (r25 bis/V6, the Clip and Sag rows on the full contexts). Was 0.6885 at master 10 (limit 0.6985, 2026-12-12); the kMix 0.28 restore had moved it to 0.6944 there. The search: every context's Clip descriptors with the suite's own measures at 25 constant resistances from 1M to 220R in the 7 contexts (r25 fit/clipgrid; the shipped law reproduced to 0.0001 of the suite's halves and its every quarter and cliff), PCHIP laws through 5 free control points, every quarter's best measure 1.2 dB or more and no cliff, then the halves minimised",
+   "_note_2026_12_22": "The limit ROSE, from 64.7 % to 67.29 % (measured worst from 63.70 % to 66.29 %), the coordinator's ruling. Why: the 63.7 % was measured with crunch at Master 9 and Glass not swept. Crunch now sits at Master 7.37 (re-pinned under kMix 0.28) and Glass is swept from 2 to 10; there the old law put 70.0 % of Clip's work in 5-10 (crunch, Glass 2) while Master 10 at Glass 6 and 7 leaned the other way (0-5, 61 %). One shaft law moves both the same way, and the gap between them is wider than the old band, so no law passes 64.7 % at both. The guard is by definition the minimax law's measured worst + 1 point, uniform across contexts, so it is re-declared from the run after the law change: 0.6629 at crunch (volume 6.69, master 7.37), Glass 2, 0-5 33.7 % / 5-10 66.3 %, over the 60 of 63 contexts whose move is 2 dB or more (the seven default contexts at Glass 2 to 10, on 4d0b19b); next, Master 10 at Glass 6, 0-5 64.9 %. phi(5) = 5.55 would balance the two at 65.5 %, but it left Master 10's third quarter at 1.03 dB; 5.47 with 7.5 -> 7.57 keeps every quarter's best measure at 1.1 dB or more, and 1.4 -> 1.0 keeps the default's 0 to 1 step under the cliff rule (0.94 dB, 2.2x its median)"
+  }
+ },
+ "jubilee": {
+  "input_v_per_fs": 1.6,
+  "_input_v_per_fs_note": "Rindu.h Params::inputVolts (1.6 V at the jack per full-scale sample, the plug-in's default; the input pad kPad follows it)",
+  "strings_v": [
+   2.623,
+   2.068
+  ],
+  "_strings_v_note": "Rindu.h ledIsU/ledNvtU and ledIsD/ledNvtD (2026-12-12: the TLHR5400 and D1N4007 cards, lumped exactly): a TLHR5400 + two 1N4007 at 1 mA = 2.623 V, a TLHR5400 + one 1N4007 = 2.068 V (1.27:1; the Jubilee's 2.9 / 2.35 V, 1.23:1)"
+ },
+ "stereo_input": {
+  "arg": "stereo_in=1"
+ },
+ "switches": [
+  {
+   "knob": "drive",
+   "from": 0,
+   "to": 3
+  },
+  {
+   "knob": "drive",
+   "from": 3,
+   "to": 0
+  },
+  {
+   "knob": "drive",
+   "from": 0,
+   "to": 10
+  },
+  {
+   "knob": "drive",
+   "from": 0,
+   "to": 6
+  },
+  {
+   "knob": "drive",
+   "from": 6,
+   "to": 0
+  },
+  {
+   "knob": "drive",
+   "from": 10,
+   "to": 0
+  },
+  {
+   "knob": "chorus",
+   "from": 0,
+   "to": 3
+  },
+  {
+   "knob": "chorus",
+   "from": 3,
+   "to": 0
+  },
+  {
+   "knob": "clip",
+   "from": 0,
+   "to": 10
+  },
+  {
+   "knob": "clip",
+   "from": 10,
+   "to": 0
+  },
+  {
+   "knob": "echo",
+   "from": 0,
+   "to": 3
+  },
+  {
+   "knob": "echo",
+   "from": 3,
+   "to": 0
+  },
+  {
+   "knob": "reverb",
+   "from": 0,
+   "to": 4
+  },
+  {
+   "knob": "reverb",
+   "from": 4,
+   "to": 0
+  },
+  {
+   "knob": "sag",
+   "from": 0,
+   "to": 5
+  },
+  {
+   "knob": "sag",
+   "from": 5,
+   "to": 0
+  },
+  {
+   "knob": "volume",
+   "from": 3,
+   "to": 5
+  },
+  {
+   "knob": "bass",
+   "from": 2,
+   "to": 6
+  },
+  {
+   "knob": "glass",
+   "from": 10,
+   "to": 0
+  }
+ ],
+ "quarter_knobs": [
+  "volume",
+  "treble",
+  "bass",
+  "body",
+  "cut",
+  "master",
+  "glass",
+  "clip",
+  "sag",
+  "drive"
+ ],
+ "level_knobs": [
+  "volume",
+  "master",
+  "sag"
+ ],
+ "_quarter_knobs_note": "2026-12-11 (2.2 ships 2.1.1's Clip, the lead's ruling 2026-12-10): Clip is a plain knob again, its strings and pot as in 2.1.1, so it is judged by the quarters rule like every other knob (it left the quarters while it was a character knob judged by clip_character)",
+ "quarter_floors": {
+  "drive": {
+   "volume 10": {
+    "shape_db": 0.48,
+    "thd_db": 0.36,
+    "attack_db": 0.82
+   },
+   "lead (volume 9.22, master 6.76)": {
+    "shape_db": 0.38,
+    "thd_db": 0.56,
+    "attack_db": 0.82
+   }
+  }
+ },
+ "gain_map": {
+  "points": [
+   {
+    "name": "Top Boost chime (volume 3, master 6.04)",
+    "knobs": {
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     0.3
+    ],
+    "thd18": [
+     0,
+     1.4
+    ],
+    "reference": "brief: the Top Boost chime at low Volume; at most the AC30 Top Boost clean, Hanwell's waypoint ac30 (TONEX UK30, ~/hanwell/work/refs/ref_ac30.wav, the same measure): 0.3 / 1.4 %"
+   },
+   {
+    "name": "JC-120 glass, hard picking (bright clean, volume 3, glass 9)",
+    "knobs": {
+     "volume": 3,
+     "treble": 7.2,
+     "bass": 1.35,
+     "body": 6.57,
+     "cut": 0,
+     "master": 4.04,
+     "glass": 9,
+     "clip": 0
+    },
+    "thd18": [
+     0.65,
+     0.65
+    ],
+    "tol_db": 1.0,
+    "reference": "the JC-120's clean channel (CH-1 and its power amp) simulated in ngspice from Roland's schematic (studio-tools/refs/schematics/Roland-JC120-JC160.pdf, from freeinfosociety via music-electronics-forum; no revision printed; a forum owner's serial-410546 unit differed): its printed levels reproduced (61.1 dB overall, 775 vs 800 mV at Main In); approximate device cards from datasheet figures; assumptions in scratchpad jc120/report.txt (Q1 gate +0.9 V, the input jack wiring, C1 100P, D1/D2/C7 omitted as dashed, CH-2 loading). At its clean Volume 2 (Treble 6 / Mid 5 / Bass 4) through Rindu's cab: 0.12 / 0.65 % at -36 / -18 dBFS (H2-H5). Matched at -18 dBFS within 1 dB, where the glass character lives (the lead's ruling)"
+   },
+   {
+    "name": "JC-120 glass, soft picking (bright clean, volume 3, glass 9)",
+    "knobs": {
+     "volume": 3,
+     "treble": 7.2,
+     "bass": 1.35,
+     "body": 6.57,
+     "cut": 0,
+     "master": 4.04,
+     "glass": 9,
+     "clip": 0
+    },
+    "thd36": [
+     0.12,
+     0.12
+    ],
+    "tol_db": 2.5,
+    "reference": "the JC-120's clean channel (CH-1 and its power amp) simulated in ngspice from Roland's schematic (studio-tools/refs/schematics/Roland-JC120-JC160.pdf, from freeinfosociety via music-electronics-forum; no revision printed; a forum owner's serial-410546 unit differed): its printed levels reproduced (61.1 dB overall, 775 vs 800 mV at Main In); approximate device cards from datasheet figures; assumptions in scratchpad jc120/report.txt (Q1 gate +0.9 V, the input jack wiring, C1 100P, D1/D2/C7 omitted as dashed, CH-2 loading). At its clean Volume 2 (Treble 6 / Mid 5 / Bass 4) through Rindu's cab: 0.12 / 0.65 % at -36 / -18 dBFS (H2-H5). Within 2.5 dB at -36 dBFS (the lead's ruling): Rindu's H2 grows 1 dB per dB of input, as any smooth nonlinearity's does at small signal, where the sim's grows 0.82 (14.8 dB over 18), already easing at -18 dBFS, in part perhaps from its approximate 2SK117 card; no setting of a pad or of V1's degeneration matches both within 1 dB"
+   },
+   {
+    "name": "Orange warmth (warm clean)",
+    "knobs": {
+     "volume": 3.98,
+     "body": 6.57,
+     "master": 6.76,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     0.6
+    ],
+    "thd18": [
+     1.4,
+     5
+    ],
+    "reference": "brief: British valve warmth (an Orange clean): more harmonic than the chime, still clean (under 5 %)"
+   },
+   {
+    "name": "clean to about 5 (volume 5.04, master 6.04)",
+    "knobs": {
+     "volume": 5.04,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     0.6
+    ],
+    "thd18": [
+     0,
+     5
+    ],
+    "reference": "brief (README Volume): up to about 5 it rings clean even when you dig in"
+   },
+   {
+    "name": "edges tearing past 6 (volume 6.27, master 6.04)",
+    "knobs": {
+     "volume": 6.27,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     1
+    ],
+    "thd18": [
+     5,
+     10
+    ],
+    "reference": "brief: past 6 its edges start to tear (edge of breakup, 5-15 %)"
+   },
+   {
+    "name": "Torn chime's tearing edge (volume 7.13, master 6.04)",
+    "knobs": {
+     "volume": 7.13,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     1
+    ],
+    "thd18": [
+     8,
+     15
+    ],
+    "reference": "brief: Torn chime's tearing edge at 7-8"
+   },
+   {
+    "name": "crunch at the top (volume 10, master 6.04)",
+    "knobs": {
+     "volume": 10,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     3
+    ],
+    "thd18": [
+     15,
+     30
+    ],
+    "reference": "brief: crunch at the top (15-30 %), still cleaning up when played softly"
+   },
+   {
+    "name": "edge at the top (volume 10, master 5.04)",
+    "knobs": {
+     "volume": 10,
+     "master": 5.04,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     3
+    ],
+    "thd18": [
+     5,
+     15
+    ],
+    "reference": "the lead's ruling: Master sets how hard the power stage is hit; at Master 6 the top is the edge of breakup, by design"
+   },
+   {
+    "name": "Master 6.76 at least Master 6.04 (volume 6.27)",
+    "knobs": {
+     "volume": 6.27,
+     "master": 6.76,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "edges tearing past 6 (volume 6.27, master 6.04)",
+    "reference": "the lead's ruling: at Master 8 and up at least the Master 7 figure (Master drives the power section)"
+   },
+   {
+    "name": "Master 6.76 at least Master 6.04 (volume 7.13)",
+    "knobs": {
+     "volume": 7.13,
+     "master": 6.76,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "Torn chime's tearing edge (volume 7.13, master 6.04)",
+    "reference": "the lead's ruling: at Master 8 and up at least the Master 7 figure (Master drives the power section)"
+   },
+   {
+    "name": "Master 6.76 at least Master 6.04 (volume 10)",
+    "knobs": {
+     "volume": 10,
+     "master": 6.76,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "crunch at the top (volume 10, master 6.04)",
+    "reference": "the lead's ruling: at Master 8 and up at least the Master 7 figure (Master drives the power section)"
+   },
+   {
+    "name": "pedal push (drive 1.93)",
+    "knobs": {
+     "drive": 1.93,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     0.6
+    ],
+    "thd18": [
+     0,
+     5
+    ],
+    "reference": "brief (README Drive): the lower half is a push that thickens the notes and leans on the amp a little"
+   },
+   {
+    "name": "overdrive arriving (drive 4.75)",
+    "knobs": {
+     "drive": 4.75,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     1
+    ],
+    "thd18": [
+     3,
+     8
+    ],
+    "reference": "the lead's ruling: the upper half's warm, singing overdrive arrives progressively from about 5-6"
+   },
+   {
+    "name": "singing overdrive (drive 7.52)",
+    "knobs": {
+     "drive": 7.52,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     2
+    ],
+    "thd18": [
+     8,
+     20
+    ],
+    "reference": "brief: a warm, singing overdrive"
+   },
+   {
+    "name": "singing overdrive (drive 10)",
+    "knobs": {
+     "drive": 10,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     3
+    ],
+    "thd18": [
+     15,
+     40
+    ],
+    "reference": "brief: a warm, singing overdrive, darkening as it comes up"
+   },
+   {
+    "name": "starved fuzz (fuzz 10, drive 0.6)",
+    "knobs": {
+     "drive": 0.6,
+     "fuzz": 10,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     10
+    ],
+    "thd18": [
+     30,
+     100
+    ],
+    "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
+   },
+   {
+    "name": "starved fuzz (fuzz 10, drive 3.5)",
+    "knobs": {
+     "drive": 3.5,
+     "fuzz": 10,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     10
+    ],
+    "thd18": [
+     30,
+     100
+    ],
+    "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
+   },
+   {
+    "name": "starved fuzz (fuzz 10, drive 10)",
+    "knobs": {
+     "drive": 10,
+     "fuzz": 10,
+     "clip": 0,
+     "master": 6.04
+    },
+    "thd36": [
+     0,
+     10
+    ],
+    "thd18": [
+     30,
+     100
+    ],
+    "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
+   }
+  ],
+  "tol_db": 1.0,
+  "monotone": {
+   "knob": "volume",
+   "values": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "contexts": [
+    {
+     "master": 5.04
+    },
+    {
+     "master": 6.04
+    },
+    {
+     "master": 6.76
+    }
+   ],
+   "max_dip_db": 0.5
+  },
+  "_note": "2026-11-29 (the lead's rulings, from the gift brief: the Top Boost chime, the JC-120 glass, Orange warmth, Torn chime's tearing edge, the pedal's push, singing overdrive and starved fuzz). Point targets at Master 6.04 (2026-12-16: written at Master 7 under kMix 0.18; see _note_2026_12_16), at least those at Master 6.76 (8 then); at Master 5.04 (6 then) the top is the edge of breakup by design. Only the AC30 has a stepped-sine reference render (Hanwell's waypoint); the rest are the brief's own bands (the samples' labels: under 5 % Clean, 5-15 % Edge of breakup, 15-30 % Crunch, over 30 % Heavy). THD at -36 / -18 dBFS, 220 Hz stepped sines, H2-H5, cab on",
+  "_note_2026_12_16": "(the coordinator's ruling, 2026-12-16) The brief was written while kMix was 0.18 (2026-11-28 to 2026-12-15), so its sounds now live 3.8 dB lower on Master: its points are written at Master 6.04 (was 7), 6.76 (8), 5.04 (6) and 4.04 (5), each the same sound exactly (Master's divide x 0.18/0.28: difference R 1.0000, within 0.01 LU on two DIs against the 0.18 build). The default (Master 7) is 2.1's and the released amp's (kMix 0.28 restored so a 2.1.1 session and a fresh instance open as it), so it is not the brief's to move; the same Volume points at the default are recorded (tools/named_points.py), not targeted"
+ },
+ "gain_map_measure": {
+  "harmonics": [
+   2,
+   5
+  ],
+  "cab": true,
+  "_note": "as Hanwell's map (its AC30 waypoint is the one stepped-sine reference here)"
+ },
+ "_quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20 and Hanwell): Drive at Volume 10 from the reference circuit, the pedal's netlist (hardware/spice/drive.cir.tmpl) into the amp's (hardware/spice/rindu.cir.tmpl), both in ngspice at this spec's base with Volume 10 and the pedal's Fuzz 0 / Level 5, measured as the quarters check measures (hardware/verify/drive_floor.py; the engine's cab applied to the netlist's speaker). A pedal's first half into an amp that already saturates is masked. 2026-12-02 (final): on the final netlists (Clip's input coupling 100n into 3.947M), 2.2's refitted Drive taper and the attack window aligned to the note (amp_sanity attack_db with its input; drive_floor passes its chord), shape/THD/attack-or-decay by quarter (dB): at Volume 10, 0.60/0.45/1.03, 0.97/0.18/0.84, 0.98/0.26/0.17, 0.74/2.47/0.35; at the lead context (Volume 9.22, Master 8; drive_floor.py --knobs volume=9.22,master=8), 0.47/0.70/1.03, 1.06/0.17/0.80, 1.11/0.15/0.17, 0.93/2.21/0.46. The floors are 80% of the weakest quarter's (by shape: 0-2.5) three measures, per context. The trail at Volume 10's 0-2.5: 0.69/0.25/0.93 (the loaded 1u/394.7k coupling, the first taper, the unaligned window) -> 0.55/0.25/1.05 (loaded, the refitted taper, aligned) -> 0.60/0.45/1.03 (the fixed coupling): the taper moved shape, the follower's load moved shape and THD. Every other context keeps the suite's floors",
+ "loop_knobs": [
+  "glass"
+ ],
+ "spice_null": {
+  "kind": "rindu",
+  "repo": ".",
+  "settings": [
+   {
+    "name": "base",
+    "knobs": {}
+   },
+   {
+    "name": "volume 6.69, master 9",
+    "knobs": {
+     "volume": 6.69,
+     "master": 9
+    }
+   },
+   {
+    "name": "glass 10",
+    "knobs": {
+     "glass": 10
+    }
+   },
+   {
+    "name": "glass 4.5 (between the gang's table nodes)",
+    "knobs": {
+     "glass": 4.5
+    }
+   }
+  ],
+  "max_band_db": -22.0,
+  "_max_band_db_note": "2026-11-29 (QA owner, adopted from the master): -22 dB, the master's, re-derived with the 0.2 s pre-roll on c55e465 against a fresh 32x build: worst judged band -25.7 dB (volume 7 / master 9, multitone, 16 kHz; DI phrase -27.6 to -29) plus a 3 dB margin; 7/7 pass on 8f5e7b4. Re-derive when the netlist or the engine's circuit changes, never loosen to pass."
+ },
+ "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28, QA owner",
+ "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
+ "_round3_note": "2026-11-28: round 3 vendored (amp_sanity, perceptual, peaq, spice_null; reference_check adapted). cli_32x is the same source at 32x oversampling (CMake target rindu_cli_ref32, -DRND_OS=32); the renderer takes block=N (block_arg); spice_null runs in the deep tier only",
+ "speaker_v_per_fs": 65.76,
+ "_speaker_v_per_fs_note": "speaker volts per output full scale, cab off, Output 0 dB: 3.125 V per model unit / gAmp (Rindu.h: kOut / kLM = 0.04752; 2026-12-02, the LM3886's further 0.75 pad: 65.76, was 87.68). The LM3886's input is padded (v2.1) so its +/-32 V rails are never reached: the power pair's limiter sets the ceiling, about 8.7 V peak at all gain 10 (under 10 W into the 6.4-ohm voice coil)",
+ "speaker_model": {
+  "zout_ohm": 70.0,
+  "_note": "2026-11-29 (QA owner, confirmed by the builder): the amp's output impedance into the reference speaker for speaker_dc's excursion rule: current drive with a 70-ohm-equivalent output impedance (Rindu.h, the LM3886 + speaker network)"
+ },
+ "_named_volumes_note": "2026-11-29 (the voicing, the lead's ruling): the named sounds keep their sound on the remapped Volume law (kVolMap): Torn chime 7 -> 6.3, Clip lead 5 -> 4.6, Sag 10 pushed 7 -> 6.3 (the same gain), so their netlist-derived limits (dynamics_min) still hold",
+ "onset_duck": {
+  "grid": {
+   "sag": [
+    0,
+    5.275,
+    10
+   ],
+   "fuzz": [
+    0,
+    5,
+    10
+   ],
+   "drive": [
+    0,
+    3.49,
+    10
+   ]
+  },
+  "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners",
+  "reference": {
+   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-1.93 (each + 1.5 dB; captures measured into the same JSON, no audio committed), the blend relaxed toward SPICE + 0.5 over Fuzz 0-3, where the starved fuzz's gating is judged against its own circuit. 2026-12-22: every netlist entry re-measured on the renders of 2026-12-16 (the power section's drive at 0.28; the earlier entries were measured at 0.18); the sag10_pushed match removed (it named Master 9, the setting is at 7.37): the strict rule judges that preset",
+   "margin_db": 0.5,
+   "cap": [
+    {
+     "_note": "Hanwell's six cranked-amp captures of the suite's onset stimulus (measured into tests/sanity/rindu_onset_spice.json): the cap with the pedal out, faded out over Drive 0-1.93 (the 2.2 taper's 3)",
+     "renders": {
+      "ac30": "measured:tests/sanity/rindu_onset_spice.json#cap/ac30",
+      "astra5": "measured:tests/sanity/rindu_onset_spice.json#cap/astra5",
+      "be100hg": "measured:tests/sanity/rindu_onset_spice.json#cap/be100hg",
+      "jcm800_ten": "measured:tests/sanity/rindu_onset_spice.json#cap/jcm800_ten",
+      "plexi": "measured:tests/sanity/rindu_onset_spice.json#cap/plexi",
+      "recto": "measured:tests/sanity/rindu_onset_spice.json#cap/recto"
+     },
+     "fade": {
+      "knob": "drive",
+      "from": 0,
+      "to": 1.93,
+      "dir": "out"
+     }
+    },
+    {
+     "_note": "a TS808 into the Astra capture at three gains (measured into tests/sanity/rindu_onset_spice.json): the overdrive's cap, faded in over Drive 0-1.93 (the 2.2 taper's 3)",
+     "renders": {
+      "astra3ts": "measured:tests/sanity/rindu_onset_spice.json#cap/astra3ts",
+      "astra4ts": "measured:tests/sanity/rindu_onset_spice.json#cap/astra4ts",
+      "astra5ts": "measured:tests/sanity/rindu_onset_spice.json#cap/astra5ts"
+     },
+     "fade": {
+      "knob": "drive",
+      "from": 0,
+      "to": 1.93,
+      "dir": "in"
+     }
+    }
+   ],
+   "cap_fade": {
+    "knob": "fuzz",
+    "from": 0,
+    "to": 3
+   },
+   "renders": {
+    "all_gain_10": "measured:tests/sanity/rindu_onset_spice.json#all_gain_10"
+   },
+   "match": {
+    "all_gain_10": {
+     "volume": 10,
+     "master": 10,
+     "clip": 10,
+     "sag": 10
+    }
+   },
+   "spice": {
+    "grid": {
+     "knobs": [
+      "fuzz",
+      "drive",
+      "sag"
+     ],
+     "points": {
+      "0,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,0,0",
+      "0,0,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/0,0,5.275",
+      "0,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,0,10",
+      "0,3.49,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,3.49,0",
+      "0,3.49,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/0,3.49,5.275",
+      "0,3.49,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,3.49,10",
+      "0,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/0,10,0",
+      "0,10,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/0,10,5.275",
+      "0,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/0,10,10",
+      "5,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,0",
+      "5,0,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,5.275",
+      "5,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,10",
+      "5,3.49,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.49,0",
+      "5,3.49,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.49,5.275",
+      "5,3.49,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.49,10",
+      "5,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,0",
+      "5,10,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,5.275",
+      "5,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,10",
+      "10,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,0",
+      "10,0,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,5.275",
+      "10,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,10",
+      "10,3.49,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.49,0",
+      "10,3.49,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.49,5.275",
+      "10,3.49,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.49,10",
+      "10,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,0",
+      "10,10,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,5.275",
+      "10,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,10"
+     }
+    }
+   }
+  }
+ },
+ "_touch_contexts_note": "2026-11-30 (the lead, after Hanwell's Clip 10 touch blocker): touch (hard-to-soft clean-up, 3 dB floor) at Clip 7.5 and 10 across the gain range (Volume 7-10, Master 7 and 10) and the pushed presets (2026-12-15: Clip 7.5 renumbered 8.23, the same 3.05k on the re-fitted Clip law; 2026-12-22: 8.22, the same again on the re-tapered shaft). 2026-12-22: the Clip 0 rows at Volume 6.69 to 10, Master 7 (the base; Volume 10 is the hot corner) and Master 10, so the region under soft_thd_reference has no gap",
+ "touch_contexts": [
+  {
+   "name": "clip 8.22, volume 6.69",
+   "knobs": {
+    "volume": 6.69,
+    "clip": 8.22
+   }
+  },
+  {
+   "name": "clip 10, volume 6.69",
+   "knobs": {
+    "volume": 6.69,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 8.22, volume 7.6",
+   "knobs": {
+    "volume": 7.6,
+    "clip": 8.22
+   }
+  },
+  {
+   "name": "clip 10, volume 7.6",
+   "knobs": {
+    "volume": 7.6,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 8.22, volume 8.6",
+   "knobs": {
+    "volume": 8.6,
+    "clip": 8.22
+   }
+  },
+  {
+   "name": "clip 10, volume 8.6",
+   "knobs": {
+    "volume": 8.6,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 8.22, volume 10",
+   "knobs": {
+    "volume": 10,
+    "clip": 8.22
+   }
+  },
+  {
+   "name": "clip 10, volume 10",
+   "knobs": {
+    "volume": 10,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 8.22, volume 6.69, master 10",
+   "knobs": {
+    "volume": 6.69,
+    "clip": 8.22,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10, volume 6.69, master 10",
+   "knobs": {
+    "volume": 6.69,
+    "clip": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 8.22, volume 7.6, master 10",
+   "knobs": {
+    "volume": 7.6,
+    "clip": 8.22,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10, volume 7.6, master 10",
+   "knobs": {
+    "volume": 7.6,
+    "clip": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 8.22, volume 8.6, master 10",
+   "knobs": {
+    "volume": 8.6,
+    "clip": 8.22,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10, volume 8.6, master 10",
+   "knobs": {
+    "volume": 8.6,
+    "clip": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 8.22, volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "clip": 8.22,
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10, volume 10, master 10",
+   "knobs": {
+    "volume": 10,
+    "clip": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "Sag 10, pushed, clip 8.22",
+   "knobs": {
+    "volume": 6.1,
+    "master": 7.37,
+    "sag": 10,
+    "clip": 8.22
+   }
+  },
+  {
+   "name": "Sag 10, pushed, clip 10",
+   "knobs": {
+    "volume": 6.1,
+    "master": 7.37,
+    "sag": 10,
+    "clip": 10
+   }
+  },
+  {
+   "name": "Torn chime, clip 8.22",
+   "knobs": {
+    "volume": 6.1,
+    "treble": 3.6,
+    "bass": 2,
+    "body": 3,
+    "cut": 2.7,
+    "master": 7.37,
+    "glass": 0,
+    "clip": 8.22
+   }
+  },
+  {
+   "name": "Torn chime, clip 10",
+   "knobs": {
+    "volume": 6.1,
+    "treble": 3.6,
+    "bass": 2,
+    "body": 3,
+    "cut": 2.7,
+    "master": 7.37,
+    "glass": 0,
+    "clip": 10
+   }
+  },
+  {
+   "name": "volume 6.69, clip 0",
+   "knobs": {
+    "volume": 6.69,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 7.6, clip 0",
+   "knobs": {
+    "volume": 7.6,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 8.6, clip 0",
+   "knobs": {
+    "volume": 8.6,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 6.69, master 10, clip 0",
+   "knobs": {
+    "volume": 6.69,
+    "master": 10,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 7.6, master 10, clip 0",
+   "knobs": {
+    "volume": 7.6,
+    "master": 10,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 8.6, master 10, clip 0",
+   "knobs": {
+    "volume": 8.6,
+    "master": 10,
+    "clip": 0
+   }
+  },
+  {
+   "name": "volume 10, master 10, clip 0",
+   "knobs": {
+    "volume": 10,
+    "master": 10,
+    "clip": 0
+   }
+  }
+ ],
+ "_contexts_note": "2026-11-30 (the lead): the default contexts (base and each gain knob at 10) plus Volume 1.5, clean: Clip's silicon side moved the 62 Hz third-octave by up to -10 dB at Volume 1-2 (its rectification canceling the Top Boost stage's low swell); low-Volume clean playing has little to mask 62 Hz, so cliffs and quarters judge it there",
+ "contexts": [
+  {
+   "name": "base",
+   "knobs": {},
+   "role": "clean"
+  },
+  {
+   "name": "crunch (volume 6.69, master 7.37)",
+   "role": "crunch",
+   "knobs": {
+    "volume": 6.69,
+    "master": 7.37
+   }
+  },
+  {
+   "name": "lead (volume 9.22, master 6.76)",
+   "role": "lead",
+   "knobs": {
+    "volume": 9.22,
+    "master": 6.76
+   }
+  },
+  {
+   "name": "volume 10",
+   "knobs": {
+    "volume": 10
+   },
+   "role": "hot"
+  },
+  {
+   "name": "master 10",
+   "knobs": {
+    "master": 10
+   }
+  },
+  {
+   "name": "clip 10",
+   "knobs": {
+    "clip": 10
+   }
+  },
+  {
+   "name": "sag 10",
+   "knobs": {
+    "sag": 10
+   }
+  },
+  {
+   "name": "volume 1.24 (clean)",
+   "knobs": {
+    "volume": 1.24
+   }
+  }
+ ],
+ "_named_masters_note": "2026-12-16 (the coordinator's ruling): the named settings placed while kMix was 0.18 (2026-11-28 to 2026-12-15) and chosen by a target (the brief's points, the crunch and lead roles anchored to it, Torn chime, Clip lead, warm and bright clean, the dynamics points) are moved to the Master that reproduces them under the restored 0.28 (Master's divide x 0.18/0.28: 9 -> 7.37, 8 -> 6.76, 7 -> 6.04, 6 -> 5.04, 5 -> 4.04; difference R 1.0000 and within 0.03 LU on two DIs against the 0.18 build); Sag 10, pushed (where the supply makes Master's move inexact) by a search over Volume 5.8-6.4 x Master 7.1-7.65 matched on stepped THD, loudness and Sag's own effect (Sag 10 against 0: loudness and PDL) on two DIs: the exact move itself (volume 6.1, master 7.37) is the best point (THD within 0.01 dB; loudness +0.27 / +0.77 LU; Sag's loudness effect +0.28 / +0.77 dB and PDL -0.10 / -0.42 dB against the 0.18 build: the restored power section changes what Sag does there, which no Volume or Master recovers); the context exercises Sag pushed with that effect stated, not the old one reproduced. Plain grid positions stay. Floors derived at a moved context (quarter_floors, dynamics_min, the halves guard) are re-read from the next run",
+ "knob_class": {
+  "volume": "gain",
+  "treble": "tone",
+  "bass": "tone",
+  "body": "tone",
+  "cut": "tone",
+  "master": "level",
+  "glass": "tone",
+  "clip": "gain",
+  "sag": "sag",
+  "drive": "gain"
+ },
+ "_roles_note": "2026-12-02 (the suite's stricter quarters rule): the contexts' roles, anchored to the brief (tests/sanity gain_map): clean = the base (Volume 3, the Top Boost chime), crunch = Volume 7 / Master 9 (Torn chime's tearing edge, 8-13% THD), lead = Volume 9.5 / Master 8 (crunch at the top), hot = Volume 10. Classes: Volume and Drive gain (preamp and pedal gain), the stack, Cut and Glass tone, Master level (its job is the power section's level; level_knobs), Sag sag, Clip clip",
+ "_knob_maps_note": "2026-12-02 (the suite's stricter quarters rule; the lead's ruling): Volume, Drive, Bass, Body and Sag read through Rindu.h's knob maps; every named setting here is renumbered to the same sound (tools: scratchpad translate_spec.py, verify_rindu.knob_inv): e.g. Torn chime Volume 6.3 -> 5.29, Clip lead 4.6 -> 4.19, the onset grid's Drive 5 -> 3.92 and Sag 5 -> 4.16 (the same netlist renders) 2026-12-02 (later, the gain class's main measure PDL + onset, ruled): Volume and Drive refitted (kVolKnob, kDriveKnob) and renumbered again to the same sounds: e.g. Torn chime Volume 5.29 -> 5.76, Clip lead 4.19 -> 4.26, the lead context 9.29 -> 9.15, the crunch context 6 -> 6.41, the onset grid's Drive 3.92 -> 3.71 (the same netlist renders) 2026-12-15 (Sag's map re-fitted to kMix 0.28, the coordinator's ruling): the onset grid's Sag 4.16 -> 5.275 (the law's 5, as before; its SPICE reference keys renamed, the same netlist renders); Clip's re-fitted law renumbers the touch contexts' and Torn chime's Clip 7.5 -> 8.23 (3.05k)",
+ "pedal_tap_arg": "pedal_tap",
+ "_pedal_tap_note": "(2026-12-02, ruled) blocking is judged against the amp's own input: rindu_cli pedal_tap=FILE writes the signal after the pedal (the dry guitar while it is out), and a dip counts only where the amp's output falls by more than that does (the fuzz's netlist-verified gating is the pedal's, covered by fuzz_expansion)",
+ "rate_low_band_allowance_db": 1.5,
+ "_rate_low_band_allowance_note": "2026-12-03 (the lead's ruling): 1.5 dB over each row's natural 44.1/48 and 88.2/96 spread, from Rindu's post-fix healthy data (dry rows <= 0.6 dB after the linear-phase FIR stage, effects <= 0.8); the shimmer must-catch (14.8 dB before the air oversampling) stays 13 dB over it",
+ "_knob_class_clip_note": "2026-12-11 (clip_mode plain): the LED strings add distortion as Clip turns up, so it is judged as a gain knob (pdl plus breakup onset, the half rule)",
+ "post_note_infra": {
+  "line": "cab_off"
+ },
+ "_post_note_infra_note": "2026-12-11, the suite owner's request: lf_convergence judges the line output with the cab off"
 }

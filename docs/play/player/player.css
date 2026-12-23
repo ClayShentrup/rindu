@@ -1,4 +1,4 @@
-/* The browser amp player: shared by every amp, scoped to its root (.amp-player) so it can sit inside any page; the amp's colours arrive as --black, --graphite, --steel, --ink, --brass,
+/* The browser amp player: shared by every amp, scoped to its root (.amp-player) so it can sit inside any page; the amp's colors arrive as --black, --graphite, --steel, --ink, --brass,
    --mute and --glow (set by player.js from amp.js), its display face as --display. SPDX-License-Identifier: AGPL-3.0-or-later */
 .amp-player{color-scheme:dark;color:var(--ink);font:15px/1.6 Inter,-apple-system,"Helvetica Neue",Arial,sans-serif;--black:#0a0a0b;--graphite:#161618;--steel:#2b2a28;--ink:#e6d8b8;--brass:#a8885a;--mute:#7b766d;--glow:#ffb347;--display:Michroma;--rule:rgba(230,216,184,.14)}
 .amp-player,.amp-player *{box-sizing:border-box}
@@ -18,6 +18,8 @@
 .amp-player .toggle:hover{border-color:rgba(230,216,184,.45)}
 .amp-player .toggle .dot{width:6px;height:6px;border-radius:50%;background:var(--steel);flex:none}
 .amp-player .toggle.on{color:var(--ink);border-color:rgba(230,216,184,.75);background:rgba(230,216,184,.10)}
+.amp-player .toggle.choice select{appearance:none;-webkit-appearance:none;background:transparent;border:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;padding:0 4px 0 0}
+.amp-player .toggle.choice select option{background:var(--black);color:var(--ink)}
 .amp-player .toggle.on .dot{background:var(--glow);box-shadow:0 0 8px 2px rgba(255,179,71,.55)}
 .amp-player .toggle:focus-visible,.amp-player .knob-face:focus-visible,.amp-player .btn:focus-visible,.amp-player select:focus-visible,.amp-player input:focus-visible{outline:1px solid var(--glow);outline-offset:3px}
 .amp-player .rows{display:flex;flex-direction:column;gap:6px;margin-top:16px}

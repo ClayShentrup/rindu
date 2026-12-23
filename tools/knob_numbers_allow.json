@@ -1,0 +1,954 @@
+{
+ "_about": "tools/check_knob_numbers.py's exceptions: numbers that are deliberately not their pre-taper circuit position read through the taper, each with its reason, and prose mentions that are not knob settings",
+ "samples": {
+  "24 volume": {
+   "value": "8.5",
+   "reason": "the Clip series sits clearly inside its label: at 2.1's Volume 9 (8.6 on the re-tapered Volume; 8.5 on the first 2.2 taper) Clip 5 measured within 0.1 point of the 15% Edge-of-breakup / Crunch edge (README, Samples), so the series is a step lower, the first taper's 8.4 (law 8.92), 8.5 on the re-tapered Volume"
+  },
+  "25 volume": {
+   "value": "8.5",
+   "reason": "the Clip series (see 24)"
+  },
+  "26 volume": {
+   "value": "8.5",
+   "reason": "the Clip series (see 24)"
+  }
+ },
+ "spec": [
+  {
+   "path_prefix": "onset",
+   "knob": "drive",
+   "value": "3.49",
+   "reason": "the onset grid's middle Drive is the SPICE renders' own circuit point: they were rendered at the first taper's 3.92, law 5.004, which is 3.707 on the refitted taper (3.70 would be law 4.997) and 3.492 on the 2026-12-12 Drive map (3.49 is law 5.000)"
+  }
+ ],
+ "prose": [
+  {
+   "file": "README.md",
+   "snippet": "2.1's Volume 9 on 2.2",
+   "reason": "the 2.1 number, named as such"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Clip series is at Volume 8.5",
+   "reason": "the Clip series' deliberate setting (tools/knob_numbers_allow.json samples)",
+   "knob": "volume",
+   "law": 8.92
+  },
+  {
+   "file": "README.md",
+   "snippet": "Body 60-61%",
+   "reason": "a share, not a setting"
+  },
+  {
+   "file": "README.md",
+   "snippet": "fill at Bass 10 when clean",
+   "reason": "the knob's end (its circuit end moved: the 5k part)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Underwater Glass: Volume 3.9",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "README.md",
+   "snippet": "Body 5.56; Tape",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 6
+  },
+  {
+   "file": "README.md",
+   "snippet": "Tape and Embers: Volume 3.9",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "README.md",
+   "snippet": "Bass 3.67",
+   "reason": "a preset's new number",
+   "knob": "bass",
+   "law": 2.9
+  },
+  {
+   "file": "README.md",
+   "snippet": "Body 6.57",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 7
+  },
+  {
+   "file": "README.md",
+   "snippet": "Sag 1.35",
+   "reason": "a preset's re-voiced number (ruling 2026-12-16; see presets)",
+   "knob": "sag",
+   "law": 1.62
+  },
+  {
+   "file": "README.md",
+   "snippet": "Drive 1.93",
+   "reason": "a preset's new number",
+   "knob": "drive",
+   "law": 3
+  },
+  {
+   "file": "README.md",
+   "snippet": "Honey and Fuzz: Body 4.66",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 5
+  },
+  {
+   "file": "README.md",
+   "snippet": "Drive 3.94",
+   "reason": "a preset's new number",
+   "knob": "drive",
+   "law": 5.6
+  },
+  {
+   "file": "README.md",
+   "snippet": "Swell and Cathedral: Volume 3.9",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "README.md",
+   "snippet": "Body 5.56; Bare",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 6
+  },
+  {
+   "file": "README.md",
+   "snippet": "Bare Chime: Volume 1.75",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 2
+  },
+  {
+   "file": "README.md",
+   "snippet": "Volume 9.5 and Master 10 stepped",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Bass 9 and 10 (since 2.0)",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "README.md",
+   "snippet": "At Drive 0.1 the stages already clipped",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Drive 0.1 to 3 barely moved",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume=4 drive=5 chorus=5",
+   "reason": "an example command line, not a named setting"
+  },
+  {
+   "file": "README.md",
+   "snippet": "a Clip series at Volume 8.5 (24-26)",
+   "reason": "the Clip series' deliberate setting (tools/knob_numbers_allow.json samples)",
+   "knob": "volume",
+   "law": 8.92
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 8.5, treble 5, body 3.8, master 8, glass 1",
+   "reason": "the Clip series' samples (24-26), their deliberate setting",
+   "knob": "volume",
+   "law": 8.92
+  },
+  {
+   "file": "README.md",
+   "snippet": "0.7 LU at Drive 4.9 with Fuzz 5",
+   "reason": "measured at samples 21-23's pedal setting (Drive 4.9 is the pedal law's 6, as in permutations.txt)",
+   "knob": "drive",
+   "law": 6
+  },
+  {
+   "file": "README.md",
+   "snippet": "Glass 9 and Bass 10, 0.27 dB",
+   "reason": "the knob's end (5.0k, the end of the 5k part), an AC-analysis setting (hardware/verify/ac_check.py)",
+   "knob": "bass",
+   "law": 9.161
+  },
+  {
+   "file": "README.md",
+   "snippet": "with Clip 5.58 at Volume 5.4)",
+   "reason": "an AC-analysis setting (hardware/verify/ac_check.py) measured at the first taper's Volume 5, renumbered to the same circuit point",
+   "knob": "volume",
+   "law": 5.42
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 7.6, clip 2.89",
+   "reason": "a hardware/verify setting (its table regenerated by the track owner), renumbered to the same circuit point",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "2.1's Volume 9 on 2.2",
+   "reason": "the 2.1 number, named as such"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "Clip series is at Volume 8.5",
+   "reason": "the Clip series' deliberate setting",
+   "knob": "volume",
+   "law": 8.92
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "#play&volume=7",
+   "reason": "a code comment's example URL"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "a Clip series at Volume 8.5 (24-26)",
+   "reason": "the Clip series' deliberate setting (tools/knob_numbers_allow.json samples)",
+   "knob": "volume",
+   "law": 8.92
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "volume 8.5, treble 5, body 3.8, master 8, glass 1",
+   "reason": "the Clip series' samples (24-26), their deliberate setting",
+   "knob": "volume",
+   "law": 8.92
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "0.7 LU at Drive 4.9 with Fuzz 5",
+   "reason": "measured at samples 21-23's pedal setting (Drive 4.9 is the pedal law's 6, as in permutations.txt)",
+   "knob": "drive",
+   "law": 6
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "0.85 from Volume 7.3 up",
+   "reason": "the Clip certification's (2026-12-05) measured setting, written on the first taper and renumbered to the same circuit point",
+   "knob": "volume",
+   "law": 7.71
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "0.38 at Volume 4.8 and below",
+   "reason": "the Clip certification's (2026-12-05) measured setting, written on the first taper and renumbered to the same circuit point",
+   "knob": "volume",
+   "law": 4.75
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "chord at Volume 4.3 and Master 3.5",
+   "reason": "the Clip certification's (2026-12-05) measured setting, written on the first taper and renumbered to the same circuit point",
+   "knob": "volume",
+   "law": 4.29
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "note at Volume 8.2 and Master 6.1",
+   "reason": "the Clip certification's (2026-12-05) measured setting, written on the first taper and renumbered to the same circuit point",
+   "knob": "volume",
+   "law": 8.65
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "every one under Volume 7.4",
+   "reason": "the Clip certification's (2026-12-05) measured setting, written on the first taper and renumbered to the same circuit point",
+   "knob": "volume",
+   "law": 7.81
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "clearest at Volume 7.2 and up",
+   "reason": "the Clip certification's (2026-12-05) measured setting, written on the first taper and renumbered to the same circuit point",
+   "knob": "volume",
+   "law": 7.61
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "the drive 27 V",
+   "reason": "a voltage, not a setting"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Treble 6 → 5, Bass 4 → 2",
+   "reason": "history: what an earlier version or design did, in its own numbers"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "(Volume 3, Bass 2, Body 3",
+   "reason": "the defaults, where the tapers are the identity",
+   "knob": "volume",
+   "law": 3
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Volume 3, Bass 2, Body 3:",
+   "reason": "the defaults",
+   "knob": "bass",
+   "law": 2
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Bass 2, Body 3: the tables",
+   "reason": "the defaults",
+   "knob": "body",
+   "law": 3
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Sag 5 gave only a third",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "keeps Sag 5 where it was",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "From Drive 5 up the divide",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "real pick at Drive 0.1 (14-22%",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "pedal at Drive 0.1 is level",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "119 Hz at Drive 5",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "to ×1 at Drive 5",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "(×4 at Drive 6)",
+   "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 7.6, clip 2.89",
+   "reason": "a hardware/verify setting (its table regenerated by the track owner), renumbered to the same circuit point",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| drive 1.93 | -36",
+   "reason": "a verify_drive setting: Tape and Embers' Drive (the pedal law's 3)",
+   "knob": "drive",
+   "law": 3
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| drive 3.7 | -35",
+   "reason": "a verify_drive setting: the pedal law's 5 (the onset grid's middle Drive, 3.71)",
+   "knob": "drive",
+   "law": 5
+  },
+  {
+   "file": "release notes",
+   "snippet": "up to Volume 3 it only",
+   "reason": "the default, where the taper is the identity",
+   "knob": "volume",
+   "law": 3
+  },
+  {
+   "file": "release notes",
+   "snippet": "fill at Bass 10 when clean",
+   "reason": "the knob's end"
+  },
+  {
+   "file": "release notes",
+   "snippet": "Underwater Glass is now Volume 3.9",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "release notes",
+   "snippet": "Body 5.56. Tape",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 6
+  },
+  {
+   "file": "release notes",
+   "snippet": "Tape and Embers is Volume 3.9",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "release notes",
+   "snippet": "Bass 3.67 (was 2.9)",
+   "reason": "a preset's new number",
+   "knob": "bass",
+   "law": 2.9
+  },
+  {
+   "file": "release notes",
+   "snippet": "Body 6.57",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 7
+  },
+  {
+   "file": "release notes",
+   "snippet": "Sag 1.35",
+   "reason": "a preset's re-voiced number (ruling 2026-12-16; see presets)",
+   "knob": "sag",
+   "law": 1.62
+  },
+  {
+   "file": "release notes",
+   "snippet": "Drive 1.93",
+   "reason": "a preset's new number",
+   "knob": "drive",
+   "law": 3
+  },
+  {
+   "file": "release notes",
+   "snippet": "Honey and Fuzz is Body 4.66",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 5
+  },
+  {
+   "file": "release notes",
+   "snippet": "Drive 3.94",
+   "reason": "a preset's new number",
+   "knob": "drive",
+   "law": 5.6
+  },
+  {
+   "file": "release notes",
+   "snippet": "Swell and Cathedral is Volume 3.9",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 3.9
+  },
+  {
+   "file": "release notes",
+   "snippet": "Body 5.56. Bare",
+   "reason": "a preset's new number",
+   "knob": "body",
+   "law": 6
+  },
+  {
+   "file": "release notes",
+   "snippet": "Bare Chime is Volume 1.75",
+   "reason": "a preset's new number",
+   "knob": "volume",
+   "law": 2
+  },
+  {
+   "file": "release notes",
+   "snippet": "Bass 1.2 is now 1.3",
+   "reason": "the 2.1 number, named as such"
+  },
+  {
+   "file": "release notes",
+   "snippet": "Bass 2.9 and 4.2",
+   "reason": "the 2.1 numbers, named as such"
+  },
+  {
+   "file": "release notes",
+   "snippet": "old Bass 1.2",
+   "reason": "the old number, named as such"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "out from Drive 4.3 up (the pot's 0.58",
+   "reason": "Drive's seventh module's fade end, the pot's 0.58 (2.2, the switch-in fix)",
+   "knob": "drive",
+   "law": 5.8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "so from Drive 4.3 to 10 the stage",
+   "reason": "the seventh module's fade end (see above)",
+   "knob": "drive",
+   "law": 5.8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "spread to the pot's 0.58 (Drive 4.3)",
+   "reason": "the seventh module's fade end (see above)",
+   "knob": "drive",
+   "law": 5.8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "stopper, 0 from Drive 4.3 up)",
+   "reason": "the seventh module's fade end (see above)",
+   "knob": "drive",
+   "law": 5.8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "the pedal at Drive 0.1 stood 2.5 dB under bypass",
+   "reason": "the switch-in check's point, Drive 0.1 (the suite's switch_in)",
+   "knob": "drive",
+   "law": 0.166
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "(0.06 dB at Drive 0.1, 0.34 at 1",
+   "reason": "the trim law's values at the switch-in point and Drive 1-3 (Rindu.h stopTrimDb)",
+   "knob": "drive",
+   "law": 0.166
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "louder than 2.2.0 at Drive 1-2",
+   "reason": "measured at Drive 1 and 2 (the cliffs check's integer steps)",
+   "knob": "drive",
+   "law": 1.65
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "level with 2.2.0 to Drive 1 and",
+   "reason": "measured at Drive 1 (the cliffs check's integer steps)",
+   "knob": "drive",
+   "law": 1.65
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "made Drive 1 to 2 a tone step",
+   "reason": "the cliffs check's step from Drive 1 to 2",
+   "knob": "drive",
+   "law": 1.65
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Faded out by Drive 2 instead",
+   "reason": "the first design's fade end, the pot's 0.3 (history)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| drive 1.93 |",
+   "reason": "verify_drive.py's setting (the brief's pedal push)",
+   "knob": "drive",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| drive 3.5",
+   "reason": "verify_drive.py's setting (law 5, the lower part's end)",
+   "knob": "drive",
+   "law": 5.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "0.7 LU at Drive 4.7 with Fuzz 5",
+   "reason": "the samples' overdrive setting (law 6)",
+   "knob": "drive",
+   "law": 6.0
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "0.7 LU at Drive 4.7 with Fuzz 5",
+   "reason": "the samples' overdrive setting (law 6)",
+   "knob": "drive",
+   "law": 6.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "arrives over Drive 3 to 7",
+   "reason": "Drive's map points (kDriveKnob 3 to 7: the pot's 0.424 to 0.74)",
+   "knob": "drive",
+   "law": 4.24
+  },
+  {
+   "file": "README.md",
+   "snippet": "Drive 0-3, 5 and 8-10 are where they were",
+   "reason": "the map points that did not move (kDriveKnob)",
+   "knob": "drive",
+   "law": 0.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "samples 21-23 Drive 4.7)",
+   "reason": "the samples' overdrive setting (law 6)",
+   "knob": "drive",
+   "law": 6.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "drive 0.06 (just past 0)",
+   "reason": "verify_drive's setting just past the Drive switch (the pot's 0.01)",
+   "knob": "drive",
+   "law": 0.1
+  },
+  {
+   "file": "README.md",
+   "snippet": "from Volume 3 to 10",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "2.1's Sag 10 opens",
+   "reason": "the 2.1 number, named as such"
+  },
+  {
+   "file": "README.md",
+   "snippet": "every setting of Drive 10, Fuzz 5",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "judged separately, with Sag 0",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "| Sag 0, 0 dB |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "| Sag 0, +12 dB |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "| Sag 10, 0 dB |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "| Sag 10, +12 dB |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Sag 10 less Sag 0, 0 dB",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Sag 10 less Sag 0, +12 dB",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "is there at Sag 0 as well",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Body, Clip, Cut and Sag 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "rail 2.4 V low at Sag 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "12 mV at Sag 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 10, Glass 0 |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 10, Glass 10 |",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "search (Volume 10, Glass 0, Clip 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "other hot ones (Volume 10, Glass 0",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Drive 10 with Fuzz 0",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Fuzz 10 Drive 10 (Sag 0)",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "with Drive 10, Fuzz 10, Clip 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "region passes: Drive 10, Fuzz 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 3, Glass 0 |",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 3, Glass 10 |",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 7, Glass 0 |",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Volume 7, Glass 10 |",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Master 0 (Volume 7, Glass 10, Clip 10)",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 3, 1.1 at Volume 7",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 3, 1.1 at Volume 7",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 8, Glass 0, Clip 0",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 8.407
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Glass 10, Clip 10, Volume 7, Master 7",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 7.353
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "0.23 dB at Volume 3 with Glass 0",
+   "reason": "measured on 2.2's taper, this knob number",
+   "knob": "volume",
+   "law": 3.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 3, 1.1 at Volume 7, 0.3 at Volume 10",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Fuzz 5 Drive 3.49",
+   "reason": "the onset grid's middle Drive (law 5), as in the allow file's spec entry",
+   "knob": "drive",
+   "law": 5.0004
+  },
+  {
+   "file": "release notes",
+   "snippet": "Drive 0 switches the pedal out",
+   "reason": "the knob's end (0 or 10, the same setting on every taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 7.6, master 9",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "README.md",
+   "snippet": "rows from Volume 6.69 up",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 7
+  },
+  {
+   "file": "README.md",
+   "snippet": "Volume 6.69 and 7.6 null",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 7
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 7.6, master 9",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "rows from Volume 6.69 up",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 7
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Volume 6.69 and 7.6 null",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 7
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "volume 7.6, clip 2.89</td>",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "rows at Volume 7.6 and",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 8
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 3.98, bass 10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 4
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 3.98, bass 10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "bass",
+   "law": 9.16
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 3.98, bass 10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 4
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 10, Glass 4",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 10
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 3.98, bass 10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "bass",
+   "law": 9.16
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "at Volume 10, Glass 4",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "bass",
+   "law": 9.16
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume=10 treble=10 bass=10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "volume",
+   "law": 10
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume=10 treble=10 bass=10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "bass",
+   "law": 9.16
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume=10 treble=10 bass=10",
+   "reason": "a hardware/verify setting (the verification tables and text, re-measured on the final engine)",
+   "knob": "body",
+   "law": 10
+  },
+  {
+   "file": "README.md",
+   "snippet": "at Volume 6.69, Body 8.82 and Master 10",
+   "reason": "the sanity suite's range context for Sag (tests/sanity/rindu.json range_knobs), its 2.2 numbers",
+   "knob": "volume",
+   "law": 7.0
+  },
+  {
+   "file": "README.md",
+   "snippet": "-12.9 at Volume 7.6 and Master 9",
+   "reason": "the independent review's circuit check (2026-12-23), measured at 2.2 numbers",
+   "knob": "volume",
+   "law": 8.0
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "-12.9 at Volume 7.6 and Master 9",
+   "reason": "the independent review's circuit check (2026-12-23), measured at 2.2 numbers",
+   "knob": "volume",
+   "law": 8.0
+  }
+ ],
+ "presets": [
+  {
+   "preset": "Tape and Embers",
+   "knob": "sag",
+   "value": "1.35",
+   "reason": "re-voiced on the final supply (the coordinator's ruling 2026-12-16): Sag 1.67 did up to 0.24 dB more than it was voiced for on 2026-11-29 (42ef1b2, Sag 2); 1.35 is the minimax over the four DIs (tools/preset_effects.py)"
+  }
+ ]
+}

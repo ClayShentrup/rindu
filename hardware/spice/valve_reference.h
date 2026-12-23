@@ -1,5 +1,5 @@
 // Kintsugi — three clean amps (after the Vox AC30 Top Boost, Roland JC-120 and Orange AD30 clean circuits),
-// each modelled from its circuit, plus the JC-120's BBD chorus, two delays and a long hall.
+// each modeled from its circuit, plus the JC-120's BBD chorus, two delays and a long hall.
 // Signals are in volts. Tubes: Koren 12AX7 (normankoren.com), Duncan Munro's datasheet EL84/6BQ5 (duncanamps.com).
 // Header-only C++20, no dependencies.
 #pragma once
@@ -161,7 +161,7 @@ struct Network {
 
 // ---------------------------------------------------------------- preamp triode stage (plate load, bypassed cathode)
 // The plate voltage for a given grid-cathode voltage and cathode voltage comes from a table solved from the Koren model;
-// the cathode voltage itself is a slow state (Rk || Ck), so bias shift with signal is modelled.
+// the cathode voltage itself is a slow state (Rk || Ck), so bias shift with signal is modeled.
 struct TriodeStage {
     double B = 290, Ra = 100e3, Rk = 1500, Ck = 25e-6, idle = 0;   // idle: a second triode sharing the cathode (AC30 V1)
     static constexpr int NG = 241, NK = 17;
@@ -445,7 +445,7 @@ struct Hall {
             const double mod = (i & 1 ? 1 : -1) * 0.0004 * fs * std::sin(2 * kPi * (ph + i * 0.125));
             y[i] = damp[i].process(line[i].tap(len[i] + (i < 4 ? mod : 0))) * g[i];
         }
-        // 8x8 Hadamard (normalised)
+        // 8x8 Hadamard (normalized)
         double h[NL]; for (int i = 0; i < NL; ++i) h[i] = y[i];
         for (int s = 1; s < NL; s <<= 1)
             for (int i = 0; i < NL; i += 2 * s)
@@ -562,7 +562,7 @@ private:
     bool chorusOn = false, swellOn = false; double chRate = 0.5, chDepth = 1.5, delayMix = 0, fbk = 0, hallMix = 0;
     double swEnvF = 0, swEnvS = 0, swGain = 1, swStep = 0; bool swArmed = true;
 
-    // speaker impedance (pentode output ~ current drive): V = I (Ro || Z), normalised to the nominal 8 ohm
+    // speaker impedance (pentode output ~ current drive): V = I (Ro || Z), normalized to the nominal 8 ohm
     void buildSpeaker(Network<3>& n, double Ro, double Re, double Le, double fsr, double Qms, double Qes) {
         n.clear(); n.rs = Ro;
         const double Res = Re * Qms / Qes, w = 2 * kPi * fsr;
@@ -665,7 +665,7 @@ private:
                 // output transformer, 2 x Celestion Alnico Blue (15 ohm each, open back)
                 otHP.hp1(35, FSI); otLP.lp2(16000, 0.6, FSI);
                 buildSpeaker(acSpk, 70, 6.4, 0.45e-3, 75, 5.0, 0.9);
-                spkNorm = (70 + 8.0) / 8.0 / 70;   // V = I (Ro||Z) with I = v / Ro -> normalise to Z = 8
+                spkNorm = (70 + 8.0) / 8.0 / 70;   // V = I (Ro||Z) with I = v / Ro -> normalize to Z = 8
                 setCab(kCabAC30);
                 gVoice = 0.001508;
             } else if (p.voice == 1) {

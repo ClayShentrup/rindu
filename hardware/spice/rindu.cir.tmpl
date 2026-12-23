@@ -1,22 +1,52 @@
-* Rindu: the whole amp to the speaker, as built (J201 vendor model, ideal op-amp buffers, LED and junction diodes; the LM3886
-* is a behavioural block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
-* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBODY, RCLIP, MAS, RCUT, RGLASS (Glass's series
-* resistance, 1e12 = off), GSAG (Sag pot fraction, 0 = off); input is a file read by the XSPICE filesource.
-.include j201.lib
-.model LEDU D(IS=__ISU__ N=__NU__)
-.model LEDD D(IS=__ISD__ N=__ND__)
+* Rindu: the whole amp to the speaker, as built (J201 (the smooth-cutoff Parker-Skellern card, j201_ps.lib's J201MX, the measured knee: the vendor model's channel above threshold, its gate junctions), ideal op-amp buffers, LED and junction diodes; the LM3886
+* is a behavioral block with the plug-in's own definition: input coupling, bandwidth, current drive through 70R, rails).
+* Settings substituted by verify_rindu.py: VA (volume taper fraction), TT, BB, RBASS (the Bass rheostat, 5k), RBODY, CLIPIN (the Clip stage's lines), MAS,
+* RCUT, RGLASS (Glass's series resistance, 1e12 = off), GSAG (the Sag pot's wiper fraction, 0 = off), GCLAMP (its second gang: the converter's clamp, a fraction of 1.25 V); input is a file read by
+* the XSPICE filesource.
+.include j201_ps.lib
+* Clip's parts (2026-12-12; the cards shared with the other amps): the TLHR5400 (CJO: Vishay doc 83012 rev 2.7; TT 90n: the
+* minority-carrier lifetime of the same class of red GaAsP LED, HP HLMP-0301 / C215; IS, N, RS fitted to Vishay's Fig. 5, within
+* 0.03 V over 1-50 mA) and the common D1N4007 card
+.model TLHR5400 D(IS=2.5e-16 N=2 RS=12 BV=15 IBV=10u CJO=50p VJ=.75 M=.333 TT=90n)
+.model D1N4007 D(IS=7.02767n RS=0.0341512 N=1.80803 EG=1.05743 XTI=5 BV=1000 IBV=5e-08 CJO=1e-11 VJ=0.7 M=0.5 FC=0.5 TT=1e-07)
 .model JJ D(IS=114.5f N=1)
+.model DCLAMP D(IS=1e-12 N=0.05 RS=0.01)
 VDD dd 0 DC 24
 VB4 b4 0 DC 4
 AIN %vd([in 0]) insrc
 .model insrc filesource (file="__PWL__" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)
-* input pad and V1 (22k / 100R || 470u)
-EPAD g1 0 in 0 __KPAD__
-J1 d1 g1 s1 J201
+* input pad (0.168, Thevenin 82k) and V1 (22k / 100R || 470u)
+* (2.2, DC on the controls) V1's bias: a fixed divider off an LM4040-2.5 sets the pad's ground leg to Vb = kV1Trim x R0, +0.07% (VB,
+* 0.1627 V: the 0.07% for the 0.16 V R0 takes off V1's Vds), so V1 rests at its 0.417 mA (Rindu.h kV1Trim) with R0 (below) carrying it. Until 2.2's DC check a gang on Glass's
+* shaft set Vb = kV1Trim x Rs1 as the source rheostat carried the bias current through its wiper
+VVB vbg 0 DC __VB__
+EPAD g1p vbg in 0 __KPAD__
+* (2.2.0, the noise audit) the pad is buffered: an OPA2192 half (1M in; one op-amp part, the op-amp ruling 2026-12-15) drives 6.8k over 1.33k (EPAD: its ratio; the gate's
+* Thevenin resistance 1.11k, so V1's gate conducts into it as in the plug-in, Rindu.h kPadR), and 2.7n across the gate to the pad's
+* ground leg (Rindu.h kPadC) keeps the pole the passive pad's 82k made with V1's input capacitance. Until 2.2.0: a passive pad, 82k
+RPAD g1p g1 1112.4
+CPAD g1 vbg 2.7n
+XJ1 d1 g1 s1 J201MX
 RD1 dd d1 22k
-RS1 s1 0 100
-CS1 s1 0 470u
-* buffer (x kVolBuf, AC) -> 5.1k -> 5n -> Volume 47k log (1n across its top)
+* (2.2 voicing) Glass's second gang: an unbypassed source resistance, 0 below Glass 3 and 360R at 10 (Rindu.h glRs1). (2.2, DC on
+* the controls) The DC takes a fixed 390R (R0); the rheostat (RGLP = R0 glRs1 / (R0 - glRs1): 0 to 4.73k), in series with 220u, runs
+* from the source to the servo's node m, an OPA2192 follower of the source through 1M into 10u (10 s): m sits at the source's own DC,
+* so neither the 220u nor the rheostat carries DC, and at audio the source sees R0 || RGLP = glRs1 (Rindu.h kV1R0, kV1Cx, v1Rp: the
+* plug-in has m as a fixed node at the source's rest; CLP at 1e6 F gives the same: verify_rindu.py fid's servo row)
+R0 s1 s1b 390
+RGLP s1 sx __RGLP__
+CX sx m 220u
+RLP s1 lp 1Meg
+CLP lp 0 __CLP__
+EBUF ms 0 lp 0 1
+* (2.2.0, the op-amp ruling 2026-12-15) the servo's output filtered, 100R into 1000u (1.6 Hz), so its voltage noise stays off V1's source
+RSV ms m 100
+CSV m 0 1000u
+RS1 s1b 0 100
+CS1 s1b 0 470u
+* buffer (x kVolBuf, AC; x Glass's makeup gang A, its share of V1's lost
+* gain (Rindu.h kGlShare, 6% here at every Volume): KVOL carries both) -> 5.1k -> 5n -> Volume
+* 47k log (1n across its top)
 CB1 d1 d1a 10u
 RB1 d1a 0 10Meg
 EBUF1 b1 0 d1a 0 __KVOL__
@@ -25,60 +55,74 @@ CV1 v0 v1 5n
 RVT v1 vw {47k*(1-__VA__)+1}
 CVT v1 vw 1n
 RVB vw 0 {47k*__VA__+1}
+* (2.2.0, the coordinator's ruling 2026-12-15, G) the wiper buffered: an OPA2192 half on the trimmed +/-17.75 V rails (ideal here, its
+* swing into the stopper rounded at 17.64 V within 20 mV), 56 pF C0G at the wiper (CGW: with the part's 6.4 pF common-mode input,
+* 62.4 pF), and the buffer drives the gate through a 10k stopper, so a conducting gate no longer loads the Volume network. With
+* TI's OPA192 macro in place of EG (hardware/README.md, G) the Top Boost follower matches this within -51 dB
+CGW vw 0 62.4p
+.func gswing(u) {u - 0.02*ln(1+exp((u-17.64)/0.02)) + 0.02*ln(1+exp((-u-17.64)/0.02))}
+EG gbo 0 VALUE={gswing(V(vw))}
+RGS gbo tbg 10k
 * Top Boost stage (82k / 3.3k || 10u) DC-coupled into its follower (100k)
-J2 d2 vw s2 J201
+XJ2 d2 tbg s2 J201MX
 RD2 dd d2 82k
 RS2 s2 0 3.3k
 CS2 s2 0 10u
-J3 dd d2 f J201
+XJ3 dd d2 f J201MX
 RF f 0 100k
-* Clip: TL072 buffer -> 1u -> 22k -> node X; LED strings (+ the pot) to ground; X buffered into the stack
-EBUF3 fb 0 f 0 1
-CC fb fc 1u
-RCC fc x 22k
-RPOT x xl __RCLIP__
-DU xl 0 LEDU
-DD 0 xl LEDD
+* Clip (2.1.1's circuit), substituted by verify_rindu.py: CLIPIN is the buffer's output -> 1u -> 22k -> node X, 1M from X to
+* ground (the next buffer's DC path), and the Clip pot (1M specific taper, 220R at its end; no switch: at 0 it is at its 1M) in
+* series with the strings from X to ground (a TLHR5400 and two 1N4007, 1 mA at 2.62 V; a TLHR5400 and one 1N4007 the other way,
+* 1 mA at 2.07 V); X buffered into the stack
+* (2.2, review) the Top Boost follower rests at +16 V: a TL072 on +/-18 V can't follow it DC-coupled, so 100n into 3.947M (0.40 Hz,
+* the corner the Clip stage's 10u into 39.47k had) couples it (3.9M, so it hardly loads the follower's 100k: 394.7k under 1u
+* did, and the follower then sagged on hot swings, -18 dB off the plug-in at Volume 6), and the buffer drives Clip's coupling
+CCL f clc 100n
+RCLB clc 0 3.947Meg
+EBUF3 fb 0 clc 0 1
+__CLIPIN__
 EBUF2 sb 0 x 0 1
-* stack (scaled): 100R in; 500p; treble 100k log; bass 100k log; 220n x2; Body; 10k slope; 40k load
+* stack (scaled, 2.2): 100R in; 500p; treble 100k log; 124k from its bottom to W; 220n x2; 10k slope; 40k load; W -> Bass -> Body -> ground
 RSRC sb s0 100
 C1 s0 s1t 500p
 RT1 s1t s5 {100k*(1-__TT__)}
 RT2 s5 s2t {100k*__TT__}
-RB1x s2t s4 {100k*(1-__BB__)}
-RB2x s4 0 {100k*__BB__+1}
+RB1x s2t s4 124k
+* Bass (2.2.0): a 5k specific-taper rheostat, its setting from the knob's law (24R to 5.0k)
+RB2x s4 s6b __RBASS__
 C2 s2t s3 220n
 C3 s3 s4 220n
-RBODY s4 0 __RBODY__
+RBODY s6b 0 __RBODY__
 RSL s3 s0 10k
 RLD s5 0 40k
-* Master and the 0.395 divider (x kMix), 3 Hz coupling into the first gate of the phase inverter
+* Master and the divider (x kMix, 0.28 as in 2.1; x Glass's makeup gang B, the rest of V1's lost gain: a TL072 stage after the
+* divider, KMIX carries both), 3 Hz coupling into the first gate of the phase inverter
 EMX mx 0 s5 0 {__MAS__*__KMIX__}
 CMX mx gpi 0.53u
 RMX gpi b4 100k
 * phase inverter: J201 pair, 47k drains, 47R per side, 47k tail; second gate at 4 V less the Glass feedback (x kFbA)
 VB4G b4g 0 DC 4
 EG2 g2 b4g gfb 0 -__KFB__
-J4 pd1 gpi ps1 J201
-J5 pd2 g2 ps2 J201
+XJ4 pd1 gpi ps1 J201MX
+XJ5 pd2 g2 ps2 J201MX
 RPD1 dd pd1 47k
 RPD2 dd pd2 47k
 RPS1 ps1 pt 47
 RPS2 ps2 pt 47
 RPT pt 0 47k
-* TL072 x kGainPP each side (AC), then Cut (ro 22k, rc/2 + C2 per side)
+* TL072 x kGainPP each side (AC), then Cut (2.2: ro 7.32k, rc/2 + 50.8n per side)
 CP1 pd1 pa 10u
 RP1 pa 0 10Meg
 CP2 pd2 pb 10u
 RP2 pb 0 10Meg
 EA oa 0 pa 0 __KPP__
 EB ob 0 pb 0 __KPP__
-ROA oa ca 22k
+ROA oa ca 7.32k
 RCA ca cak {__RCUT__/2}
-CCA cak 0 16.9n
-ROB ob cb 22k
+CCA cak 0 50.8n
+ROB ob cb 7.32k
 RCB cb cbk {__RCUT__/2}
-CCB cbk 0 16.9n
+CCB cbk 0 50.8n
 * the two buffers that drive the power pair take the pair's bias as their reference (out = in + bias - 4 V)
 BA2 ca2 0 V=V(ca)+V(b4s)-4
 BB2 cb2 0 V=V(cb)+V(b4s)-4
@@ -90,22 +134,34 @@ RGB cb2 gbb 4.7k
 CGB gbb gb 0.39u
 RLB gb b4s 100k
 * the pair's own rail (Sag): an LM317 (out = adjust + 1.25 V); R1 249R carries a fixed current into the adjust node, which is
-* R2 4.53k || 1u to ground, so the rail rests at 24 V; the Sag converter sinks current from the adjust node
-ISET 0 adj DC {22.75/4530}
-RADJ adj 0 4530
-CADJ adj 0 1u IC=22.75
+* R2 (below) || 22u to ground, so the rail rests at 24 V; the Sag converter sinks current from the adjust node. (2.2.0, the lead's
+* ruling 2026-12-06) 22u, not 1u: the rail follows the converter with a 100 ms time constant, fitted to six cranked amps' gain
+* trajectories after a pick (the suite's onset stimulus): with 1u it drooped 63% within ~6 ms, a fast dip after the attack
+* (2.2 fidelity) R1's fixed current and the LM317's own adjust-pin current (50 uA typical) both flow into the adjust node, so
+* R2 = 22.75 / (1.25/249 + 50u) = 4487 (4.22k + a 500R trimmer set to 267R) rests the rail at 24 V; 4.53k made 24.2 V
+* (one source for both: R1's 1.25 V / 249R and the adjust pin's 50u; as two sources the tight .op of verify_rindu fid would not converge)
+ISET 0 adj DC {1.25/249+50e-6}
+RADJ adj 0 {22.75/(1.25/249+50e-6)}
+CADJ adj 0 22u IC=22.75
 BREG vsg 0 V=V(adj)+1.25
-* the pair's bias: rail through 100k / 20k into a TL072 follower
-BB4S b4s 0 V=V(vsg)*20/120
-* sense: the power amp's output current, precision-rectified x30 (3 V per amp), 10k / 220n (2.2 ms); the Sag pot (a fraction
-* GSAG of it) into a V-to-I converter (470R emitter, input clamped at 1.2 V)
-BISE 0 isn I=__KAMPA__*abs(I(VSNS))*V(railf)
-RISE isn 0 1
-CISE isn 0 2.2m
-BSINK adj 0 I=min(__GSAG__*3*V(isn),1.2)/470
+* the pair's bias (2.2.0, the op-amp ruling 2026-12-15): 113k from the rail, 127k from -17.75 V, 698k to ground, into an OPA2192
+* follower (4.000 V at 24 V)
+VM15 m15 0 DC -17.75
+RBA vsg b4n 113k
+RBB m15 b4n 127k
+RBC b4n 0 698k
+BB4S b4s 0 V=V(b4n)
+* sense (v2.2): the power amp's output current, precision-rectified x66.7 (6.67 V per amp: 2.2 review, 5 V over the LM3886's 0.75 pad); an ideal diode into 1u through 2.2k
+* (the droop), bled by 100k (the recovery); the Sag pot's wiper (GSAG of it) into a V-to-I converter (1k emitter, input
+* clamped by the Sag pot's second gang, at most 1.25 V: 5.6 V of droop at Sag 10)
+BREC rec 0 V=__KREC__*__KAMPA__*abs(I(VSNS))*V(railf)
+BCHG 0 env I=max(V(rec)-V(env),0)/2.2k
+CENV env 0 1u
+RENV env 0 100k
+BSINK adj 0 I=min(__GSAG__*V(env),1.25*__GCLAMP__)/1000
 * power pair (4.7k drains, 1k per side, 6.8k tail) with the limiter across its drains: 4 junctions each way through 4.7k
-J6 qd1 ga qs1 J201
-J7 qd2 gb qs2 J201
+XJ6 qd1 ga qs1 J201MX
+XJ7 qd2 gb qs2 J201MX
 RQD1 vsg qd1 4.7k
 RQD2 vsg qd2 4.7k
 RQS1 qs1 qt 1k
@@ -120,7 +176,7 @@ DM1 qd2 m1 JJ
 DM2 m1 m2 JJ
 DM3 m2 m3 JJ
 DM4 m3 l0 JJ
-* LM3886 (behavioural, as in the plug-in): x kPP, 35 Hz input coupling, 16 kHz (Q 0.6, Sallen-Key) bandwidth, current drive through 70R
+* LM3886 (behavioral, as in the plug-in): x kPP, 35 Hz input coupling, 16 kHz (Q 0.6, Sallen-Key) bandwidth, current drive through 70R
 * into the speaker's electrical model (Re 6.4, Le 0.45m, fs 75 Hz, Qms 5, Qes 0.9); the output is the speaker voltage x the
 * amp's scale, with the rails' soft limit (never reached since v2.1)
 BPR p0 0 V=__KPWR__*(V(qd1)-V(qd2))
@@ -143,11 +199,14 @@ CES spb 0 {5/(2*3.14159265358979*75*35.5556)}
 BX spx 0 V=V(spk)*__SPKN__
 Brailf railf 0 V=1/pow(1+pow(abs(V(spx))/__KRAIL__,8),0.125)
 BVS vs 0 V=V(spx)*V(railf)
-* Glass: speaker -> 9.1k + 100k reverse-audio -> node gfb -> 470R || 100n
+* Glass (2.2): speaker -> 1.47k + 100k (a specific-taper pot on Rindu.h glassR's law) -> node gfb -> 100R || 470n
 RGL vs gfb __RGLASS__
-RFB gfb 0 470
-CFB gfb 0 100n
-.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 rshunt=1e12
+RFB gfb 0 100
+CFB gfb 0 470n
+* (2.2 fidelity, item 7) no rshunt: ngspice-47 holds the option's resistance at 2^31 - 1 ohm (2.147 G, whatever is asked: 1e12
+* and 1e30 alike), so every node had 2.1 G to ground: the PI's gates (4 V behind 100k) sagged 0.2 mV, the LM317's adjust node
+* 48 uV, each J201's drain lost 8 nA (0.02%). gmin (1e-12, across each junction) is all the solve needs
+.options method=gear reltol=1e-4 abstol=1e-8 vntol=1e-6 gmin=1e-12 itl4=200
 .tran 2.6041667u __TEND__ 0 2.6041667u
 .control
 run

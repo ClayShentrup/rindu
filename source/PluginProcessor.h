@@ -21,7 +21,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 12.0; }
+    double getTailLengthSeconds() const override { return 30.0; }   // the longest reverb (25 s) and the echoes
 
     int getNumPrograms() override;
     int getCurrentProgram() override { return program; }
@@ -42,5 +42,8 @@ private:
     int program = 0;
     double meter = 0, meterCoef = 0.001;
     rnd::Params readParams() const;
+    // the parameters' values, looked up once (getRawParameterValue by name builds a juce::String, which allocates: not on the
+    // audio thread)
+    std::vector<std::atomic<float>*> raw; std::vector<double rnd::Params::*> field; std::atomic<float>* cabRaw = nullptr;   // (2.2.0) "Speaker out", the output switch (its index)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RinduProcessor)
 };
