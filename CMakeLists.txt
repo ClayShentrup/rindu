@@ -79,6 +79,10 @@ add_test(NAME rindu_tests COMMAND rindu_tests)
 add_executable(rindu_tests_reference tests/rindu_tests.cpp)
 target_compile_definitions(rindu_tests_reference PRIVATE RND_REFERENCE=1)
 add_test(NAME rindu_tests_reference COMMAND rindu_tests_reference)
+if(MSVC)   # main() holds dozens of engines (38 kB each) as locals, over Windows' 1 MB default stack; the plug-in's engine is on the heap
+  target_link_options(rindu_tests PRIVATE /STACK:16777216)
+  target_link_options(rindu_tests_reference PRIVATE /STACK:16777216)
+endif()
 # (2.2, the coordinator's guard) rindu_cli refuses a setting it cannot parse whole: a shell that did not split a variable
 # ("volume=10 master=10" as one word) or trailing text is an error, not a silent render at the first knob
 add_test(NAME rindu_cli_strict_unsplit COMMAND rindu_cli none.wav none_out.wav "volume=10 master=10")
