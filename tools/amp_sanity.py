@@ -1238,6 +1238,23 @@ def touch_clip_rows(amp, rows):
         else: nn = f"{n} at Clip 0"; out.append((nn, k0)); comp[nn] = n; info[n] = nn
     return out, info, comp
 
+def soft_thd_ceiling(amp, kn):
+    """(2026-12-22, the coordinator's ruling) a touch row's soft-picking ceiling and the words for it: (dB, text). The spec's
+    soft_thd_max_db, or, with soft_thd_reference {"source", "knobs": [..], "grid": {knob: [values]}, "soft_db": nested list in
+    the knobs' order}, the higher of it and the released amp's own soft-pick distortion interpolated linearly at the row's
+    settings. The reference was measured with every other knob at the spec's base: a row outside its grid, or with another knob
+    off the base, is judged by the ceiling alone"""
+    ceil = amp.s.get("soft_thd_max_db", -6.0); ref = amp.s.get("soft_thd_reference")
+    if not ref: return ceil, f"ceiling {ceil}"
+    base = {**amp.s.get("fixed", {}), **amp.s.get("base", {})}; full = {**base, **kn}; ks = list(ref["knobs"])
+    if any(k not in ks and full[k] != base.get(k) for k in full): return ceil, f"ceiling {ceil}; off the reference's settings"
+    axes = [[float(v) for v in ref["grid"][k]] for k in ks]; at = [float(full[k]) for k in ks]
+    if any(not (a[0] <= v <= a[-1]) for a, v in zip(axes, at)): return ceil, f"ceiling {ceil}; outside the reference's grid"
+    from scipy.interpolate import RegularGridInterpolator
+    r = float(RegularGridInterpolator(axes, np.asarray(ref["soft_db"], float))(at)[0])
+    if r <= ceil: return ceil, f"ceiling {ceil}; the reference is {r:.1f}"
+    return r, f"ceiling {r:.1f}: the reference's own at these settings, {ref.get('source', '?')}; over the spec's {ceil}"
+
 def t_touch(amp, R, pool, quick):
     print("touch: the amp cleans up with softer picking, and soft-picking distortion stays under the spec's ceiling")
     ceil = amp.s.get("soft_thd_max_db", -6.0)
@@ -1267,7 +1284,8 @@ def t_touch(amp, R, pool, quick):
         if k.startswith("_"): continue
         if k not in names or k == "all gain 10":
             R.check("touch", f"touch_min_cleanup {k!r}", False, f"names no touch row this floor can apply to (rows: {', '.join(n for n in names if n != 'all gain 10')})")
-    for n, _ in rows:
+    for n, kn_ in rows:
+        ceil_r, ct = soft_thd_ceiling(amp, kn_)
         soft = max(res[(n, f, 0.03)] for f in (110, 196)); clean = min(res[(n, f, 0.2)] - res[(n, f, 0.03)] for f in (110, 196))
         if n in info:
             R.check("touch", f"{n} (information: Clip > 0)", True, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil} applies at Clip 0), cleans up by "
@@ -1275,13 +1293,13 @@ def t_touch(amp, R, pool, quick):
         nb = comp.get(n, n); maxed = nb == "all gain 10"   # (a Clip 0 companion keeps its row's floor and rule)
         if not maxed and nb in tmc:
             fl, src = tfloor(tmc[nb])
-            R.check("touch", n, clean >= fl and soft <= ceil, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil}), cleans up by {clean:.1f} dB "
+            R.check("touch", n, clean >= fl and soft <= ceil_r, f"soft-picking distortion {soft:.1f} dB re fundamental ({ct}), cleans up by {clean:.1f} dB "
                     f"from hard to soft (min {fl:.1f}, touch_min_cleanup{src})"); continue
         # (round 2, UH-20 review 11) at all gain 10 the soft-picking ceiling and the 3 dB clean-up are waived, but the amp must
         # still clean up at least touch_maxed_db: FAIL. (round 3) touch_maxed_db is -3: soft may not distort more than hard by
         # over 3 dB, the touch_region rule, which holds over the whole hot region (no exception at all gain 10)
-        ok = (clean >= LIMITS["touch_db"] and soft <= ceil) if not maxed else clean >= LIMITS.get("touch_maxed_db", 0.0)
-        R.check("touch", n, ok, f"soft-picking distortion {soft:.1f} dB re fundamental (ceiling {ceil}), cleans up by {clean:.1f} dB "
+        ok = (clean >= LIMITS["touch_db"] and soft <= ceil_r) if not maxed else clean >= LIMITS.get("touch_maxed_db", 0.0)
+        R.check("touch", n, ok, f"soft-picking distortion {soft:.1f} dB re fundamental ({ct}), cleans up by {clean:.1f} dB "
                 f"from hard to soft (min {LIMITS['touch_db'] if not maxed else LIMITS.get('touch_maxed_db', 0.0)})")
 
 def t_alias(amp, R, pool, quick):
@@ -4515,6 +4533,41 @@ def touch_clip_selftest(verbose=True):
         except ValueError as e: return "raised: " + str(e)[:50]
     n1, n2, n3, n4 = args(sp, {"stereo_in": "1"}), args(sp, {"output": 0}, {"output"}), args(sp, {"output": 0}), args(sp, {"gian": 3}, {"output"})
     chk("names: stereo_input's argument and the renderer's preset parameters pass; undeclared and typos raise", isinstance(n1, list) and isinstance(n2, list) and str(n3).startswith("raised") and str(n4).startswith("raised"), f"{n1}; {n2}; {n3}; {n4}")
+    return fails
+
+def touch_reference_selftest(verbose=True):
+    """(2026-12-22) touch with soft_thd_reference: a row over the spec's ceiling but no dirtier than the reference passes; dirtier
+    than both FAILs; the reference is interpolated linearly; outside its grid, or with another knob off the base, the ceiling
+    judges alone; the clean-up floor is untouched. Returns the number of failures."""
+    import contextlib, io
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class RMock:
+        def __init__(s_):
+            row = lambda n, v, t=5: {"name": n, "knobs": {"volume": v, "tone": t}}
+            s_.s = {"knobs": ["volume", "tone"], "gain_knobs": [], "base": {"volume": 5, "tone": 5}, "fixed": {}, "soft_thd_max_db": -10.0,
+                    "soft_thd_reference": {"source": "mock", "knobs": ["volume"], "grid": {"volume": [6, 10]}, "soft_db": [-7.0, -3.0]},
+                    "touch_contexts": [row("under", 8), row("dirtier", 6), row("outside", 4), row("off base", 8, 9), row("no clean-up", 9)]}
+        def render(s_, x, kn, cab=True, keep_channels=False, **a):
+            k = dict(s_.s["base"], **kn); x = np.asarray(x, float); A_ = np.abs(x).max()
+            # (a second harmonic at this many dB at 0.03, rising with the level, except at volume 9: no clean-up)
+            db_ = {(8, 5): -6, (6, 5): -6, (4, 5): -8, (8, 9): -8, (9, 5): -6}.get((k["volume"], k["tone"]), -30)
+            r = 10 ** (db_ / 20) * (1.0 if k["volume"] == 9 else A_ / 0.03); ph = x / (A_ + 1e-30)
+            y = x + r * A_ * (1 - 2 * ph ** 2)
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    m = RMock()
+    R_ = _QuietReport()
+    with contextlib.redirect_stdout(io.StringIO()): t_touch(m, R_, Pool(), True)
+    r = {q["case"]: q for q in R_.rows}; say = lambda n: f"{r[n]['status']}: {r[n]['detail']}"
+    chk("over the ceiling, no dirtier than the reference (interpolated: -5 at volume 8): PASS", r["under"]["status"] == "PASS" and "ceiling -5.0: the reference" in r["under"]["detail"], say("under"))
+    chk("dirtier than the ceiling and the reference (-7 at volume 6): FAIL", r["dirtier"]["status"] == "FAIL", say("dirtier"))
+    chk("outside the grid the ceiling judges: FAIL", r["outside"]["status"] == "FAIL" and "outside the reference's grid" in r["outside"]["detail"], say("outside"))
+    chk("another knob off the base: the ceiling judges: FAIL", r["off base"]["status"] == "FAIL" and "off the reference's settings" in r["off base"]["detail"], say("off base"))
+    chk("the clean-up floor is untouched: FAIL", r["no clean-up"]["status"] == "FAIL", say("no clean-up"))
     return fails
 
 def clip_ceiling_selftest(verbose=True, which=("wide", "char")):
@@ -10824,7 +10877,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest() + fuzz_silent_selftest() + rates_late_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest() + fuzz_silent_selftest() + rates_late_selftest() + touch_reference_selftest()
         try:
             import peaq
         except ImportError:
