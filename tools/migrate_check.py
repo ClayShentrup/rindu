@@ -115,6 +115,7 @@ _P, _R, _C, _K = "the-puzzle-remains-lead", "shape-of-the-almost-rhythm", "shape
 SPREAD = {
     ("Long Sustain, Wide Water", None, _R): (-6.0, 1.5, False),    # 71 % of 2.1.1's tail in 4 Hz at 244 Hz
     ("Torn Chime", None, _C): (-2.7, 1.5, False),                  # 78 % at 292 Hz
+    ("Reverb", 1, _C): (-2.0, 1.5, False), ("Reverb", 3, _C): (-2.0, 1.5, False),   # the ring of the next line, inside the normal limits here
     ("Reverb", 5, _C): (-2.5, 1.5, False), ("Reverb", 7.5, _C): (-2.8, 1.5, False), ("Reverb", 10, _C): (-3.0, 1.5, False),   # 72 % at 292 Hz (Decay 5)
     ("Decay at Reverb 5", 5, _C): (-2.5, 1.5, False),              # the same cell as Reverb 5
     ("Decay at Reverb 5", 2.5, _P): (-4.8, 1.5, False),            # 79 % at 328 Hz
