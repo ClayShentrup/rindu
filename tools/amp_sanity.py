@@ -2085,13 +2085,20 @@ def level_laws(amp, x, fx_off):
     _LAWS[key] = laws; return laws
 
 def predicted_level(amp, kn, x, fx_off, ch=0):
-    """the setting's playing level as its level knobs predict it: rendered with them at base, plus each one's law at its value"""
+    """(the setting's playing level as its turned-down level knobs predict it, the level of the render they were predicted from):
+    the setting rendered with every level knob whose law at its value is below its law at base put at base, plus each of those
+    knobs' laws from base to its value. (2026-12-22, the coordinator's ruling) a level knob turned UP stays where the setting has
+    it: its small-signal law adds gain a clamped preamp never delivers (Rindu random 152: Volume 10, Clip 10, Master 0.7
+    predicted -68 dBFS and measured -78)"""
     laws = level_laws(amp, x, fx_off)
     if not laws: return None
     n_play = int(4 * SR); kb = dict(kn); base = {**amp.s.get("fixed", {}), **amp.s["base"]}
-    for k in laws: kb[k] = base.get(k, 5)
+    down = {}
+    for k, (g, l) in laws.items():
+        d = float(np.interp(kn.get(k, base.get(k, 5)), g, l)) - float(np.interp(base.get(k, 5), g, l))
+        if d < 0: down[k] = d; kb[k] = base.get(k, 5)
     y = amp.render(x, kb, keep_channels=True); ref = db(np.mean(y[:n_play, min(ch, y.shape[1] - 1)] ** 2))
-    return ref + sum(float(np.interp(kn.get(k, base.get(k, 5)), g, l)) - float(np.interp(base.get(k, 5), g, l)) for k, (g, l) in laws.items())
+    return ref + sum(down.values()), ref
 
 
 def fuzz_one(amp, kn, x, fx_off):
@@ -2132,11 +2139,16 @@ def fuzz_one(amp, kn, x, fx_off):
         if dc > LIMITS["fuzz_dc_dbfs"] and rp > -60: bad.append(f"ch{c + 1} DC {dc:.0f} dBFS")
         if rp < LIMITS["fuzz_silent_dbfs"] and not mutes:
             # (2026-11-29) not a fault when the level knobs (level_knobs, else cliff_lu_exempt) near their minimum predict it: the
-            # same setting with them at base, less each one's measured small-signal law from base to its value (level_laws),
-            # under the floor + fuzz_silent_margin_db. An amp the level knobs say should be heard, yet silent, is the bug
+            # same setting with the turned-down ones at base, less each one's measured small-signal law from base to its value
+            # (predicted_level), under the floor + fuzz_silent_margin_db. An amp the level knobs say should be heard, yet silent,
+            # is the bug. (2026-12-22, the coordinator's ruling) and an amp silent even with them at base is a fault, not its own
+            # prediction
             pred = predicted_level(amp, kn, x, fx_off, c)
-            if pred is None or pred >= LIMITS["fuzz_silent_dbfs"] + LIMITS["fuzz_silent_margin_db"]:
-                bad.append(f"ch{c + 1} silent while playing ({rp:.0f} dBFS" + (f"; the level knobs predict {pred:.0f}" if pred is not None else "") + ")")
+            why = None
+            if pred is None: why = ""
+            elif pred[1] < LIMITS["fuzz_silent_dbfs"]: why = f"; still {pred[1]:.0f} with the turned-down level knobs at base"
+            elif pred[0] >= LIMITS["fuzz_silent_dbfs"] + LIMITS["fuzz_silent_margin_db"]: why = f"; the level knobs predict {pred[0]:.0f}"
+            if why is not None: bad.append(f"ch{c + 1} silent while playing ({rp:.0f} dBFS{why})")
         t1, tN = db(np.mean(tail[:SR] ** 2)), db(np.mean(tail[-SR:] ** 2))
         pk_play = 20 * np.log10(np.abs(play).max() + 1e-12); pk_tail = 20 * np.log10(np.abs(tail).max() + 1e-12)
         if tN > -70 and tN > t1 + LIMITS["fuzz_tail_grow_db"]: bad.append(f"ch{c + 1} tail grows {t1:.0f} -> {tN:.0f} dBFS (runaway)")
@@ -2162,6 +2174,37 @@ def fuzz_one(amp, kn, x, fx_off):
     # aliasing, effects off: a top note at hard picking (reported apart: see t_fuzz)
     alias = harmonic_shares(amp.render(sine(1318, 0.2), dict(kn, **fx_off)), 1318)[1] if not mutes else -200.0
     return bad, alias
+
+def fuzz_silent_selftest(verbose=True):
+    """(2026-12-22) the fuzz check's "silent while playing": a dead amp FAILs (it used to predict its own silence); a preamp that
+    clamps, turned up with the clamp on and Master low, passes (its Volume's small-signal law is gain the clamp never delivers);
+    the same amp with a fault that mutes it at an audible Master FAILs. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    class SMock:
+        def __init__(s_, mode):
+            s_.mode = mode; s_.s = {"knobs": ["volume", "master", "clip"], "gain_knobs": ["volume", "master", "clip"], "level_knobs": ["volume", "master"],
+                                    "base": {"volume": 3, "master": 7, "clip": 0}, "fixed": {}}
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            k = dict(s_.s["base"], **kn); x = np.asarray(x, float); y = x * 10 ** (3 * (float(k["volume"]) - 3) / 20)
+            if float(k["clip"]) > 0: y = np.clip(y, -0.004, 0.004)
+            y = y * 10 ** (5 * (float(k["master"]) - 7) / 20)
+            if s_.mode == "dead" or (s_.mode == "cut" and float(k["clip"]) > 0): y = y * 1e-6
+            return np.stack([y, y], 1) if keep_channels else y
+    x = fuzz_signal(); ms = {m: SMock(m) for m in ("dead", "clamp", "cut")}   # (kept alive: level_laws caches by id)
+    for m in ms.values(): _LAWS.pop(id(m), None)
+    silent = lambda bad: [b for b in bad if "silent while playing" in b]
+    d = silent(fuzz_one(ms["dead"], {"volume": 3, "master": 7, "clip": 0}, x, {})[0])
+    chk("a dead amp FAILs", bool(d), "; ".join(d) or "no fault")
+    kn = {"volume": 10, "master": 1, "clip": 10}
+    c_ = silent(fuzz_one(ms["clamp"], kn, x, {})[0]); rp = db(np.mean(ms["clamp"].render(x, kn)[:int(4 * SR)] ** 2))
+    chk("a clamped preamp with Master low passes (and is under the silence floor)", not c_ and rp < LIMITS["fuzz_silent_dbfs"], f"{rp:.0f} dBFS; " + ("; ".join(c_) or "no fault"))
+    q = silent(fuzz_one(ms["cut"], kn, x, {})[0])
+    chk("an amp muted by a fault at its Clip FAILs with Master low too", bool(q), "; ".join(q) or "no fault")
+    for m in ms.values(): _LAWS.pop(id(m), None)
+    return fails
 
 def t_fuzz(amp, R, pool, quick):
     n = 16 if TIER["name"] == "ci" else 60 if quick else amp.s.get("fuzz_settings", 300)
@@ -10740,7 +10783,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest() + fuzz_silent_selftest()
         try:
             import peaq
         except ImportError:
