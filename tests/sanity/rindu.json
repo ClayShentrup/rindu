@@ -1220,7 +1220,7 @@
   },
   "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners",
   "reference": {
-   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-1.93 (each + 1.5 dB; captures measured into the same JSON, no audio committed), the blend relaxed toward SPICE + 0.5 over Fuzz 0-3, where the starved fuzz's gating is judged against its own circuit",
+   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-1.93 (each + 1.5 dB; captures measured into the same JSON, no audio committed), the blend relaxed toward SPICE + 0.5 over Fuzz 0-3, where the starved fuzz's gating is judged against its own circuit. 2026-12-22: every netlist entry re-measured on the renders of 2026-12-16 (the power section's drive at 0.28; the earlier entries were measured at 0.18); the sag10_pushed match removed (it named Master 9, the setting is at 7.37): the strict rule judges that preset",
    "margin_db": 0.5,
    "cap": [
     {
@@ -1261,19 +1261,13 @@
     "to": 3
    },
    "renders": {
-    "all_gain_10": "measured:tests/sanity/rindu_onset_spice.json#all_gain_10",
-    "sag10_pushed": "measured:tests/sanity/rindu_onset_spice.json#sag10_pushed"
+    "all_gain_10": "measured:tests/sanity/rindu_onset_spice.json#all_gain_10"
    },
    "match": {
     "all_gain_10": {
      "volume": 10,
      "master": 10,
      "clip": 10,
-     "sag": 10
-    },
-    "sag10_pushed": {
-     "volume": 6.1,
-     "master": 9,
      "sag": 10
     }
    },
