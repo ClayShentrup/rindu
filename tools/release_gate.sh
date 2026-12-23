@@ -13,7 +13,7 @@
 #   5. the pedal ladder's region holds, by name, the pedal-on setting the onset ladder gave up (pedal_ladder.py --covers-onset)
 #   6. the brief's named points against their record (named_points.py; 0.3 dB: a change that moves one fails here at once)
 #   7. every shipped preset's knob effects against their record (preset_effects.py; 0.3 dB)
-#   8. migrate_check all: every mode for every knob a 2.1 session carries (volume, master, glass, clipsag, tone, fx), one invocation so
+#   8. migrate_check all: every mode for a 2.1 session (session, volume, master, glass, clipsag, tone, fx, random), four DIs, one invocation so
 #      no mode is left out; its last line (modes run of total, each knob's worst cell against its limit) is the result to quote
 # and, as a hardware check that does not gate the plug-in but is reported in the summary every time (so it can't rot), the
 # op-amp audit (hardware/verify/opaudit.py, through rindu_cli_optrack): every op-amp position against its part on its rails,
@@ -32,8 +32,9 @@ gate "pedal-on ladder" "$PY" tools/pedal_ladder.py --cli build/rindu_cli
 gate "the onset ladder's pedal-on setting is a pedal-ladder cell" "$PY" tools/pedal_ladder.py --covers-onset
 gate "named points (the brief's, against their record)" "$PY" tools/named_points.py check --cli build/rindu_cli
 gate "preset effects (every shipped preset's knobs, against their record)" "$PY" tools/preset_effects.py check --cli build/rindu_cli --dis "$RINDU_DIS"
-gate "2.1 sessions (volume, master, glass, clipsag, tone, fx)" "$PY" tools/migrate_check.py all --cli211 "$RINDU_CLI211" --cli build/rindu_cli \
-    --di "$RINDU_DIS/the-puzzle-remains-lead.wav" --di "$RINDU_DIS/shape-of-the-almost-rhythm.wav"
+gate "2.1 sessions (session, volume, master, glass, clipsag, tone, fx, random)" "$PY" tools/migrate_check.py all --cli211 "$RINDU_CLI211" --cli build/rindu_cli \
+    --di "$RINDU_DIS/the-puzzle-remains-lead.wav" --di "$RINDU_DIS/shape-of-the-almost-rhythm.wav" \
+    --di "$RINDU_DIS/shape-of-the-almost-chorus-lead.wav" --di "$RINDU_DIS/red-rocks-riff.wav" --jobs "${MIGRATE_JOBS:-2}"
 echo "=== hardware checks: the netlists' wiring, the op-amp audit, the rails' tolerance on the modeled swings"
 hw1=$("$PY" hardware/verify/verify_rindu.py --topology 2>&1 | tail -1; "$PY" hardware/verify/verify_drive.py --topology 2>&1 | tail -1)
 hw2=$("$PY" hardware/verify/opaudit.py --cli build/rindu_cli_optrack --di "$RINDU_DIS/the-puzzle-remains-lead.wav" | tee /dev/stderr | tail -1)

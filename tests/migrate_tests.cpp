@@ -107,7 +107,7 @@ int main(int argc, char** argv) {
     {   // a 2.1.1 setting moved twice is not moved again by the second (the state carries potLaws; this is the map's own idempotence
         // where 2.1.1's and 2.2's laws agree: the mixes)
         bool ok = true; for (double k = 0; k <= 10; k += 0.5) ok &= std::abs(mg::from211(mg::Echo, k) - k) < 1e-12 && std::abs(mg::from211(mg::Reverb, k) - k) < 1e-12;
-        check(ok, "Echo and Reverb: the same law, the same knob", "%.0f%.0f", 0, 0);
+        check(ok, "Echo's and Reverb's mix laws: the same in both (Reverb then goes through its effect map, 5)", "%.0f%.0f", 0, 0);
     }
 
     std::printf("2. the 2.2 side is the engine's own\n");
@@ -216,10 +216,40 @@ int main(int argc, char** argv) {
         }
     }
 
-    {   // (2.2) Output: raised by kOutputOffset211 (2.2's default sits 0.63 dB under 2.1.1's), clamped at +12
-        rnd::Params a = mg::v211::pluginDefaults(); a.trimDb = -2; mg::from211(a); rnd::Params b = mg::v211::pluginDefaults(); b.trimDb = 11.5; mg::from211(b);
-        check(std::abs(a.trimDb - (-2 + mg::kOutputOffset211)) < 1e-12 && b.trimDb == 12, "Output: +0.63 dB (-2 opens at -1.37), clamped at +12 (+11.5 opens at +12)",
-              "%.6g dB%.0f", a.trimDb, 0);
+    std::printf("5. the maps of several knobs: Reverb (with Decay and Chorus), Master (with the stack's level), Output\n");
+    {
+        // Master: 2.1.1's own divide up to Bass 6 (any Treble, Body and Master) (0.05 dB) and within 0.5 dB up to 8, never up, and down by the stack's extra level above
+        int up = 0; double most = 0, to6 = 0, to8 = 0;
+        for (int it = 0; it <= 10; it += 2) for (int ib = 0; ib <= 20; ++ib) for (int id = 0; id <= 10; ++id) for (double m : {0.5, 2.0, 5.0, 7.0, 10.0}) {
+            const mg::BassBody bb = mg::bassBodyFrom211(it, ib * 0.5, id);
+            const double y = Pots::masterA(mg::masterFrom211(m, bb.level)), y0 = Pots::masterA(mg::from211(mg::Master, m));
+            const double db = 20 * std::log10(y / y0); most = std::min(most, db);
+            if (db > 1e-9) ++up;
+            if (ib <= 12) to6 = std::max(to6, std::abs(db)); if (ib <= 16) to8 = std::max(to8, std::abs(db));
+        }
+        check(up == 0 && to6 < 0.05 && to8 < 0.5, "Master: never up; 2.1.1's own divide up to Bass 6, about it up to 8", "%.2g dB to 6, %.2f to 8", to6, to8);
+        std::printf("        most it is turned down (Bass 10, Body 0): %.1f dB\n", most);
+        // Reverb: 0 stays 0, on stays on, rising with 2.1.1's knob, at its end where 2.2 can't reach
+        bool ok = mg::reverbFrom211(0, 6, 0) == 0 && mg::reverbFrom211(0.05, 0, 10) >= 0.05; int down = 0;
+        for (int d = 0; d <= 10; ++d) for (int c = 0; c <= 10; ++c) { double prev = -1; for (int i = 0; i <= 200; ++i) { const double n = mg::reverbFrom211(i * 0.05, d, c); if (n < prev || n > 10) ++down; prev = n; } }
+        check(ok && down == 0, "Reverb: off stays off, on stays on, rising, within the knob", "%.0f falling steps%.0f", down, 0);
+    }
+    {   // the whole map is continuous: 4000 settings drawn over every knob's travel, each knob nudged by 1e-6: no 2.2 value moves by more
+        // than its share (a switch in 2.1.1, under 0.05 or Glass's 0.1, is a step by design and is not nudged across)
+        unsigned s = 1; auto rnd01 = [&] { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s / 4294967296.0; };
+        double Params::*const f[] = {&Params::volume, &Params::treble, &Params::bass, &Params::body, &Params::cut, &Params::master, &Params::glass, &Params::clip,
+                                     &Params::sag, &Params::chorus, &Params::rate, &Params::delayMix, &Params::feedback, &Params::hallMix, &Params::decay};
+        double worstOut = 0, lo = 99, hi = -99;
+        for (int n = 0; n < 4000; ++n) {
+            Params a = mg::v211::pluginDefaults(); for (auto m : f) a.*m = 0.11 + 9.88 * rnd01();
+            Params x = a; mg::from211(x); lo = std::min(lo, x.trimDb); hi = std::max(hi, x.trimDb);
+            for (auto m : f) { Params b = a; b.*m += 1e-6; mg::from211(b); worstOut = std::max(worstOut, std::abs(b.trimDb - x.trimDb) / 1e-6); }
+        }
+        // (the steepest is Volume at 0.3, the 10% pot's own divide under 2.2's Volume 0: 29 dB a number there)
+        check(worstOut < 40, "Output's correction: continuous in every 2.1.1 knob", "%.3g dB a number at the steepest (limit %.0f)", worstOut, 40);
+        std::printf("        over 4000 settings the correction runs from %+.2f to %+.2f dB: a 2.1 session's Output is clamped only above %+.1f dB\n", lo, hi, 12 - hi);
+        Params a = mg::v211::pluginDefaults(); a.chorus = a.delayMix = a.hallMix = 0; Params b = a; a.trimDb = -2; b.trimDb = 11.9; mg::from211(a); mg::from211(b);
+        check(std::abs(a.trimDb - (-2 + mg::kOutputOffset211)) < 0.05 && b.trimDb == 12, "Output: the default amp's offset (from -2 dB), clamped at +12 (from +11.9)", "%.6g dB%.0f", a.trimDb, 0);
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

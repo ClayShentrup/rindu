@@ -8,7 +8,7 @@
 //   Volume   the 47k pot's divide (va), above 5 by its effect (volumeEffect211, below)      Treble   the treble pot's wiper fraction (tt)
 //   Cut      the shelf's time constant, the rheostat's resistance times the network's capacitor (2.2's network is 2.1.1's
 //            scaled by three, 7.32k and 50.8n for 22k and 16.9n: the same shelf for a third of the resistance)
-//   Master   the master pot's divide (its gain)
+//   Master   the master pot's divide (its gain), less what the stack passes too much of with Bass above about 8 (masterFrom211)
 //   Glass    the feedback network's DC divide, 470/(R + 470) in 2.1.1, 100/(R + 100) in 2.2 (the networks are the same one
 //            scaled, so the pole lands with it); 0-0.1 is off in both and stays where it is
 //   Clip     the pot's series resistance r (Pots::clipR); 2.1.1's switch open (under 0.05) lands at 2.2's 1M end, which has
@@ -16,16 +16,20 @@
 //   Sag      by its effect: 2.1.1's k goes to u(k) (sagEffect211, below), then the sense divider (2.2's Pots::sagG against
 //            u/10); below 0.05 off, as in both
 //   Rate     the chorus LFO in Hz                            Repeats  the echo loop's gain (2.1.1 0.85 r/10, 2.2 0.93 r/10)
-//   Echo, Reverb   the wet mixes, the same law in both (0.8 and 0.9 of k/10): unchanged
+//   Echo     the wet mix, the same law in both (0.8 of k/10): unchanged
+//   Reverb   by its effect, with Decay and Chorus (reverbFrom211: 2.1.1's hall was the louder one)
 //   Decay    the reverb's T60 (2.1.1 1.5 + 1.05 k s, 2.2 1.6 (25/1.6)^(k/10) s; 2.1.1's 1.5 s is under 2.2's 1.6)
 //   Bass and Body together: 2.2's stack sees only their sum (two rheostats in series to ground), so the pair has one degree
 //            of freedom for the stack's shape. The sum is solved so the stack's response at 100 Hz and at 400 Hz, each
 //            relative to 1 kHz, is as close to 2.1.1's as it gets (the larger of the two errors is the least; Treble matched
 //            first). Body keeps its 2.1.1 number and Bass takes up the rest; where Bass would leave its travel, it stays at
 //            its end and Body moves.
+//   Output   raised or lowered by what the knobs can't carry (outputCorrection211)
 // Kept as they were: Chorus (2.2's is another effect: two BBD lines swept against each other, not one), Swell (the same law
-// from 2 up; below 2 2.2's closes only part way), Time (ms), Output (dB), Input volts. The knobs new in 2.2 (Drive, Fuzz, Level,
+// from 2 up; below 2 2.2's closes only part way), Time (ms), Input volts. The knobs new in 2.2 (Drive, Fuzz, Level,
 // Chorus feedback, Age, Shimmer, Speaker out) are not in a 2.1 setting and take their defaults (Drive 0: the pedal is out).
+// All of it runs once, when the state is loaded: a host's automation of a knob then plays its 2.1.1 numbers on 2.2's laws, and the
+// other knobs stay where the saved setting put them (they never follow an automated one).
 // Used by the plug-in (a state without potLaws="2.2", PluginProcessor.cpp) and the renderer (rindu_cli --from211).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
@@ -127,6 +131,13 @@ inline Shape shape22(double treble, double bass, double body) {
     const double tt = Pots::trebleT(treble), ra = Pots::bassR(bass), rb = Pots::bodyR(body), r1 = stackDb22(tt, ra, rb, 1000);
     return {stackDb22(tt, ra, rb, 100) - r1, stackDb22(tt, ra, rb, 400) - r1};
 }
+// the loudness a stack passes (dB): the third octaves 198 Hz to 4 kHz weighted as a guitar reaches it (the mean spectrum of four
+// guitar recordings at 2.1.1's default output, K-weighted, less 2.1.1's own default stack, so a stack's response puts them back)
+template <class Db> inline double stackLoudness(Db&& db) {
+    static constexpr double W[] = {0.068, 0.139, 0.585, 1, 0.840, 0.596, 0.811, 0.224, 0.0855, 0.141, 0.315, 0.221, 0.111, 0.046};
+    double s = 0; for (int i = 0; i < 14; ++i) s += W[i] * std::pow(10.0, db(1000 * std::pow(2.0, (i - 7) / 3.0)) / 10);
+    return 10 * std::log10(s);
+}
 inline double shapeErr(const Shape& a, const Shape& b) { return std::max(std::abs(a.d100 - b.d100), std::abs(a.d400 - b.d400)); }
 
 // ---- the maps
@@ -216,7 +227,7 @@ inline double from211(int w, double k) {
 // Bass and Body: the stack's sum solved (the larger of the two errors, least: a scan over log R, then a golden section in the
 // best cell and its neighbours; the errors need not be monotone in R, so the larger is not always unimodal over the whole
 // travel), then split (Body held where Bass can take the rest)
-struct BassBody { double bass, body, err; Shape want, got; };
+struct BassBody { double bass, body, err; Shape want, got; double level; };   // level: stackLevel's difference, 2.2 less 2.1.1 (dB)
 inline BassBody bassBodyFrom211(double treble211, double bass211, double body211) {
     const Shape want = shape211(treble211, bass211, body211);
     const double treble = from211(Treble, treble211), tt = Pots::trebleT(treble);
@@ -245,22 +256,68 @@ inline BassBody bassBodyFrom211(double treble211, double bass211, double body211
     else if (rest > ra1) { o.bass = 10; o.body = Pots::knobFor([](double x) { return Pots::bodyR(x); }, R - ra1); }
     else o.bass = Pots::knobFor([](double x) { return Pots::bassR(x); }, rest);
     o.got = shape22(treble, o.bass, o.body); o.err = shapeErr(o.got, want);
+    const double t1 = v211::trebleT(treble211), bb1 = v211::bassB(bass211), rb1_ = v211::bodyR(body211), ra2 = Pots::bassR(o.bass), rb2 = Pots::bodyR(o.body);
+    o.level = stackLoudness([&](double f) { return stackDb22(tt, ra2, rb2, f); }) - stackLoudness([&](double f) { return stackDb211(t1, bb1, rb1_, f); });
     return o;
 }
 
-// (2.2) a 2.1 session's Output, raised so it opens at 2.1.1's level: 2.2's own default setting sits 0.63 dB under 2.1.1's on the
-// same DI (measured, 15 s each of two real DIs: -0.73 and -0.53 dB rms; tools/migrate_check.py), from the Clip node's strings staying
-// in at Clip 0, the power section's gain staging matched within 0.5 dB, and the cab's new voice. (1.07 until 2026-12-22: measured before
-// kMix 0.28.) A plain gain after the amp, shown on the Output knob; clamped at Output's +12 dB top (a 2.1 session above +11.37 dB opens
-// at +12, up to 0.63 dB quieter than it was)
-inline constexpr double kOutputOffset211 = 0.63;
+// Master, which sits straight after the stack, takes the level the stack passes too much of (Bass above about 8, where 2.1.1's Bass
+// collapsed the lows and 2.2's only shape for it is 10 dB louder), so the stages after it see 2.1.1's level. Down only, past a dead band
+// of 0.1 dB (so up to about Bass 8 Master is 2.1.1's own divide)
+inline double masterFrom211(double master211, double stackLevel) {
+    const double y = old211(Master, clampd(master211, 0, 10)) * std::pow(10.0, -std::max(0.0, stackLevel - 0.1) / 20);
+    return Pots::knobFor([](double x) { return Pots::masterA(x); }, y);
+}
+// Reverb, by its effect. 2.1.1's hall came back louder than 2.2's for the same mix, by an amount that grew with Decay, and a chorus in
+// front took 3.9 dB off it (2.1.1's hall heard the two speakers' sum, and the chorus's delayed side combs against the dry one; 2.2's
+// hears them apart). So the wet mix is multiplied by this many dB, a smooth law fitted to the loudness the reverb adds (mean of four
+// guitar recordings, Reverb 1-10, Decay 0-10, Chorus 0-7, 2026-12-22; 0.31 dB rms where 2.2's knob reaches). What the law can't follow:
+// 2.1.1's eight-line hall rang on single notes (at Decay 9 a B3 held 69 % of one recording's tail), up to 5 dB either way with the
+// part played
+inline double reverbGainDb211(double decay, double chorus) {
+    const double d = clampd(decay, 0, 10) / 10, c = clampd(chorus, 0, 1);   // (the chorus's share fades in over its first number)
+    return 1.50 + d * (8.53 - 5.54 * d) - 3.91 * c * c * (3 - 2 * c);
+}
+// the mix wanted (2.2's knob number, unclamped: over 10 is past the knob's end)
+inline double reverbWant211(double reverb, double decay, double chorus) { return clampd(reverb, 0, 10) * std::pow(10.0, reverbGainDb211(decay, chorus) / 20); }
+inline double reverbFrom211(double reverb, double decay, double chorus) {
+    if (reverb < 0.05) return 0;
+    return clampd(reverbWant211(reverb, decay, chorus), kSwitchFloor, 10);
+}
+// 2.2's default setting sits this far under 2.1.1's (LU, mean of the four recordings' -0.66, -0.50, -0.47 and +0.03)
+inline constexpr double kOutputOffset211 = 0.40;
+// Output: what the knobs can't carry, one sum of smooth terms in the old settings (dB)
+inline double outputCorrection211(const Params& o, double stackLevel) {
+    // the chorus: 2.2 adds its voice to the dry signal on both speakers, 2.1.1 played it alone on the right (no louder than off)
+    static constexpr double CX[] = {0, 1, 3, 5, 7.5, 10}, CY[] = {0, 0.44, 1.035, 1.62, 1.98, 2.155};
+    // 2.2's voice comes through a bucket brigade's compander, which closes on a signal about 30 dB under the default's (Master under 2)
+    const double lev = 20 * std::log10(v211::masterA(o.master) / v211::masterA(7)) + std::min(10.0, 20 * std::log10(v211::volumeA(o.volume) / v211::volumeA(3)));
+    double db = kOutputOffset211 - effectMap(CX, CY, clampd(o.chorus, 0, 10)) / (1 + std::pow(10.0, (-30.5 - lev) / 8.4));
+    // the reverb past the end of its knob: the loudness of the missing wet level (1.72: the wet power over the dry's at the end)
+    if (const double e = 20 * std::log10(std::max(1.0, reverbWant211(o.hallMix, o.decay, o.chorus) / 10)); e > 0)
+        db += 10 * std::log10((1 + 1.72 * std::pow(10.0, e / 10)) / 2.72);
+    // Volume and Glass both high: 2.2's Glass keeps more level there (its voicing at V1 and the makeup after the stack), the less so the higher
+    // Master and Clip; and Treble above 5, where 2.2 loses less level than 2.1.1 did for the same tone. Four numbers, least squares over 139
+    // amp settings drawn at random, the mean of the four recordings (0.29 dB rms left)
+    const auto ease = [](double x, double a, double b) { const double t = clampd((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    db -= 3.36 * ease(o.volume, 4, 9) * ease(o.glass, 2, 10) * (1 - 0.052 * clampd(o.master, 0, 10)) * (1 - 0.68 * ease(o.clip, 0, 10)) + 0.42 * ease(o.treble, 5, 10);
+    db += 0.3 * ease(o.cut, 5, 10);   // Cut above 5: 2.2 loses this much more with the same shelf (2.2's Cut ends at 2.1.1's 9.8)
+    // Volume under 2.2's own floor (2.1.1's 0 to 0.65 divide by more than 2.2's 0 does): the rest of the divide, down to Volume 0.3. Under
+    // that it fades to nothing at Volume 0, where 2.1.1 was silent: a session saved with Volume down and brought up by automation or by hand
+    // then opens at its own Output, not 22 dB under it
+    { const double k = clampd(o.volume, 0, 10), d0 = Pots::volumeA(0), k1 = std::max(k, 0.3);
+      db += std::min(0.0, 20 * std::log10(v211::volumeA(k1) / d0)) * std::min(1.0, k / 0.3); }
+    // the stack passing less than 2.1.1's (Bass and Body high): Master only turns down, so Output takes it
+    db += std::max(0.0, -stackLevel - 0.1);
+    return db;
+}
 // a whole 2.1.1 setting moved to 2.2 (the fields 2.1 had; the rest are left as they are)
 inline void from211(Params& p) {
-    p.trimDb = clampd(p.trimDb + kOutputOffset211, -24, 12);
-    const BassBody bb = bassBodyFrom211(p.treble, p.bass, p.body);
-    p.bass = bb.bass; p.body = bb.body;
+    const Params o = p; const BassBody bb = bassBodyFrom211(o.treble, o.bass, o.body);
+    p.trimDb = clampd(o.trimDb + outputCorrection211(o, bb.level), -24, 12);
     double* v[NKnobs] = {&p.volume, &p.treble, &p.cut, &p.master, &p.glass, &p.clip, &p.sag, &p.rate, &p.delayMix, &p.feedback, &p.hallMix, &p.decay};
     for (int w = 0; w < NKnobs; ++w) *v[w] = from211(w, *v[w]);
+    p.bass = bb.bass; p.body = bb.body; p.master = masterFrom211(o.master, bb.level); p.hallMix = reverbFrom211(o.hallMix, o.decay, o.chorus);
 }
 
 }  // namespace rnd::migrate

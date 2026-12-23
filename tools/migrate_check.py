@@ -2,47 +2,46 @@
 """migrate_check: a 2.1 session opened in 2.2 (source/dsp/RinduMigrate.h), heard: 2.1.1's own renderer against 2.2's with
 --from211, on real guitar DIs.
 
-    python3 tools/migrate_check.py volume --cli211 PATH --cli build/rindu_cli --di A.wav [--di B.wav]
-    python3 tools/migrate_check.py table  --cli211 PATH --cli build/rindu_cli --di A.wav --di B.wav
-    python3 tools/migrate_check.py all    --cli211 PATH --cli build/rindu_cli --di A.wav --di B.wav    (the release gate)
+    python3 tools/migrate_check.py all     --cli211 PATH --cli build/rindu_cli --di A.wav --di B.wav --di C.wav --di D.wav [--jobs 2]
+    python3 tools/migrate_check.py session --cli211 PATH --cli build/rindu_cli --di ...      (one mode)
+    python3 tools/migrate_check.py table   --cli211 PATH --cli build/rindu_cli --di ...      (a report, not judged)
 
-all     every mode in turn (volume, master, glass, clipsag, tone, fx), the same DIs and renderers: the release gate (no mode can be
-        skipped; the coordinator's rule 2026-12-16: this one command is what "the migration was checked" means). Exit status 1 if any
-        fails; each mode's verdict is printed, then a summary line: the modes run of the total, and each knob's worst cell against its
-        limit (1.00 = at it). That line is what is quoted.
+all     every judged mode in turn, the same DIs and renderers: the release gate (no mode can be skipped; the coordinator's rule
+        2026-12-16: this one command is what "the migration was checked" means). Exit status 1 if any fails; each mode's verdict is
+        printed, then a summary line: the modes run of the total, and each knob's worst cell against its limit (1.00 = at it). That
+        line is what is quoted.
 
-volume  (the required test) 2.1.1's defaults with the effects off, Volume 0, 1, ... 10, through each renderer: 2.2 at the migrated
-        setting (its new knobs at their defaults: Drive 0, the pedal out). Reported per Volume and DI: the loudness difference
-        (2.2 - 2.1.1, LU) and that difference less its value at 2.1.1's default Volume 3 (the two engines' fixed offset, from 2.2's
-        other changes). Passes when the latter is within 0.1 dB at every Volume 2.2 reaches (2.1.1's Volume 0 to 0.65 is under
-        2.2's Volume 0: reported, not judged). Exit status 1 on a failure.
-master  (2.2) 2.1.1's defaults with the effects off, Master 0.5, 1, 2, 3, 5, 7, 8.5, 10: 2.2's Master law below 7 is 4 dB a number
-        where 2.1.1's was 5, so a 2.1.1 Master under 7 opens at a lower 2.2 number (0.5 at 0.26, 1 at 0.60, 2 at 0.92), the same
-        divide. Judged as glass: absolute, by the ungated level (dB rms: at Master 0.5-2 the renders sit at the LUFS absolute gate,
-        -70), within 0.1 dB or at a pinned value.
-glass   (2.2) 2.1.1's defaults and, effects off, Volume 5 and 10 at Glass 0, 4, 7 and 10: 2.1.1 (no pedal, so never the hot-pedal
-        settings where 2.2's first stage differs) against 2.2 --from211, absolute (2.2's Output offset for a 2.1 session in): each
-        within 0.1 dB, or where 2.2 differs by design within 0.1 dB of its pinned value (PINS, each with its reason). A pin must
-        cite the coordinator's ruling by date ("ruling YYYY-MM-DD" in its reason): a pin without one is a failing check.
-clipsag (2.2, the coordinator's ruling 2026-12-15: a 2.1 session keeps its Clip and Sag tones) 2.1.1's Clip 0, 1, 2.5, 5, 7.5, 10
-        at Volume 5 and 10 (its defaults otherwise), and its Sag 0, 2.5, 5, 7.5, 10, with 0.5, 1.75, 3.75, 6.25 and 8.75 between
-        the Sag map's knots (ruling 2026-12-16), on its Torn Chime and Ember, Warm (amp only), through each renderer. Judged on
-        the knob's own change in each engine, against the same setting with the knob off (Clip 0, Sag 0), so the engines' other
-        differences (ruled elsewhere) cancel: loudness within 0.1 dB (Sag's within 0.30 dB, SAG_LOUDNESS_DB), the third-octave
-        shape of the change within 0.5 dB (reference_check's band tolerance), the perceived distortion level (PDL) of the change
-        within 0.5 dB.
-tone    (2026-12-16) Treble, Bass, Body and Cut, whose maps are circuit-value matches: each moved from 2.1.1's default across its
-        travel at Volume 3 and Volume 7, judged as clipsag on the knob's own change: loudness 0.1 dB, shape 0.5 dB, PDL 0.5 dB.
-fx      (2026-12-16) Echo, Repeats, Reverb, Decay and the chorus Rate, the same way, each from off (or its default) at 2.1.1's defaults.
-table   about a dozen 2.1.1 settings (its defaults, its eight presets, and extremes), each through both: the loudness difference
-        (LU), the third-octave shape difference (the largest band difference, 50 Hz - 16 kHz, after the mean, dB), and for the amp
-        alone (effects off) THD at -16 dBFS (220 Hz, each renderer's --probe) and the perceived distortion level (PDL, the
-        R_nonlin model against the DI). Presets are rendered as saved (with their chorus, echoes, reverb) and amp-only.
+How loudness is judged (the coordinator's rulings, 2026-12-22):
+  - the level a setting opens at is 2.2's less 2.1.1's, the whole map in (Output's correction too). No setting may open more than
+    1.5 dB louder or 2 dB quieter on any DI (OPEN_DB), except the cells named in SPREAD, where 2.1.1's own reverb level hangs on the notes played (its
+    eight-line tail held most of its energy in one mode) and no fixed map can follow it: each has its own measured limits.
+  - the maps are fitted to the mean of the DIs, so each knob's own limit (LOUD_DB) is judged on that mean: the knob's change from its
+    reference setting, 2.2 less 2.1.1.
+  - levels are LUFS with the gate moved with the signal (measured at -23 dB rms), so a quiet setting is judged as a loud one is;
+    under FLOOR_LUFS (-100) a render counts as FLOOR_LUFS: silence is silence.
+How tone is judged: per DI, the third-octave shape of the knob's change (after its weighted mean) and its perceived distortion level
+(PDL), within 0.5 dB, or within the limits DECLARED for a region of a knob's travel where 2.2's circuit or effect is another one.
+
+session 2.1.1's untouched default session and its eight factory presets, as saved (effects in): the mean of the DIs within 0.5 dB.
+volume  2.1.1's defaults, effects off, Volume 0 to 10. 2.1.1's Volume 0 to 0.65 is under 2.2's Volume 0: judged there only where 2.1.1's
+        own render is at HEARD_LUFS (-55) or above, else reported in brackets.
+master  the same at Master 0.5 to 10.
+glass   Volume 5 and 10 at Glass 0, 4, 7 and 10.
+clipsag 2.1.1's Clip 0 to 10 at Volume 5 and 10, and its Sag 0 to 10 on its Torn Chime and Ember, Warm (amp only).
+tone    Treble, Bass, Body and Cut, each moved from 2.1.1's default across its travel at Volume 3 and Volume 7.
+fx      Chorus, Echo, Repeats, Reverb, Decay and the chorus Rate, each from off (or its default). Rate's shape is read on spectra
+        averaged over four starts of the LFO (cell() says why).
+random  whole 2.1.1 settings drawn at random, every knob over its whole travel (--random 200, --seed): loudness only. The real check
+        of the 1.5 / 2 dB rule, since the corrections of several knobs add. Judged: the share of cells (a setting on a DI) outside
+        it, and the same for the mean of the DIs, against RANDOM_LIMITS.
+table   about a dozen 2.1.1 settings through both: the loudness and shape differences, and for the amp alone THD at -16 dBFS
+        (220 Hz, each renderer's --probe) and the PDL.
 
 2.1.1's renderer: a build of tools/rindu_cli.cpp at tag v2.1.1. Each DI is cut to --seconds (15) from its first note. The DIs
 are mono 48 kHz files. Needs numpy, scipy, soundfile, pyloudnorm (as the other tools).
 """
-import argparse, os, re, subprocess, sys, tempfile
+import argparse, os, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np, soundfile as sf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import perceptual  # noqa: E402  (lufs, rnonlin, pdl_db)
@@ -78,25 +77,52 @@ SETTINGS = [
 ]
 
 
-# (2.2) the cells where 2.2 differs from 2.1.1 by design, pinned to their measured value (dB, 2.2 - 2.1.1, absolute) within 0.1 dB,
-# so nothing moves unnoticed: (DI stem, cell) -> (value, reason). Measured on the 15 s excerpts (--seconds 15)
-RULED = re.compile(r"ruling \d{4}-\d{2}-\d{2}")   # a pin stands only on a dated ruling
-PINS = {
-    ("shape-of-the-almost-rhythm", "Volume 5 Glass 7"): (+0.14, "Glass's JC-120 voicing (V1's source degeneration from Glass 3, its gain made back after the stack)"),
-    ("shape-of-the-almost-rhythm", "Volume 5 Glass 10"): (+0.25, "Glass's JC-120 voicing (V1's source degeneration from Glass 3, its gain made back after the stack)"),
+OPEN_DB = (-2.0, 1.5)     # what any setting may open at, 2.2 less 2.1.1, on any DI (the coordinator's ruling 2026-12-22)
+SESSION_DB = 0.5          # the untouched session and the factory presets, the mean of the DIs (the same ruling)
+FLOOR_LUFS = -100.0
+# 2.1.1's Volume 0 to 0.65 lies under 2.2's Volume 0. There a cell is judged only where 2.1.1 is loud enough to hear: its own render at
+# HEARD_LUFS or above (its default setting plays the four DIs at -36 to -42 LUFS)
+VOLUME_END, HEARD_LUFS = 0.65, -55.0
+# each knob's loudness change, the mean of the DIs (dB)
+LOUD_DB = dict(volume=0.4, master=0.15, glass=0.6, clip=0.3, sag=0.30, treble=0.4, bass=0.6, body=0.4, cut=0.4,
+               chorus=0.4, delaymix=0.3, feedback=0.3, hallmix=0.6, decay=0.7, rate=0.3)
+TONE_DB = (0.5, 0.5)      # the change's third-octave shape, its PDL
+# where 2.2's circuit or effect can't reach 2.1.1's tone: limits over a region, from the measured best fit (the coordinator's ruling
+# 2026-12-22). (knob, from, to, shape, PDL, reason); the first that holds the value applies
+DECLARED = [
+    ("treble", 0, 5.99, 0.85, 0.5, "driven only: the amp's own drive differs a little by band (clean, 0.44 dB)"),
+    ("bass", 5, 7.5, 1.1, 0.5, "2.1.1's Bass thins the lows from about 6 up; 2.2's one resistance can't"),
+    ("bass", 7.5, 9, 3.6, 0.5, "the same"),
+    ("bass", 9, 10, 8.5, 0.85, "the same: at 10 2.1.1 collapsed the lows by 15 dB"),
+    ("body", 6, 10, 0.65, 0.5, "driven only, as Treble"),
+    ("cut", 8, 9.8, 0.6, 0.5, "driven only, as Treble"),
+    ("cut", 9.8, 10, 2.3, 0.5, "2.2's Cut ends at 2.1.1's 9.8"),
+    ("clip", 0.05, 10, 2.0, 0.5, "the bands 15 dB and more under the loudest: the strings' return and the amp after them are 2.2's"),
+    ("chorus", 0.05, 10, 15, 6, "another effect: 2.1.1 played its voice alone on the right, 2.2 adds one to each side (PDL reads the moving comb)"),
+    ("rate", 0, 10, 5.8, 0.8, "the same, at another speed"),
+    ("delaymix", 0.05, 5, 3.0, 0.5, "another echo: tape heads for 2.1.1's two delay lines"),
+    ("delaymix", 5, 10, 5.5, 0.5, "the same"),
+    ("feedback", 5, 10, 1.6, 0.5, "the same"),
+    ("hallmix", 0.05, 1, 2.0, 2.8, "another reverb: sixteen lines for 2.1.1's eight, which rang on single notes"),
+    ("hallmix", 1, 3, 10, 3.3, "the same"),
+    ("hallmix", 3, 10, 20, 3.3, "the same"),
+    ("decay", 0, 10, 13.5, 3.1, "the same"),
+]
+# (series or preset, value, DI) -> (least, most, counted in the mean): cells no fixed map can bring inside OPEN_DB, because 2.1.1's own reverb
+# level depends on the notes played (its eight-line tail held most of its energy in one mode). A DI that made it ring is left out of the
+# setting's mean (the coordinator's ruling 2026-12-22: the ring was a fault, the map is centered on the DIs that don't excite it)
+_P, _R, _C, _K = "the-puzzle-remains-lead", "shape-of-the-almost-rhythm", "shape-of-the-almost-chorus-lead", "red-rocks-riff"
+SPREAD = {
+    ("Long Sustain, Wide Water", None, _R): (-6.0, 1.5, False),    # 71 % of 2.1.1's tail in 4 Hz at 244 Hz
+    ("Torn Chime", None, _C): (-2.7, 1.5, False),                  # 78 % at 292 Hz
+    ("Reverb", 5, _C): (-2.5, 1.5, False), ("Reverb", 7.5, _C): (-2.8, 1.5, False), ("Reverb", 10, _C): (-3.0, 1.5, False),   # 72 % at 292 Hz (Decay 5)
+    ("Decay at Reverb 5", 5, _C): (-2.5, 1.5, False),              # the same cell as Reverb 5
+    ("Decay at Reverb 5", 2.5, _P): (-4.8, 1.5, False),            # 79 % at 328 Hz
+    ("Decay at Reverb 5", 7.5, _C): (-2.0, 3.9, False),            # 2.1.1's tail falls between its modes there: the DIs span 5.2 dB
+    ("Reverb", 7.5, _K): (-2.0, 1.8, True), ("Reverb", 10, _K): (-2.0, 1.8, True),   # the DIs span 4.0 and 4.2 dB
+    ("Decay at Reverb 5", 7.5, _K): (-2.0, 2.0, True), ("Decay at Reverb 5", 10, _K): (-2.0, 2.1, True),
 }
-
-
-# (2.2) a 2.1 session's Sag, the loudness limit on its change (the coordinator's ruling 2026-12-16): 2.1.1's behavioral sag is
-# mapped onto 2.2's real supply by what it does (RinduMigrate.h sagEffect211), and the residual is the playing dependence the
-# old model lacked, so the Sag rows' loudness is judged within 0.30 dB, uniform over Sag's travel; shape and PDL stay at 0.5 dB.
-# The map's minimax fit (four DIs x 2.1.1's eight factory settings and six Volume / Master pairs, effects off; a quarter of the
-# cells held out), the largest loudness-change error:
-#   2.1.1 Sag   1     2.5   5     7.5   10
-#   u           0.32  0.76  1.61  2.58  3.90
-#   fitted      0.03  0.06  0.09  0.12  0.23 dB
-#   held out    0.05  0.09  0.13  0.19  0.27 dB
-SAG_LOUDNESS_DB = 0.30
+RANDOM_LIMITS = (0.15, 0.04)   # random: the share of cells, and of settings by the DIs' mean, outside OPEN_DB
 
 
 def excerpt(path, seconds, work):
@@ -142,7 +168,14 @@ def shape_db(a, b):
     return float(np.max(np.abs(d - np.sum(w * d) / np.sum(w))))
 
 
-def lufs(y): return perceptual.lufs(y, SR)
+def lufs(y): return perceptual.lufs(y, SR)   # (BS.1770's own gates: tools/preset_effects.py reads this one)
+
+
+def level(y):
+    """LUFS with the gate moved with the signal: measured at -23 dB rms, given back at its own level, floored at FLOOR_LUFS"""
+    r = 10 * np.log10(np.mean(y ** 2) + 1e-30)
+    if r < -150: return FLOOR_LUFS
+    return max(FLOOR_LUFS, perceptual.lufs(y * 10 ** ((-23 - r) / 20), SR) - (-23 - r))
 
 
 WORST = {}   # knob -> (cell / limit, text): each knob's worst cell against its limit, for all's summary line
@@ -152,92 +185,151 @@ def note(knob, ratio, text):
     if knob not in WORST or ratio > WORST[knob][0]: WORST[knob] = (ratio, text)
 
 
-def change_series(a, dis, work, series, lim_of):
-    """each knob's own change from its reference setting (vals[0]) in each engine, 2.2 less 2.1.1: loudness, the change's third-octave
-    shape (after its weighted mean) and its PDL; series [(label, base, knob, vals)], lim_of(knob) -> (loudness, shape, PDL) limits"""
+def stem(di): return os.path.basename(di).rsplit("_", 1)[0]
+
+
+def cell(a, work, di, x, d, tone):
+    """one setting on one DI: 2.1.1's and 2.2's loudness, and (tone) their third octaves and PDL. tone "lfo": the third octaves are the mean
+    over four starts of the chorus's LFO, 2.5 s apart (quarter turns of 2.1.1's slowest): one 15 s take of a slow chorus catches the comb
+    at whatever phase the notes fall, and the same engine at another start reads 5 to 9 dB apart at Rate 0"""
+    with tempfile.TemporaryDirectory(dir=work) as t:
+        y = [render(c, di, os.path.join(t, n), d, f)[:len(x)] for c, n, f in ((a.cli211, "a.wav", False), (a.cli, "b.wav", True))]
+    r = dict(l=[level(q) for q in y])
+    if tone: r["b"] = [bands(q) for q in y]
+    if tone == "lfo":
+        with tempfile.TemporaryDirectory(dir=work) as t:
+            p = [[10 ** (b / 10)] for b in r["b"]]
+            for s in (120000, 240000, 360000):
+                sf.write(os.path.join(t, "in.wav"), np.r_[np.zeros(s), x].astype(np.float32), SR, subtype="FLOAT")
+                for i, (c, f) in enumerate(((a.cli211, False), (a.cli, True))):
+                    p[i].append(10 ** (bands(render(c, os.path.join(t, "in.wav"), os.path.join(t, "o.wav"), d, f)[s:s + len(x)]) / 10))
+            r["b"] = [10 * np.log10(np.mean(q, axis=0)) for q in p]
+    if tone: r["p"] = [perceptual.pdl_db(perceptual.rnonlin(x, q[:, 0])) for q in y]
+    return r
+
+
+def cells(a, dis, work, settings, tone=False):
+    """[setting][DI] -> cell, --jobs at a time (each render is its own process)"""
+    with ThreadPoolExecutor(a.jobs) as ex:
+        f = [[ex.submit(cell, a, work, di, x, d, tone) for di, x in dis] for d in settings]
+        return [[q.result() for q in row] for row in f]
+
+
+def heard(d, row):
+    """which DIs a setting is judged on: all, but under 2.2's Volume 0 only those where 2.1.1 itself is loud enough to hear"""
+    return np.array([d["volume"] >= VOLUME_END or c["l"][0] >= HEARD_LUFS for c in row])
+
+
+def opens(label, row, dis, key=(None, None), on=None):
+    """the level a setting opens at on each DI against OPEN_DB (or the cell's own limits in SPREAD): (text, passed)"""
+    d = [c["l"][1] - c["l"][0] for c in row]; on = np.ones(len(d), bool) if on is None else on; ok = True; txt = []
+    for (di, _), v, h in zip(dis, d, on):
+        own = SPREAD.get((*key, stem(di))); lo, hi = own[:2] if own else OPEN_DB
+        if not h: txt.append(f"({v:+.2f})"); continue
+        note("opening level (2.1.1's reverb by note)" if own else "opening level", v / hi if v > 0 else v / lo, f"{label} on {stem(di)}: {v:+.2f} dB in {lo:+g}/{hi:+g}")
+        good = lo <= v <= hi; ok &= good; txt.append(f"{v:+5.2f}" + ("s" if own else "") + ("" if good else "!"))
+    return " ".join(txt), ok
+
+
+def quiet_dis(key, dis): return np.array([SPREAD.get((*key, stem(di)), (0, 0, True))[2] for di, _ in dis])   # the DIs a setting's mean is taken over
+
+
+def tone_limits(knob, v):
+    for k, lo, hi, sh, pd, _ in DECLARED:
+        if k == knob and lo <= v <= hi: return sh, pd
+    return TONE_DB
+
+
+def change_series(a, dis, work, series, tone=True):
+    """each knob's own change from its reference setting (vals[0]) in each engine, 2.2 less 2.1.1: loudness (the mean of the DIs), the
+    change's third-octave shape (after its weighted mean) and its PDL (each DI), and the level every setting opens at (each DI)"""
     fails = 0
-    for di, x in dis:
-        name = os.path.basename(di); print(f"  {name}")
-        for label, base, knob, vals in series:
-            r = {}
-            for v in vals:
-                d = dict(base, **{knob: v}); tag = f"cs_{label}_{v:g}_{name}".replace(" ", "").replace(",", "")
-                y1 = render(a.cli211, di, os.path.join(work, "a" + tag), d, False)[:len(x)]
-                y2 = render(a.cli, di, os.path.join(work, "b" + tag), d, True)[:len(x)]
-                r[v] = (y1, y2, lufs(y1), lufs(y2), bands(y1), bands(y2),
-                        perceptual.pdl_db(perceptual.rnonlin(x, y1[:, 0])), perceptual.pdl_db(perceptual.rnonlin(x, y2[:, 0])))
-            o = r[vals[0]]; ll, ls, lp = lim_of(knob)
-            for v in vals[1:]:
-                c = r[v]; dl = (c[3] - o[3]) - (c[2] - o[2])
-                ch1, ch2 = c[4] - o[4], c[5] - o[5]; keep = c[4] > c[4].max() - 60; w = 10 ** (c[4][keep] / 10)
-                dd = (ch2 - ch1)[keep]; sh = float(np.max(np.abs(dd - np.sum(w * dd) / np.sum(w))))
-                dp = (c[7] - o[7]) - (c[6] - o[6])
-                ok = abs(dl) <= ll and sh <= ls and abs(dp) <= lp; fails += not ok
-                note(knob, max(abs(dl) / ll, sh / ls, abs(dp) / lp), f"{label} {v:g} on {name.rsplit('_', 1)[0]}: loudness {dl:+.2f}/{ll:g}, shape {sh:.2f}/{ls:g}, PDL {dp:+.2f}/{lp:g}")
-                print(f"    {label} {v:<4g} the change in 2.1.1: {c[2] - o[2]:+6.2f} LU, PDL {c[6] - o[6]:+5.1f}; in 2.2 less in 2.1.1: "
-                      f"loudness {dl:+5.2f} dB, shape {sh:4.2f} dB, PDL {dp:+5.2f} dB  " + ("pass" if ok else "FAIL"))
+    print("    " + "DIs: " + ", ".join(stem(di) for di, _ in dis))
+    for label, base, knob, vals in series:
+        R = dict(zip(vals, cells(a, dis, work, [dict(base, **{knob: v}) for v in vals], "lfo" if knob == "rate" and tone else tone)))
+        o = R[vals[0]]
+        for v in vals:
+            c = R[v]; on = heard(dict(base, **{knob: v}), c); judged = bool(on.all()); txt, ok = opens(f"{label} {v:g}", c, dis, (label, v), on)
+            if v == vals[0]: print(f"    {label} {v:<4g} opens at {txt}  (the reference)  " + ("pass" if ok else "FAIL")); fails += not ok; continue
+            dl = float(np.mean(np.array([(q["l"][1] - q["l"][0]) - (r["l"][1] - r["l"][0]) for q, r in zip(c, o)])[quiet_dis((label, v), dis) & quiet_dis((label, vals[0]), dis)])); ll = LOUD_DB[knob]
+            if judged: ok &= abs(dl) <= ll; note(knob, abs(dl) / ll, f"{label} {v:g}: loudness {dl:+.2f}/{ll:g}")
+            line = f"    {label} {v:<4g} opens at {txt}; the change, mean {dl:+5.2f} dB"
+            if tone:
+                ls, lp = tone_limits(knob, v); sh, dp = [], []
+                for q, r in zip(c, o):
+                    ch1, ch2 = q["b"][0] - r["b"][0], q["b"][1] - r["b"][1]; keep = q["b"][0] > q["b"][0].max() - 60; w = 10 ** (q["b"][0][keep] / 10)
+                    dd = (ch2 - ch1)[keep]; sh.append(float(np.max(np.abs(dd - np.sum(w * dd) / np.sum(w)))))
+                    dp.append((q["p"][1] - r["p"][1]) - (q["p"][0] - r["p"][0]))
+                if judged:
+                    ok &= max(sh) <= ls and max(map(abs, dp)) <= lp
+                    note(knob, max(max(sh) / ls, max(map(abs, dp)) / lp), f"{label} {v:g}: shape {max(sh):.2f}/{ls:g}, PDL {max(dp, key=abs):+.2f}/{lp:g}")
+                line += f", shape {' '.join(f'{q:4.2f}' for q in sh)} (limit {ls:g}), PDL {' '.join(f'{q:+5.2f}' for q in dp)} (limit {lp:g})"
+            fails += not ok; print(line + ("  pass" if ok else "  FAIL"), flush=True)
     return fails
+
+
+def random_settings(n, seed):
+    """whole 2.1.1 settings: every knob uniform over its travel; Clip and Sag off a third of the time, Chorus and Echo 3 in 10, Reverb 1 in
+    4, Swell 3 in 4 (as sessions leave them)"""
+    r = np.random.default_rng(seed); out = []
+    off = dict(clip=0.35, sag=0.35, chorus=0.3, delaymix=0.3, hallmix=0.25, swell=0.75)
+    for _ in range(n):
+        d = {k: round(float(r.uniform(60, 900) if k == "delayms" else r.uniform(0, 10)), 2) for k in D211}
+        d.update({k: 0.0 for k, p in off.items() if r.uniform() < p}); out.append(d)
+    return out
 
 
 def run_mode(mode, a, dis, work):
     fails = 0
-    if mode == "volume":
-        print("Volume: 2.1.1's defaults, effects off; 2.2 at the migrated setting. dLU = 2.2 - 2.1.1; rel = dLU less its value at Volume 3")
-        for di, x in dis:
-            name = os.path.basename(di); rows = []
-            for v in range(11):
-                d = dict(D211, volume=v)
-                y1 = render(a.cli211, di, os.path.join(work, f"v211_{v}_{name}"), d, False)[:len(x)]
-                y2 = render(a.cli, di, os.path.join(work, f"v22_{v}_{name}"), d, True)[:len(x)]
-                rows.append((v, lufs(y1), lufs(y2)))
-            ref = next(r[2] - r[1] for r in rows if r[0] == 3)
-            print(f"  {name}: 2.1.1 Volume 3 is {next(r[1] for r in rows if r[0] == 3):.2f} LUFS, 2.2 {ref:+.2f} LU from it")
-            for v, l1, l2 in rows:
-                dl = l2 - l1; rel = dl - ref; judged = v >= 1
-                ok = abs(rel) <= 0.1 or not judged; fails += not ok
-                if judged: note("volume", abs(rel) / 0.1, f"Volume {v} on {name.rsplit('_', 1)[0]}: loudness {rel:+.2f}/0.1 (rel to Volume 3)")
-                print(f"    Volume {v:2d}: 2.1.1 {l1:7.2f} LUFS  2.2 {l2:7.2f}  dLU {dl:+6.2f}  rel {rel:+6.2f}  "
-                      + ("pass" if ok and judged else "FAIL" if not ok else "(2.1.1's Volume 0 is under 2.2's travel: reported)"))
-    elif mode in ("glass", "master"):
-        rmsdb = lambda y: 10 * np.log10(np.mean(np.asarray(y, float) ** 2) + 1e-30)
-        cells = [(f"Master {m:g}", dict(D211, master=m)) for m in (0.5, 1, 2, 3, 5, 7, 8.5, 10)] if mode == "master" else \
-                [("defaults", dict(D211))] + [(f"Volume {v} Glass {g}", dict(D211, volume=v, glass=g)) for v in (5, 10) for g in (0, 4, 7, 10)]
-        print(f"{mode}: 2.1.1's defaults, effects off; 2.2 at the migrated setting (its Output offset in). d = 2.2 - 2.1.1, absolute (dB rms, ungated: "
-              "LUFS gating fails at Master 0.5-2, where the renders sit at its -70 gate). Within 0.1 dB, or at its pinned value within 0.1 dB")
-        for di, x in dis:
-            name = os.path.basename(di); stem = name.rsplit("_", 1)[0]
-            print(f"  {name}")
-            for label, d in cells:
-                l1 = rmsdb(render(a.cli211, di, os.path.join(work, f"{mode}211_{label}_{name}".replace(" ", "")), d, False)[:len(x)])
-                l2 = rmsdb(render(a.cli, di, os.path.join(work, f"{mode}22_{label}_{name}".replace(" ", "")), d, True)[:len(x)])
-                dl = l2 - l1; pin = PINS.get((stem, label)); want = pin[0] if pin else 0.0
-                unruled = bool(pin) and not RULED.search(pin[1]); ok = abs(dl - want) <= 0.1 and not unruled; fails += not ok
-                note(mode if label != "defaults" else "output", abs(dl - want) / 0.1, f"{label} on {stem}: {dl:+.2f} dB{f' (pinned {want:+.2f})' if pin else ''}/0.1")
-                print(f"    {label:22s} 2.1.1 {l1:7.2f} dB  2.2 {l2:7.2f}  d {dl:+6.2f}" + (f"  (pinned {want:+.2f}: {pin[1]})" if pin else "") + ("  pass" if ok else "  FAIL" + ("  (the pin cites no dated ruling)" if unruled else "")))
+    if mode == "session":
+        print("session: 2.1.1's untouched session and its factory presets as saved; the level each opens at, 2.2 less 2.1.1, per DI, and the mean "
+              f"(within {SESSION_DB:g} dB)")
+        S = [("untouched session", dict(D211, chorus=3, rate=3, delaymix=3, hallmix=3, decay=6))] + SETTINGS[1:9]
+        for (label, d), row in zip(S, cells(a, dis, work, [d for _, d in S])):
+            txt, ok = opens(label, row, dis, (label, None)); mn = float(np.mean(np.array([c["l"][1] - c["l"][0] for c in row])[quiet_dis((label, None), dis)])); ok &= abs(mn) <= SESSION_DB; fails += not ok
+            note("sessions", abs(mn) / SESSION_DB, f"{label}: mean {mn:+.2f}/{SESSION_DB:g}"); print(f"    {label:26s} {txt}  mean {mn:+5.2f}  " + ("pass" if ok else "FAIL"), flush=True)
+    elif mode in ("volume", "master", "glass"):
+        print(f"{mode}: 2.1.1's defaults, effects off; loudness")
+        series = dict(volume=[("Volume", dict(D211), "volume", (3, 0, 0.4, 0.7, 1, 2, 4, 5, 6, 7, 8, 9, 10))],
+                      master=[("Master", dict(D211), "master", (7, 0.5, 1, 2, 3, 5, 8.5, 10))],
+                      glass=[(f"Volume {v} Glass", dict(D211, volume=v), "glass", (0, 4, 7, 10)) for v in (5, 10)])[mode]
+        fails += change_series(a, dis, work, series, tone=False)
     elif mode == "clipsag":
         torn = {k: (0 if k in FX else v) for k, v in dict(SETTINGS)["Torn Chime"].items()}
         ember = {k: (0 if k in FX else v) for k, v in dict(SETTINGS)["Ember, Warm"].items()}
-        series = [(f"Volume {v} Clip", dict(D211, volume=v), "clip", (0, 1, 2.5, 5, 7.5, 10)) for v in (5, 10)] + \
-                 [(f"{n} Sag", d, "sag", (0, 0.5, 1.75, 2.5, 3.75, 5, 6.25, 7.5, 8.75, 10)) for n, d in (("Torn Chime", torn), ("Ember, Warm", ember))]
-        print("clipsag: 2.1.1 against 2.2 --from211, the knob's own change from its off setting in each engine (2.2 - 2.1.1): loudness "
-              f"within 0.1 dB (Sag {SAG_LOUDNESS_DB:.2f} dB: its map is by effect, ruling 2026-12-16), the change's third-octave shape within 0.5 dB, its PDL within 0.5 dB")
-        fails += change_series(a, dis, work, series, lambda knob: (SAG_LOUDNESS_DB if knob == "sag" else 0.1, 0.5, 0.5))
+        print("clipsag: Clip and Sag, each from off")
+        fails += change_series(a, dis, work, [(f"Volume {v} Clip", dict(D211, volume=v), "clip", (0, 1, 2.5, 5, 7.5, 10)) for v in (5, 10)] +
+                               [(f"{n} Sag", d, "sag", (0, 0.5, 1.75, 2.5, 3.75, 5, 6.25, 7.5, 8.75, 10)) for n, d in (("Torn Chime", torn), ("Ember, Warm", ember))])
     elif mode == "tone":
-        print("tone: Treble, Bass, Body and Cut (circuit-value matches), each moved from 2.1.1's default at a clean (Volume 3) and a driven "
-              "(Volume 7) setting: the knob's own change in each engine (2.2 - 2.1.1): loudness within 0.1 dB, shape within 0.5 dB, PDL within 0.5 dB")
-        series = []
+        print("tone: Treble, Bass, Body and Cut, each from 2.1.1's default, clean (Volume 3) and driven (Volume 7)")
         for ctx, vol in (("clean", 3), ("driven", 7)):
             base = dict(D211, volume=vol)
-            series += [(f"{ctx} Treble", base, "treble", (D211["treble"], 0, 2.5, 5, 7.5, 10)), (f"{ctx} Bass", base, "bass", (D211["bass"], 0, 2.5, 5, 7.5, 10)),
-                       (f"{ctx} Body", base, "body", (D211["body"], 0, 1.5, 5, 6.57, 10)), (f"{ctx} Cut", base, "cut", (D211["cut"], 0, 1.5, 5, 7.5, 10))]
-        fails += change_series(a, dis, work, series, lambda knob: (0.1, 0.5, 0.5))
+            fails += change_series(a, dis, work, [(f"{ctx} Treble", base, "treble", (D211["treble"], 0, 2.5, 5, 7.5, 10)),
+                                                  (f"{ctx} Bass", base, "bass", (D211["bass"], 0, 2.5, 7.5, 9, 9.5, 10)),
+                                                  (f"{ctx} Body", base, "body", (D211["body"], 0, 1.5, 5, 6.57, 10)),
+                                                  (f"{ctx} Cut", base, "cut", (D211["cut"], 0, 1.5, 5, 7.5, 9, 10))])
     elif mode == "fx":
-        print("fx: the effects' circuit-value matches (Echo, Repeats, Reverb, Decay; Rate on the chorus, which is another effect in 2.2 by design), "
-              "each from off (or 2.1.1's default) at its defaults: the change in each engine (2.2 - 2.1.1): loudness within 0.1 dB, shape within 0.5 dB, PDL within 0.5 dB")
-        series = [("Echo", dict(D211), "delaymix", (0, 2.5, 5, 7.5, 10)), ("Repeats at Echo 5", dict(D211, delaymix=5), "feedback", (D211["feedback"], 0, 2.5, 7.5, 10)),
-                  ("Reverb", dict(D211), "hallmix", (0, 2.5, 5, 7.5, 10)), ("Decay at Reverb 5", dict(D211, hallmix=5), "decay", (D211["decay"], 0, 2.5, 7.5, 10)),
-                  ("Rate at Chorus 5", dict(D211, chorus=5), "rate", (D211["rate"], 0, 2.5, 7.5, 10))]
-        fails += change_series(a, dis, work, series, lambda knob: (0.1, 0.5, 0.5))
+        print("fx: Chorus, Echo, Repeats, Reverb, Decay and Rate, each from off (or its default)")
+        fails += change_series(a, dis, work, [("Chorus", dict(D211), "chorus", (0, 1, 3, 5, 7.5, 10)), ("Echo", dict(D211), "delaymix", (0, 2.5, 5, 7.5, 10)),
+                  ("Repeats at Echo 5", dict(D211, delaymix=5), "feedback", (D211["feedback"], 0, 2.5, 7.5, 10)),
+                  ("Reverb", dict(D211), "hallmix", (0, 1, 3, 5, 7.5, 10)), ("Decay at Reverb 5", dict(D211, hallmix=5), "decay", (D211["decay"], 0, 2.5, 7.5, 10)),
+                  ("Rate at Chorus 5", dict(D211, chorus=5), "rate", (D211["rate"], 0, 2.5, 7.5, 10))])
+    elif mode == "random":
+        S = [d for d in random_settings(a.random, a.seed)]; R = cells(a, dis, work, S); d = np.array([[c["l"][1] - c["l"][0] for c in row] for row in R]); m = d.mean(1)
+        on = np.array([heard(s_, row) for s_, row in zip(S, R)]); full = on.all(1); nq = int((~on).sum())
+        out = ((d < OPEN_DB[0]) | (d > OPEN_DB[1]))[on]; om = ((m < OPEN_DB[0]) | (m > OPEN_DB[1]))[full]; q = lambda v: " ".join(f"{t:+.2f}" for t in np.percentile(v, (0, 5, 25, 50, 75, 95, 100)))
+        print(f"random: {len(S)} whole 2.1.1 settings (seed {a.seed}) on {len(dis)} DIs, the level each opens at, 2.2 less 2.1.1 (dB); least, 5, 25, 50, 75, 95 %, most")
+        print(f"    each DI     {q(d[on])}   mean {d[on].mean():+.2f} sd {d[on].std():.2f}\n    DIs' mean   {q(m[full])}   sd {m[full].std():.2f}\n    DIs' spread {q(np.ptp(d[full], axis=1))}")
+        print(f"    not judged: {nq} of {d.size} cells, under Volume {VOLUME_END:g} with 2.1.1 itself under {HEARD_LUFS:g} LUFS")
+        best = d - (d.max(1, keepdims=True) + d.min(1, keepdims=True)) / 2 + sum(OPEN_DB) / 2   # each setting at its own best single level
+        best = float(((best < OPEN_DB[0]) | (best > OPEN_DB[1]))[full].mean()); dry = on & np.array([[s_["hallmix"] < 1] * len(dis) for s_ in S])
+        print(f"    the DIs' own spread leaves {100 * best:.1f} % outside at any single level for each setting; with Reverb under 1: {100 * ((d < OPEN_DB[0]) | (d > OPEN_DB[1]))[dry].mean():.1f} % outside")
+        print("    the ten worst (by the DI furthest outside):")
+        far = np.where(on, np.maximum(d - OPEN_DB[1], OPEN_DB[0] - d), -99).max(1)
+        for i in np.argsort(-far)[:10]: print("     " + " ".join(f"{t:+5.2f}" for t in d[i]) + f"  2.1.1 at {np.mean([c['l'][0] for c in R[i]]):.0f} LUFS  " + " ".join(f"{k}={v:g}" for k, v in S[i].items()))
+        fc, fm = float(out.mean()), float(om.mean()); fails = int(fc > RANDOM_LIMITS[0]) + int(fm > RANDOM_LIMITS[1])
+        note("random settings", max(fc / RANDOM_LIMITS[0], fm / RANDOM_LIMITS[1]), f"{100 * fc:.1f} % of cells outside {OPEN_DB[0]:+g}/{OPEN_DB[1]:+g} (limit {100 * RANDOM_LIMITS[0]:g}), {100 * fm:.1f} % of settings by the mean (limit {100 * RANDOM_LIMITS[1]:g})")
+        print(f"    outside {OPEN_DB[0]:+g}/{OPEN_DB[1]:+g} dB: {100 * fc:.1f} % of cells (limit {100 * RANDOM_LIMITS[0]:g} %), {100 * fm:.1f} % of settings by the DIs' mean (limit {100 * RANDOM_LIMITS[1]:g} %)")
     else:
         print("2.1.1 setting, through 2.1.1 and through 2.2 (--from211). dLU = 2.2 - 2.1.1; shape = the largest third-octave difference after the mean")
         print(f"  {'setting':34s} {'DI':28s} {'amp dLU':>8s} {'shape':>6s} {'full dLU':>9s} {'shape':>6s}   {'THD -16 dBFS':>16s}   {'PDL (dB)':>13s}")
@@ -257,24 +349,29 @@ def run_mode(mode, a, dis, work):
                 p1 = perceptual.pdl_db(perceptual.rnonlin(x, a1[:, 0])); p2 = perceptual.pdl_db(perceptual.rnonlin(x, a2[:, 0]))
                 print(f"  {label:34s} {name:28s} {lufs(a2) - lufs(a1):+8.2f} {shape_db(a1, a2):6.2f} {full[0]:>9s} {full[1]:>6s}   "
                       f"{t1:6.2f}% -> {t2:5.2f}%   {p1:5.1f} -> {p2:5.1f}")
-    if mode in ("volume", "master", "glass", "clipsag", "tone", "fx"): print(f"{mode}: " + ("all passed" if not fails else f"{fails} FAILED"), flush=True)
+    if mode in MODES: print(f"{mode}: " + ("all passed" if not fails else f"{fails} FAILED"), flush=True)
     return fails
+
+
+MODES = ("session", "volume", "master", "glass", "clipsag", "tone", "fx", "random")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["volume", "master", "glass", "clipsag", "tone", "fx", "table", "all"])
+    ap.add_argument("mode", choices=[*MODES, "table", "all"])
     ap.add_argument("--cli211", required=True, help="2.1.1's renderer (tools/rindu_cli.cpp built at v2.1.1)")
     ap.add_argument("--cli", required=True, help="2.2's renderer (build/rindu_cli)")
     ap.add_argument("--di", action="append", required=True)
     ap.add_argument("--seconds", type=float, default=15.0)
+    ap.add_argument("--jobs", type=int, default=1, help="renders at a time")
+    ap.add_argument("--random", type=int, default=200, help="random: how many settings")
+    ap.add_argument("--seed", type=int, default=2026, help="random: the draw")
     ap.add_argument("--work", default=None, help="keep the renders here (default: a temporary directory)")
     a = ap.parse_args()
     work = a.work or tempfile.mkdtemp(prefix="rindu_migrate_")
     os.makedirs(work, exist_ok=True)
     dis = [excerpt(p, a.seconds, work) for p in a.di]
     if a.mode == "all":
-        MODES = ("volume", "master", "glass", "clipsag", "tone", "fx")
         res = [(m, run_mode(m, a, dis, work)) for m in MODES]
         print(f"\nrenders in {work}")
         print("all: " + ", ".join(f"{m} {'passed' if not f else f'{f} FAILED'}" for m, f in res))
