@@ -991,6 +991,34 @@
    "file": "hardware/README.md",
    "snippet": "| drive 8, fuzz 5 |",
    "reason": "2.2.1's own measurement, at the knob's number (not a renumbered setting)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "calibrated level, at Drive 10; limiting",
+   "reason": "the top of the travel (2.2.1's fuzz, the op-amp audit and the pedal-on ladder)",
+   "knob": "drive",
+   "law": 10
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "with Drive 10, Fuzz 10, Level 2.5, Clip 10 and Volume",
+   "reason": "the top of the travel (2.2.1's fuzz, the op-amp audit and the pedal-on ladder)",
+   "knob": "drive",
+   "law": 10
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "The pedal's own output (Drive 10, Fuzz 10, Level 10, where",
+   "reason": "the top of the travel (2.2.1's fuzz, the op-amp audit and the pedal-on ladder)",
+   "knob": "drive",
+   "law": 10
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Every cell passes: Drive 10, Fuzz 10 and 5",
+   "reason": "the top of the travel (2.2.1's fuzz, the op-amp audit and the pedal-on ladder)",
+   "knob": "drive",
+   "law": 10
   }
  ],
  "presets": [

@@ -9099,16 +9099,19 @@ def onset_reference(amp, od):
         caps = group(ref); sp = ref.get("spice"); spice = (sp["region"], group(sp)) if sp and "region" in sp else None
         sgrid = None
         if sp and "grid" in sp:   # (2026-11-29, Rindu) an N-dimensional grid of netlist renders
-            gk = list(sp["grid"]["knobs"]); pts_ = {}; miss = []
+            gk = list(sp["grid"]["knobs"]); pts_ = {}; miss = []; capo = set()
             for key, e in sp["grid"]["points"].items():
+                if isinstance(e, dict) and e.get("cap_only"):   # (2026-12-23, Rindu 2.2.1) no netlist render here: the captures' cap alone is the limit
+                    if not ref.get("cap"): raise KeyError(f"spice.grid point {key!r} is cap_only but the reference has no cap")
+                    capo.add(tuple(float(z) for z in key.split(","))); continue
                 e = {"render": e} if isinstance(e, str) else e   # (a point may be a measured entry: "measured:<json>#grid/<point>")
                 vv = tuple(float(z) for z in key.split(","))
                 if len(vv) != len(gk): raise KeyError(f"spice.grid point {key!r} has {len(vv)} values for {len(gk)} knobs")
                 try: pts_[vv] = _render_ducks(e["render"], e.get("render_low"), xs, ons) if e.get("render") else None
                 except FileNotFoundError: pts_[vv] = None
                 if pts_[vv] is None: pts_.pop(vv); miss.append(key)
-            axes = [sorted({k_[i] for k_ in list(pts_) + [tuple(float(z) for z in m.split(",")) for m in miss]}) for i in range(len(gk))]
-            sgrid = {"knobs": gk, "axes": axes, "points": pts_, "missing": miss}
+            axes = [sorted({k_[i] for k_ in list(pts_) + list(capo) + [tuple(float(z) for z in m.split(",")) for m in miss]}) for i in range(len(gk))]
+            sgrid = {"knobs": gk, "axes": axes, "points": pts_, "missing": miss, "cap_only": capo}
         cap = build_cap(ref)   # (2026-11-29, Rindu) the cap: real amps' worst duck at each onset bounds the reference
     except OnsetRefStale as e:
         return None, "STALE " + str(e)
@@ -9152,13 +9155,19 @@ def _onset_ref_limits(amp, refd, kn, inp=False):
             j = int(np.clip(np.searchsorted(ax, v, side="right") - 1, 0, max(len(ax) - 2, 0))); a0, a1 = ax[j], ax[min(j + 1, len(ax) - 1)]
             lo_hi.append((a0, a1, 0.0 if a1 == a0 else (v - a0) / (a1 - a0)))
         import itertools
-        corners = list(itertools.product(*[(0, 1)] * len(vals))); acc = {}; ok_ = True
+        corners = list(itertools.product(*[(0, 1)] * len(vals))); acc = {}; ok_ = True; capped = False
         for c in corners:
             key = tuple(lh[1] if b else lh[0] for lh, b in zip(lo_hi, c)); w = float(np.prod([lh[2] if b else 1 - lh[2] for lh, b in zip(lo_hi, c)]))
+            if w <= 0: continue   # (2026-12-23) a corner that carries no weight is not needed
+            if key in sg.get("cap_only", ()): capped = True; continue
             if key not in sg["points"]:
                 ok_ = False; gmiss = ",".join(f"{z:g}" for z in key); break
             for n, d_ in sg["points"][key].items(): acc[n] = acc.get(n, 0.0) + w * d_
-        if ok_:
+        if ok_ and capped:   # the captures' cap alone: no netlist figure under it (t_onset_duck: min(this, the cap); without a cap at an onset, the 2 dB rule)
+            src.append("the captures' cap alone, " + ", ".join(f"{k} {v:g}" for k, v in zip(sg["knobs"], vals)))
+            for c in ((refd.get("cap") or {}).get("blend") or [refd["cap"]]):
+                for n in c["duck"]: out[n] = float("inf")
+        elif ok_:
             src.append("spice grid " + ", ".join(f"{k} {v:g}" for k, v in zip(sg["knobs"], vals)))
             for n, v in acc.items(): out[n] = max(out.get(n, -99.0), v)
         else: src.append(f"[spice grid corner {gmiss} missing: 2 dB here]")
@@ -9209,6 +9218,7 @@ def t_onset_duck(amp, R, pool, quick):
         for on, d, ms in r:
             l_ = max(lim, rl[on] + refd["margin"]) if on in rl else lim
             cv = onset_cap_value(amp, refd.get("cap"), on, kn) if on in rl else None
+            if on in rl and not np.isfinite(rl[on]): l_ = lim if cv is None else max(lim, cv); cv = None   # (a cap_only grid point: no fade toward a netlist figure)
             if cv is not None:   # (the cap bounds the reference's allowance, never the 2 dB rule)
                 rm_ = rl[on] + refd["margin"]; fd = refd["cap"].get("fade")
                 if fd:   # (2026-11-29, Rindu) cap.fade / cap_fade: full at the knob <= from, none at >= to, linear from cap to ref + margin between
@@ -9322,6 +9332,14 @@ def onset_reference_selftest(verbose=True):
         return [r for r in Rp.rows if r["test"] == "onset_duck" and "settings" in r["case"]][0]
     rc1 = lim_at(gref, (4, 4), 0.0); rc2 = lim_at(cref, (4, 4), 0.0)
     chk("the cap", rc1["status"] == "PASS" and rc2["status"] == "FAIL" and "reference limit" in rc2["detail"], f"no cap: {rc1['status']}; cap at a 3 dB render + 1: {rc2['status']} ({rc2['detail'][:110]})")
+    # (2026-12-23) cap_only points: the captures' cap alone (3 + 1 = 4 dB) there; a corner that carries no weight is not needed
+    co = lambda *pts: dict(cref, spice={"grid": {"knobs": ["k", "j"], "points": dict(gp, **{p_: {"cap_only": True} for p_ in pts})}})
+    ro = [lim_at(r_, (0, 0), x_)["status"] for r_, x_ in ((cref, 3.5), (co("0,0"), 3.5), (co("0,0"), 6.0))]
+    chk("cap_only: a 3.5 dB duck over the netlist's own 0 fails, passes under the 4 dB cap alone; 6 dB fails", ro == ["FAIL", "PASS", "FAIL"], str(ro))
+    mo = Mock2({"base": {"k": 0, "j": 0}, "onset_duck": {"reference": co("0,4", "4,4")}}); rdo, _ = onset_reference(mo, mo.s["onset_duck"])
+    a0 = _onset_ref_limits(m2, rd, {"k": 3, "j": 0})[0]; a1 = _onset_ref_limits(mo, rdo, {"k": 3, "j": 0})[0]; a2 = _onset_ref_limits(mo, rdo, {"k": 3, "j": 1})[0]
+    chk("cap_only corners of no weight leave the netlist's figure, of any weight the cap", a0 == a1 and np.isinf(list(a2.values())).all(), f"{a0.get('A2 hard')} {a1.get('A2 hard')} {a2.get('A2 hard')}")
+    rn, en = onset_reference(Mock2({"base": {"k": 0, "j": 0}, "onset_duck": {}}), {"reference": dict(gref, spice=co("0,0")["spice"])}); chk("cap_only without a cap: not a reference", rn is None and "no cap" in str(en), str(en))
     # (2026-11-29) cap.fade along k: the cap in full at k <= 4, none at k >= 8 (ref + margin), linear between
     fref = dict(cref, cap=dict(cref["cap"], fade={"knob": "k", "from": 4, "to": 8}))
     class Mock3(Mock2):

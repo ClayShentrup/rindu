@@ -787,7 +787,7 @@
    }
   }
  },
- "_expansion_note": "2026-12-23 (2.2.1): no knob setting may make the output rise much faster than the input, against the same setting at Fuzz 0, over -60 to -2 dBFS. The pedal's Drive and Fuzz over their travel at every context, and random settings of every other knob with the pedal in. 2.2.0 fails it (up to 3.6 dB per dB at Fuzz 10), whose fuzz gated and crackled",
+ "_expansion_note": "2026-12-23 (2.2.1): no knob setting may make the output rise much faster than the input, against the same setting at Fuzz 0, over -60 to -2 dBFS. The pedal's Drive and Fuzz over their travel at every context, and random settings of every other knob with the pedal in. 2.2.0 fails it (up to 5.4 dB per dB at the default amp, Fuzz 10), whose fuzz gated and crackled",
  "expansion": {
   "reference": {"fuzz": 0},
   "grid": {"drive": [0.5, 2, 4.7, 8, 10], "fuzz": [1, 2.5, 5, 7.5, 10]},
@@ -1070,7 +1070,7 @@
      10,
      30
     ],
-    "reference": "brief (2.2.1): a smooth, singing fuzz that never gates. A fully squared note reads about 24 % here (H2-H5, after the pedal's own 2.2 kHz filter and the amp), so 15-30 % at -18 dBFS is a fuzz (10 % and up at the bottom of Drive, which feeds it more gently), and soft notes stay round. (2.2.0 asked for 30-100 %: only a gating stage reached it.)"
+    "reference": "brief (2.2.1): a smooth, singing fuzz that never gates. Targets derived 2026-12-23: an ideal square wave through the pedal's 3.1 kHz filter and this amp reads 23.7-23.9 % (H2-H5, 220 Hz, cab on; 30 % at a duty of 0.4), the most a symmetric fuzz can read, so 15-30 % at -18 dBFS is a fuzz (10 % and up at the bottom of Drive, which feeds it more gently). At most 10 % at -36 dBFS, soft notes still round, is a chosen figure, not a measured one; Drive 10 sits on it, at 10.4 % (inside the 1 dB tolerance). (2.2.0 asked for 30-100 %: only a gating stage reached it.)"
    },
    {
     "name": "smooth fuzz (fuzz 10, drive 3.5)",
@@ -1088,7 +1088,7 @@
      15,
      30
     ],
-    "reference": "brief (2.2.1): a smooth, singing fuzz that never gates. A fully squared note reads about 24 % here (H2-H5, after the pedal's own 2.2 kHz filter and the amp), so 15-30 % at -18 dBFS is a fuzz (10 % and up at the bottom of Drive, which feeds it more gently), and soft notes stay round. (2.2.0 asked for 30-100 %: only a gating stage reached it.)"
+    "reference": "brief (2.2.1): a smooth, singing fuzz that never gates. Targets derived 2026-12-23: an ideal square wave through the pedal's 3.1 kHz filter and this amp reads 23.7-23.9 % (H2-H5, 220 Hz, cab on; 30 % at a duty of 0.4), the most a symmetric fuzz can read, so 15-30 % at -18 dBFS is a fuzz (10 % and up at the bottom of Drive, which feeds it more gently). At most 10 % at -36 dBFS, soft notes still round, is a chosen figure, not a measured one; Drive 10 sits on it, at 10.4 % (inside the 1 dB tolerance). (2.2.0 asked for 30-100 %: only a gating stage reached it.)"
    },
    {
     "name": "smooth fuzz (fuzz 10, drive 10)",
@@ -1106,7 +1106,7 @@
      15,
      30
     ],
-    "reference": "brief (2.2.1): a smooth, singing fuzz that never gates. A fully squared note reads about 24 % here (H2-H5, after the pedal's own 2.2 kHz filter and the amp), so 15-30 % at -18 dBFS is a fuzz (10 % and up at the bottom of Drive, which feeds it more gently), and soft notes stay round. (2.2.0 asked for 30-100 %: only a gating stage reached it.)"
+    "reference": "brief (2.2.1): a smooth, singing fuzz that never gates. Targets derived 2026-12-23: an ideal square wave through the pedal's 3.1 kHz filter and this amp reads 23.7-23.9 % (H2-H5, 220 Hz, cab on; 30 % at a duty of 0.4), the most a symmetric fuzz can read, so 15-30 % at -18 dBFS is a fuzz (10 % and up at the bottom of Drive, which feeds it more gently). At most 10 % at -36 dBFS, soft notes still round, is a chosen figure, not a measured one; Drive 10 sits on it, at 10.4 % (inside the 1 dB tolerance). (2.2.0 asked for 30-100 %: only a gating stage reached it.)"
    }
   ],
   "tol_db": 1.0,
@@ -1211,7 +1211,7 @@
   },
   "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners",
   "reference": {
-   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-1.93 (each + 1.5 dB; captures measured into the same JSON, no audio committed), the blend relaxed toward SPICE + 0.5 over Fuzz 0-3, where the fuzz is judged against its own circuit. 2026-12-22: every netlist entry re-measured on the renders of 2026-12-16 (the power section's drive at 0.28; the earlier entries were measured at 0.18); the sag10_pushed match removed (it named Master 9, the setting is at 7.37): the strict rule judges that preset",
+   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-1.93 (each + 1.5 dB; captures measured into the same JSON, no audio committed). 2026-12-23 (2.2.1): with Fuzz and Drive both up (12 grid points, cap_only) the netlist has no onset reference: the renders there were of 2.2.0's gating fuzz (their own dips ran to 9.8 dB) and are not redone yet for the new one. Until they are, the limit there is the captures' cap alone: the cap list below, which from Drive 1.93 up is a TS808 into the Astra capture at three gains, its largest dip at each onset plus 1.5 dB. 2026-12-22: every netlist entry re-measured on the renders of 2026-12-16 (the power section's drive at 0.28; the earlier entries were measured at 0.18); the sag10_pushed match removed (it named Master 9, the setting is at 7.37): the strict rule judges that preset",
    "margin_db": 0.5,
    "cap": [
     {
@@ -1246,11 +1246,6 @@
      }
     }
    ],
-   "cap_fade": {
-    "knob": "fuzz",
-    "from": 0,
-    "to": 3
-   },
    "renders": {
     "all_gain_10": "measured:tests/sanity/rindu_onset_spice.json#all_gain_10"
    },
@@ -1282,21 +1277,21 @@
       "5,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,0",
       "5,0,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,5.275",
       "5,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,0,10",
-      "5,3.49,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.49,0",
-      "5,3.49,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.49,5.275",
-      "5,3.49,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,3.49,10",
-      "5,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,0",
-      "5,10,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,5.275",
-      "5,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/5,10,10",
+      "5,3.49,0": {"cap_only": true},
+      "5,3.49,5.275": {"cap_only": true},
+      "5,3.49,10": {"cap_only": true},
+      "5,10,0": {"cap_only": true},
+      "5,10,5.275": {"cap_only": true},
+      "5,10,10": {"cap_only": true},
       "10,0,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,0",
       "10,0,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,5.275",
       "10,0,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,0,10",
-      "10,3.49,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.49,0",
-      "10,3.49,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.49,5.275",
-      "10,3.49,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,3.49,10",
-      "10,10,0": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,0",
-      "10,10,5.275": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,5.275",
-      "10,10,10": "measured:tests/sanity/rindu_onset_spice.json#grid/10,10,10"
+      "10,3.49,0": {"cap_only": true},
+      "10,3.49,5.275": {"cap_only": true},
+      "10,3.49,10": {"cap_only": true},
+      "10,10,0": {"cap_only": true},
+      "10,10,5.275": {"cap_only": true},
+      "10,10,10": {"cap_only": true}
      }
     }
    }
@@ -1592,8 +1587,7 @@
  },
  "_roles_note": "2026-12-02 (the suite's stricter quarters rule): the contexts' roles, anchored to the brief (tests/sanity gain_map): clean = the base (Volume 3, the Top Boost chime), crunch = Volume 7 / Master 9 (Torn chime's tearing edge, 8-13% THD), lead = Volume 9.5 / Master 8 (crunch at the top), hot = Volume 10. Classes: Volume and Drive gain (preamp and pedal gain), the stack, Cut and Glass tone, Master level (its job is the power section's level; level_knobs), Sag sag, Clip clip",
  "_knob_maps_note": "2026-12-02 (the suite's stricter quarters rule; the lead's ruling): Volume, Drive, Bass, Body and Sag read through Rindu.h's knob maps; every named setting here is renumbered to the same sound (tools: scratchpad translate_spec.py, verify_rindu.knob_inv): e.g. Torn chime Volume 6.3 -> 5.29, Clip lead 4.6 -> 4.19, the onset grid's Drive 5 -> 3.92 and Sag 5 -> 4.16 (the same netlist renders) 2026-12-02 (later, the gain class's main measure PDL + onset, ruled): Volume and Drive refitted (kVolKnob, kDriveKnob) and renumbered again to the same sounds: e.g. Torn chime Volume 5.29 -> 5.76, Clip lead 4.19 -> 4.26, the lead context 9.29 -> 9.15, the crunch context 6 -> 6.41, the onset grid's Drive 3.92 -> 3.71 (the same netlist renders) 2026-12-15 (Sag's map re-fitted to kMix 0.28, the coordinator's ruling): the onset grid's Sag 4.16 -> 5.275 (the law's 5, as before; its SPICE reference keys renamed, the same netlist renders); Clip's re-fitted law renumbers the touch contexts' and Torn chime's Clip 7.5 -> 8.23 (3.05k)",
- "pedal_tap_arg": "pedal_tap",
- "_pedal_tap_note": "(2026-12-02, ruled) blocking is judged against the amp's own input: rindu_cli pedal_tap=FILE writes the signal after the pedal (the dry guitar while it is out), and a dip counts only where the amp's output falls by more than that does (what the pedal does is its own, judged at its output by expansion and onset_duck)",
+ "_blocking_note": "2026-12-23 (2.2.1): blocking, and one channel collapsing, are judged against the guitar itself. Until 2.2.0 a dip already in the pedal's own output was not counted (pedal_tap_arg, 2026-12-02): that let its gating fuzz through, so it is gone",
  "rate_low_band_allowance_db": 1.5,
  "_rate_low_band_allowance_note": "2026-12-03 (the lead's ruling): 1.5 dB over each row's natural 44.1/48 and 88.2/96 spread, from Rindu's post-fix healthy data (dry rows <= 0.6 dB after the linear-phase FIR stage, effects <= 0.8); the shimmer must-catch (14.8 dB before the air oversampling) stays 13 dB over it",
  "_knob_class_clip_note": "2026-12-11 (clip_mode plain): the LED strings add distortion as Clip turns up, so it is judged as a gain knob (pdl plus breakup onset, the half rule)",
