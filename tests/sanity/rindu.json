@@ -312,25 +312,7 @@
        7.5,
        10
       ],
-      "compression_ref": {
-       "steps": [
-        0.1,
-        2.5,
-        5,
-        7.5,
-        10
-       ],
-       "db": [
-        -2.1,
-        -3.0,
-        -4.6,
-        -7.1,
-        -10.2
-       ],
-       "tol_db": 2.0,
-       "source": "hardware/verify/fuzz_expansion.py (drive.cir.tmpl into rindu.cir.tmpl, ngspice), the 2.2 voicing's ganged fuzz",
-       "_note": "2026-11-29 (the lead's ruling (a)): the starved fuzz gates, soft notes sputtering down while hard ones saturate, so at Fuzz 10 its compression is an expansion that deepens with Drive, the brief's 'sags and sputters'; the netlist gives -2.1 / -3.0 / -4.6 / -7.1 / -10.2 dB (the engine -2.3 / -3.4 / -5.3 / -8.5 / -11.7); judged against it within 2 dB (the engine and netlist differ by up to 1.5), so a change that broke the sputter fails; distortion keeps its rules (netlist -14.1 -> -5.6, engine -13.6 -> -5.1 dB re fundamental)"
-      }
+      "_note": "2026-12-23 (2.2.1): the standard rule, as at Fuzz 0 and 5: distortion up by at least 3 dB and compression by 4 over Drive, neither falling. 2.2.0 judged Fuzz 10 against its own circuit's expansion here (-2 to -10 dB of compression); that circuit was the fault (the fuzz stage nearly off at rest: it gated and crackled), and the check now called expansion forbids it"
      }
     }
    ]
@@ -805,6 +787,13 @@
    }
   }
  },
+ "_expansion_note": "2026-12-23 (2.2.1): no knob setting may make the output rise much faster than the input, against the same setting at Fuzz 0, over -60 to -2 dBFS. The pedal's Drive and Fuzz over their travel at every context, and random settings of every other knob with the pedal in. 2.2.0 fails it (up to 3.6 dB per dB at Fuzz 10), whose fuzz gated and crackled",
+ "expansion": {
+  "reference": {"fuzz": 0},
+  "grid": {"drive": [0.5, 2, 4.7, 8, 10], "fuzz": [1, 2.5, 5, 7.5, 10]},
+  "random": 40,
+  "random_min": {"drive": 0.5}
+ },
  "gain_map": {
   "points": [
    {
@@ -1066,7 +1055,7 @@
     "reference": "brief: a warm, singing overdrive, darkening as it comes up"
    },
    {
-    "name": "starved fuzz (fuzz 10, drive 0.6)",
+    "name": "smooth fuzz (fuzz 10, drive 0.6)",
     "knobs": {
      "drive": 0.6,
      "fuzz": 10,
@@ -1078,13 +1067,13 @@
      10
     ],
     "thd18": [
-     30,
-     100
+     10,
+     30
     ],
-    "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
+    "reference": "brief (2.2.1): a smooth, singing fuzz that never gates. A fully squared note reads about 24 % here (H2-H5, after the pedal's own 2.2 kHz filter and the amp), so 15-30 % at -18 dBFS is a fuzz (10 % and up at the bottom of Drive, which feeds it more gently), and soft notes stay round. (2.2.0 asked for 30-100 %: only a gating stage reached it.)"
    },
    {
-    "name": "starved fuzz (fuzz 10, drive 3.5)",
+    "name": "smooth fuzz (fuzz 10, drive 3.5)",
     "knobs": {
      "drive": 3.5,
      "fuzz": 10,
@@ -1096,13 +1085,13 @@
      10
     ],
     "thd18": [
-     30,
-     100
+     15,
+     30
     ],
-    "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
+    "reference": "brief (2.2.1): a smooth, singing fuzz that never gates. A fully squared note reads about 24 % here (H2-H5, after the pedal's own 2.2 kHz filter and the amp), so 15-30 % at -18 dBFS is a fuzz (10 % and up at the bottom of Drive, which feeds it more gently), and soft notes stay round. (2.2.0 asked for 30-100 %: only a gating stage reached it.)"
    },
    {
-    "name": "starved fuzz (fuzz 10, drive 10)",
+    "name": "smooth fuzz (fuzz 10, drive 10)",
     "knobs": {
      "drive": 10,
      "fuzz": 10,
@@ -1114,10 +1103,10 @@
      10
     ],
     "thd18": [
-     30,
-     100
+     15,
+     30
     ],
-    "reference": "brief (README Fuzz) and the lead's ruling: a starved fuzz, heavy (over 30 %) at Fuzz 10 at any Drive, soft notes staying round"
+    "reference": "brief (2.2.1): a smooth, singing fuzz that never gates. A fully squared note reads about 24 % here (H2-H5, after the pedal's own 2.2 kHz filter and the amp), so 15-30 % at -18 dBFS is a fuzz (10 % and up at the bottom of Drive, which feeds it more gently), and soft notes stay round. (2.2.0 asked for 30-100 %: only a gating stage reached it.)"
    }
   ],
   "tol_db": 1.0,
@@ -1146,7 +1135,7 @@
    ],
    "max_dip_db": 0.5
   },
-  "_note": "2026-11-29 (the lead's rulings, from the gift brief: the Top Boost chime, the JC-120 glass, Orange warmth, Torn chime's tearing edge, the pedal's push, singing overdrive and starved fuzz). Point targets at Master 6.04 (2026-12-16: written at Master 7 under kMix 0.18; see _note_2026_12_16), at least those at Master 6.76 (8 then); at Master 5.04 (6 then) the top is the edge of breakup by design. Only the AC30 has a stepped-sine reference render (Hanwell's waypoint); the rest are the brief's own bands (the samples' labels: under 5 % Clean, 5-15 % Edge of breakup, 15-30 % Crunch, over 30 % Heavy). THD at -36 / -18 dBFS, 220 Hz stepped sines, H2-H5, cab on",
+  "_note": "2026-11-29 (the lead's rulings, from the gift brief: the Top Boost chime, the JC-120 glass, Orange warmth, Torn chime's tearing edge, the pedal's push, singing overdrive and (since 2.2.1) smooth fuzz). Point targets at Master 6.04 (2026-12-16: written at Master 7 under kMix 0.18; see _note_2026_12_16), at least those at Master 6.76 (8 then); at Master 5.04 (6 then) the top is the edge of breakup by design. Only the AC30 has a stepped-sine reference render (Hanwell's waypoint); the rest are the brief's own bands (the samples' labels: under 5 % Clean, 5-15 % Edge of breakup, 15-30 % Crunch, over 30 % Heavy). THD at -36 / -18 dBFS, 220 Hz stepped sines, H2-H5, cab on",
   "_note_2026_12_16": "(the coordinator's ruling, 2026-12-16) The brief was written while kMix was 0.18 (2026-11-28 to 2026-12-15), so its sounds now live 3.8 dB lower on Master: its points are written at Master 6.04 (was 7), 6.76 (8), 5.04 (6) and 4.04 (5), each the same sound exactly (Master's divide x 0.18/0.28: difference R 1.0000, within 0.01 LU on two DIs against the 0.18 build). The default (Master 7) is 2.1's and the released amp's (kMix 0.28 restored so a 2.1.1 session and a fresh instance open as it), so it is not the brief's to move; the same Volume points at the default are recorded (tools/named_points.py), not targeted"
  },
  "gain_map_measure": {
@@ -1222,7 +1211,7 @@
   },
   "_note": "2026-11-29 (QA owner, coordinator's request): the amp's level-dependent stages, every combination on top of the base (quick: each knob's ends), plus the hot corners",
   "reference": {
-   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-1.93 (each + 1.5 dB; captures measured into the same JSON, no audio committed), the blend relaxed toward SPICE + 0.5 over Fuzz 0-3, where the starved fuzz's gating is judged against its own circuit. 2026-12-22: every netlist entry re-measured on the renders of 2026-12-16 (the power section's drive at 0.28; the earlier entries were measured at 0.18); the sag10_pushed match removed (it named Master 9, the setting is at 7.37): the strict rule judges that preset",
+   "_note": "2026-11-29 (the lead's rulings): the netlists' own onset dips (hardware/verify/onset_spice.py, ngspice, 2.6 us step; renders kept outside the repo, measured into tests/sanity/rindu_onset_spice.json), SPICE + 0.5 dB, bounded by real captures: Hanwell's six cranked amps fading out and a TS808 into an amp fading in over Drive 0-1.93 (each + 1.5 dB; captures measured into the same JSON, no audio committed), the blend relaxed toward SPICE + 0.5 over Fuzz 0-3, where the fuzz is judged against its own circuit. 2026-12-22: every netlist entry re-measured on the renders of 2026-12-16 (the power section's drive at 0.28; the earlier entries were measured at 0.18); the sag10_pushed match removed (it named Master 9, the setting is at 7.37): the strict rule judges that preset",
    "margin_db": 0.5,
    "cap": [
     {
@@ -1604,7 +1593,7 @@
  "_roles_note": "2026-12-02 (the suite's stricter quarters rule): the contexts' roles, anchored to the brief (tests/sanity gain_map): clean = the base (Volume 3, the Top Boost chime), crunch = Volume 7 / Master 9 (Torn chime's tearing edge, 8-13% THD), lead = Volume 9.5 / Master 8 (crunch at the top), hot = Volume 10. Classes: Volume and Drive gain (preamp and pedal gain), the stack, Cut and Glass tone, Master level (its job is the power section's level; level_knobs), Sag sag, Clip clip",
  "_knob_maps_note": "2026-12-02 (the suite's stricter quarters rule; the lead's ruling): Volume, Drive, Bass, Body and Sag read through Rindu.h's knob maps; every named setting here is renumbered to the same sound (tools: scratchpad translate_spec.py, verify_rindu.knob_inv): e.g. Torn chime Volume 6.3 -> 5.29, Clip lead 4.6 -> 4.19, the onset grid's Drive 5 -> 3.92 and Sag 5 -> 4.16 (the same netlist renders) 2026-12-02 (later, the gain class's main measure PDL + onset, ruled): Volume and Drive refitted (kVolKnob, kDriveKnob) and renumbered again to the same sounds: e.g. Torn chime Volume 5.29 -> 5.76, Clip lead 4.19 -> 4.26, the lead context 9.29 -> 9.15, the crunch context 6 -> 6.41, the onset grid's Drive 3.92 -> 3.71 (the same netlist renders) 2026-12-15 (Sag's map re-fitted to kMix 0.28, the coordinator's ruling): the onset grid's Sag 4.16 -> 5.275 (the law's 5, as before; its SPICE reference keys renamed, the same netlist renders); Clip's re-fitted law renumbers the touch contexts' and Torn chime's Clip 7.5 -> 8.23 (3.05k)",
  "pedal_tap_arg": "pedal_tap",
- "_pedal_tap_note": "(2026-12-02, ruled) blocking is judged against the amp's own input: rindu_cli pedal_tap=FILE writes the signal after the pedal (the dry guitar while it is out), and a dip counts only where the amp's output falls by more than that does (the fuzz's netlist-verified gating is the pedal's, covered by fuzz_expansion)",
+ "_pedal_tap_note": "(2026-12-02, ruled) blocking is judged against the amp's own input: rindu_cli pedal_tap=FILE writes the signal after the pedal (the dry guitar while it is out), and a dip counts only where the amp's output falls by more than that does (what the pedal does is its own, judged at its output by expansion and onset_duck)",
  "rate_low_band_allowance_db": 1.5,
  "_rate_low_band_allowance_note": "2026-12-03 (the lead's ruling): 1.5 dB over each row's natural 44.1/48 and 88.2/96 spread, from Rindu's post-fix healthy data (dry rows <= 0.6 dB after the linear-phase FIR stage, effects <= 0.8); the shimmer must-catch (14.8 dB before the air oversampling) stays 13 dB over it",
  "_knob_class_clip_note": "2026-12-11 (clip_mode plain): the LED strings add distortion as Clip turns up, so it is judged as a gain knob (pdl plus breakup onset, the half rule)",

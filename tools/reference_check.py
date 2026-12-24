@@ -92,7 +92,7 @@ HAND_SETTINGS = {
     "preset Dimension Wash": preset(3, 5, 2, 3, 2, 7, 3, 0, 0, 0, 0, 5, 4, 2, 0, 2, 420, 3, 2, 6, 7, 0, 0),
     "preset Underwater Glass": preset(3.9, 5, 2, 5.56, 1.1, 6, 7, 0, 0, 0, 0, 5, 8, 2.5, 6, 3, 300, 4, 4, 4, 6, 0, 0),
     "preset Tape and Embers": preset(3.9, 3.6, 3.67, 6.57, 2.7, 8, 2, 0, 1.35, 1.93, 0, 5, 2, 2, 0, 4, 360, 5, 9, 3, 5, 0, 0),
-    "preset Honey and Fuzz": preset(3, 5, 2, 4.66, 2.7, 7, 2, 0, 0, 3.94, 1.5, 5, 3, 3, 0, 4, 480, 5, 6, 5, 6, 0, 0),
+    "preset Honey and Fuzz": preset(3, 5, 2, 4.66, 2.7, 7, 2, 0, 0, 3.94, 2.4, 5, 3, 3, 0, 4, 480, 5, 6, 5, 6, 0, 0),
     "preset Swell and Cathedral": preset(3.9, 3.6, 2, 5.56, 2, 6, 6, 3.97, 0, 0, 0, 5, 3, 2, 0, 5, 520, 6, 3, 8, 9, 4, 6),
 }
 # (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec

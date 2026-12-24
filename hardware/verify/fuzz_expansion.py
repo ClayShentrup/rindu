@@ -2,8 +2,8 @@
 verify_rindu.build_net) in ngspice at the sanity spec's base (Volume 3), Fuzz 10, Level 5, measured as amp_sanity's range
 check measures a gain knob (196 Hz, cab off): distortion at 0.1 (harmonics over the fundamental) and compression,
 20 - (the fundamental at 0.1 - the fundamental at 0.01) dB, at each Drive step; and the engine's, for comparison.
-The starved fuzz gates: soft notes sputter down while hard ones saturate, so its compression is negative (an expansion)
-and deepens with Drive. The spec's reference-derived limit for Drive at Fuzz 10 comes from these figures.
+The figures to read beside the spec's rule for Drive at Fuzz 10 (the standard one: distortion and compression both rise). Until
+2.2.1 the fuzz stage was nearly off at rest and gated, so its compression was negative (an expansion) and deepened with Drive.
 
   fuzz_expansion.py [--cli build/rindu_cli] [--jobs N]
 """
