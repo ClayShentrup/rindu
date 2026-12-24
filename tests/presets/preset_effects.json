@@ -54,58 +54,58 @@
  "Honey and Fuzz": {
   "red-rocks-riff": {
    "drive": {
-    "loudness": 3.993,
-    "pdl": 1.586
+    "loudness": 4.717,
+    "pdl": 3.597
    },
    "fuzz": {
-    "loudness": -0.25,
-    "pdl": -0.382
+    "loudness": 0.474,
+    "pdl": 1.63
    },
    "glass": {
-    "loudness": -0.636,
-    "pdl": -0.056
+    "loudness": -0.614,
+    "pdl": -0.044
    }
   },
   "shape-of-the-almost-chorus-lead": {
    "drive": {
-    "loudness": 4.561,
-    "pdl": 1.805
+    "loudness": 4.257,
+    "pdl": 5.857
    },
    "fuzz": {
-    "loudness": 0.251,
-    "pdl": -0.167
+    "loudness": -0.053,
+    "pdl": 3.885
    },
    "glass": {
-    "loudness": -0.642,
-    "pdl": -0.042
+    "loudness": -0.653,
+    "pdl": -0.023
    }
   },
   "shape-of-the-almost-rhythm": {
    "drive": {
-    "loudness": 4.623,
-    "pdl": 0.962
+    "loudness": 6.009,
+    "pdl": 3.428
    },
    "fuzz": {
-    "loudness": -1.017,
-    "pdl": -0.309
+    "loudness": 0.37,
+    "pdl": 2.157
    },
    "glass": {
-    "loudness": -0.721,
-    "pdl": -0.019
+    "loudness": -0.715,
+    "pdl": -0.013
    }
   },
   "the-puzzle-remains-lead": {
    "drive": {
-    "loudness": 4.322,
-    "pdl": 3.415
+    "loudness": 3.306,
+    "pdl": 5.447
    },
    "fuzz": {
-    "loudness": 0.849,
-    "pdl": -0.626
+    "loudness": -0.167,
+    "pdl": 1.406
    },
    "glass": {
-    "loudness": -0.638,
-    "pdl": -0.027
+    "loudness": -0.621,
+    "pdl": -0.026
    }
   }
  },

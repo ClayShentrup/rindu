@@ -36,6 +36,8 @@ What each check catches (all were real bugs in these amps):
   (round 2, 2026-11-28: the UH-20 and Hanwell listening reviews' gaps) switches, ghost, cliffs, switch_in, quarters,
                small_signal, default_shape, dynamics, knee, level_switches, aliasing_loud, output, stereo_input, claims: each
                described at its definition, with the spec fields it reads
+  expansion    (2026-12-23) a sine climbing evenly from -60 to -2 dBFS: the output may not rise much faster than the input, compared with
+               the same setting without the stage under test (a fuzz stage nearly off at rest gated soft notes and crackled)
   range        each "character" knob in the spec's range_knobs makes a large, measurable difference across its travel in the
                context where it works (a Clip that went inert at high gain, a Sag that only turned the level down, both
                passed every other check). Optional: an amp whose spec has no range_knobs skips it.
@@ -9097,16 +9099,19 @@ def onset_reference(amp, od):
         caps = group(ref); sp = ref.get("spice"); spice = (sp["region"], group(sp)) if sp and "region" in sp else None
         sgrid = None
         if sp and "grid" in sp:   # (2026-11-29, Rindu) an N-dimensional grid of netlist renders
-            gk = list(sp["grid"]["knobs"]); pts_ = {}; miss = []
+            gk = list(sp["grid"]["knobs"]); pts_ = {}; miss = []; capo = set()
             for key, e in sp["grid"]["points"].items():
+                if isinstance(e, dict) and e.get("cap_only"):   # (2026-12-23, Rindu 2.2.1) no netlist render here: the captures' cap alone is the limit
+                    if not ref.get("cap"): raise KeyError(f"spice.grid point {key!r} is cap_only but the reference has no cap")
+                    capo.add(tuple(float(z) for z in key.split(","))); continue
                 e = {"render": e} if isinstance(e, str) else e   # (a point may be a measured entry: "measured:<json>#grid/<point>")
                 vv = tuple(float(z) for z in key.split(","))
                 if len(vv) != len(gk): raise KeyError(f"spice.grid point {key!r} has {len(vv)} values for {len(gk)} knobs")
                 try: pts_[vv] = _render_ducks(e["render"], e.get("render_low"), xs, ons) if e.get("render") else None
                 except FileNotFoundError: pts_[vv] = None
                 if pts_[vv] is None: pts_.pop(vv); miss.append(key)
-            axes = [sorted({k_[i] for k_ in list(pts_) + [tuple(float(z) for z in m.split(",")) for m in miss]}) for i in range(len(gk))]
-            sgrid = {"knobs": gk, "axes": axes, "points": pts_, "missing": miss}
+            axes = [sorted({k_[i] for k_ in list(pts_) + list(capo) + [tuple(float(z) for z in m.split(",")) for m in miss]}) for i in range(len(gk))]
+            sgrid = {"knobs": gk, "axes": axes, "points": pts_, "missing": miss, "cap_only": capo}
         cap = build_cap(ref)   # (2026-11-29, Rindu) the cap: real amps' worst duck at each onset bounds the reference
     except OnsetRefStale as e:
         return None, "STALE " + str(e)
@@ -9150,13 +9155,19 @@ def _onset_ref_limits(amp, refd, kn, inp=False):
             j = int(np.clip(np.searchsorted(ax, v, side="right") - 1, 0, max(len(ax) - 2, 0))); a0, a1 = ax[j], ax[min(j + 1, len(ax) - 1)]
             lo_hi.append((a0, a1, 0.0 if a1 == a0 else (v - a0) / (a1 - a0)))
         import itertools
-        corners = list(itertools.product(*[(0, 1)] * len(vals))); acc = {}; ok_ = True
+        corners = list(itertools.product(*[(0, 1)] * len(vals))); acc = {}; ok_ = True; capped = False
         for c in corners:
             key = tuple(lh[1] if b else lh[0] for lh, b in zip(lo_hi, c)); w = float(np.prod([lh[2] if b else 1 - lh[2] for lh, b in zip(lo_hi, c)]))
+            if w <= 0: continue   # (2026-12-23) a corner that carries no weight is not needed
+            if key in sg.get("cap_only", ()): capped = True; continue
             if key not in sg["points"]:
                 ok_ = False; gmiss = ",".join(f"{z:g}" for z in key); break
             for n, d_ in sg["points"][key].items(): acc[n] = acc.get(n, 0.0) + w * d_
-        if ok_:
+        if ok_ and capped:   # the captures' cap alone: no netlist figure under it (t_onset_duck: min(this, the cap); without a cap at an onset, the 2 dB rule)
+            src.append("the captures' cap alone, " + ", ".join(f"{k} {v:g}" for k, v in zip(sg["knobs"], vals)))
+            for c in ((refd.get("cap") or {}).get("blend") or [refd["cap"]]):
+                for n in c["duck"]: out[n] = float("inf")
+        elif ok_:
             src.append("spice grid " + ", ".join(f"{k} {v:g}" for k, v in zip(sg["knobs"], vals)))
             for n, v in acc.items(): out[n] = max(out.get(n, -99.0), v)
         else: src.append(f"[spice grid corner {gmiss} missing: 2 dB here]")
@@ -9207,6 +9218,7 @@ def t_onset_duck(amp, R, pool, quick):
         for on, d, ms in r:
             l_ = max(lim, rl[on] + refd["margin"]) if on in rl else lim
             cv = onset_cap_value(amp, refd.get("cap"), on, kn) if on in rl else None
+            if on in rl and not np.isfinite(rl[on]): l_ = lim if cv is None else max(lim, cv); cv = None   # (a cap_only grid point: no fade toward a netlist figure)
             if cv is not None:   # (the cap bounds the reference's allowance, never the 2 dB rule)
                 rm_ = rl[on] + refd["margin"]; fd = refd["cap"].get("fade")
                 if fd:   # (2026-11-29, Rindu) cap.fade / cap_fade: full at the knob <= from, none at >= to, linear from cap to ref + margin between
@@ -9320,6 +9332,14 @@ def onset_reference_selftest(verbose=True):
         return [r for r in Rp.rows if r["test"] == "onset_duck" and "settings" in r["case"]][0]
     rc1 = lim_at(gref, (4, 4), 0.0); rc2 = lim_at(cref, (4, 4), 0.0)
     chk("the cap", rc1["status"] == "PASS" and rc2["status"] == "FAIL" and "reference limit" in rc2["detail"], f"no cap: {rc1['status']}; cap at a 3 dB render + 1: {rc2['status']} ({rc2['detail'][:110]})")
+    # (2026-12-23) cap_only points: the captures' cap alone (3 + 1 = 4 dB) there; a corner that carries no weight is not needed
+    co = lambda *pts: dict(cref, spice={"grid": {"knobs": ["k", "j"], "points": dict(gp, **{p_: {"cap_only": True} for p_ in pts})}})
+    ro = [lim_at(r_, (0, 0), x_)["status"] for r_, x_ in ((cref, 3.5), (co("0,0"), 3.5), (co("0,0"), 6.0))]
+    chk("cap_only: a 3.5 dB duck over the netlist's own 0 fails, passes under the 4 dB cap alone; 6 dB fails", ro == ["FAIL", "PASS", "FAIL"], str(ro))
+    mo = Mock2({"base": {"k": 0, "j": 0}, "onset_duck": {"reference": co("0,4", "4,4")}}); rdo, _ = onset_reference(mo, mo.s["onset_duck"])
+    a0 = _onset_ref_limits(m2, rd, {"k": 3, "j": 0})[0]; a1 = _onset_ref_limits(mo, rdo, {"k": 3, "j": 0})[0]; a2 = _onset_ref_limits(mo, rdo, {"k": 3, "j": 1})[0]
+    chk("cap_only corners of no weight leave the netlist's figure, of any weight the cap", a0 == a1 and np.isinf(list(a2.values())).all(), f"{a0.get('A2 hard')} {a1.get('A2 hard')} {a2.get('A2 hard')}")
+    rn, en = onset_reference(Mock2({"base": {"k": 0, "j": 0}, "onset_duck": {}}), {"reference": dict(gref, spice=co("0,0")["spice"])}); chk("cap_only without a cap: not a reference", rn is None and "no cap" in str(en), str(en))
     # (2026-11-29) cap.fade along k: the cap in full at k <= 4, none at k >= 8 (ref + margin), linear between
     fref = dict(cref, cap=dict(cref["cap"], fade={"knob": "k", "from": 4, "to": 8}))
     class Mock3(Mock2):
@@ -10651,6 +10671,84 @@ TESTS["brief"] = t_brief
 TESTS["capture_fit"] = t_capture_fit
 
 
+# ---------------------------------------------------------------- expansion (Rindu 2.2.1)
+# (2026-12-23) Rindu 2.2.0 shipped a fuzz whose last stage was nearly off at rest: soft notes sat 20-28 dB under the overdrive and the
+# output rose 3.6 dB per dB of input as a note passed the stage's knee, so tails gated and crackled like static. Every check passed:
+# the compression figures were matched to a circuit with the same fault, and nothing asked how fast the output rises. Now: over a
+# continuous range of input level (a sine whose level climbs evenly in dB), the output's steepest rise at any setting may not exceed
+# the steepest at the same setting with the reference knobs (e.g. Fuzz 0), or 1 dB per dB if that is more, by over expansion_excess.
+# Spec: expansion {"reference": {knob: value} (required: the same setting without the stage under test), "grid": {knob: [values]}
+# (every combination on every context), "contexts" (default the spec's), "freqs" (default [110, 220, 440]), "random": settings of every
+# non-effect knob, extremes over-weighted, the pedal kept in with "random_min" {knob: floor} (default 40)}. No setting is excused.
+LIMITS.update({"expansion_excess": 0.15})
+EXP_LO, EXP_HI, EXP_RATE, EXP_HOLD, EXP_SPAN = -60.0, -2.0, 30.0, 0.3, 3.0   # dBFS peak, dB/s, s, and the input dB a slope is read over
+
+def expansion_ramp(f, sr=SR):
+    n0 = int(EXP_HOLD * sr); n = n0 + int((EXP_HI - EXP_LO) / EXP_RATE * sr); t = np.arange(n) / sr
+    return 10 ** ((EXP_LO + EXP_RATE * np.maximum(t - EXP_HOLD, 0)) / 20) * np.sin(2 * np.pi * f * t)
+
+def expansion_curve(y, f, sr=SR):
+    """(input dBFS, output dB, slope dB/dB) along the ramp: the level in windows of a whole number of periods (about 40 ms), its own mean taken out,
+    every 5 ms; the slope a straight line over EXP_SPAN dB of input"""
+    w = int(round(max(1, round(0.04 * f)) * sr / f)); h = int(0.005 * sr); c1 = np.cumsum(np.r_[0, y]); c2 = np.cumsum(np.r_[0, y * y])
+    st = np.arange(int(EXP_HOLD * sr) - w, len(y) - w, h); m = (c1[st + w] - c1[st]) / w; L = db((c2[st + w] - c2[st]) / w - m * m)
+    x = EXP_LO + EXP_RATE * np.maximum((st + w / 2) / sr - EXP_HOLD, 0); k = int(round(EXP_SPAN / EXP_RATE / 0.005)); t = np.arange(k + 1) - k / 2
+    S = np.convolve(L, t[::-1], "valid") / (t @ t) / (EXP_RATE * 0.005); return x[k // 2:k // 2 + len(S)], L[k // 2:k // 2 + len(S)], S
+
+def t_expansion(amp, R, pool, quick):
+    ex = amp.s.get("expansion")
+    if not ex: return
+    print(f"expansion: the output never rises much faster than the input, at any level from {EXP_LO:.0f} to {EXP_HI:.0f} dBFS")
+    ref = ex.get("reference")
+    if not isinstance(ref, dict) or not ref:
+        R.check("expansion", "declaration", False, "[not covered] expansion needs reference {knob: value}: the same setting without the stage under test"); return
+    import itertools
+    fx = {k: 0 for k in amp.s.get("fx_knobs", [])}; grid = ex.get("grid", {}); ctxs = ex.get("contexts") or amp.s.get("contexts") or [{"name": "base", "knobs": {}}]
+    if quick: ctxs = ctxs[:3]
+    freqs = (220,) if TIER["name"] in ("ci", "quick") else tuple(ex.get("freqs", (110, 220, 440)))
+    sets = [(c["name"], dict(fx, **c["knobs"], **dict(zip(grid, v)))) for c in ctxs for v in itertools.product(*grid.values())]
+    lo = ex.get("random_min", {}); n = 8 if quick else ex.get("random", 40); rnd = [{k: v for k, v in kn.items() if k not in amp.s.get("fx_knobs", [])} for kn in random_settings(amp, 4 * n)]
+    rnd = [dict(kn, **fx, **{k: max(v, float(kn.get(k, 0))) for k, v in lo.items()}) for kn in rnd]; rnd = [kn for kn in rnd if not muted_probe(amp, kn, "expansion")][:n]
+    sets += [("random settings", kn) for kn in rnd]
+    key = lambda kn: tuple(sorted(kn.items())); refd = lambda kn: dict(kn, **ref)
+    need = {key(k): k for _, kn in sets for k in (kn, refd(kn))}
+    def one(j):
+        x, L, S = expansion_curve(amp.render(expansion_ramp(j[1]), need[j[0]], cab=False), j[1])
+        ok = L > -120.0; i = int(np.argmax(np.where(ok, S, -1e9))); return j, (float(S[i]), float(x[i])) if ok.any() else (0.0, EXP_LO)
+    res = dict(pool.map(one, [(k, f) for k in need for f in freqs])); groups = {}
+    for nm, kn in sets:
+        for f in freqs:
+            s, at = res[(key(kn), f)]; r = max(1.0, res[(key(refd(kn)), f)][0]); groups.setdefault(nm, []).append((s - r, s, r, at, f, kn))
+    for nm, rows in groups.items():
+        w = max(rows, key=lambda t: t[0]); over = sum(t[0] > LIMITS["expansion_excess"] for t in rows); show = list(grid) if nm != "random settings" else [k for k in w[5] if w[5][k]]
+        R.check("expansion", nm, not over, f"{over} of {len(rows)} over; steepest rise {w[1]:.2f} dB per dB at {w[3]:.0f} dBFS, {w[4]} Hz, against {w[2]:.2f} at "
+                + ", ".join(f"{k} {v:g}" for k, v in ref.items()) + f" ({w[0]:+.2f}, limit +{LIMITS['expansion_excess']:g}) [" + " ".join(f"{k}={w[5][k]:g}" for k in show) + "]")
+
+def expansion_selftest(verbose=True):
+    """a gating stage fails and says where; a saturating one, a linear one, and a steep amp judged against itself pass. Returns the failures"""
+    fails = 0
+    class M:
+        def __init__(s, kind): s.kind = kind; s.s = {"knobs": ["fuzz", "gain"], "gain_knobs": ["gain"], "fx_knobs": [], "base": {"fuzz": 0, "gain": 5}, "fixed": {}, "contexts": [{"name": "base", "knobs": {}}],
+                                                     "expansion": {"reference": {"fuzz": 0}, "grid": {"fuzz": [2.5, 5, 10]}, "random": 4}}
+        def render(s, x, kn, cab=True, **a):
+            b = float(dict(s.s["base"], **kn)["fuzz"]) / 10; x = np.asarray(x, float); amp_ = np.tanh(3 * x) / 3
+            if s.kind == "steep": return x * np.abs(x)                                  # the whole amp expands, the same with the fuzz out
+            wet = {"gate": np.sign(x) * np.maximum(np.abs(x) - 0.03, 0) + 0.02 * x, "fuzz": np.tanh(30 * x) / 6, "linear": x}[s.kind]; return (1 - b) * amp_ + b * wet
+    import io, contextlib
+    for kind, want in (("gate", False), ("fuzz", True), ("linear", True), ("steep", True)):
+        Rp = Report()
+        with ThreadPoolExecutor(2) as pool, contextlib.redirect_stdout(io.StringIO()): t_expansion(M(kind), Rp, pool, False)
+        ok = (Rp.fails == 0) == want and len(Rp.rows) == 2; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  expansion, {kind}: {Rp.rows[0]['detail']}")
+    Rp = Report(); m = M("linear"); m.s["expansion"] = {"grid": {"fuzz": [5]}}
+    with contextlib.redirect_stdout(io.StringIO()): t_expansion(m, Rp, None, False)
+    ok = Rp.fails == 1; fails += not ok
+    if verbose: print(f"  {'PASS' if ok else 'FAIL'}  expansion, no reference: a FAIL, not a silent pass")
+    return fails
+
+TESTS["expansion"] = t_expansion
+
+
 # (2026-11-30, Clay: Hanwell's CI took over 4 hours, nearly all of it the suite on a 3-core runner) the CI smoke tier: breakage,
 # not tuning, in about 10-15 minutes there. Stability, blocking, NaN and runaway at the hot corners and a few random settings
 # (stability, nan_recovery, fuzz at 16 settings); every sample rate (rates_all) and block size (automation: one walk per rate,
@@ -10877,7 +10975,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest() + fuzz_silent_selftest() + rates_late_selftest() + touch_reference_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + expansion_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + shard_selftest() + quarters_strict_selftest() + detector_rulings_selftest() + low_rate_block_selftest() + pluck_rise_selftest() + stale_selftest() + end_steps_selftest() + knob_names_selftest() + cab_switch_selftest() + touch_clip_selftest() + clip_ceiling_selftest() + clip_holdset_selftest() + clip_decl_selftest() + clip_pdlrule_selftest() + clip_hs_gainknob_selftest() + quarter_half_override_selftest() + pump_netlist_selftest() + mono_netlist_selftest() + post_infra_selftest() + ear_delta_selftest() + kj_netlist_selftest() + jubilee_selftest() + lfc_selftest() + clip_plain_selftest() + envelope_selftest() + halves_guard_selftest() + envelope_aud_selftest() + halves_watch_selftest() + rates_quiet_selftest() + pump_fx_selftest() + tap_mask_selftest() + clip_wide_selftest() + clip_wide_soft_selftest() + knob_jumps_selftest() + mute_selftest() + guard_lowrate_selftest() + walk_steady_selftest() + collapse_tap_selftest() + attack_align_selftest() + knob_lag_selftest() + silence_moves_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest() + fuzz_silent_selftest() + rates_late_selftest() + touch_reference_selftest()
         try:
             import peaq
         except ImportError:

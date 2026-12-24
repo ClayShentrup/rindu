@@ -2,8 +2,8 @@
 """pedal_ladder.py: the onset ladder with the pedal on. Does the amp get quieter the harder the pedal is picked into it?
 
 The pedal's fuzz changes its waveform's shape as it is picked harder (it squares further, its duty and its harmonics move), and an
-amp driven hard by it reads that as a level change: real high-gain amps fed this pedal's own output lose up to 2.5 dB over the
-ladder (2.2, item 4). This renders the onset ladder (onset_ladder.py: the sanity suite's 24 picks at 0 to +12 dB in 1 dB steps)
+amp driven hard by it reads that as a level change: real high-gain amps fed this pedal's own output lose up to 3.5 dB over the
+ladder. This renders the onset ladder (onset_ladder.py: the sanity suite's 24 picks at 0 to +12 dB in 1 dB steps)
 through the whole plug-in, pedal and amp, over a region of settings, and judges each against limits taken from captures of real
 amps fed the same pedal's own output.
 
@@ -17,14 +17,16 @@ The region: Drive 10, Fuzz 10 and 5, Level 2.5 to 10 and Clip 0 to 10 (steps of 
 Master, Glass, Treble and Bass at 10), Sag 0 (Sag is judged by its own checks). 80 cells, 13 renders each.
 
 The reference (pedal_ladder_ref.json, beside this file): the pedal alone (Drive 10, Fuzz 10) at the Level whose +12 dB step peaks
-at the input's calibrated level (1.6 V, 0 dBFS), its own output at each step rendered through five TONEX captures of real amps
+at the input's calibrated level (1.6 V, 0 dBFS), or at Level 10 if it peaks lower (since 2.2.1: 1.26 V), its own output at each step rendered through five TONEX captures of real amps
 (astra5, recto, be100hg, jcm800_ten, superbass_trouble; one capture per process, as tonex_offline.py renders them), measured the
 same way, every window. The file keeps each pick's level curve in each window, so the limits can be recomputed under any rule.
 
 Limits (the coordinator's rule for every amp, 2026-12-15): the slope limit is the captures' lowest slope less 0.1 dB per dB, the
-loss limit their largest loss plus 0.5 dB, over every window. These are WORKING limits (3.02 dB / -0.897 dB per dB from the reference made on 2026-12-15:
-five captures, this stimulus), to be recomputed by the sanity suite with the other amps' references when it has a pedal-on ladder
-of its own; until then this tool is the gate.
+loss limit their largest loss plus 0.5 dB, over every window. These are WORKING limits (4.00 dB / -0.812 dB per dB, the reference made
+again on 2026-12-23 from 2.2.1's fuzz: five captures, this stimulus; the loss limit is the Astra's alone, the other four lose 1.05 dB at
+most), to be recomputed by the sanity suite with the other amps' references when it has a pedal-on ladder of its own. (2.2.0's reference,
+3.02 dB / -0.897, was made from its gating fuzz. This check is not one for gating: 2.2.0 passes both. The suite's expansion check is.)
+Until then this tool is the gate.
 """
 import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile
 import numpy as np, soundfile as sf

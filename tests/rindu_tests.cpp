@@ -499,7 +499,7 @@ int main(int argc, char** argv) {
         // its stage tables against the exact solve (JfetKit's GainFollower, a follower's own equation), across their range
         double e = 0;
         for (int which = 0; which < 2; ++which) {
-            jk::GainFollower gf; gf.a.Vdd = 9; gf.a.Rd = which ? 33e3 : 15e3; gf.a.Rs1 = 0;   // (the fuzz stage's drain 33k since 2.2)
+            jk::GainFollower gf; gf.a.Vdd = 9; gf.a.Rd = which ? 14.3e3 : 15e3; gf.a.Rs1 = 0;
             gf.a.Rs2 = which ? 1e-6 : 470; gf.a.Cs = 0; gf.Rf = 10e3; gf.prepare(384000);
             const StageTable& t = which ? Pedal::fz() : Pedal::od(); double vs;
             // (2.2, review) the overdrive's follower drives 110k through its coupling capacitors (Rindu.h Pedal::od, rl): the

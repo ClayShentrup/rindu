@@ -39,10 +39,11 @@ XJFB vdd db fb J201MX
 RFB fb 0 10k
 RLO fb lo {820+__RLO2__}
 CLO lo 0 4.7n
-* fuzz (2.2 voicing, Royal Jelly-style): its own first stage from the input follower, 1u -> 82k / (11k + Drive's third gang, 8k lin) ->
-* 10k -> 1n -> gate (1M) -> J201 15k / 470R -> follower; a TL072 inverter (ideal, AC-coupled 1u / 100k) -> 10k -> 1n -> gate F (1M)
-* -> J201, 33k drain, source grounded -> follower -> 10k + 6.8n; the output's TL072 inverting makeup (x4 at Drive 6, a Drive gang) is in
-* EOUT (2.2, review: re-staged after Level, below; the fuzz's TL072 inverts back at unity)
+* fuzz (2.2 voicing, Royal Jelly-style; 2.2.1's gains): its own first stage from the input follower, 1u -> 82k / (5.62k + Drive's third
+* gang, 30k lin) -> 10k -> 1n -> gate (1M) -> J201 15k / 470R -> follower; an OPA2192 inverter (RFI 100k, RFB2 332k: x3.32) -> 10k -> gate F
+* (1M) -> J201, 14.3k drain, source grounded (2.35 V at rest: a trimmer in the hardware, hardware/README.md) -> follower -> 10k + 4.7n ->
+* follower -> 1u -> an OPA2192 inverter (RDF2 100k, RFM 20k: x0.2). The makeup (x4 at Drive 6, a Drive gang) is in EOUT (2.2,
+* review: re-staged after Level, below). Both inverters: an ideal op-amp (gain 1e6) with its real resistors around it
 CFD s0 ftop 1u
 RFD1 ftop fw 82k
 RFD2 fw 0 __RFD2__
@@ -55,19 +56,20 @@ RSSA2 sa2 0 470
 XJFA2 vdd da2 fa2 J201MX
 RFA2 fa2 0 10k
 CFI fa2 fic 10n
-RFI fic 0 100k
-EINV fi 0 fic 0 -1
+RFI fic fim 100k
+RFB2 fim fi 332k
+EINV fi 0 0 fim 1e6
 RSF fi xf 10k
-* (2.2.0, the coordinator's ruling 2026-12-15, F3) CF shorted: the starved stage's gate DC-coupled through the stopper, so a
+* (2.2.0, the coordinator's ruling 2026-12-15, F3) CF shorted: the fuzz stage's gate DC-coupled through the stopper, so a
 * conducting gate charges nothing; its low cut is CFI (10n, was 1u) into the inverter's 100k, 159 Hz
 RCF xf gf 1m
 RGF gf 0 1Meg
 XJF df gf 0 J201MX
-RDF vdd df 33k
+RDF vdd df 14.3k
 XJFF vdd df ff J201MX
 RFF ff 0 10k
 RLF ff lf 10k
-CLF lf 0 6.8n
+CLF lf 0 4.7n
 * each tone filter into a J201 follower, 1u into the blend pot (each side's DC removed), the Fuzz pot's blend, the Level pot
 XJOO vdd lo oo J201MX
 ROO oo 0 10k
@@ -76,7 +78,9 @@ ROF of 0 10k
 CDO oo lod 1u
 RDO lod 0 100k
 CDF of lfd 1u
-RDF2 lfd 0 100k
+RDF2 lfd fzm 100k
+RFM fzm fzo 20k
+EINV2 fzo 0 0 fzm 1e6
 * (2.2, review) the overdrive's bass restored after its stages: lod buffered (a TL072 half) into 10k and 680n (23.4 Hz); a
 * TL072 summer adds that low-passed copy back through a Drive gang (a divider), KSH = (1 - a) 0.898 / a, a the 2.2 pot's divide
 * at the knob's position (Rindu.h aRef); (2.2, review) the summer's gain is a fifth Drive gang, KOD (Rindu.h odMakeLaw: what the
@@ -88,10 +92,10 @@ CSH lps 0 680n
 * output stage's gain KFZ: an OPA2192 half on the amp's +/-17.75 V rails, its swing (17.64 V) rounded within 20 mV
 .func pswing(u) {u - 0.02*ln(1+exp((u-17.64)/0.02)) + 0.02*ln(1+exp((-u-17.64)/0.02))}
 * (2.2.0, the coordinator's ruling 2026-12-15) the blend's follower (EBL) is the pedal's sixth OPA2192 half, DC-coupled into the
-* Level track (100k, the wiper at LEVEL of it): the blend wiper rests at 0 V through each side's 100k return (RDO, RDF2), so the
+* Level track (100k, the wiper at LEVEL of it): the blend wiper rests at 0 V through each side's 100k return (RDO; the fuzz's alike), so the
 * track carries only the half's offset. (A J201 follower there needed 1u into the track, a second subsonic corner behind CDO/CDF
 * that left one note of memory after a hard burst: the note train in tests/rindu_tests.cpp)
-EBL bl 0 VALUE={(1-__BLEND__)*__KOD__*(V(lod)+__KSH__*V(lps))/__KFZ__-__BLEND__*V(lfd)}
+EBL bl 0 VALUE={(1-__BLEND__)*__KOD__*(V(lod)+__KSH__*V(lps))/__KFZ__+__BLEND__*V(fzo)}
 RLT bl lw {100k*(1-__LEVEL__)+1}
 RLW lw 0 {100k*__LEVEL__+1}
 EOUT out 0 VALUE={pswing(__KFZ__*V(lw))}

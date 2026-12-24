@@ -1008,7 +1008,7 @@ struct OpenCache {
 // Cm (2.2, review): the stage's input capacitance at the gate, to ground: its Cgs and its Cgd times the stage's gain (Miller),
 // at the operating point, as ngspice's AC analysis of the netlist reads it at the gate (a constant shunt from 100 Hz to 20
 // kHz). Against a 1n coupling into 1M it is a capacitive divider (-0.19 dB above 1 kHz at the pedal's first stages, 22 pF)
-// and moves the high-pass: without it the pedal ran 0.2-0.3 dB hot of the netlist, and its starved fuzz up to 1.6 dB hot in
+// and moves the high-pass: without it the pedal ran 0.2-0.3 dB hot of the netlist, and 2.2.0's fuzz up to 1.6 dB hot in
 // its gating knee. Its trapezoidal companion (conductance gm, history jm) joins the leak in the gate's Thevenin source
 struct CoupledGate {
     double Rs = 4.7e3, C = 0.39e-6, Rg = 100e3, Vb = 4, Cm = 0, h = 0, gm = 0, jm = 0, vc = 0, ic = 0;
@@ -1237,18 +1237,19 @@ struct StringTable {
 //     overdrive: 10k (+ Drive's seventh module, a 100k rheostat, below Drive 4.3) -> 27n -> gate (100k) -> the same stage (330R
 //                source) + follower again -> 820R + Drive's second gang (10k lin) + 4.7n
 //                (21 kHz at the bottom of Drive, 2.9 kHz at the top) -> J201 follower -> 1u
-//     fuzz:      (its own) input follower -> 1u -> 82k / (11k + 8k gang) -> 10k -> 1n -> gate (1M) -> J201 stage (15k drain, 470R source)
-//                + follower -> 10n -> OPA2192 inverter (100k in) -> 10k -> gate (1M, DC-coupled) -> J201 stage (33k drain, source
-//                grounded) + follower -> 10k + 6.8n (2.2 kHz) -> J201 follower -> 1u -> OPA2192 inverter (back at unity)
+//     fuzz:      (its own) input follower -> 1u -> 82k / (5.62k + 30k gang) -> 10k -> 1n -> gate (1M) -> J201 stage (15k drain, 470R source)
+//                + follower -> 10n -> OPA2192 inverter (100k in, 332k back: x3.32) -> 10k -> gate (1M, DC-coupled) -> J201 stage (14.3k drain,
+//                source grounded) + follower -> 10k + 4.7n (3.1 kHz) -> J201 follower -> 1u -> OPA2192 inverter (100k in, 20k back)
 //   output: the blend, 1u into Level, then the makeup (x4 at Drive 6, a Drive gang) as the output stage, an OPA2192 on the amp's rails;
 //           a Drive gang divides the overdrive's side by the same makeup ahead of its summer
-//   Fuzz: a 100k lin pot from the overdrive's output to the fuzz's, its wiper into a J201 follower: the blend.
+//   Fuzz: a 100k pot (a specific taper, fuzzLaw) from the overdrive's output to the fuzz's, its wiper into a J201 follower: the blend.
 //   Level: 100k log, to the amp's input. Drive at 0 (a relay) takes the pedal out of the path.
 // The overdrive is two gentle stages in a row (about x10 each): square-law JFET bending, mostly even harmonics, and a 160 Hz
-// coupling into the first that keeps the low strings from swamping the stages. The fuzz stage has its source grounded and its
-// drain starved (33k: about 1 V at rest on 9 V): it swings far up and hardly down, so it squares the wave unevenly, and a hard chord drives
-// its gate into conduction through its 10k, which flattens the top at once; its gate is DC-coupled (2.2.0, F3), so nothing charges and
-// its bias never shifts after the pick. Gate stoppers and small coupling capacitors keep the other stages from blocking.
+// coupling into the first that keeps the low strings from swamping the stages. The fuzz stage has its source grounded and a
+// 14.3k drain (2.35 V at rest on 9 V, x20 through its follower): it amplifies the softest note, and squares a harder one against cutoff above
+// and its own gate's conduction through the 10k below; its gate is DC-coupled (2.2.0, F3), so nothing charges and its bias never
+// shifts after the pick. (2.2.0's drain was 33k: it rested in its triode region at 0.6 V, x0.6, so soft notes and tails sat 20-28 dB
+// under the overdrive and the level rose 3.6 dB per dB as a note passed its knee: it gated and crackled. 2.2.1.) Gate stoppers and small coupling capacitors keep the other stages from blocking.
 // an op-amp's output swing, +/-lim, rounded within 20 mV as the netlists' clamp is (u - k ln(1 + e^((u - lim)/k)) + k
 // ln(1 + e^((-u - lim)/k)), k = 20 mV): within lim - 0.5 V it is u to under 1e-12 V, so nothing is computed there
 inline double swingLim(double u, double lim) {
@@ -1280,7 +1281,7 @@ struct Pedal {
     // -0.5); with 300R the brief's "overdrive arriving" at Drive 6 read 9.6% at -18 dBFS (at most 8% + 1 dB). 330R, with the bass restored after
     // the stages (below): -0.19 to +0.44 LU, and 7.6%
     static const StageTable& od2() { static const StageTable t(kVdd, 15e3, 330, 10e3, -14.0, 3.0); return t; }
-    static const StageTable& fz() { static const StageTable t(kVdd, 33e3, 0, 10e3, -14.0, 3.0); return t; }   // (2.2: 33k, was 15k)
+    static const StageTable& fz() { static const StageTable t(kVdd, 14.3e3, 0, 10e3, -14.0, 3.0); return t; }   // (2.2.1: 14.3k; 2.2.0's 33k left it nearly off at rest)
     // the output followers, each 1u into its side of the 100k blend pot (rl), resting at its tone filter's voltage
     static const StageTable& outO() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0, 100e3, od2().rest); return t; }
     static const StageTable& outFz() { static const StageTable t(kVdd, -1, 0, 10e3, -1.0, 10.0, 100e3, fz().rest); return t; }
@@ -1308,15 +1309,16 @@ struct Pedal {
         // deeper than TS808-into-amp captures do on the same picks (the sanity suite's onset_duck cap)
         // (2.2, the switch-in fix: with the stopper and the follower that corner is 53 Hz, not 48; see kStopB)
         odB.Rg = kOdBRg;
-        // (2.2.0, the coordinator's ruling 2026-12-15, F3) the starved fuzz stage's gate is DC-coupled: its 1n is shorted, so a
+        // (2.2.0, the coordinator's ruling 2026-12-15, F3) the fuzz stage's gate is DC-coupled: its 1n is shorted, so a
         // conducting gate charges nothing and its bias never shifts (with the 1n, a hard chord charged it through the stopper and
-        // the stage sagged and sputtered for 10-30 ms after the pick). The low cut moves ahead of the inverter: 10n into its 100k
+        // the stage sagged for 10-30 ms after the pick). The low cut moves ahead of the inverter: 10n into its 100k
         // (fzIn, 159 Hz; was 1u, 1.6 Hz), the same tight bass the 1n into 1M gave (158 Hz). fzB.C = 1 F stands for the short
         gA.C = 1e-9; gF.C = 1e-9; odB.C = 27e-9; fzB.C = 1.0;
         // (2.2, review) the stages' input capacitance at each gate (CoupledGate::Cm), from ngspice's AC analysis of
         // drive.cir.tmpl (the J201 card's junction capacitances at the operating point, Cgd times each stage's gain): 22.2 pF
-        // at the two 15k / 470R first stages, 26.6 pF at the overdrive's second, 8.8 pF at the starved fuzz stage
-        gA.Cm = gF.Cm = 22.2e-12; odB.Cm = 26.6e-12; fzB.Cm = 8.8e-12;
+        // at the two 15k / 470R first stages, 26.6 pF at the overdrive's second, 49.9 pF at the fuzz stage (2.2.1:
+        // its gain at rest is x22 at the drain; 2.2.0's was 8.8 pF at x0.6)
+        gA.Cm = gF.Cm = 22.2e-12; odB.Cm = 26.6e-12; fzB.Cm = 49.9e-12;
         odB.Rs = kOdBRs0;   // the stopper and the follower's own output resistance (and the seventh gang's rheostat: applyGlide)
         fzB.Rs = 10e3;         // the stopper, driven by the inverter
         gF.Rs = 10e3 + 82e3 * fzBottom(0) / (82e3 + fzBottom(0));   // the stopper and the fuzz divider's source resistance (it glides with Drive)
@@ -1324,7 +1326,7 @@ struct Pedal {
         odB.buildTable(); fzB.buildTable();   // (gF: its source resistance moves with Drive: the exact solve, as gA)
         inHP.hp(1.6, fs);                                    // 1u into the Drive pot
         dLeg.lp(1 / (2 * kPi * kShelfR * kShelfC), fs);   // the bass restoration's low-pass (10k into 680n, 23.4 Hz)
-        odLP.lp(1 / (2 * kPi * odR(0.0) * 4.7e-9), fs); fzLP.lp(1 / (2 * kPi * 10.8e3 * 6.8e-9), fs);
+        odLP.lp(1 / (2 * kPi * odR(0.0) * 4.7e-9), fs); fzLP.lp(1 / (2 * kPi * 10.8e3 * 4.7e-9), fs);
         odDC.hp(1.6, fs); fzDC.hp(1.6, fs);                  // 1u into the 100k blend pot
         fzIn.hp(1 / (2 * kPi * 100e3 * 10e-9), fs);          // (F3) 10n into the inverter's 100k
         double vs; bufRest = buf()(kBias, vs); kS = 1 - std::exp(-1 / (0.005 * fs));
@@ -1406,20 +1408,24 @@ struct Pedal {
     // 11 at 8); the pot's law is now read through this map (the lower half as it was, the push), so it comes in from 5 on:
     // about 4.5, 8.5, 13.5, 20 and 27% at 6, 7, 8, 9 and 10 (the overdrive's THD at -18 dBFS, base)
     static constexpr double kDriveMap[11] = {0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.665, 0.752, 0.839, 0.923, 1};
-    // (2.2, voicing) the fuzz side, Royal Jelly-style: its own first stage from the input follower at its own divide (82k over
-    // 11k and the Drive gang below), so the fuzz is the same at every Drive (Drive is the overdrive's gain, as such blenders have it); a OPA2192 inverter
-    // ahead of the starved stage (which half-wave it squares, against the overdrive's: with both the same, the blend's
-    // harmonics partly canceled and the middle of Fuzz was cleaner than either end, 17% at Drive 10 against 27 and 58); the
-    // starved stage's drain 33k (15k reached only 14-25% at Fuzz 10, depending on Drive); the other OPA2192 half inverting it
-    // back with x4 of makeup, level with the overdrive at Drive 6 (it was 8-15 dB under)
+    // (2.2, voicing; restaged in 2.2.1) the fuzz side, Royal Jelly-style: its own first stage from the input follower at its own divide
+    // (82k over 5.62k and the Drive gang below), then an OPA2192 inverter (kFzDrive: 332k over 100k) into the fuzz stage. The inverter also
+    // sets which half-wave it squares, against the overdrive's: with both the same, the blend's harmonics partly cancel (2.2.1, the amp's
+    // output at -6 dBFS, Drive 8, Fuzz 5, at 0.6 of this drive: about 21% THD, H2 to H5, and 18% without the inversion). The fuzz stage's drain is
+    // 14.3k (fz(), above), and the other OPA2192 half inverts back at kFzReturn (20k over 100k), so the Fuzz knob changes the sound and
+    // raises the loudness by at most about 3 dB
     // (2.2 voicing, the lead's ruling (ii): a deliberate departure from the Royal Jelly split, so that Drive is clearly audible
-    // at every Fuzz) Drive gently drives the fuzz side too: a third gang (linear) under its divider, 11k + 8k x (x the knob,
-    // 0..1): 0.12 to 0.19 of the input follower (+4.0 dB), and a fourth (a specific-taper gang on this law, in dB) in its makeup's
-    // feedback, so the fuzz's level follows the overdrive's at hard picking (-5.6 dB at the bottom of Drive, +1.8 at the top,
-    // re Drive 6; held from 9 to 10, where the first law turned back to 1.6: a track can only rise or hold). With the fuzz fixed, Drive did nothing at Fuzz 10, and at Fuzz 5 the overdrive, rising 7 dB with Drive,
-    // masked the fuzz: the blend's distortion fell from Drive 2.5 to 7.5
-    static constexpr double kFzMakeDb[11] = {-5.6, -5.4, -5.1, -4.6, -3.8, -2.6, 0, 1.1, 1.7, 1.8, 1.8};
-    static double fzBottom(double x) { return 11e3 + 8e3 * clampd(x, 0, 1); }
+    // at every Fuzz) Drive drives the fuzz side too: a third gang (linear) under its divider, 5.62k + 30k x (x the knob, 0..1): 0.064 to
+    // 0.30 of the input follower (+13 dB; 2.2.0's 11k + 8k gave 4, too little for Drive to be heard at Fuzz 10), and a fourth (a specific-taper gang on this law, in dB) in the output stage's
+    // feedback, so the fuzz's level follows the overdrive's (-3.2 dB at the bottom of Drive, +1.8 at the top, re Drive 6; held
+    // from 9 to 10, where the first law turned back to 1.6: a track can only rise or hold; 2.2.0's fell to -5.6 at the bottom, which
+    // with the divider's new bottom left the fuzz up to 3 dB under the overdrive there)
+    static constexpr double kFzDrive = 332e3 / 100e3, kFzReturn = 20e3 / 100e3;
+    // the Fuzz pot's law (2.2.1): the fuzz's side of the blend, x^1.35. Linear, the first half of the knob did two thirds of the work at
+    // Drive 8, and its last quarter was under the sanity suite's audible floor
+    static double fuzzLaw(double x) { return std::pow(clampd(x, 0, 1), 1.35); }
+    static constexpr double kFzMakeDb[11] = {-3.2, -3.1, -2.9, -2.6, -2.0, -1.2, 0, 1.1, 1.7, 1.8, 1.8};
+    static double fzBottom(double x) { return 5.62e3 + 30e3 * clampd(x, 0, 1); }
     // (2.2, review: the lead's ruling) DRIVE'S BOTTOM. With 100k over 15k the wiper never fell below 0.13 of the input, so at
     // Drive 0.1 the stages already clipped a real pick (14-22% THD at 0.6-1 V peaks, the pedal's level 2.3 dB over bypass on soft
     // playing and under it on hard), and Drive 0.1 -> 3 moved the divide only 0.130 -> 0.145: Clay's DIs came out 1.5-2.2 LU over
@@ -1458,7 +1464,7 @@ struct Pedal {
         odMkT = odMakeLaw(x) * stopGain(x);   // (the summer's gain gives back the seventh module's divide)
         fzDivT = fzBottom(x) / (82e3 + fzBottom(x));
         fzMakeT = 4.0 * std::pow(10.0, law11(kFzMakeDb, x) / 20);
-        blendT = clampd(fuzzKnob / 10, 0, 1); levelT = law11(kLevelLaw, clampd(levelKnob / 10, 0, 1));
+        blendT = fuzzLaw(fuzzKnob / 10); levelT = law11(kLevelLaw, clampd(levelKnob / 10, 0, 1));
         gl = true;
     }
     inline double tick(double x) {   // guitar volts in, volts to the amp's input
@@ -1484,11 +1490,11 @@ struct Pedal {
         if (useOd && !odRun) restOd(); if (useFz && !fzRun) restFz(); odRun = useOd; fzRun = useFz;
         if (useOd) { g2o = odBX ? odB.tickFast(y1, sB) : odB.tickTable(y1, sB); lo = odLP.process(tOd2->adaa(g2o, aOd2, sB)); o = odDC.process(tOutO->adaa(lo, aOo, z));
                      RND_TK(17, o); o = odMk * (o + ksh * dLeg.process(o)); RND_TK(18, o / fzMake); }   // the bass restored after the clipping (above), the summer's gain
-        if (useFz) { const double yf1 = tOdF->adaa(gF.tickTable(fzDiv * b, sAF), aF1, sAF); const double fic = fzIn.process(tOdF->rest - yf1); RND_TK(19, fic); g2f = fzB.tickTable(tOdF->rest + fic, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = fzDC.process(tOutF->adaa(lf, aFo, z)); }
+        if (useFz) { const double yf1 = tOdF->adaa(gF.tickTable(fzDiv * b, sAF), aF1, sAF); const double fic = kFzDrive * fzIn.process(tOdF->rest - yf1); RND_TK(19, fic); g2f = fzB.tickTable(tOdF->rest + fic, sF); lf = fzLP.process(tFz->adaa(g2f, aFz, sF)); f = kFzReturn * fzDC.process(tOutF->adaa(lf, aFo, z)); }
         // (2.2, review: the lead's ruling) re-staged so no op-amp is asked past its swing: the fuzz's makeup (x4 at Drive 6, its
         // gang's law) asked a TL072 for 29-35 V on hard picking. The pedal's op-amps (OPA2192s, 2.2.0) run on the amp's own rails,
         // with no charge pump (the op-amp audit: the coordinator's ruling 2026-12-15). A Drive gang divides the overdrive's side by the fuzz's makeup ahead of
-        // its summer (passive, 0.21-0.48: the summer then swings under 4 V), the fuzz's side is inverted back at unity, the blend
+        // its summer (passive, 0.21-0.36: the summer then swings under 4 V), the fuzz's side is inverted back at unity, the blend
         // and Level pots follow, and the makeup is the output stage after Level, which clips softly at its swing. Level's law
         // (kLevelLaw) tops out where the hottest fuzz just reaches that swing. (2.2.0, the coordinator's ruling 2026-12-15) The
         // blend's follower is the pedal's sixth OPA2192 half, DC-coupled to the Level track: the blend pot's wiper rests at 0 V
@@ -1820,7 +1826,7 @@ public:
     // guitar while it is out, and through its relay crossfade), brought back down to the base rate through a second set of
     // the inner rate's converters and expressed in the input's full scale, so it compares with the guitar directly. The
     // sanity suite judges blocking against it: a dip is the amp's only where the amp's output falls by more than its input
-    // does (the pedal's own gating is the pedal's, covered against SPICE by fuzz_expansion). Set before prepare(); off in
+    // does (what the pedal does to the level is its own, judged by the suite's expansion and onset_duck checks). Set before prepare(); off in
     // the plug-in (it costs a second downsampler).
     void setPedalTap(bool on) { tapOn = on; }
     double pedalTap() const { return tapD; }
