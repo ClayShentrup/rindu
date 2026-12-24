@@ -69,7 +69,7 @@ export const amp = {
     { key: "drive", cli: "drive", label: "drive", min: 0, max: 10, step: 0.1, def: 0, fmt: one,
       help: "Drive: a JFET overdrive pedal in front of the amp. Low is a light push and thickening; up is a warm, singing overdrive. 0 = the pedal is switched out and the amp is as it is." },
     { key: "fuzz", cli: "fuzz", label: "fuzz", min: 0, max: 10, step: 0.1, def: 0, fmt: one,
-      help: "Fuzz: blends from the overdrive (0) to a starved JFET fuzz (10), which squares hard playing off and holds it, while softer notes break up and die away. In between, the two together. It gets quieter as it comes up on a driven amp: raise Level to make up for it." },
+      help: "Fuzz: blends from the overdrive (0) to a smooth, singing JFET fuzz (10): hard playing squares off and sustains, and soft notes and tails ring on through it. In between, the two together. It gets a little louder as it comes up." },
     { key: "level", cli: "level", label: "level", min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder." },
     { key: "chfb", cli: "chfb", label: "feedback", min: 0, max: 10, step: 0.1, def: 0, fmt: one,

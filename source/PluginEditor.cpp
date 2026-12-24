@@ -90,7 +90,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         {"shimmer", "shimmer", 1, 9, "Shimmer: octaves gather in the reverb's tail, a soft halo above the note. 0 = none."},
         {"swell", "swell", 1, 10, "Swell: fades every new note in, like a volume pedal under your foot. 0 = off; higher = slower, longer swells."},
         {"drive", "drive", 2, 0, "Drive: a JFET overdrive pedal in front of the amp. Low is a light push and thickening; up is a warm, singing overdrive. 0 = the pedal is switched out and the amp is as it is."},
-        {"fuzz", "fuzz", 2, 1, "Fuzz: blends from the overdrive (0) to a starved JFET fuzz (10), which squares hard playing off and holds it, while softer notes break up and die away. In between, the two together. It gets quieter as it comes up on a driven amp: raise Level to make up for it."},
+        {"fuzz", "fuzz", 2, 1, "Fuzz: blends from the overdrive (0) to a smooth, singing JFET fuzz (10): hard playing squares off and sustains, and soft notes and tails ring on through it. In between, the two together. It gets a little louder as it comes up."},
         {"level", "level", 2, 2, "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder."},
     };
     for (auto& d : defs) {

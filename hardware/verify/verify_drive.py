@@ -14,6 +14,7 @@ DRIVEMAP, FZMAKE, LEVELLAW = _table("kDriveMap"), _table("kFzMakeDb"), _table("k
 import re as _re
 from verify_rindu import _SRC
 FZB = [float(v) for v in _re.search(r"fzBottom\(double x\) \{ return ([0-9.e]+) \+ ([0-9.e]+) \* clampd", _SRC).groups()]   # Rindu.h Pedal::fzBottom   # Rindu.h Pedal: Drive's law read through this map (2.2 voicing)
+FUZZP = float(_re.search(r"fuzzLaw\(double x\) \{ return std::pow\(clampd\(x, 0, 1\), ([0-9.]+)\)", _SRC).group(1))   # Rindu.h Pedal::fuzzLaw
 FS = 384000.0; F0 = 196.0
 def expLaw(x, b): return (b ** x - 1) / (b - 1)
 def taperA(x): return expLaw(x, 81.0)   # Rindu.h: a smooth audio law, 0.1 at half way
@@ -59,7 +60,7 @@ def build_net(drive=5, fuzz=0, level=5, tend=1.0):
     rt, rb = RPOT * (1 - t) + 1e-3, RLEG + RPOT * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
     ar = aRef(x); ksh = (1 - ar) * (1e6 / (115e3 + 1e6)) / ar   # the bass restoration's gain (Rindu.h, the shelf after the stages)
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, KOD=odMake(x) * stopGain(x), RSB2=stopB(x) + 1e-3, BLEND=clamp(fuzz / 10, 0, 1), RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=law11(LEVELLAW, clamp(level / 10, 0, 1))).items():
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, KOD=odMake(x) * stopGain(x), RSB2=stopB(x) + 1e-3, BLEND=clamp(fuzz / 10, 0, 1) ** FUZZP, RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=law11(LEVELLAW, clamp(level / 10, 0, 1))).items():
         net = net.replace(f"__{k}__", str(v))
     net = net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
     return topology.check(net, "drive")   # (2.2.0) the wiring against its record: hardware/spice/topology.py
