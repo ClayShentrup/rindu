@@ -7,9 +7,13 @@ permutations.txt lines are  name|key=value ...  with an optional third field  |g
 one that puts the group's first sample at -18 LUFS, so a knob that changes level (Sag) is heard doing it. Each grouped sample's
 intended offset from -18 is written to docs/samples/levels.json, which tools/check_samples.py reads.
 
-Every name starts with what the setting measurably is, and the script refuses to run if a name disagrees. It measures distortion
-of a 196 Hz tone at medium picking level (0.1) with the cab and effects off: under 5% is Clean, 5-15% Edge of breakup, 15-30%
-Crunch, over 30% Heavy crunch. `render_samples.py --check-labels` runs only that check (no DI needed; CI runs it).
+Every name starts with what the setting measurably is, and the script refuses to run if a name disagrees. It plays the first 30 s
+of the guitar part the samples use (docs/play/recordings, in the repo) through the setting with the effects off, and measures the
+A-weighted share of the output, 60 Hz to 12 kHz, that no slowly moving gain or EQ on the part explains: distortion as it is played,
+chords and hard picks included. Under 15% is Clean, 15-32% Edge of breakup, 32-56% Crunch, over 56% Heavy crunch. (Until 2026-12-24
+it was the THD of one 196 Hz tone at medium level, which called Volume 8.5 with Clip 10 "edge of breakup": a steady tone misses
+what chords and hard picks do, and THD counts harsh high harmonics no more than mild low ones.) `render_samples.py --check-labels`
+runs only that check (CI runs it; needs ffmpeg).
 
 Usage: render_samples.py [DI.wav] [--only 06,07,...]  (--only: just those sample numbers; a grouped sample also renders the rest of
 its group so they share the gain)"""
@@ -19,28 +23,40 @@ R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = tempfile.mk
 args = sys.argv[1:]; ONLY = None
 if "--only" in args: i = args.index("--only"); ONLY = set(args[i + 1].split(",")); del args[i:i + 2]
 CLI = os.path.join(R, "build", "rindu_cli")
-AMP_ONLY = ["cab=0", "chorus=0", "echo=0", "reverb=0", "swell=0"]   # the pedal stays in: it is part of what a setting measures
+EFFECTS_OFF = ["chorus=0", "echo=0", "reverb=0", "swell=0"]   # the pedal stays in: it is part of what a setting measures
+PART = f"{R}/docs/play/recordings/the-puzzle-remains-lead.opus"; _part = []
 
-def medium_thd(knobs, f=196.0, a=0.1):
-    t = np.arange(2 * 48000) / 48000
-    sf.write(f"{T}/s.wav", (a * np.sin(2 * np.pi * f * t) * np.minimum(1, t / 0.02)).astype(np.float32), 48000, subtype="FLOAT")
-    subprocess.run([CLI, f"{T}/s.wav", f"{T}/s_out.wav"] + knobs.split() + AMP_ONLY, check=True)
-    y, _ = sf.read(f"{T}/s_out.wav"); y = y[28800:76800, 0]; y = y - y.mean()
-    Y = np.abs(np.fft.rfft(y * np.blackman(len(y)))) ** 2; fr = np.fft.rfftfreq(len(y), 1 / 48000)
-    H = [Y[np.abs(fr - k * f) < 5].sum() for k in range(1, 60)]; return 100 * np.sqrt(sum(H[1:]) / H[0])
+def part():
+    if not _part:
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", PART, "-t", "30", "-ac", "1", "-ar", "48000", "-c:a", "pcm_f32le", f"{T}/part.wav"], check=True)
+        _part.append(sf.read(f"{T}/part.wav")[0])
+    return _part[0]
+
+def played_distortion(knobs):
+    """percent (amplitude) of the output that a linear fit per frequency band, moving over about half a second, can't explain"""
+    from scipy.signal import stft
+    from scipy.ndimage import uniform_filter1d
+    x = part(); fd, o = tempfile.mkstemp(suffix=".wav", dir=T); os.close(fd)
+    subprocess.run([CLI, f"{T}/part.wav", o] + knobs.split() + EFFECTS_OFF, check=True, stderr=subprocess.DEVNULL)
+    y = sf.read(o, always_2d=True)[0].mean(1); n = min(len(x), len(y))
+    f, _, X = stft(x[:n], 48000, nperseg=4096); Y = stft(y[:n], 48000, nperseg=4096)[2]
+    m = lambda q: uniform_filter1d(q, 25, axis=1, mode="constant")   # +/-12 frames of 43 ms
+    c = Y * np.conj(X); Syy = m(np.abs(Y) ** 2); lin = (m(c.real) ** 2 + m(c.imag) ** 2) / (m(np.abs(X) ** 2) + 1e-13)
+    g = np.maximum(f, 1.0); w = (12194 ** 2 * g ** 4 / ((g ** 2 + 20.6 ** 2) * np.sqrt((g ** 2 + 107.7 ** 2) * (g ** 2 + 737.9 ** 2)) * (g ** 2 + 12194 ** 2))) ** 2
+    b = (f > 60) & (f < 12000); return 100 * np.sqrt(((Syy - lin) * w[:, None])[b].sum() / (Syy * w[:, None])[b].sum())
 
 def character(knobs):
-    d = medium_thd(knobs)
-    return ("clean" if d < 5 else "edge of breakup" if d < 15 else "crunch" if d < 30 else "heavy crunch"), d
+    d = played_distortion(knobs)
+    return ("clean" if d < 15 else "edge of breakup" if d < 32 else "crunch" if d < 56 else "heavy crunch"), d
 
 def check_labels():
-    bad = 0
-    for l in open(f"{R}/docs/samples/permutations.txt"):
-        if not l.strip(): continue
-        name, knobs = l.rstrip("\n").split("|")[:2]; c, d = character(knobs)
+    from concurrent.futures import ThreadPoolExecutor
+    bad = 0; rows = [l.rstrip("\n").split("|")[:2] for l in open(f"{R}/docs/samples/permutations.txt") if l.strip()]; part()
+    with ThreadPoolExecutor(3) as pool: measured = list(pool.map(lambda r: character(r[1]), rows))
+    for (name, knobs), (c, d) in zip(rows, measured):
         head = name[3:].split(" - ")[0].lower()
         ok = head.startswith(c) and not (c == "crunch" and head.startswith("heavy crunch"))
-        bad += not ok; print(f"{'PASS' if ok else 'FAIL'}  {name[:60]}: measures {c} ({d:.1f}% at medium picking)")
+        bad += not ok; print(f"{'PASS' if ok else 'FAIL'}  {name[:60]}: measures {c} ({d:.1f}% on the guitar part)")
     return bad
 
 if "--check-labels" in args: sys.exit(check_labels())
