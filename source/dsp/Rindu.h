@@ -2362,9 +2362,9 @@ private:
 #endif
         RND_LAP(VOL);
 #if RND_REFERENCE
-        const double f = tb.tick(gw, 0, 0) - tb.vf0;
+        const double f = tb.tick(gw, 0, 0) - tb.vf0; tbGate((gu - gw) / kGStop);
 #else
-        const double f = stageTB(gw) - tb.vf0;
+        const double f = stageTB(gw) - tb.vf0; if (gw < gu) tbGate((gu - gw) / kGStop);
 #endif
         RND_LAP(TB);
         // Clip: the LED string pulls the node toward its knee
@@ -2491,6 +2491,13 @@ private:
         a.advanceNet(I);
         return vd;
     }
+    // (2.2.2) the Top Boost gate's current: the Volume wiper's buffer drives it through the 10k stopper, and it leaves by the source,
+    // into the 10u there, beside the stage's own current. On a hard pick it lifts the source some tens of mV for as long as the
+    // capacitor holds that (3.3k x 10u, 33 ms), so the stage runs leaner. 2.2.1 left it out: with Volume and Master at 10 it was up to
+    // 0.6 dB off the netlist on six hard picks, and with it the two agree within 0.27 dB at the speaker and 0.05 after the
+    // cabinet. (Added to the capacitor's companion after the stage's own step: vc += i rgc, and the companion's source by twice gc
+    // times that.) Where the gate doesn't conduct, nothing changes
+    inline void tbGate(double i) { jk::CSStage& a = tb.a; const double dv = i * a.rgc; a.vc += dv; a.jc += 2 * a.gc * dv; a.vs += i * a.reffc; }
     inline double stageTB(double vg) {
         jk::CSStage& a = tb.a; const double voff = a.jc * a.rgc; double I, vf;
         if (!tTB->adaa(vg - voff, adTB, I, vf)) return tb.tickFast(vg);
