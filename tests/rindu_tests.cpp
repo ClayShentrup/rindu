@@ -506,24 +506,34 @@ int main(int argc, char** argv) {
             // same load in the exact solve, as GainFollower's companion G vf - J held at the resting output
             const double G = which ? 0.0 : 1 / 110e3, J = G * gf.vf0;
             for (double v = 0; v > -13.9; v -= 0.01) gf.tick(v, G, J);
-            for (double v = -13.9; v < 2.9; v += 0.000731) { for (int k = 0; k < 3; ++k) gf.tick(v, G, J); e = std::max(e, std::abs(t(v, vs) - gf.vf)); }
+            for (double v = -13.9; v < 2.9; v += 0.000731) {
+                for (int k = 0; k < 3; ++k) { gf.a.jc = 0; gf.tick(v, G, J); }
+                if (!which && v > 0.4) break;   // (2.2.2: the overdrive's table is over its buffer's voltage; its conducting gate below)
+                e = std::max(e, std::abs(t(v, vs) - gf.vf));
+            }
+            // (2.2.2) where the gate conducts through its 4.7k from the op-amp: the gate's current by bisection (it falls across the
+            // stopper and flows out through the source resistor), the stage solved at each trial
+            if (!which) for (double v = 0.4; v < 8.9; v += 0.00737) {
+                double a = 0, b = v / Pedal::kStopA;
+                auto at = [&](double i) { for (int k = 0; k < 3; ++k) { gf.a.jc = i; gf.tick(v - Pedal::kStopA * i, G, J); } return jk::J201::ig(v - Pedal::kStopA * i - gf.a.vs); };
+                for (int it = 0; it < 50; ++it) { const double m = 0.5 * (a + b); if (at(m) > m) a = m; else b = m; }
+                at(0.5 * (a + b)); e = std::max(e, std::abs(t(v, vs) - gf.vf));
+            }
         }
         // (largest within the cell where a stage enters triode, where the solution's curvature jumps: -80 dB of its swing)
         check(e < 5e-4, "pedal stage tables: within 0.5 mV of the exact solve", "%.2g V (limit %.0g)", e, 5e-4);
         // the conducting gates' tables against the exact clamp
-        // (the Drive pot at 0.6, Drive 4.75: the overdrive gate's table is for its bare stopper; below the pot's 0.58, Drive 4.3,
-        // Drive's seventh module is in series and the gate is solved exactly, Rindu.h Pedal::stopB)
         Pedal q; q.prepare(384000); q.set(6, 0, 5); q.reset(); double ge = 0;
-        for (CoupledGate* g : {&q.odB, &q.fzB}) for (double u = g->vopen; u < 15.9; u += 0.000377) ge = std::max(ge, std::abs(g->clampTable(u) - jk::gateClampFast(u, g->rth, 0, g->vopen)));
+        for (CoupledGate* g : {&q.fzB}) for (double u = g->vopen; u < 15.9; u += 0.000377) ge = std::max(ge, std::abs(g->clampTable(u) - jk::gateClampFast(u, g->rth, 0, g->vopen)));
         check(ge < 1e-8, "pedal gate-conduction tables: within 10 nV of the exact clamp", "%.2g V (limit %.0g)", ge, 1e-8);
-        // and the table's origin through a glide: Drive 2 to 8 crosses the seventh module's end (x 0.58), where the gate goes
-        // from the exact solve to its table; every step on the table reads the opening voltage of its own (bare) stopper
-        {   Pedal g; g.prepare(384000); g.set(2, 0, 5); g.reset(); g.set(8, 0, 5); double off = 0; int onTable = 0;
-            for (int i = 0; i < 384000 / 2; ++i) {
-                g.tick(0.2 * std::sin(2 * kPi * 110 * i / 384000.0));
-                if (!g.odBX) { ++onTable; off = std::max(off, std::abs(g.odB.vopen - jk::J201::openBelow(g.odB.rth))); }
+        // (2.2.2) the overdrive's gates charge nothing: a burst at twice the input's calibrated level leaves both coupling capacitors
+        // where the same burst through the same networks alone leaves them (2.2.1's gate A came out of it 2 V off)
+        {   Pedal g; g.prepare(384000); g.set(10, 0, 5); g.reset(); CoupledGate a = g.gA; double off = 0, w = 0; OnePole hp = g.inHP; const double rest = Pedal::buf()(Pedal::kBias, w);
+            for (int i = 0; i < 384000 / 5; ++i) {
+                const double x = 3.2 * std::sin(2 * kPi * 196 * i / 384000.0), b = hp.process(Pedal::buf()(Pedal::kBias + x, w) - rest);
+                g.tick(x); a.tickOpen(g.a * b); off = std::max(off, std::abs(g.gA.vc - a.vc));
             }
-            check(onTable > 0 && off == 0, "a Drive glide (2 to 8): the gate table's origin exact at every step", "%.2g V off (limit %.0f)", off, 0);
+            check(off < 1e-9, "a hard burst: the overdrive's first coupling capacitor isn't charged by its gate", "%.2g V (limit %.0g)", off, 1e-9);
         }
         // knob moves mid-note: no click
         for (int which = 0; which < 3; ++which) {

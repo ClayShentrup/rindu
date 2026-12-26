@@ -53,6 +53,8 @@ def stopGain(x):
     rs = 10e3 + STOP[0]; r = stopB(x) / STOP[2]; trim = STOP[4] * r + STOP[5] * r ** 3 * (1 - r)
     return (rs + stopB(x) + STOP[1]) / (rs + STOP[1]) * 10 ** (-trim / 20)
 
+BUFTRIM = 10 ** (float(_re.search(r"kBufTrimDb = (-?[0-9.]+);", _SRC).group(1)) / 20)   # (2.2.2) Rindu.h Pedal::bufTrim
+
 def build_net(drive=5, fuzz=0, level=5, tend=1.0):
     """the netlist (drive.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt)"""
     x = clamp(knob_map("drive", drive) / 10, 0, 1)   # (Rindu.h's knob map, then the law)
@@ -60,7 +62,7 @@ def build_net(drive=5, fuzz=0, level=5, tend=1.0):
     rt, rb = RPOT * (1 - t) + 1e-3, RLEG + RPOT * t
     net = open(os.path.join(SP, "drive.cir.tmpl")).read()
     ar = aRef(x); ksh = (1 - ar) * (1e6 / (115e3 + 1e6)) / ar   # the bass restoration's gain (Rindu.h, the shelf after the stages)
-    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, KOD=odMake(x) * stopGain(x), RSB2=stopB(x) + 1e-3, BLEND=clamp(fuzz / 10, 0, 1) ** FUZZP, RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=law11(LEVELLAW, clamp(level / 10, 0, 1))).items():
+    for k, v in dict(PWL="in.pwl", OUT="sp.txt", TEND=f"{tend:.6f}", RT=rt, RB=rb, RLO2=10e3 * x + 1e-3, KSH=ksh, KOD=odMake(x) * stopGain(x) * BUFTRIM, RSB2=stopB(x) + 1e-3, BLEND=clamp(fuzz / 10, 0, 1) ** FUZZP, RFD2=FZB[0] + FZB[1] * x, KFZ=4.0 * 10 ** (law11(FZMAKE, x) / 20), LEVEL=law11(LEVELLAW, clamp(level / 10, 0, 1))).items():
         net = net.replace(f"__{k}__", str(v))
     net = net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
     return topology.check(net, "drive")   # (2.2.0) the wiring against its record: hardware/spice/topology.py
@@ -76,7 +78,7 @@ def run(mode="bursts", drive=5, fuzz=0, level=5):
     pl = np.fromfile(os.path.join(d, "pl.f64")).reshape(-1, 7)
     n = min(len(sv), len(pl)); sv, pl = sv[:n], pl[:n]
     pre = slice(int(0.05 * FS), int(0.14 * FS)); act = np.arange(n) >= int(0.15 * FS)
-    names = ["first stage (follower)", "overdrive out", "fuzz out", "pedal out", "gate A", "gate B (overdrive)", "gate F (fuzz)"]
+    names = ["first stage (follower)", "overdrive out", "fuzz out", "pedal out", "buffer A in", "buffer B in (overdrive)", "gate F (fuzz)"]
     print(f"{mode}: drive {drive} fuzz {fuzz} level {level}")
     for i, k in enumerate(names):
         if (k.startswith("overdrive") or "(overdrive)" in k) and fuzz >= 9.95: continue

@@ -25,6 +25,7 @@ def pedal(net, blend, kod, ksh, kfz, pickup):
     new = "EINV2" in net; pot = np.sqrt(q * 100e3 * blend * (1 - blend))
     ng = [("EINV", 3.0 if new else 2.0), ("ESB", 1.0), ("EOUT", kfz)]
     if new: ng.append(("EINV2", 1.316))
+    ng += [(e, 1.0) for e in ("EGA", "EGB") if f"\n{e} " in net]   # (2.2.2) the overdrive's gate buffers
     ebl = np.sqrt(en ** 2 * (1 + ((1 - blend) * kod * (2 + ksh) / kfz) ** 2 + (0 if new else (2 * blend) ** 2)) + pot ** 2)
     for el, g in ng: net = N.add_noise(net, el, en * g)
     net = N.add_noise(net, "EBL", ebl)
@@ -45,7 +46,7 @@ def main():
         ref = {}
         for fz in (0, 5, 10):
             x = V.clamp(V.knob_map("drive", dr) / 10, 0, 1) if hasattr(V, "clamp") else VD.clamp(VD.knob_map("drive", dr) / 10, 0, 1)
-            kfz = 4.0 * 10 ** (VD.law11(VD.FZMAKE, x) / 20); ar = VD.aRef(x); ksh = (1 - ar) * (1e6 / (115e3 + 1e6)) / ar; kod = VD.odMake(x) * VD.stopGain(x); out = []
+            kfz = 4.0 * 10 ** (VD.law11(VD.FZMAKE, x) / 20); ar = VD.aRef(x); ksh = (1 - ar) * (1e6 / (115e3 + 1e6)) / ar; kod = VD.odMake(x) * VD.stopGain(x) * VD.BUFTRIM; out = []
             for pk in (False, True):
                 fp, psd, gp = pedal(VD.build_net(dr, fz, 5, 1.0), fz / 10, kod, ksh, kfz, pk); assert np.allclose(fp, f)
                 h = N.a_db(f, psd * g2 + own)

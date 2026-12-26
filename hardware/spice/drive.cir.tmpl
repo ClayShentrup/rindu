@@ -17,9 +17,14 @@ RS0 s0 0 10k
 CDR s0 dtop 1u
 RDT dtop dw __RT__
 RDB dw 0 __RB__
-RSA dw xa 10k
-CA xa ga 1n
-RGA ga 0 1Meg
+* (2.2.2) an OPA2192 half after each of the overdrive's coupling networks drives the gate through a stopper: a conducting gate
+* charges nothing (Rindu.h Pedal, kAheadA). CGA, CGB: the part's common-mode input, 6.4 pF
+RSA dw xa 1k
+CA xa gca 1n
+RGA gca 0 1Meg
+CGA gca 0 6.4p
+EGA gab 0 gca 0 1
+RSTA gab ga 4.7k
 * first stage: J201, 15k drain, 470R source, its drain into a J201 follower (10k)
 XJA da ga sa J201MX
 RDA vdd da 15k
@@ -30,8 +35,11 @@ RFA fa 0 10k
 * (2.2, the switch-in fix) Drive's seventh module, a 100k rheostat (RSB2, Rindu.h stopB), in series with the 10k stopper: 100k
 * at the bottom of the knob, 0 from Drive 4.3 up (the pot's 0.58); the overdrive summer's gain (KOD) gives back its divide, less a trim (Rindu.h stopGain)
 RSB fa xb {10k+__RSB2__}
-CB xb gb 27n
-RGB gb 0 100k
+CB xb gcb 27n
+RGB gcb 0 100k
+CGB gcb 0 6.4p
+EGB gbb 0 gcb 0 1
+RSTB gbb gb 2.2k
 XJB db gb sb J201MX
 RDB2 vdd db 15k
 RSSB sb 0 330
@@ -107,6 +115,6 @@ EOUT out 0 VALUE={pswing(__KFZ__*V(lw))}
 .control
 run
 linearize
-wrdata __OUT__ v(fa) v(lo) v(lf) v(out) v(ga) v(gb) v(gf)
+wrdata __OUT__ v(fa) v(lo) v(lf) v(out) v(gca) v(gcb) v(gf)
 .endc
 .end

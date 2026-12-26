@@ -13,20 +13,22 @@ amps fed the same pedal's own output.
     python3 tools/pedal_ladder.py --make-ref --cli build/rindu_cli --tonex DIR
                                                                          re-render the reference (local; needs TONEX)
 
-The region: Drive 10, Fuzz 10 and 5, Level 2.5 to 10 and Clip 0 to 10 (steps of 2.5), the amp at its defaults and hot (Volume,
-Master, Glass, Treble and Bass at 10), Sag 0 (Sag is judged by its own checks). 80 cells, 13 renders each.
+The region: Drive 10 with Fuzz 10, 5 and 0, Level 2.5 to 10 and Clip 0 to 10 (steps of 2.5), the amp at its defaults and hot (Volume,
+Master, Glass, Treble and Bass at 10); and at Level 5, Clip 0, 5 and 10, the lead amp (Volume 6.5, Master 8) with each of them, and
+Drive 5, Fuzz 0 into all three amps. Sag 0 (Sag is judged by its own checks). 13 renders a cell. (Fuzz 0, Drive 5 and the lead amp since
+2.2.2: 2.2.1's overdrive lost up to 3.2 dB there and no check looked.)
 
-The reference (pedal_ladder_ref.json, beside this file): the pedal alone (Drive 10, Fuzz 10) at the Level whose +12 dB step peaks
-at the input's calibrated level (1.6 V, 0 dBFS), or at Level 10 if it peaks lower (since 2.2.1: 1.26 V), its own output at each step rendered through five TONEX captures of real amps
-(astra5, recto, be100hg, jcm800_ten, superbass_trouble; one capture per process, as tonex_offline.py renders them), measured the
-same way, every window. The file keeps each pick's level curve in each window, so the limits can be recomputed under any rule.
+The reference (pedal_ladder_ref.json, beside this file), one for each pedal setting: the pedal alone at the Level whose +12 dB step
+peaks at the input's calibrated level (1.6 V, 0 dBFS), or at Level 10 if it peaks lower, its own output at each step rendered through
+five TONEX captures of real amps (astra5, recto, be100hg, jcm800_ten, superbass_trouble; one capture per process, as tonex_offline.py
+renders them), measured the same way, every window. The file keeps each pick's level curve in each window, so the limits can be
+recomputed under any rule.
 
-Limits (the coordinator's rule for every amp, 2026-12-15): the slope limit is the captures' lowest slope less 0.1 dB per dB, the
-loss limit their largest loss plus 0.5 dB, over every window. These are WORKING limits (4.00 dB / -0.812 dB per dB, the reference made
-again on 2026-12-23 from 2.2.1's fuzz: five captures, this stimulus; the loss limit is the Astra's alone, the other four lose 1.05 dB at
-most), to be recomputed by the sanity suite with the other amps' references when it has a pedal-on ladder of its own. (2.2.0's reference,
-3.02 dB / -0.897, was made from its gating fuzz. This check is not one for gating: 2.2.0 passes both. The suite's expansion check is.)
-Until then this tool is the gate.
+Limits (the coordinator's rule, 2026-12-25; one rule for every pedal setting): the amp loses no more than the SECOND-WORST of the five
+captured amps does when it is given the same pedal signal, and the limit is never tighter than 0.3 dB; the steepest step likewise (dB
+per 1 dB step, never tighter than -0.3). No margin is added. The limit is printed beside each figure. (Until 2.2.2 one limit stood
+for every setting, 4.00 dB: the largest loss of any capture plus 0.5 dB. It was the Astra's alone, the other four losing 1.05 dB at
+most, and it passed settings where a harder pick came out 3.5 dB quieter.)
 """
 import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile
 import numpy as np, soundfile as sf
@@ -38,11 +40,13 @@ H = os.path.dirname(os.path.abspath(__file__))
 REF = os.path.join(H, "pedal_ladder_ref.json")
 SR = OL.SR
 CAPTURES = ["astra5", "recto", "be100hg", "jcm800_ten", "superbass_trouble"]
-AMPS = {"defaults": [], "hot": ["volume=10", "master=10", "glass=10", "treble=10", "bass=10"]}
-REGION = [(fz, amp, lv, cl) for fz in (10, 5) for amp in AMPS for lv in (2.5, 5, 7.5, 10) for cl in (0, 2.5, 5, 7.5, 10)]
+AMPS = {"defaults": [], "hot": ["volume=10", "master=10", "glass=10", "treble=10", "bass=10"], "lead": ["volume=6.5", "master=8"]}
+PEDALS = [(10, 10), (10, 5), (10, 0), (5, 0)]   # (Drive, Fuzz): one reference each
+REGION = ([(10, fz, amp, lv, cl) for fz in (10, 5, 0) for amp in ("defaults", "hot") for lv in (2.5, 5, 7.5, 10) for cl in (0, 2.5, 5, 7.5, 10)]
+          + [(10, fz, "lead", 5, cl) for fz in (10, 5, 0) for cl in (0, 5, 10)] + [(5, 0, amp, 5, cl) for amp in ("defaults", "lead", "hot") for cl in (0, 5, 10)])
 LEVEL_LAW = [0, 0.006898, 0.017603, 0.034215, 0.059994, 0.1, 0.130, 0.156, 0.181, 0.205, 0.228]   # Rindu.h kLevelLaw
 CAL_V = 1.6   # the input's calibrated level: 0 dBFS at the amp's input is 1.6 V
-SLOPE_MARGIN, LOSS_MARGIN = 0.1, 0.5   # the rule
+FLOOR = 0.3   # the rule: the second-worst capture, never tighter than this (dB; and dB per 1 dB step)
 
 
 def wkey(w): return f"{int(round(w[0] * 1000))}-{int(round(w[1] * 1000))}"
@@ -53,14 +57,21 @@ def rows_of(x, ons, Y):
     return {wkey(w): OL.measure(x, ons, Y, *w)[1] for w in OL.WINDOWS}
 
 
-def limits(ref):
-    """the rule over every capture and window: (slope limit, loss limit, where each comes from), and the 30-60 ms pair"""
-    ws = [(r["slope"], tag, w, r["pick"]) for tag, c in ref["captures"].items() for w, rows in c.items() for r in rows]
-    wl = [(r["loss"], tag, w, r["pick"]) for tag, c in ref["captures"].items() for w, rows in c.items() for r in rows]
-    s, l = min(ws), max(wl)
-    s3 = min(v for v in ws if v[2] == "30-60"); l3 = max(v for v in wl if v[2] == "30-60")
-    return dict(slope=s[0] - SLOPE_MARGIN, loss=l[0] + LOSS_MARGIN, slope_from=s[1:], loss_from=l[1:],
-                slope3060=s3[0] - SLOPE_MARGIN, loss3060=l3[0] + LOSS_MARGIN)
+def pkey(p): return f"drive={p[0]:g} fuzz={p[1]:g}"
+
+
+def limits(ref, pedal):
+    """the rule for one pedal setting: the second-worst capture's loss and steepest step over every window, never tighter than FLOOR"""
+    caps = ref["pedals"][pkey(pedal)]["captures"]
+    loss = sorted(((max(r["loss"] for rows in c.values() for r in rows), tag) for tag, c in caps.items()), reverse=True)
+    slope = sorted((min(r["slope"] for rows in c.values() for r in rows), tag) for tag, c in caps.items())
+    return dict(loss=max(FLOOR, loss[1][0]), slope=min(-FLOOR, slope[1][0]), losses=loss, slopes=slope)
+
+
+def limits_text(ref, p):
+    L = limits(ref, p)
+    return (f"Drive {p[0]:g}, Fuzz {p[1]:g}: loss at most {L['loss']:.2f} dB (the captures lose {', '.join(f'{t} {v:.2f}' for v, t in L['losses'])}), "
+            f"step at least {L['slope']:+.3f} ({', '.join(f'{t} {v:+.3f}' for v, t in L['slopes'])})")
 
 
 def render_ladder(cli, x, knobs, tap=False, levels=OL.LEVELS):
@@ -80,37 +91,36 @@ def render_ladder(cli, x, knobs, tap=False, levels=OL.LEVELS):
 
 
 def judge(a, x, ons):
-    ref = json.load(open(a.ref)); L = limits(ref)
-    print(f"limits: slope {L['slope']:+.3f} dB/dB, loss {L['loss']:.2f} dB over every window (30-60 ms: {L['slope3060']:+.3f} / {L['loss3060']:.2f}); "
-          f"working limits from {len(ref['captures'])} captures ({ref['made']})")
+    ref = json.load(open(a.ref)); LIM = {p: limits(ref, p) for p in PEDALS}
+    for p in PEDALS: print("limit, " + limits_text(ref, p))
+    print(f"(the second-worst of {len(CAPTURES)} captures given the same pedal signal, never under {FLOOR} dB; reference made {ref['made']})")
     from multiprocessing import Pool
-    cells = [(a.cli, x, ons, c) for c in REGION]
+    cells = [(a.cli, x, ons, c) for c in REGION if not a.only or a.only in cell_name(c)]
     fails, out = 0, []
     with Pool(a.jobs) as p:
         for c, res in p.imap(cell, cells):
-            fz, amp, lv, cl = c
+            dr, fz, amp, lv, cl = c; L = LIM[(dr, fz)]
             sl = min((r["slope"], w, r["pick"], r["at"]) for w, rows in res.items() for r in rows)
             lo = max((r["loss"], w, r["pick"]) for w, rows in res.items() for r in rows)
             ok = sl[0] >= L["slope"] and lo[0] <= L["loss"]; fails += not ok
-            out.append(dict(fuzz=fz, amp=amp, level=lv, clip=cl, slope=sl, loss=lo, ok=ok))
-            print(f"{'PASS' if ok else 'FAIL'}  Fuzz {fz:g}, amp {amp:8s} Level {lv:4.1f} Clip {cl:4.1f}: steepest {sl[0]:+.3f} ({sl[1]} ms, {sl[2]}, at {sl[3]:+d}), "
-                  f"worst loss {lo[0]:.2f} ({lo[1]} ms, {lo[2]})", flush=True)
-    ws = min(out, key=lambda r: r["slope"][0]); wl = max(out, key=lambda r: r["loss"][0])
-    print(f"steepest: {ws['slope'][0]:+.3f} at Fuzz {ws['fuzz']:g} {ws['amp']} Level {ws['level']:g} Clip {ws['clip']:g} (limit {L['slope']:+.3f}); "
-          f"worst loss: {wl['loss'][0]:.2f} at Fuzz {wl['fuzz']:g} {wl['amp']} Level {wl['level']:g} Clip {wl['clip']:g} (limit {L['loss']:.2f})")
+            out.append(dict(drive=dr, fuzz=fz, amp=amp, level=lv, clip=cl, slope=sl, loss=lo, limit=L["loss"], ok=ok))
+            print(f"{'PASS' if ok else 'FAIL'}  {cell_name(c)}: worst loss {lo[0]:.2f} dB (limit {L['loss']:.2f}; {lo[1]} ms, {lo[2]}), "
+                  f"steepest {sl[0]:+.3f} (limit {L['slope']:+.3f}; {sl[1]} ms, {sl[2]}, at {sl[3]:+d})", flush=True)
+    w = max(out, key=lambda r: r["loss"][0] - r["limit"])
+    print(f"furthest from its limit: {w['loss'][0]:.2f} dB (limit {w['limit']:.2f}) at Drive {w['drive']:g} Fuzz {w['fuzz']:g}, amp {w['amp']}, Level {w['level']:g}, Clip {w['clip']:g}")
     if a.json: json.dump(out, open(a.json, "w"), indent=1)
-    print(f"pedal ladder: {'all PASS' if not fails else f'{fails} of {len(out)} FAILED'}")
+    print(f"pedal ladder: {f'all {len(out)} PASS' if not fails else f'{fails} of {len(out)} FAILED'}" + (f" (only the cells named '{a.only}')" if a.only else ""))
     return 1 if fails else 0
 
 
 def cell_knobs(c):
-    fz, amp, lv, cl = c
-    return ["drive=10", f"fuzz={fz:g}", f"level={lv:g}", f"clip={cl:g}", "sag=0"] + AMPS[amp]
+    dr, fz, amp, lv, cl = c
+    return [f"drive={dr:g}", f"fuzz={fz:g}", f"level={lv:g}", f"clip={cl:g}", "sag=0"] + AMPS[amp]
 
 
 def cell_name(c):
-    fz, amp, lv, cl = c
-    return f"Fuzz {fz:g}, amp {amp}, Level {lv:g}, Clip {cl:g}"
+    dr, fz, amp, lv, cl = c
+    return f"Drive {dr:g}, Fuzz {fz:g}, amp {amp}, Level {lv:g}, Clip {cl:g}"
 
 
 def cell(args):
@@ -132,10 +142,9 @@ def law(k): return float(np.interp(k, np.arange(11), LEVEL_LAW))
 def inv(v): return float(np.interp(v, LEVEL_LAW, np.arange(11)))
 
 
-def make_ref(a, x, ons):
-    """the pedal's own output at the calibrated Level, through each capture; writes the reference"""
-    if not (a.cli and a.tonex): sys.exit("--make-ref needs --cli and --tonex (the folder holding tonex_offline.py)")
-    kn = lambda lv: ["drive=10", "fuzz=10", f"level={lv:.6f}"]
+def make_one(a, x, ons, pedal):
+    """one pedal setting's own output at the calibrated Level, through each capture"""
+    kn = lambda lv: pkey(pedal).split() + [f"level={lv:.6f}"]
     def peak12(lv): return float(np.max(np.abs(render_ladder(a.cli, x, kn(lv), tap=True, levels=[12])[1][12])))
     p5 = peak12(5); lv = inv(law(5) * CAL_V / p5)
     for _ in range(3): lv = inv(law(lv) * CAL_V / peak12(lv))   # (the output stage's soft swing and the glide aren't exactly linear)
@@ -151,13 +160,20 @@ def make_ref(a, x, ons):
             caps[tag] = rows_of(x, ons, Y); print(f"{tag}: measured", flush=True)
     finally:
         shutil.rmtree(d, ignore_errors=True)
+    print(f"{pkey(pedal)}: Level {lv:.3f}", flush=True)
+    return dict(knobs=kn(lv), peaks_V=[round(float(np.max(np.abs(T[g]))), 4) for g in OL.LEVELS], captures=caps)
+
+
+def make_ref(a, x, ons):
+    """every pedal setting's reference; writes the file"""
+    if not (a.cli and a.tonex): sys.exit("--make-ref needs --cli and --tonex (the folder holding tonex_offline.py)")
+    ped = {pkey(p): make_one(a, x, ons, p) for p in PEDALS}
     stim = hashlib.sha256(np.ascontiguousarray(x, dtype=np.float32).tobytes()).hexdigest()
     rev = subprocess.run(["git", "-C", H, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     ref = dict(made=f"{__import__('datetime').date.today()} at {rev}{' (dirty tree)' if subprocess.run(['git', '-C', H, 'diff', '--quiet']).returncode else ''}",
-               pedal=dict(knobs=kn(lv), peaks_V=[round(float(np.max(np.abs(T[g]))), 4) for g in OL.LEVELS]),
-               stimulus_sha256=stim, picks=len(ons), windows=[wkey(w) for w in OL.WINDOWS], captures=caps)
-    json.dump(ref, open(a.ref, "w"), indent=0); L = limits(ref)
-    print(f"wrote {a.ref}: Level {lv:.3f}; limits slope {L['slope']:+.3f} ({L['slope_from']}), loss {L['loss']:.2f} ({L['loss_from']})")
+               stimulus_sha256=stim, picks=len(ons), windows=[wkey(w) for w in OL.WINDOWS], pedals=ped)
+    json.dump(ref, open(a.ref, "w"), indent=0); print(f"wrote {os.path.basename(a.ref)}")
+    for p in PEDALS: print(limits_text(ref, p))
     return 0
 
 
@@ -182,7 +198,7 @@ def capture_one(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--cli"); ap.add_argument("--ref", default=REF); ap.add_argument("--stim"); ap.add_argument("--onsets")
-    ap.add_argument("--jobs", type=int, default=2); ap.add_argument("--json")
+    ap.add_argument("--jobs", type=int, default=2); ap.add_argument("--json"); ap.add_argument("--only", help="only the cells whose name holds this text (a study; the gate runs them all)")
     ap.add_argument("--limits", action="store_true"); ap.add_argument("--make-ref", action="store_true")
     ap.add_argument("--tonex"); ap.add_argument("--captures", nargs="+", default=CAPTURES)
     ap.add_argument("--capture-one", help=argparse.SUPPRESS); ap.add_argument("--dir", help=argparse.SUPPRESS)
@@ -191,9 +207,8 @@ def main():
     if a.covers_onset: return covers_onset()
     if a.capture_one: return capture_one(a)
     if a.limits:
-        ref = json.load(open(a.ref)); L = limits(ref)
-        print(f"slope {L['slope']:+.3f} dB/dB (from {L['slope_from']}), loss {L['loss']:.2f} dB (from {L['loss_from']}); "
-              f"30-60 ms {L['slope3060']:+.3f} / {L['loss3060']:.2f}; reference made {ref['made']}, {len(ref['captures'])} captures")
+        ref = json.load(open(a.ref)); print(f"reference made {ref['made']}")
+        for p in PEDALS: print(limits_text(ref, p))
         return 0
     x, ons = OL.stimulus(a)
     if a.make_ref: return make_ref(a, x, ons)
