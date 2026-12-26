@@ -66,7 +66,7 @@ def main():
             R = np.array(R); w_ = max(w_, np.abs(R).max())
             print(f"  {nm:42s} plug-in less netlist, inputs {GAINS}: follower {np.abs(R[:, 0]).max():.2f} dB at most; speaker " + " | ".join(" ".join(f"{v:+.2f}" for v in R[:, 1, i]) for i in range(3)), flush=True)
         print(f"  worst {w_:.2f} dB (limit {LIMIT}): {'PASS' if w_ <= LIMIT else 'FAIL'}"); worst = max(worst, w_)
-    print(f"pick level: {'PASS' if worst <= LIMIT else 'FAIL'}, worst {worst:.2f} dB over {len(P)} picks"); return worst > LIMIT
+    print(f"pick level: {'PASS' if worst <= LIMIT else 'FAIL'}, worst {worst:.2f} dB over {len(P)} picks"); return int(worst > LIMIT)
 
 
 if __name__ == "__main__": sys.exit(main())

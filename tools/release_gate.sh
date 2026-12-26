@@ -15,6 +15,9 @@
 #   7. every shipped preset's knob effects against their record (preset_effects.py; 0.3 dB)
 #   8. migrate_check all: every mode for a 2.1 session (session, volume, master, glass, clipsag, tone, fx, random), four DIs, one invocation so
 #      no mode is left out; its last line (modes run of total, each knob's worst cell against its limit) is the result to quote
+#   9. the plug-in against the netlist on hard picks into the amp turned up (hardware/verify/pick_level.py; 0.3 dB; needs ngspice
+#      and hardware/verify/plugin_nodes built from this tree)
+#  10. every op-amp stage's loop: 45 degrees and 20 dB at 10 kHz (hardware/verify/op_margin.py), after its own self-test
 # and, as a hardware check that does not gate the plug-in but is reported in the summary every time (so it can't rot), the
 # op-amp audit (hardware/verify/opaudit.py, through rindu_cli_optrack): every op-amp position against its part on its rails,
 # the swing check (hardware/verify/swing_check.py: the modeled op-amp limits at the rails' tolerance bottom) and the netlists'
@@ -23,7 +26,7 @@
 set -u
 cd "$(dirname "$0")/.."
 : "${RINDU_CLI211:?set RINDU_CLI211 to the renderer built at v2.1.1}"; : "${RINDU_DIS:?set RINDU_DIS to the folder of guitar DIs}"
-PY=${PYTHON:-python3}; fails=(); ran=(); TOTAL=8   # TOTAL: the gates below; the summary says how many of them ran
+PY=${PYTHON:-python3}; fails=(); ran=(); TOTAL=10   # TOTAL: the gates below; the summary says how many of them ran
 gate() { local name=$1; shift; ran+=("$name"); echo "=== $name"; if "$@"; then echo "=== $name: passed"; else echo "=== $name: FAILED"; fails+=("$name"); fi; }
 gate "ctest" ctest --test-dir build --output-on-failure
 gate "sanity suite (full, strict)" "$PY" tools/amp_sanity.py tests/sanity/rindu.json --cli build/rindu_cli --cli32 build/rindu_cli_ref32 --tier full --strict
@@ -35,6 +38,8 @@ gate "preset effects (every shipped preset's knobs, against their record)" "$PY"
 gate "2.1 sessions (session, volume, master, glass, clipsag, tone, fx, random)" "$PY" tools/migrate_check.py all --cli211 "$RINDU_CLI211" --cli build/rindu_cli \
     --di "$RINDU_DIS/the-puzzle-remains-lead.wav" --di "$RINDU_DIS/shape-of-the-almost-rhythm.wav" \
     --di "$RINDU_DIS/shape-of-the-almost-chorus-lead.wav" --di "$RINDU_DIS/red-rocks-riff.wav" --jobs "${MIGRATE_JOBS:-2}"
+gate "hard picks against the netlist" "$PY" hardware/verify/pick_level.py
+gate "op-amp loops" bash -c '"$0" hardware/verify/op_margin.py --selftest && "$0" hardware/verify/op_margin.py' "$PY"
 echo "=== hardware checks: the netlists' wiring, the op-amp audit, the rails' tolerance on the modeled swings"
 hw1=$("$PY" hardware/verify/verify_rindu.py --topology 2>&1 | tail -1; "$PY" hardware/verify/verify_drive.py --topology 2>&1 | tail -1)
 hw2=$("$PY" hardware/verify/opaudit.py --cli build/rindu_cli_optrack --di "$RINDU_DIS/the-puzzle-remains-lead.wav" | tee /dev/stderr | tail -1)
