@@ -112,6 +112,8 @@ Eight presets are in your DAW's preset menu, starting with *Kintsugi Station*: K
 
 ## The circuit
 
+**Don't build the hardware from these files yet.** With some J201s that are still within their data sheet, the Glass feedback loop can oscillate, most easily with a 16 ohm speaker and Glass turned up. That could damage the power amp chip or the speaker. Please wait for the next version, which will change this part of the circuit. The plug-in is not affected.
+
 Each JFET stage was chosen by sweeping J201 resistor values in ngspice and matching its transfer curve to the tube stage it replaces (Koren 12AX7, Munro EL84). The error is RMS over the stage's whole input range, as a share of its output swing.
 
 | Stage | J201 circuit | Shape error |

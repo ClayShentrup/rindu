@@ -1,5 +1,7 @@
 # Rindu hardware
 
+**Don't build the hardware from these files yet.** With some J201s that are still within their data sheet, the Glass feedback loop can oscillate, most easily with a 16 ohm speaker and Glass turned up. That could damage the power amp chip or the speaker. Please wait for the next version, which will change this part of the circuit. The plug-in is not affected.
+
 Rindu is designed as a circuit you could build. The plug-in ([`source/dsp/Rindu.h`](../source/dsp/Rindu.h)) simulates this netlist sample by sample, using the vendor J201 model solved by [`JfetKit.h`](../source/dsp/JfetKit.h). This folder holds the netlist, the searches that chose each stage's values, and the script that checks the plug-in against ngspice.
 
 **Not yet a complete buildable amp.** No raw supply is specified yet: no transformer, bridge or reservoirs, no source for the JFETs' 24 V and 4 V supplies, and no input for the regulators beyond "from the LM3886s' ±35 V". This section describes the signal path and its rails, not a whole amp. Power-on and power-off are therefore not simulated with real rails, and every power-event figure below is marked *ideal rails, provisional*. The raw supply, the speaker switch and the power-event simulation are hardware documentation to come after the plug-in's release (see Known gaps).
