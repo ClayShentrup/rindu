@@ -1,0 +1,12 @@
+[volume=7 master=6 glass=10 treble=8 bass=0] R drive=0 fuzz=0 clip=0 | FAIL -0.78 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 1 of 2: E4 hard -0.78 | from 3.18 V (+12 dB, E4 hard) | level -1.10
+[volume=6.5 master=5 glass=10 treble=8 bass=0] R drive=0 fuzz=0 clip=0 | FAIL -0.87 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 1 of 2: E4 hard -0.87 | from 2.53 V (+10 dB, E4 hard) | level -0.87
+[volume=6.5 master=7 glass=10 treble=8 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.29 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.77
+[volume=6 master=6 glass=10 treble=8 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.53 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.72
+[volume=6.5 master=6 glass=8 treble=8 bass=0] R drive=0 fuzz=0 clip=0 | FAIL -0.70 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 1 of 2: E4 hard -0.70 | from 3.18 V (+12 dB, E4 hard) | level -1.01
+[volume=6.5 master=6 glass=5 treble=8 bass=0] R drive=0 fuzz=0 clip=0 | FAIL -0.84 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 1 of 2: E4 hard -0.84 | from 2.53 V (+10 dB, E4 hard) | level -1.14
+[volume=10 master=6 glass=10 treble=8 bass=0] R drive=0 fuzz=0 clip=0 | FAIL -1.04 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 1 of 2: E4 hard -1.04 | from 1.60 V (+6 dB, E4 hard) | level -1.62
+[volume=6.5 master=6 glass=10 treble=8 bass=5] R drive=0 fuzz=0 clip=0 | PASS -0.14 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.30
+[volume=7 master=6 glass=10 treble=7.5 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.56 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.86
+[volume=7 master=6 glass=10 treble=7 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.41 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.68
+[volume=6.5 master=6 glass=5 treble=7.5 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.59 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.89
+[volume=6.5 master=6 glass=5 treble=7 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.42 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.70

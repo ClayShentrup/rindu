@@ -1,0 +1,4 @@
+Swell, terminals: largest -0.21 phon (shape-of-the-almost-chorus-lead, 1.00 s in, 20 ms mean, 100 dB SPL, there 100 of 107 phon); over 400 ms -0.13 phon (shape-of-the-almost-chorus-lead, 0.60 s in, 400 ms mean, 100 dB SPL, there 102 of 107 phon); over .7: 0 of 288
+Swell, Cab: largest +0.26 phon (red-rocks-riff, 1.50 s in, 20 ms mean, 80 dB SPL, there 85 of 88 phon); over 400 ms +0.07 phon (red-rocks-riff, 1.60 s in, 400 ms mean, 80 dB SPL, there 74 of 88 phon); over .7: 0 of 288
+Tape, terminals: largest -0.18 phon (the-puzzle-remains-lead, 3.02 s in, 80 ms mean, 100 dB SPL, there 107 of 109 phon); over 400 ms -0.10 phon (the-puzzle-remains-lead, 5.60 s in, 400 ms mean, 100 dB SPL, there 102 of 109 phon); over .7: 0 of 288
+Tape, Cab: largest -0.12 phon (red-rocks-riff, 0.02 s in, 80 ms mean, 80 dB SPL, there 70 of 88 phon); over 400 ms -0.10 phon (red-rocks-riff, 0.10 s in, 400 ms mean, 80 dB SPL, there 77 of 88 phon); over .7: 0 of 288

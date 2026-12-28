@@ -1,0 +1,65 @@
+highest real speaker, |Z| at 1/5/10/20 kHz: 12.0 24.1 35.8 57.3 parts [ 0.     0.432 87.628  0.865  9.364]
+POT 2x4.7k Rm 127.0 Rz 10.0 wipers {'typical': 0.966, 'hot': 0.544, 'weak': 0.918, 'weakest': 1.0}
+8 ohm response against today, thirds:          50    62    79    99   125   157   198   250   315   397   500   630   794  1000  1260  1587  2000  2520  3175  4000  5040  6350  8000 10079
+   Glass    2 Cut  0: worst -0.21      -0.01 -0.03 -0.04 -0.03 -0.02 -0.02 -0.02 -0.02 -0.02 -0.01 -0.01 -0.01 -0.01 -0.01 -0.01 -0.00 +0.00 +0.01 +0.01 +0.00 -0.02 -0.06 -0.13 -0.21
+   Glass    5 Cut  0: worst -0.52      -0.04 -0.07 -0.07 -0.06 -0.05 -0.04 -0.04 -0.04 -0.03 -0.03 -0.03 -0.03 -0.03 -0.02 -0.01 -0.00 +0.01 +0.03 +0.03 +0.03 -0.01 -0.10 -0.26 -0.52
+   Glass  7.5 Cut  0: worst -0.62      -0.05 -0.07 -0.07 -0.06 -0.05 -0.05 -0.04 -0.04 -0.04 -0.04 -0.04 -0.03 -0.03 -0.02 -0.01 +0.01 +0.03 +0.05 +0.07 +0.07 +0.03 -0.06 -0.26 -0.62
+   Glass   10 Cut  0: worst -0.50      -0.03 -0.04 -0.04 -0.03 -0.03 -0.03 -0.03 -0.02 -0.02 -0.02 -0.02 -0.02 -0.01 +0.00 +0.01 +0.03 +0.06 +0.09 +0.12 +0.13 +0.11 +0.03 -0.15 -0.50
+   Glass    2 Cut  2: worst -0.15      -0.01 -0.03 -0.05 -0.03 -0.02 -0.02 -0.01 -0.01 -0.01 -0.01 -0.01 -0.01 -0.01 -0.01 -0.01 -0.00 +0.00 +0.00 +0.01 +0.00 -0.02 -0.05 -0.10 -0.15
+   Glass    5 Cut  2: worst -0.43      -0.04 -0.07 -0.07 -0.06 -0.04 -0.04 -0.03 -0.03 -0.03 -0.03 -0.03 -0.02 -0.02 -0.02 -0.01 -0.00 +0.01 +0.02 +0.02 +0.02 -0.02 -0.10 -0.23 -0.43
+   Glass  7.5 Cut  2: worst -0.60      -0.05 -0.07 -0.07 -0.06 -0.05 -0.04 -0.04 -0.04 -0.04 -0.03 -0.03 -0.03 -0.02 -0.02 -0.01 +0.01 +0.02 +0.04 +0.05 +0.05 +0.01 -0.09 -0.28 -0.60
+   Glass   10 Cut  2: worst -0.59      -0.03 -0.04 -0.04 -0.03 -0.03 -0.03 -0.03 -0.02 -0.02 -0.02 -0.02 -0.01 -0.01 -0.00 +0.01 +0.03 +0.05 +0.07 +0.09 +0.10 +0.07 -0.02 -0.22 -0.59
+   Glass    2 Cut 10: worst -0.05      -0.01 -0.03 -0.05 -0.03 -0.02 -0.02 -0.01 -0.01 -0.01 -0.01 -0.01 -0.01 -0.00 -0.00 -0.00 -0.00 -0.00 -0.00 -0.01 -0.01 -0.01 -0.02 -0.02 -0.02
+   Glass    5 Cut 10: worst -0.08      -0.04 -0.07 -0.08 -0.06 -0.05 -0.04 -0.04 -0.03 -0.03 -0.03 -0.02 -0.02 -0.01 -0.01 -0.01 -0.01 -0.01 -0.01 -0.02 -0.03 -0.04 -0.05 -0.07 -0.08
+   Glass  7.5 Cut 10: worst -0.15      -0.05 -0.07 -0.07 -0.06 -0.05 -0.05 -0.04 -0.04 -0.04 -0.03 -0.03 -0.03 -0.02 -0.02 -0.01 -0.01 -0.02 -0.02 -0.03 -0.05 -0.07 -0.10 -0.13 -0.15
+   Glass   10 Cut 10: worst -0.28      -0.03 -0.04 -0.04 -0.03 -0.03 -0.03 -0.03 -0.03 -0.02 -0.02 -0.02 -0.02 -0.02 -0.01 -0.01 -0.01 -0.02 -0.03 -0.05 -0.08 -0.12 -0.17 -0.23 -0.28
+Glass knob, new: whole travel 16.2 dB in its most moved third; quarters 4.1 4.2 3.9 4.0 dB; largest share 26 %
+Glass knob, today: whole travel 16.2 dB in its most moved third; quarters 4.0 4.2 3.9 4.0 dB; largest share 26 %
+highest real speaker, |Z| at 1/5/10/20 kHz: 12.0 24.1 35.8 57.3 parts [ 0.     0.432 87.628  0.865  9.364]
+POT 2x4.7k Rm 127.0 Rz 10.0 wipers {'typical': 0.966, 'hot': 0.544, 'weak': 0.918, 'weakest': 1.0}
+4 ohm               today's model                                  loop 10 % high: treble  132 deg at 9.2 kHz (Glass 10 Cut 0 typical), bass 100 deg at 41 Hz
+4 ohm               low inductance                                 loop 10 % high: treble  135 deg at 5.8 kHz (Glass 10 Cut 0 typical), bass 100 deg at 41 Hz
+4 ohm               typical, rising                                loop 10 % high: treble   95 deg at 10.3 kHz (Glass 10 Cut 0 typical), bass 100 deg at 41 Hz
+4 ohm               highest real                                   loop 10 % high: treble   91 deg at 11.2 kHz (Glass 10 Cut 0 typical), bass 102 deg at 38 Hz
+4 ohm               closed box 115 Hz                              loop 10 % high: treble   95 deg at 10.3 kHz (Glass 10 Cut 0 typical), bass 112 deg at 82 Hz
+4 ohm               open back, two humps                           loop 10 % high: treble   95 deg at 10.3 kHz (Glass 10 Cut 0 typical), bass 84 deg at 31 Hz
+4 ohm               bare resistor                                  loop 10 % high: treble  174 deg at 0.5 kHz (Glass 10 Cut 0 hot), bass 153 deg at 60 Hz
+4 ohm               high inductance (extreme, printed only)        loop 10 % high: treble   72 deg at 15.8 kHz (Glass 10 Cut 0 typical), bass 99 deg at 41 Hz
+8 ohm               today's model                                  loop 10 % high: treble   66 deg at 19.1 kHz (Glass 10 Cut 0 typical), bass 89 deg at 21 Hz
+8 ohm               low inductance                                 loop 10 % high: treble   78 deg at 13.0 kHz (Glass 10 Cut 0 typical), bass 89 deg at 21 Hz
+8 ohm               typical, rising                                loop 10 % high: treble   62 deg at 15.8 kHz (Glass 10 Cut 0 typical), bass 88 deg at 21 Hz
+8 ohm               highest real                                   loop 10 % high: treble   52 deg at 17.0 kHz (Glass 10 Cut 0 typical), bass 86 deg at 18 Hz
+8 ohm               closed box 115 Hz                              loop 10 % high: treble   62 deg at 15.8 kHz (Glass 10 Cut 0 typical), bass 96 deg at 22 Hz
+8 ohm               open back, two humps                           loop 10 % high: treble   62 deg at 15.8 kHz (Glass 10 Cut 0 typical), bass 75 deg at 18 Hz
+8 ohm               bare resistor                                  loop 10 % high: treble   98 deg at 5.2 kHz (Glass 10 Cut 0 typical), bass 98 deg at 18 Hz
+8 ohm               high inductance (extreme, printed only)        loop 10 % high: treble   42 deg at 20.7 kHz (Glass 10 Cut 0 typical), bass 87 deg at 21 Hz
+16 ohm, its jack    today's model                                  loop 10 % high: treble   71 deg at 14.6 kHz (Glass 10 Cut 0 hot), bass 91 deg at 21 Hz
+16 ohm, its jack    low inductance                                 loop 10 % high: treble   83 deg at 10.8 kHz (Glass 10 Cut 0 typical), bass 91 deg at 21 Hz
+16 ohm, its jack    typical, rising                                loop 10 % high: treble   65 deg at 13.0 kHz (Glass 10 Cut 0 typical), bass 91 deg at 21 Hz
+16 ohm, its jack    highest real                                   loop 10 % high: treble   61 deg at 13.5 kHz (Glass 10 Cut 0 typical), bass 89 deg at 19 Hz
+16 ohm, its jack    closed box 115 Hz                              loop 10 % high: treble   67 deg at 12.5 kHz (Glass 10 Cut 0 hot), bass 98 deg at 23 Hz
+16 ohm, its jack    open back, two humps                           loop 10 % high: treble   67 deg at 12.5 kHz (Glass 10 Cut 0 hot), bass 78 deg at 19 Hz
+16 ohm, its jack    bare resistor                                  loop 10 % high: treble  103 deg at 4.6 kHz (Glass 10 Cut 0 typical), bass 101 deg at 19 Hz
+16 ohm, its jack    high inductance (extreme, printed only)        loop 10 % high: treble   51 deg at 15.2 kHz (Glass 10 Cut 0 hot), bass 90 deg at 21 Hz
+16 ohm, WRONG jack  today's model                                  loop 10 % high: treble   37 deg at 22.3 kHz (Glass 10 Cut 0 hot), bass 69 deg at 12 Hz
+16 ohm, WRONG jack  low inductance                                 loop 10 % high: treble   50 deg at 17.7 kHz (Glass 10 Cut 0 typical), bass 69 deg at 12 Hz
+16 ohm, WRONG jack  typical, rising                                loop 10 % high: treble   39 deg at 19.9 kHz (Glass 10 Cut 0 typical), bass 68 deg at 12 Hz
+16 ohm, WRONG jack  highest real                                   loop 10 % high: treble   30 deg at 20.7 kHz (Glass 10 Cut 0 typical), bass 65 deg at 10 Hz
+16 ohm, WRONG jack  closed box 115 Hz                              loop 10 % high: treble   39 deg at 19.9 kHz (Glass 10 Cut 0 typical), bass 71 deg at 12 Hz
+16 ohm, WRONG jack  open back, two humps                           loop 10 % high: treble   39 deg at 19.9 kHz (Glass 10 Cut 0 typical), bass 61 deg at 11 Hz
+16 ohm, WRONG jack  bare resistor                                  loop 10 % high: treble   65 deg at 9.2 kHz (Glass 10 Cut 0 hot), bass 69 deg at 10 Hz
+16 ohm, WRONG jack  high inductance (extreme, printed only)        loop 10 % high: treble   26 deg at 22.3 kHz (Glass 10 Cut 0.25 hot), bass 66 deg at 11 Hz
+open joints, loop 10 % high, 8 ohm, typical: wiper open no crossing, top open no crossing, bottom open 52 deg, resistor 1 open 49 deg, resistor 2 open 49 deg
+open joints, loop 10 % high, 8 ohm, hot: wiper open no crossing, top open no crossing, bottom open 43 deg, resistor 1 open 40 deg, resistor 2 open 40 deg
+open joints, loop 10 % high, 8 ohm, weak: wiper open no crossing, top open no crossing, bottom open 49 deg, resistor 1 open 46 deg, resistor 2 open 46 deg
+open joints, loop 10 % high, 16 ohm, its jack, typical: wiper open no crossing, top open no crossing, bottom open 61 deg, resistor 1 open 58 deg, resistor 2 open 58 deg
+open joints, loop 10 % high, 16 ohm, its jack, hot: wiper open no crossing, top open no crossing, bottom open 49 deg, resistor 1 open 49 deg, resistor 2 open 49 deg
+open joints, loop 10 % high, 16 ohm, its jack, weak: wiper open no crossing, top open no crossing, bottom open 58 deg, resistor 1 open 55 deg, resistor 2 open 55 deg
+highest real speaker, |Z| at 1/5/10/20 kHz: 12.0 24.1 35.8 57.3 parts [ 0.     0.432 87.628  0.865  9.364]
+POT 2x4.7k Rm 127.0 Rz 10.0 wipers {'typical': 0.966, 'hot': 0.544, 'weak': 0.918, 'weakest': 1.0}
+typical: wiper 0.966, open / closed = 2.667
+hot: wiper 0.544, open / closed = 2.665
+weak: wiper 0.918, open / closed = 2.666
+weakest: wiper 1.000, open / closed = 1.932
+a reading 2 % off sets the loop gain +3 / -3 % off
+a reading 5 % off sets the loop gain +8 / -8 % off

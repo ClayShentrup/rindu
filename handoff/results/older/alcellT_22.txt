@@ -1,0 +1,2 @@
+grid {'volume': [5, 8, 10], 'drive': [0, 10], 'bass': [0, 10], 'treble': [0, 10], 'glass': [0, 10], 'clip': [0, 1, 2, 10]} tones 32
+S .22u           over 0 of 768; worst -0.81 at 50 ms after 110 Hz at +0 dBFS stopped at 180 deg; per setting v10 d0 b0 t0 g10 c10 -0.81@50; v10 d0 b0 t0 g0 c10 -0.58@50; v8 d0 b0 t0 g0 c10 -0.55@50; v10 d0 b0 t0 g0 c0 -0.10@50; v10 d0 b0 t0 g0 c2 -0.10@50; v10 d0 b0 t0 g0 c1 -0.10@50; v5 d0 b0 t0 g0 c0 -0.10@50

@@ -1,0 +1,4 @@
+S fuzz=10 clip=5 level=2.25 | FAIL -0.74 phon (red-rocks-riff 18.85 s, terminals, held, +12, 80 dB SPL); over .7: 1 of 16: red-rocks-riff 18.85 s -0.74 | from 3.37 V (+12 dB, red-rocks-riff 18.85 s) | level -0.93
+S fuzz=10 clip=5 level=2 | PASS -0.62 phon (red-rocks-riff 18.85 s, terminals, held, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.95
+221 fuzz=10 clip=5 level=2.25 | PASS -0.66 phon (red-rocks-riff 18.85 s, terminals, held, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.97
+221 fuzz=10 clip=5 level=2 | PASS -0.53 phon (red-rocks-riff 18.85 s, terminals, held, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.98

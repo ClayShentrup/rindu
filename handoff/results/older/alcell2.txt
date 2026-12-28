@@ -1,0 +1,2 @@
+grid {'volume': [5, 8, 10], 'drive': [0, 10], 'bass': [0, 10], 'treble': [0, 10], 'glass': [0, 10], 'clip': [0, 1, 2, 10]} tones 32
+139 nF, 8.7 Hz   over 0 of 768; worst -0.49 at 50 ms after 440 Hz at +0 dBFS stopped at 270 deg; per setting v10 d0 b0 t0 g0 c1 -0.49@50; v8 d0 b0 t0 g0 c1 -0.33@50; v10 d0 b0 t0 g0 c2 -0.31@50; v10 d0 b0 t0 g0 c0 -0.29@50; v10 d0 b0 t0 g10 c1 -0.28@50; v10 d0 b0 t0 g10 c2 -0.26@50; v8 d0 b0 t0 g0 c2 -0.24@50

@@ -1,0 +1,7 @@
+W drive=0 fuzz=0 clip=0 X1=2200 | FAIL -3.02 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 2 of 2: E4 hard -3.02, E5 chord hard -1.50 | from 0.80 V (+0 dB, E4 hard) | level -3.10
+W drive=0 fuzz=0 clip=0 X1=1500 | FAIL -2.87 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 2 of 2: E4 hard -2.87, E5 chord hard -1.43 | from 0.80 V (+0 dB, E4 hard) | level -3.02
+W drive=0 fuzz=0 clip=0 X1=4700 | FAIL -2.51 phon (E4 hard, Mic classic, 20-100, +12, 80 dB SPL); over .7: 2 of 2: E4 hard -2.51, E5 chord hard -1.07 | from 1.01 V (+2 dB, E4 hard) | level -2.83
+W drive=0 fuzz=0 clip=0 X1=6800 | FAIL -2.07 phon (E4 hard, Mic SM57, 20-100, +12, 80 dB SPL); over .7: 1 of 2: E4 hard -2.07 | from 1.60 V (+6 dB, E4 hard) | level -2.44
+W drive=0 fuzz=0 clip=0 X2=56e3 | FAIL -2.09 phon (E4 hard, Mic SM57, 20-100, +12, 80 dB SPL); over .7: 2 of 2: E4 hard -2.09, E5 chord hard -0.80 | from 1.60 V (+6 dB, E4 hard) | level -2.28
+W drive=0 fuzz=0 clip=0 X2=120e3 | FAIL -3.26 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 2 of 2: E4 hard -3.26, E5 chord hard -1.62 | from 0.80 V (+0 dB, E4 hard) | level -3.46
+W drive=0 fuzz=0 clip=0 X9=12000 | FAIL -1.65 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 1 of 2: E4 hard -1.65 | from 1.60 V (+6 dB, E4 hard) | level -1.67

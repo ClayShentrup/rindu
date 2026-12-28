@@ -1,0 +1,15 @@
+wrote golden/chime.f32
+wrote golden/centre.f32
+wrote golden/torn.f32
+wrote golden/glass.f32
+wrote golden/ember.f32
+wrote golden/all_ten.f32
+wrote golden/clip_lead.f32
+wrote golden/chorus.f32
+wrote golden/echoes_hall.f32
+wrote golden/chorus_feedback.f32
+wrote golden/tape_shimmer.f32
+wrote golden/pedal_od.f32
+wrote golden/pedal_blend.f32
+wrote golden/swell.f32
+wrote golden/sag.f32

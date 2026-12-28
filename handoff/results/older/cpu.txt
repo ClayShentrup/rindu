@@ -1,0 +1,16 @@
+rindu-221 | drive=0 | 4065 ns per sample, 19.51% of one core at 48000 Hz
+rindu-221 | drive=10 fuzz=0 level=5 | 10057 ns per sample, 48.27% of one core at 48000 Hz
+rindu-221 | drive=10 fuzz=5 level=5 | 10970 ns per sample, 52.66% of one core at 48000 Hz
+rindu-221 | drive=10 fuzz=5 level=5 clip=10 volume=10 master=10 glass=10 | 12107 ns per sample, 58.11% of one core at 48000 Hz
+rindu-222 | drive=0 | 3908 ns per sample, 18.76% of one core at 48000 Hz
+rindu-222 | drive=10 fuzz=0 level=5 | 10094 ns per sample, 48.45% of one core at 48000 Hz
+rindu-222 | drive=10 fuzz=5 level=5 | 11809 ns per sample, 56.68% of one core at 48000 Hz
+rindu-222 | drive=10 fuzz=5 level=5 clip=10 volume=10 master=10 glass=10 | 11607 ns per sample, 55.71% of one core at 48000 Hz
+rindu-221 | drive=0 | 4029 ns per sample, 19.34% of one core at 48000 Hz
+rindu-221 | drive=10 fuzz=0 level=5 | 9886 ns per sample, 47.45% of one core at 48000 Hz
+rindu-221 | drive=10 fuzz=5 level=5 | 10886 ns per sample, 52.25% of one core at 48000 Hz
+rindu-221 | drive=10 fuzz=5 level=5 clip=10 volume=10 master=10 glass=10 | 11775 ns per sample, 56.52% of one core at 48000 Hz
+rindu-222 | drive=0 | 3872 ns per sample, 18.59% of one core at 48000 Hz
+rindu-222 | drive=10 fuzz=0 level=5 | 9900 ns per sample, 47.52% of one core at 48000 Hz
+rindu-222 | drive=10 fuzz=5 level=5 | 10668 ns per sample, 51.20% of one core at 48000 Hz
+rindu-222 | drive=10 fuzz=5 level=5 clip=10 volume=10 master=10 glass=10 | 11739 ns per sample, 56.35% of one core at 48000 Hz

@@ -1,0 +1,4 @@
+FAIL Fuzz 10 bias +0.000 part T h0: loss 2.21 (1.05; 150-300 red-rocks-riff 18.85 s) step -0.278 (-0.581; 150-300 red-rocks-riff 18.85 s at +9) 1299 s
+FAIL Fuzz 10 bias +0.000 part T h10: loss 2.07 (1.05; 150-300 red-rocks-riff 18.85 s) step -0.411 (-0.581; 30-60 red-rocks-riff 18.85 s at +12) 261 s
+PASS Fuzz 10 bias +0.000 part T l0: loss 0.80 (1.05; 150-300 red-rocks-riff 18.85 s) step -0.157 (-0.581; 5-25 red-rocks-riff 18.85 s at +11) 250 s
+FAIL Fuzz 10 bias -0.100 part T h0: loss 2.27 (1.05; 150-300 red-rocks-riff 18.85 s) step -0.359 (-0.581; 30-60 red-rocks-riff 18.85 s at +12) 259 s

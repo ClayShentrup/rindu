@@ -1,0 +1,19 @@
+== Fuzz 0 Clip 10 red-rocks-riff 18.85 s terminals
+  engine                           -0.03 phon (20-100, +10, 100 dB SPL; held window +0.00) | level -0.63, held +0.00 dB
+  all held                         +0.00 phon (0-20, -12, 80 dB SPL; held window +0.00) | level +0.00, held +0.00 dB
+  only Clip-in held                -0.02 phon (20-100, +10, 100 dB SPL; held window +0.00) | level -0.65, held +0.00 dB
+  only LM3886 in held              -0.03 phon (20-100, +10, 100 dB SPL; held window +0.00) | level -0.63, held +0.00 dB
+  only power gates held            -0.03 phon (20-100, +10, 100 dB SPL; held window +0.00) | level -0.62, held +0.00 dB
+  only Clip strings held           -0.01 phon (20-100, +10, 100 dB SPL; held window +0.00) | level -0.61, held +0.00 dB
+  only V1/Volume held              -0.03 phon (20-100, +10, 100 dB SPL; held window +0.00) | level -0.63, held +0.00 dB
+  only source (fixed anyway) held  -0.03 phon (20-100, +10, 100 dB SPL; held window +0.00) | level -0.63, held +0.00 dB
+  only pedal X78=8 held            +0.00 phon (0-20, -12, 80 dB SPL; held window +0.00) | level +0.00, held +0.00 dB
+  only pedal X78=16 held           +0.00 phon (0-20, -12, 80 dB SPL; held window +0.00) | level +0.00, held +0.00 dB
+  all held but Clip-in             -0.01 phon (20-100, +10, 100 dB SPL; held window +0.00) | level -0.61, held +0.00 dB
+  all held but LM3886 in           +0.00 phon (0-20, -12, 80 dB SPL; held window +0.00) | level +0.00, held +0.00 dB
+  all held but power gates         +0.00 phon (0-20, -12, 80 dB SPL; held window +0.00) | level +0.00, held +0.00 dB
+  all held but Clip strings        -0.02 phon (20-100, +10, 100 dB SPL; held window +0.00) | level -0.65, held +0.00 dB
+  all held but V1/Volume           +0.00 phon (0-20, -12, 80 dB SPL; held window +0.00) | level +0.00, held +0.00 dB
+  all held but source (fixed anyway) +0.00 phon (0-20, -12, 80 dB SPL; held window +0.00) | level +0.00, held +0.00 dB
+  all held but pedal X78=8         +0.00 phon (0-20, -12, 80 dB SPL; held window +0.00) | level +0.00, held +0.00 dB
+  all held but pedal X78=16        +0.00 phon (0-20, -12, 80 dB SPL; held window +0.00) | level +0.00, held +0.00 dB

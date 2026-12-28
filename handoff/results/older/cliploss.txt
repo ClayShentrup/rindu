@@ -1,0 +1,42 @@
+Volume 10, all up | Clip 10 against 0: loudness -6.56 LU, distortion +2.62 dB | spread +7.85* crest +0.14 rough -30.88* attack +0.68 sharp +3.30 | R 0.914
+Volume 10, all up | Clip 8 against 0: loudness -4.27 LU, distortion +1.74 dB | spread +5.49* crest +0.21 rough -24.35* attack +0.14 sharp +1.13 | R 0.939
+Volume 10, all up | Clip 7.5 against 0: loudness -3.53 LU, distortion +1.48 dB | spread +4.56* crest +0.12 rough -26.04* attack +0.12 sharp +0.45 | R 0.947
+Volume 10, all up | Clip 7 against 0: loudness -2.92 LU, distortion +1.26 dB | spread +3.57* crest +0.09 rough -28.75* attack +0.14 sharp -0.09 | R 0.954
+Volume 10, all up | Clip 8 against 10: loudness +2.19 LU, distortion -0.93 dB | spread -2.36* crest +0.07 rough -24.35* attack -0.55 sharp -2.10 | R 0.984
+Volume 10, all up | Clip 7.5 against 10: loudness +2.84 LU, distortion -1.20 dB | spread -3.30* crest -0.02 rough -26.04* attack -0.56 sharp -2.76 | R 0.976
+Volume 10, all up | Clip 7 against 10: loudness +3.39 LU, distortion -1.42 dB | spread -4.28* crest -0.05 rough -28.75* attack -0.55 sharp -3.28 | R 0.968
+Volume 7, all up | Clip 10 against 0: loudness -5.60 LU, distortion +4.11 dB | spread +14.98* crest +0.35 rough -21.68* attack +0.68 sharp +2.98 | R 0.889
+Volume 7, all up | Clip 8 against 0: loudness -4.42 LU, distortion +3.20 dB | spread +14.34* crest +0.38 rough -9.26 attack +0.16 sharp +0.82 | R 0.916
+Volume 7, all up | Clip 7.5 against 0: loudness -3.95 LU, distortion +2.90 dB | spread +14.05* crest +0.39 rough -12.05 attack +0.15 sharp +0.26 | R 0.923
+Volume 7, all up | Clip 7 against 0: loudness -3.50 LU, distortion +2.63 dB | spread +13.69* crest +0.36 rough -16.06 attack +0.18 sharp -0.17 | R 0.930
+Volume 7, all up | Clip 8 against 10: loudness +1.37 LU, distortion -0.81 dB | spread -0.64 crest +0.03 rough -9.26 attack -0.52 sharp -2.10 | R 0.983
+Volume 7, all up | Clip 7.5 against 10: loudness +1.80 LU, distortion -1.10 dB | spread -0.93 crest +0.05 rough -12.05 attack -0.53 sharp -2.64 | R 0.975
+Volume 7, all up | Clip 7 against 10: loudness +2.20 LU, distortion -1.39 dB | spread -1.30* crest +0.02 rough -16.06 attack -0.50 sharp -3.06 | R 0.967
+Volume 4, all up | Clip 10 against 0: loudness -1.95 LU, distortion +3.03 dB | spread +30.49* crest -0.06 rough +29.69* attack +2.01* sharp +2.09 | R 0.904
+Volume 4, all up | Clip 8 against 0: loudness -1.65 LU, distortion +2.60 dB | spread +30.45* crest -0.00 rough +32.58* attack +2.15* sharp +1.52 | R 0.923
+Volume 4, all up | Clip 7.5 against 0: loudness -1.55 LU, distortion +2.45 dB | spread +30.40* crest +0.06 rough +29.11* attack +2.01* sharp +1.33 | R 0.929
+Volume 4, all up | Clip 7 against 0: loudness -1.45 LU, distortion +2.31 dB | spread +30.33* crest +0.11 rough +26.35* attack +1.83* sharp +1.15 | R 0.934
+Volume 4, all up | Clip 8 against 10: loudness +0.31 LU, distortion -0.43 dB | spread -0.05 crest +0.06 rough +2.23 attack +0.15 sharp -0.56 | R 0.994
+Volume 4, all up | Clip 7.5 against 10: loudness +0.41 LU, distortion -0.57 dB | spread -0.10 crest +0.12 rough -0.45 attack +0.00 sharp -0.75 | R 0.991
+Volume 4, all up | Clip 7 against 10: loudness +0.50 LU, distortion -0.71 dB | spread -0.16 crest +0.17 rough -2.58 attack -0.18 sharp -0.93 | R 0.988
+lead (volume 9.22, master 6.76) | Clip 10 against 0: loudness -9.42 LU, distortion +2.28 dB | spread +19.64* crest +0.22 rough -0.32 attack +0.37 sharp +4.74 | R 0.953
+lead (volume 9.22, master 6.76) | Clip 8 against 0: loudness -6.89 LU, distortion +1.51 dB | spread +16.10* crest +0.22 rough +22.11* attack +0.40 sharp +3.69 | R 0.967
+lead (volume 9.22, master 6.76) | Clip 7.5 against 0: loudness -6.12 LU, distortion +1.30 dB | spread +14.21* crest +0.20 rough +25.72* attack +0.41 sharp +3.39 | R 0.971
+lead (volume 9.22, master 6.76) | Clip 7 against 0: loudness -5.42 LU, distortion +1.10 dB | spread +11.33* crest +0.17 rough +27.53* attack +0.42 sharp +3.10 | R 0.974
+lead (volume 9.22, master 6.76) | Clip 8 against 10: loudness +2.41 LU, distortion -0.69 dB | spread -3.53* crest +0.01 rough +22.50* attack +0.03 sharp -1.00 | R 0.996
+lead (volume 9.22, master 6.76) | Clip 7.5 against 10: loudness +3.12 LU, distortion -0.88 dB | spread -5.43* crest -0.02 rough +26.12* attack +0.04 sharp -1.29 | R 0.994
+lead (volume 9.22, master 6.76) | Clip 7 against 10: loudness +3.77 LU, distortion -1.06 dB | spread -8.30* crest -0.05 rough +27.93* attack +0.05 sharp -1.56 | R 0.992
+crunch (volume 6.69, master 7.37) | Clip 10 against 0: loudness -7.55 LU, distortion +3.60 dB | spread +10.34* crest -0.05 rough -0.12 attack +0.49 sharp +5.77 | R 0.924
+crunch (volume 6.69, master 7.37) | Clip 8 against 0: loudness -5.82 LU, distortion +2.80 dB | spread +4.73* crest +0.01 rough +35.87* attack +0.65 sharp +4.14 | R 0.947
+crunch (volume 6.69, master 7.37) | Clip 7.5 against 0: loudness -5.22 LU, distortion +2.55 dB | spread +0.71 crest +0.01 rough +40.55* attack +0.67 sharp +3.69 | R 0.953
+crunch (volume 6.69, master 7.37) | Clip 7 against 0: loudness -4.67 LU, distortion +2.32 dB | spread -2.67* crest +0.04 rough +42.43* attack +0.67 sharp +3.25 | R 0.958
+crunch (volume 6.69, master 7.37) | Clip 8 against 10: loudness +1.72 LU, distortion -0.84 dB | spread -5.62* crest +0.05 rough +36.03* attack +0.16 sharp -1.54 | R 0.994
+crunch (volume 6.69, master 7.37) | Clip 7.5 against 10: loudness +2.25 LU, distortion -1.10 dB | spread -9.63* crest +0.06 rough +40.72* attack +0.18 sharp -1.97 | R 0.990
+crunch (volume 6.69, master 7.37) | Clip 7 against 10: loudness +2.74 LU, distortion -1.33 dB | spread -13.01* crest +0.09 rough +42.59* attack +0.18 sharp -2.38 | R 0.987
+default (volume 3) | Clip 10 against 0: loudness -1.39 LU, distortion +1.57 dB | spread +26.16* crest -1.38* rough -41.39* attack -1.68* sharp +1.11 | R 0.916
+default (volume 3) | Clip 8 against 0: loudness -1.23 LU, distortion +1.37 dB | spread +25.26* crest -1.45* rough +0.41 attack -0.16 sharp +1.01 | R 0.935
+default (volume 3) | Clip 7.5 against 0: loudness -1.18 LU, distortion +1.29 dB | spread +24.92* crest -1.39* rough +10.67 attack +0.16 sharp +0.94 | R 0.941
+default (volume 3) | Clip 7 against 0: loudness -1.12 LU, distortion +1.22 dB | spread +24.57* crest -1.25* rough +18.10* attack +0.41 sharp +0.87 | R 0.946
+default (volume 3) | Clip 8 against 10: loudness +0.14 LU, distortion -0.21 dB | spread -0.90 crest -0.07 rough +71.32* attack +1.51* sharp -0.09 | R 0.996
+default (volume 3) | Clip 7.5 against 10: loudness +0.19 LU, distortion -0.28 dB | spread -1.24* crest -0.01 rough +88.84* attack +1.84* sharp -0.16 | R 0.994
+default (volume 3) | Clip 7 against 10: loudness +0.24 LU, distortion -0.36 dB | spread -1.59* crest +0.13 rough +101.51* attack +2.09* sharp -0.23 | R 0.992

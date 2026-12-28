@@ -1,0 +1,5 @@
+op-amp loops: PASS, 0 of 24 under 45 degrees or 20 dB
+False
+pick level: PASS, worst 0.15 dB over 6 picks
+drive netlist wiring as recorded: 75 elements, 49 nodes
+all passed

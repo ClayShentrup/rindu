@@ -1,0 +1,4 @@
+221 drive=1.93 fuzz=0 level=5 sag=1.35 clip=0 | PASS +0.00 phon (A2 medium, Cab, 0-20, -12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.17
+221 drive=3.94 fuzz=2.4 level=5 sag=0 clip=0 | PASS -0.07 phon (E4 hard, Cab, 0-20, +12, 80 dB SPL); over .7: 0 of 16:  | from none | level -0.25
+S drive=1.93 fuzz=0 level=5 sag=1.35 clip=0 | PASS +0.00 phon (A2 medium, Cab, 0-20, -12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.09
+S drive=3.94 fuzz=2.4 level=5 sag=0 clip=0 | PASS +0.00 phon (A2 medium, Cab, 0-20, -12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.01

@@ -1,0 +1,4 @@
+pass case: exit 0
+pick level: PASS, worst 0.07 dB over 6 picks
+limit forced to 0.01: exit 1
+pick level: FAIL, worst 0.07 dB over 6 picks

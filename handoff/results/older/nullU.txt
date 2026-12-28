@@ -1,0 +1,5 @@
+drive=10 fuzz=0 level=5 volume=10 master=10 glass=10 treble=10 bass=10: difference -148.0 dB
+drive=10 fuzz=7 level=5 volume=10 master=10 glass=10 treble=10 bass=10: difference -137.2 dB
+drive=10 fuzz=10 level=5 volume=10 master=10 glass=10 treble=10 bass=10: difference -133.9 dB
+drive=5 fuzz=5 level=5: difference -153.3 dB
+drive=0: difference -155.4 dB

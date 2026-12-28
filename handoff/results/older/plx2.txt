@@ -1,0 +1,9 @@
+Volume 6.5, Master 8, treble 5, bass 2, body 3, cut 2, clip 0, glass 2, sag 0
+  red-rocks-riff 18.71 s                     plug-in less netlist, inputs (-12, -6, 0, 6): follower 0.04 dB at most; speaker -0.00 -0.01 -0.00 -0.00 | -0.00 +0.00 +0.00 +0.01 | -0.00 -0.00 +0.01 +0.01
+  red-rocks-riff 16.39 s                     plug-in less netlist, inputs (-12, -6, 0, 6): follower 0.04 dB at most; speaker +0.00 +0.01 +0.01 +0.01 | +0.00 +0.01 +0.02 +0.03 | -0.00 -0.00 +0.00 +0.01
+  the-puzzle-remains-lead 19.41 s            plug-in less netlist, inputs (-12, -6, 0, 6): follower 0.05 dB at most; speaker +0.00 +0.00 +0.01 +0.01 | +0.00 +0.00 +0.01 +0.02 | -0.00 +0.00 +0.00 +0.01
+  the-puzzle-remains-lead 5.84 s             plug-in less netlist, inputs (-12, -6, 0, 6): follower 0.05 dB at most; speaker +0.01 +0.01 +0.00 +0.01 | +0.01 +0.00 +0.00 +0.01 | +0.00 +0.00 +0.00 +0.01
+  shape-of-the-almost-chorus-lead 3.27 s     plug-in less netlist, inputs (-12, -6, 0, 6): follower 0.07 dB at most; speaker +0.00 -0.01 -0.00 -0.00 | -0.00 -0.00 +0.02 +0.03 | +0.00 +0.01 +0.01 +0.03
+  shape-of-the-almost-chorus-lead 0.79 s     plug-in less netlist, inputs (-12, -6, 0, 6): follower 0.06 dB at most; speaker -0.00 -0.00 +0.00 +0.00 | -0.00 -0.01 +0.00 +0.02 | -0.00 +0.01 +0.02 +0.02
+  worst 0.07 dB (limit 0.01): FAIL
+pick level: FAIL, worst 0.07 dB over 6 picks

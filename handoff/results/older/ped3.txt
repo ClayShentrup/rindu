@@ -1,0 +1,7 @@
+today                          | F10 hot C10: 1.71! p0w3 -0.21 | F0 hot C10: 0.92  p0w3 -0.18
+A: all, end 5, M+3             | F10 hot C10: 2.71! p0w3 -0.37 | F0 hot C10: 1.72! p0w3 -0.35
+all, end 5                     | F10 hot C10: 2.72! p0w3 -0.37 | F0 hot C10: 1.66! p0w3 -0.35
+all, no cap                    | F10 hot C10: 1.85! p0w3 -0.20 | F0 hot C10: 1.00  p0w3 -0.19
+end 5                          | F10 hot C10: 2.79! p0w3 -0.38 | F0 hot C10: 1.75! p0w3 -0.35
+corner swap                    | F10 hot C10: 1.69! p0w3 -0.22 | F0 hot C10: 0.91  p0w3 -0.17
+split                          | F10 hot C10: 1.84! p0w3 -0.20 | F0 hot C10: 1.01  p0w3 -0.20

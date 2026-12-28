@@ -1,0 +1,4 @@
+== Station/Blue
+    +0 dB: loudness -1.18 -0.44 -0.32 -0.90 | worst third -4.28 at 157 Hz | PDL +1.08 +0.47 +0.76 +0.84
+    +6 dB: loudness -1.62 -1.03 -0.85 -1.46 | worst third -3.42 at 157 Hz | PDL +0.53 +0.80 +0.48 +0.60
+== Dimension

@@ -1,0 +1,3 @@
+S fuzz=10 clip=0 level=3.61 | FAIL -1.11 phon (red-rocks-riff 17.47 s, terminals, held, +12, 80 dB SPL); over .7: 3 of 16: red-rocks-riff 17.47 s -1.11, red-rocks-riff 19.82 s -1.11, red-rocks-riff 24.93 s -0.78 | level -1.47
+S fuzz=10 clip=0 X42=.5 | FAIL -0.86 phon (red-rocks-riff 19.82 s, terminals, held, +12, 100 dB SPL); over .7: 2 of 16: red-rocks-riff 19.82 s -0.86, the-puzzle-remains-lead 72.25 s -0.83 | level -0.95
+S fuzz=6.5 clip=0 | FAIL -0.83 phon (red-rocks-riff 19.82 s, terminals, held, +12, 100 dB SPL); over .7: 2 of 16: red-rocks-riff 19.82 s -0.83, red-rocks-riff 17.47 s -0.80 | level -1.46

@@ -1,0 +1,8 @@
+== after_loud, candidate C
+after_loud: a soft note right after a loud sound is as loud as on its own
+  WARN  recordings: [not covered] recordings not found: the-puzzle-remains-lead.wav, red-rocks-riff.wav, shape-of-the-almost-rhythm.wav, shape-of-the-almost-chorus-lead.wav
+  FAIL  tones: 128 of 2048 over; the soft note at worst -13.88 dB from its own level (50 ms after 440 Hz at +0 dBFS stopped at 270 deg, volume=10 drive=0 bass=0 treble=0 glass=10 clip=10; limit 1 from 50 ms, 0.5 from 200 ms); with the sound's own tail left in, as first read: 129 over, worst -14.94 dB 50 ms after 440 Hz at +0 dBFS stopped at 270 deg; 1 no longer over, 0 newly over
+WARN recordings [not covered] recordings not found: the-puzzle-remains-lead.wav, red-rocks-riff.wav, shape-of-the-almost-rhythm.wav, shape-of-the-almost-chorus-lead.wav
+FAIL tones 128 of 2048 over; the soft note at worst -13.88 dB from its own level (50 ms after 440 Hz at +0 dBFS stopped at 270 deg, volume=10 drive=0 bass=0 treble=0 glass=10 clip=10; limit 1 from 50 ms, 0.5 from 200 ms); with the sound's own tail left in, as first read: 129 over, worst -14.94 dB 50 ms after 440 Hz at +0 dBFS stopped at 270 deg; 1 no longer over, 0 newly over
+== after_loud, candidate A
+after_loud: a soft note right after a loud sound is as loud as on its own

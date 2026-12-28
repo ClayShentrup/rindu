@@ -1,0 +1,30 @@
+V10 16: 221 fuzz=10 clip=0 | FAIL -1.24 phon (red-rocks-riff 19.82 s, terminals, held, +12, 80 dB SPL); over .7: 6 of 16: red-rocks-riff 19.82 s -1.24, the-puzzle-remains-lead 72.25 s -1.10, the-puzzle-remains-lead 60.12 s -1.02, red-rocks-riff 17.47 s -0.90, the-puzzle-remains-lead 55.59 s -0.85, the-puzzle-remains-lead 67.69 s -0.77 | from 0.82 V (+6 dB, the-puzzle-remains-lead 60.12 s) | level -1.33
+V10 synthetic: 221 fuzz=10 clip=0 | PASS -0.63 phon (E4 hard, terminals, held, +12, 80 dB SPL); over .7: 0 of 12:  | from none | level -0.23
+V10 16: 221 fuzz=10 clip=5 | FAIL -0.98 phon (red-rocks-riff 19.82 s, terminals, held, +12, 80 dB SPL); over .7: 5 of 16: red-rocks-riff 19.82 s -0.98, the-puzzle-remains-lead 72.25 s -0.84, red-rocks-riff 18.85 s -0.84, the-puzzle-remains-lead 60.12 s -0.76, red-rocks-riff 17.47 s -0.75 | from 1.30 V (+8 dB, the-puzzle-remains-lead 72.25 s) | level -1.28
+V10 synthetic: 221 fuzz=10 clip=5 | PASS -0.54 phon (E4 hard, terminals, held, +12, 80 dB SPL); over .7: 0 of 12:  | from none | level -0.28
+V10 16: 221 fuzz=10 clip=10 | FAIL -1.18 phon (the-puzzle-remains-lead 55.59 s, terminals, held, +12, 80 dB SPL); over .7: 7 of 16: the-puzzle-remains-lead 55.59 s -1.18, red-rocks-riff 18.85 s -1.18, the-puzzle-remains-lead 67.69 s -1.14, red-rocks-riff 19.82 s -1.02, the-puzzle-remains-lead 70.72 s -0.94, the-puzzle-remains-lead 61.64 s -0.93, the-puzzle-remains-lead 72.25 s -0.79 | from 0.23 V (-4 dB, the-puzzle-remains-lead 55.59 s) | level -1.80
+V10 synthetic: 221 fuzz=10 clip=10 | FAIL -0.91 phon (D3 hard, Mic SM57, 0-20, +12, 100 dB SPL); over .7: 1 of 12: D3 hard -0.91 | from 3.18 V (+12 dB, D3 hard) | level -0.83
+V8 16: 221 fuzz=10 clip=5 | FAIL -0.85 phon (the-puzzle-remains-lead 72.25 s, terminals, held, +12, 80 dB SPL); over .7: 5 of 16: the-puzzle-remains-lead 72.25 s -0.85, red-rocks-riff 18.85 s -0.81, the-puzzle-remains-lead 60.12 s -0.79, red-rocks-riff 19.82 s -0.78, red-rocks-riff 17.47 s -0.71 | from 1.30 V (+10 dB, the-puzzle-remains-lead 60.12 s) | level -1.20
+V8 synthetic: 221 fuzz=10 clip=5 | PASS -0.60 phon (E4 hard, terminals, held, +12, 80 dB SPL); over .7: 0 of 12:  | from none | level -0.38
+V6 16: 221 fuzz=10 clip=0 | FAIL -0.83 phon (red-rocks-riff 17.47 s, terminals, held, +12, 80 dB SPL); over .7: 2 of 16: red-rocks-riff 17.47 s -0.83, red-rocks-riff 19.82 s -0.75 | from 1.74 V (+10 dB, red-rocks-riff 17.47 s) | level -0.98
+V6 synthetic: 221 fuzz=10 clip=0 | PASS -0.69 phon (E4 hard, terminals, held, +12, 80 dB SPL); over .7: 0 of 12:  | from none | level -0.42
+V6 16: 221 fuzz=10 clip=5 | PASS -0.69 phon (red-rocks-riff 18.85 s, terminals, held, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.85
+V6 synthetic: 221 fuzz=10 clip=5 | PASS -0.47 phon (E4 hard, terminals, held, +12, 80 dB SPL); over .7: 0 of 12:  | from none | level -0.40
+V5 16: 221 fuzz=10 clip=0 | PASS -0.39 phon (red-rocks-riff 17.47 s, terminals, held, +12, 80 dB SPL); over .7: 0 of 16:  | from none | level -0.97
+V5 synthetic: 221 fuzz=10 clip=0 | PASS -0.37 phon (E4 hard, terminals, held, +12, 80 dB SPL); over .7: 0 of 12:  | from none | level -0.26
+V5 16: 221 fuzz=10 clip=5 | PASS -0.48 phon (red-rocks-riff 18.85 s, terminals, held, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.85
+V5 synthetic: 221 fuzz=10 clip=5 | PASS -0.28 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 0 of 12:  | from none | level -0.22
+V5 16: 221 fuzz=10 clip=10 | FAIL -0.82 phon (red-rocks-riff 18.85 s, terminals, held, +12, 80 dB SPL); over .7: 3 of 16: red-rocks-riff 18.85 s -0.82, the-puzzle-remains-lead 72.25 s -0.75, the-puzzle-remains-lead 60.12 s -0.71 | from 1.64 V (+12 dB, the-puzzle-remains-lead 60.12 s) | level -0.93
+V5 synthetic: 221 fuzz=10 clip=10 | PASS -0.55 phon (E4 hard, terminals, held, +12, 80 dB SPL); over .7: 0 of 12:  | from none | level -0.46
+V4 16: 221 fuzz=10 clip=0 | PASS -0.25 phon (red-rocks-riff 24.93 s, Cab, held, +12, 80 dB SPL); over .7: 0 of 16:  | from none | level -0.88
+V4 synthetic: 221 fuzz=10 clip=0 | PASS -0.25 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 0 of 12:  | from none | level -0.15
+V4 16: 221 fuzz=10 clip=5 | PASS -0.27 phon (red-rocks-riff 24.93 s, Cab, held, +12, 80 dB SPL); over .7: 0 of 16:  | from none | level -0.92
+V4 synthetic: 221 fuzz=10 clip=5 | PASS -0.20 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 0 of 12:  | from none | level -0.13
+V4 16: 221 fuzz=10 clip=10 | PASS -0.42 phon (red-rocks-riff 24.93 s, Cab, held, +12, 80 dB SPL); over .7: 0 of 16:  | from none | level -0.90
+V4 synthetic: 221 fuzz=10 clip=10 | PASS -0.36 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 0 of 12:  | from none | level -0.42
+V10 16: 221 fuzz=0 clip=0 | FAIL -0.92 phon (E4 hard, Cab, 0-20, +12, 100 dB SPL); over .7: 2 of 16: E4 hard -0.92, the-puzzle-remains-lead 67.69 s -0.76 | from 2.45 V (+12 dB, the-puzzle-remains-lead 67.69 s) | level -1.96
+V10 synthetic: 221 fuzz=0 clip=0 | FAIL -0.89 phon (E4 hard, Cab, 0-20, +12, 100 dB SPL); over .7: 1 of 12: E4 hard -0.89 | from 2.53 V (+10 dB, E4 hard) | level -0.85
+V10 16: 221 fuzz=0 clip=5 | FAIL -0.98 phon (the-puzzle-remains-lead 55.59 s, terminals, 20-100, +12, 100 dB SPL); over .7: 2 of 16: the-puzzle-remains-lead 55.59 s -0.98, E4 hard -0.86 | from 1.18 V (+10 dB, the-puzzle-remains-lead 55.59 s) | level -1.50
+V10 synthetic: 221 fuzz=0 clip=5 | FAIL -0.84 phon (E4 hard, Mic SM57, 0-20, +12, 100 dB SPL); over .7: 1 of 12: E4 hard -0.84 | from 3.18 V (+12 dB, E4 hard) | level -0.83
+V10 16: 221 fuzz=0 clip=10 | FAIL -1.13 phon (the-puzzle-remains-lead 55.59 s, terminals, 20-100, +12, 100 dB SPL); over .7: 4 of 16: the-puzzle-remains-lead 55.59 s -1.13, E4 hard -1.06, the-puzzle-remains-lead 61.64 s -0.80, the-puzzle-remains-lead 67.69 s -0.78 | from 1.18 V (+10 dB, the-puzzle-remains-lead 55.59 s) | level -2.08
+V10 synthetic: 221 fuzz=0 clip=10 | FAIL -1.11 phon (E4 hard, Mic classic, 0-20, +12, 100 dB SPL); over .7: 4 of 12: E4 hard -1.11, A2 hard -0.78, A2 medium -0.76, D3 hard -0.76 | from 0.76 V (+10 dB, A2 medium) | level -1.04

@@ -1,0 +1,21 @@
+tanh at that point: p 2.55
+== volume=10 master=7 bass=0 treble=0
+  Top Boost (gate drive to follower): gain 57.67; upper ceiling 7.72, at the corner 0.793 of it: p 3.0; lower ceiling 15.17, at the corner 0.973 of it: p 25.4; loudest pick drives it 31.6 times past
+  inverter + pair (inverter's input to the drains before the limiter): gain 21.50; upper ceiling 2.94, at the corner 0.840 of it: p 4.0; lower ceiling 2.97, at the corner 0.849 of it: p 4.2; loudest pick drives it 3.1 times past
+  pair alone (gate to gate, before the limiter): gain 2.59; upper ceiling 2.94, at the corner 0.865 of it: p 4.8; lower ceiling 2.97, at the corner 0.873 of it: p 5.1; loudest pick drives it 1.8 times past
+  pair and limiter (gate to gate): gain 2.59; upper ceiling 2.37, at the corner 0.856 of it: p 4.5; lower ceiling 2.38, at the corner 0.863 of it: p 4.7; loudest pick drives it 2.2 times past
+== volume=10 master=10 bass=0 treble=0
+  Top Boost (gate drive to follower): gain 57.67; upper ceiling 7.72, at the corner 0.793 of it: p 3.0; lower ceiling 15.17, at the corner 0.973 of it: p 25.4; loudest pick drives it 31.6 times past
+  inverter + pair (inverter's input to the drains before the limiter): gain 20.75; upper ceiling 2.96, at the corner 0.872 of it: p 5.1; lower ceiling 3.04, at the corner 0.861 of it: p 4.6; loudest pick drives it 6.4 times past
+  pair alone (gate to gate, before the limiter): gain 2.53; upper ceiling 2.96, at the corner 0.883 of it: p 5.6; lower ceiling 3.04, at the corner 0.873 of it: p 5.1; loudest pick drives it 1.9 times past
+  pair and limiter (gate to gate): gain 2.49; upper ceiling 2.37, at the corner 0.874 of it: p 5.2; lower ceiling 2.41, at the corner 0.872 of it: p 5.1; loudest pick drives it 2.4 times past
+== volume=6.5 master=6 bass=0 treble=10
+  Top Boost (gate drive to follower): gain 57.79; upper ceiling 7.72, at the corner 0.797 of it: p 3.0; lower ceiling 15.16, at the corner 0.961 of it: p 17.4; loudest pick drives it 12.6 times past
+  inverter + pair (inverter's input to the drains before the limiter): gain 21.69; upper ceiling 1.48, at the corner 0.884 of it: p 5.6; lower ceiling 2.82, at the corner 0.738 of it: p 2.3; loudest pick drives it 3.0 times past
+  pair alone (gate to gate, before the limiter): gain 2.60; upper ceiling 1.48, at the corner 0.898 of it: p 6.4; lower ceiling 2.82, at the corner 0.885 of it: p 5.7; loudest pick drives it 1.4 times past
+  pair and limiter (gate to gate): gain 2.60; upper ceiling 1.48, at the corner 0.898 of it: p 6.5; lower ceiling 2.32, at the corner 0.856 of it: p 4.4; loudest pick drives it 1.7 times past
+== volume=8 master=6 bass=0 treble=10
+  Top Boost (gate drive to follower): gain 57.75; upper ceiling 7.72, at the corner 0.794 of it: p 3.0; lower ceiling 15.16, at the corner 0.965 of it: p 19.5; loudest pick drives it 21.1 times past
+  inverter + pair (inverter's input to the drains before the limiter): gain 21.69; upper ceiling 1.65, at the corner 0.821 of it: p 3.5; lower ceiling 2.82, at the corner 0.734 of it: p 2.2; loudest pick drives it 3.3 times past
+  pair alone (gate to gate, before the limiter): gain 2.60; upper ceiling 1.65, at the corner 0.835 of it: p 3.8; lower ceiling 2.82, at the corner 0.895 of it: p 6.2; loudest pick drives it 1.4 times past
+  pair and limiter (gate to gate): gain 2.60; upper ceiling 1.65, at the corner 0.838 of it: p 3.9; lower ceiling 2.34, at the corner 0.857 of it: p 4.5; loudest pick drives it 1.7 times past

@@ -1,0 +1,26 @@
+== V10 D10 B10 T0 G10 C0
+  today                              tones -0.79 at 50 ms, 220 Hz 0 dBFS 0 deg            | recordings -0.79 at 50 ms, shape-of-the-almost-chorus-lead
+  inverter's coupling only, 35 Hz    tones -0.33 at 50 ms, 220 Hz -6 dBFS 90 deg          | recordings -0.15 at 50 ms, shape-of-the-almost-rhythm
+  LM3886's coupling only, 3 Hz       tones -0.73 at 50 ms, 440 Hz 0 dBFS 0 deg            | recordings -0.87 at 50 ms, red-rocks-riff
+  ahead of Clip only, 6 Hz           tones -0.35 at 50 ms, 220 Hz 0 dBFS 0 deg            | recordings -0.28 at 50 ms, red-rocks-riff
+  power gates' 0.39u to 39n          tones -0.12 at 50 ms, 440 Hz 0 dBFS 0 deg            | recordings -0.26 at 50 ms, red-rocks-riff
+  uncapped candidate                 tones -0.29 at 50 ms, 220 Hz 0 dBFS 90 deg           | recordings -0.11 at 50 ms, red-rocks-riff
+  uncapped, no 1u at Clip            tones -0.28 at 50 ms, 220 Hz 0 dBFS 90 deg           | recordings -0.11 at 50 ms, red-rocks-riff
+  uncapped, 0.1u at Clip             tones -0.28 at 50 ms, 220 Hz 0 dBFS 90 deg           | recordings -0.12 at 50 ms, red-rocks-riff
+  uncapped, 20 Hz ahead of Clip      tones -0.41 at 50 ms, 220 Hz 0 dBFS 90 deg           | recordings -0.26 at 50 ms, the-puzzle-remains-lead
+  ahead of Clip 6 Hz, no 1u, rest today tones -0.35 at 50 ms, 220 Hz 0 dBFS 0 deg            | recordings -0.24 at 50 ms, red-rocks-riff
+  ending at 6                        tones -0.04 at 50 ms, 220 Hz 0 dBFS 270 deg          | recordings -0.03 at 50 ms, the-puzzle-remains-lead
+  ending at 5, Master +3             tones -0.03 at 50 ms, 220 Hz 0 dBFS 270 deg          | recordings -0.02 at 50 ms, the-puzzle-remains-lead
+== V10 D0 B0 T0 G10 C10
+  today                              tones -2.44 at 200 ms, 440 Hz 0 dBFS 180 deg OVER    | recordings -0.10 at 50 ms, red-rocks-riff
+  inverter's coupling only, 35 Hz    tones -2.45 at 200 ms, 440 Hz 0 dBFS 180 deg OVER    | recordings -0.05 at 50 ms, shape-of-the-almost-rhythm
+  LM3886's coupling only, 3 Hz       tones -2.44 at 200 ms, 440 Hz 0 dBFS 180 deg OVER    | recordings -0.07 at 50 ms, shape-of-the-almost-rhythm
+  ahead of Clip only, 6 Hz           tones -13.72 at 50 ms, 440 Hz 0 dBFS 270 deg OVER    | recordings -3.37 at 50 ms, shape-of-the-almost-chorus-lead OVER
+  power gates' 0.39u to 39n          tones -2.44 at 200 ms, 440 Hz 0 dBFS 180 deg OVER    | recordings -0.06 at 50 ms, shape-of-the-almost-rhythm
+  uncapped candidate                 tones -13.52 at 50 ms, 440 Hz 0 dBFS 270 deg OVER    | recordings -3.26 at 50 ms, shape-of-the-almost-chorus-lead OVER
+  uncapped, no 1u at Clip            tones -0.07 at 50 ms, 440 Hz 0 dBFS 270 deg          | recordings -0.02 at 50 ms, red-rocks-riff
+  uncapped, 0.1u at Clip             tones -0.25 at 50 ms, 440 Hz -6 dBFS 0 deg           | recordings -0.23 at 50 ms, red-rocks-riff
+  uncapped, 20 Hz ahead of Clip      tones -0.14 at 50 ms, 440 Hz 0 dBFS 270 deg          | recordings -0.01 at 50 ms, red-rocks-riff
+  ahead of Clip 6 Hz, no 1u, rest today tones -0.07 at 50 ms, 440 Hz 0 dBFS 90 deg           | recordings -0.03 at 50 ms, the-puzzle-remains-lead
+  ending at 6                        tones -4.10 at 50 ms, 440 Hz 0 dBFS 0 deg OVER       | recordings -0.01 at 50 ms, red-rocks-riff
+  ending at 5, Master +3             tones -0.02 at 50 ms, 440 Hz 0 dBFS 0 deg            | recordings -0.00 at 50 ms, the-puzzle-remains-lead

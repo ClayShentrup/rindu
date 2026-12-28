@@ -1,0 +1,5 @@
+today                              | D10F10 hot C10: 4.32! p5 w1 -1.10 | D10F0 hot C10: 0.45  p15 w1 -0.15 | D10F10 lead C0: 2.47! p5 w1 -0.54
+all, no cap                        | D10F10 hot C10: 4.53! p5 w1 -1.14 | D10F0 hot C10: 0.59  p15 w1 -0.19 | D10F10 lead C0: 3.11! p5 w1 -0.60
+end 5                              | D10F10 hot C10: 5.17! p5 w1 -1.13 | D10F0 hot C10: 0.33  p8 w2 -0.23 | D10F10 lead C0: 1.98! p5 w1 -0.47
+end 6                              | D10F10 hot C10: 4.78! p5 w1 -1.11 | D10F0 hot C10: 0.46  p3 w2 -0.23Traceback (most recent call last):
+  File "~/rindu-work/r29/ped.py", line 9, in <module>

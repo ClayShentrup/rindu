@@ -1,0 +1,72 @@
+== X8=35 X29=3 X9=8000 X24=11230 X27=1.16 X30=1 X28=-12 X16=10
+  T V10 T10 G10 C10 B0       ok   worst 440 Hz, 270 deg                    at 50..700 ms: -0.08 -0.01 -0.01 -0.00 -0.00 -0.00
+  T V10 T10 G10 C5 B0        ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.01 -0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 all 10           ok   worst 440 Hz, 270 deg                    at 50..700 ms: -0.08 -0.01 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 T0 B10 C0        ok   worst 110 Hz, 90 deg                     at 50..700 ms: -0.02 -0.01 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 default tone     ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.11 -0.04 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 B10 C10 G0       ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.09 -0.05 -0.01 -0.00 -0.00 -0.00
+  T V5 C10 G10               ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.00 -0.00 -0.00 -0.00 -0.00 -0.00
+  T default                  ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.08 -0.04 -0.01 -0.00 -0.00 -0.00
+  R V10 D10 B10 T0 G10 C0    ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.04 -0.02 -0.01 -0.00 -0.00 -0.00
+  R V10 M10 D10 all 10       ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.06 -0.05 -0.03 -0.02 -0.01 -0.00
+  0 of 72 over
+== X8=35 X29=3 X9=8000 X24=11230 X27=1.16 X30=1 X28=-12 X16=10 X26=1
+  T V10 T10 G10 C10 B0       ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.01 -0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 T10 G10 C5 B0        ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.01 -0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 all 10           ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.00 -0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 T0 B10 C0        ok   worst 110 Hz, 90 deg                     at 50..700 ms: -0.02 -0.01 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 default tone     ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.11 -0.04 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 B10 C10 G0       ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.08 -0.04 -0.01 -0.00 -0.00 -0.00
+  T V5 C10 G10               ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.00 -0.00 -0.00 -0.00 -0.00 -0.00
+  T default                  ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.08 -0.04 -0.01 -0.00 -0.00 -0.00
+  R V10 D10 B10 T0 G10 C0    ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.04 -0.02 -0.01 -0.00 +0.00 -0.00
+  R V10 M10 D10 all 10       ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.02 -0.01 -0.00 -0.00 -0.00 -0.00
+  0 of 72 over
+== X8=3 X29=3 X9=8000 X24=11230 X27=1.16 X30=1 X28=-12 X16=35 X26=1
+  T V10 T10 G10 C10 B0       ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.01 -0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 T10 G10 C5 B0        ok   worst 440 Hz, 270 deg                    at 50..700 ms: -0.01 -0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 all 10           ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.01 +0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 T0 B10 C0        ok   worst 110 Hz, 90 deg                     at 50..700 ms: -0.02 -0.01 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 default tone     ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.12 -0.03 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 B10 C10 G0       ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.13 -0.03 -0.01 -0.00 -0.00 -0.00
+  T V5 C10 G10               ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.00 -0.00 -0.00 -0.00 -0.00 -0.00
+  T default                  ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.08 -0.04 -0.01 -0.00 -0.00 -0.00
+  R V10 D10 B10 T0 G10 C0    ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.04 -0.02 -0.01 -0.00 +0.00 -0.00
+  R V10 M10 D10 all 10       ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.02 -0.01 -0.00 -0.00 -0.00 -0.00
+  0 of 72 over
+== X8=3 X29=3 X9=8000 X24=11230 X27=1.16 X30=1 X28=-12 X16=35 X32=0.22e-6
+  T V10 T10 G10 C10 B0       ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.01 -0.01 -0.00 -0.00 -0.00 -0.00
+  T V10 T10 G10 C5 B0        ok   worst 440 Hz, 270 deg                    at 50..700 ms: -0.01 +0.00 +0.00 -0.00 -0.00 -0.00
+  T V10 M10 all 10           ok   worst 440 Hz, 270 deg                    at 50..700 ms: -0.02 +0.00 +0.00 -0.00 -0.00 -0.00
+  T V10 M10 T0 B10 C0        ok   worst 110 Hz, 90 deg                     at 50..700 ms: -0.02 -0.01 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 default tone     ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.13 -0.03 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 B10 C10 G0       ok   worst 440 Hz, 270 deg                    at 50..700 ms: -0.31 -0.03 -0.01 -0.00 -0.00 -0.00
+  T V5 C10 G10               ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.01 -0.01 -0.00 -0.00 -0.00 -0.00
+  T default                  ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.08 -0.04 -0.01 -0.00 -0.00 -0.00
+  R V10 D10 B10 T0 G10 C0    ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.04 -0.02 -0.01 -0.00 +0.00 -0.00
+  R V10 M10 D10 all 10       ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.03 -0.02 -0.00 -0.00 -0.00 -0.00
+  0 of 72 over
+== X8=35 X29=3 X9=8000 X24=11230 X27=1.16 X30=1 X28=-12
+  T V10 T10 G10 C10 B0       ok   worst 220 Hz, 90 deg                     at 50..700 ms: -0.03 -0.01 -0.00 -0.00 -0.00 -0.00
+  T V10 T10 G10 C5 B0        ok   worst 220 Hz, 90 deg                     at 50..700 ms: -0.07 -0.02 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 all 10           ok   worst 220 Hz, 90 deg                     at 50..700 ms: -0.03 -0.01 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 T0 B10 C0        ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.10 -0.08 -0.02 -0.01 -0.00 -0.00
+  T V10 M10 default tone     ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.26 -0.17 -0.09 -0.02 -0.00 -0.00
+  T V10 M10 B10 C10 G0       ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.13 -0.06 -0.02 -0.01 -0.00 -0.00
+  T V5 C10 G10               ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.02 -0.01 -0.00 -0.00 -0.00 -0.00
+  T default                  ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.08 -0.04 -0.01 -0.00 -0.00 -0.00
+  R V10 D10 B10 T0 G10 C0    ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.04 -0.02 -0.01 -0.00 -0.00 -0.00
+  R V10 M10 D10 all 10       ok   worst the-puzzle-remains-lead            at 50..700 ms: -0.28 -0.14 -0.05 -0.02 -0.00 -0.00
+  0 of 72 over
+== X16=10 X26=1
+  T V10 T10 G10 C10 B0       ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.04 +0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 T10 G10 C5 B0        ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.04 -0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 all 10           ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.16 -0.00 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 T0 B10 C0        over worst 440 Hz, 90 deg                     at 50..700 ms: -16.89 -0.01 -0.00 -0.00 -0.00 -0.00
+  T V10 M10 default tone     over worst 440 Hz, 90 deg                     at 50..700 ms: -15.85 -0.04 -0.01 -0.00 -0.00 -0.00
+  T V10 M10 B10 C10 G0       over worst 440 Hz, 90 deg                     at 50..700 ms: -8.35 -0.04 -0.01 -0.00 -0.00 -0.00
+  T V5 C10 G10               ok   worst 440 Hz, 90 deg                     at 50..700 ms: -0.03 +0.00 -0.00 -0.00 -0.00 -0.00
+  T default                  ok   worst 55 Hz, 90 deg                      at 50..700 ms: -0.08 -0.04 -0.01 -0.00 -0.00 -0.00
+  R V10 D10 B10 T0 G10 C0    ok   worst red-rocks-riff                     at 50..700 ms: -0.68 +0.00 -0.00 -0.00 -0.00 -0.00
+  R V10 M10 D10 all 10       ok   worst red-rocks-riff                     at 50..700 ms: -0.11 -0.00 +0.00 +0.00 -0.00 -0.00
+  13 of 72 over

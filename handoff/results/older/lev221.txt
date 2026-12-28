@@ -1,0 +1,2 @@
+221 fuzz=10 clip=5 level=2.5 | FAIL -0.72 phon (red-rocks-riff 18.85 s, terminals, held, +12, 80 dB SPL); over .7: 1 of 16: red-rocks-riff 18.85 s -0.72 | from 3.37 V (+12 dB, red-rocks-riff 18.85 s) | level -0.95 | a) FAIL -0.35 beyond (the-puzzle-remains-lead 60.12 s, 20-100, +12: -0.35 against +0.01)
+221 fuzz=10 clip=5 level=1.58 | PASS -0.40 phon (red-rocks-riff 24.93 s, Cab, held, +12, 80 dB SPL); over .7: 0 of 16:  | from none | level -0.98 | a) PASS -0.12 beyond (red-rocks-riff 18.85 s, held, +12: -0.39 against -0.27)

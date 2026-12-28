@@ -1,0 +1,4 @@
+bench_rindu-222 drive=0 3248 ns per sample, 15.59% of one core at 48000 Hz          33559764629  instructions retired 
+bench_rindu-222 volume=10 master=10 3692 ns per sample, 17.72% of one core at 48000 Hz          35780885513  instructions retired 
+bench_gate drive=0 3288 ns per sample, 15.78% of one core at 48000 Hz          33583417684  instructions retired 
+bench_gate volume=10 master=10 3661 ns per sample, 17.57% of one core at 48000 Hz          35821916646  instructions retired 

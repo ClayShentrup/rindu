@@ -1,0 +1,18 @@
+== X8=35 X29=3 X9=8000 X24=11230 X27=1.16 X30=1 X1=2500 X28=-10
+  default     loudness +0.77 +0.85 +0.81 +0.80 | worst third octave -0.90@157 -0.14@157 +0.15@99 -0.89@157 | PDL now -7.0, change -0.36 -0.16 -0.13 -0.30 | peak +1.1 dB
+  Underwater  loudness +0.80 +0.89 +0.84 +0.83 | worst third octave -0.42@198 +0.20@3174 -0.39@78 +0.31@4000 | PDL now -7.3, change -0.33 -0.20 -0.08 -0.21 | peak +1.6 dB
+  Tape        loudness +0.45 +0.60 +0.70 +0.64 | worst third octave -1.47@78 -0.41@157 +0.08@157 -1.04@157 | PDL now -5.1, change +0.30 +0.06 +0.09 +0.10 | peak +2.1 dB
+  Honey       loudness +0.79 +0.82 +0.82 +0.80 | worst third octave -0.09@3174 +0.16@5039 +0.11@125 -0.23@157 | PDL now -2.0, change -0.03 -0.04 -0.05 -0.04 | peak +1.0 dB
+  Swell       loudness +0.59 +0.66 +0.73 +0.66 | worst third octave +0.25@157 +0.23@4000 -0.31@78 +0.57@198 | PDL now -5.2, change +0.12 +0.15 +0.10 +0.12 | peak +1.8 dB
+  Bare        loudness +0.76 +0.79 +0.77 +0.77 | worst third octave -0.18@198 +0.06@314 -0.07@4000 -0.08@4000 | PDL now -7.5, change -0.29 -0.09 -0.10 -0.23 | peak +0.4 dB
+  lead        loudness -0.70 -1.34 -1.72 -1.42 | worst third octave -2.38@78 -2.33@157 -1.30@1259 -3.53@198 | PDL now -1.5, change -1.94 -1.32 -2.58 -2.18 | peak -0.7 dB
+  V10M10      loudness -0.37 -1.92 -1.74 -1.42 | worst third octave +3.71@314 -4.03@78 -5.34@4000 -4.24@78 | PDL now 2.4, change -2.48 -2.75 -4.29 -4.03 | peak +0.3 dB
+== X8=35 X29=3 X9=8000 X24=11230 X27=1.16 X30=1 X1=2500 X28=-10 X4=0.93
+  default     loudness +0.16 +0.24 +0.19 +0.18 | worst third octave -0.89@157 -0.15@157 +0.15@99 -0.88@157 | PDL now -7.0, change -0.37 -0.16 -0.13 -0.30 | peak +0.6 dB
+  Underwater  loudness +0.19 +0.28 +0.21 +0.20 | worst third octave -0.40@198 +0.22@3174 -0.40@78 +0.31@4000 | PDL now -7.3, change -0.33 -0.20 -0.08 -0.21 | peak +1.0 dB
+  Tape        loudness +0.14 +0.20 +0.19 +0.17 | worst third octave -1.43@78 -0.48@157 -0.08@78 -1.06@157 | PDL now -5.1, change -0.01 -0.07 -0.08 -0.10 | peak +1.9 dB
+  Honey       loudness +0.17 +0.20 +0.20 +0.19 | worst third octave -0.08@1587 +0.19@5039 +0.11@125 -0.24@157 | PDL now -2.0, change -0.03 -0.04 -0.06 -0.04 | peak +0.4 dB
+  Swell       loudness +0.17 +0.21 +0.21 +0.18 | worst third octave +0.12@3174 +0.21@4000 -0.33@78 +0.27@4000 | PDL now -5.2, change -0.07 -0.01 -0.11 -0.13 | peak +1.4 dB
+  Bare        loudness +0.13 +0.17 +0.15 +0.14 | worst third octave -0.17@198 -0.07@157 -0.07@4000 -0.07@4000 | PDL now -7.5, change -0.29 -0.09 -0.10 -0.23 | peak -0.1 dB
+  lead        loudness -1.00 -1.75 -2.18 -1.87 | worst third octave -2.25@78 -2.35@157 -1.43@1259 -3.77@198 | PDL now -1.5, change -2.14 -1.41 -2.86 -2.38 | peak -0.9 dB
+  V10M10      loudness -0.55 -2.20 -2.01 -1.68 | worst third octave +3.80@314 -3.93@78 -5.48@4000 -4.21@78 | PDL now 2.4, change -2.66 -2.89 -4.64 -4.31 | peak +0.2 dB

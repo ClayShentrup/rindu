@@ -1,0 +1,8 @@
+C    10/7/0/0: fall -1.32, pick 14, Cab, window 0, -9 against -18 dBFS | rms/crest change, dB: Top Boost +1.15/-0.72, inverter in +2.57/-0.60, ahead of the pair +2.31/-1.54, pair out +1.43/-1.66, terminals +1.20/+0.68
+C    10/10/0/0: fall -1.31, pick 6, terminals, window 0, -9 against -15 dBFS | rms/crest change, dB: Top Boost +0.69/-1.99, inverter in +3.65/-1.41, ahead of the pair +1.32/-1.48, pair out +0.74/-1.90, terminals -1.33/-0.27
+C    6.5/6/0/10: fall -0.73, pick 14, Mic classic, window 0, -9 against -15 dBFS | rms/crest change, dB: Top Boost +0.59/-0.36, inverter in +1.85/+1.31, ahead of the pair +0.79/-0.57, pair out +0.53/-0.26, terminals +1.44/-0.01
+C    8/6/0/10: fall -0.70, pick 15, Cab, window 1, -6 against -12 dBFS | rms/crest change, dB: Top Boost +0.20/-0.07, inverter in +1.84/-0.19, ahead of the pair +0.67/-0.29, pair out +0.25/-0.13, terminals +1.44/-0.19
+F    10/7/0/0: fall -0.10, pick 8, Cab, window 0, -6 against -12 dBFS | rms/crest change, dB: Top Boost +0.69/-0.72, inverter in +1.40/-0.01, ahead of the pair +1.38/-0.86, pair out +0.85/-0.78, terminals +1.46/-0.36
+F    10/10/0/0: fall -0.36, pick 8, Cab, window 0, -6 against -15 dBFS | rms/crest change, dB: Top Boost +0.58/-0.64, inverter in +2.25/+0.23, ahead of the pair +1.46/-0.86, pair out +0.72/-0.69, terminals +1.77/-0.21
+F    6.5/6/0/10: fall -0.01, pick 14, Cab, window 0, -12 against -15 dBFS | rms/crest change, dB: Top Boost +0.38/-0.33, inverter in +1.04/+0.56, ahead of the pair +0.80/+0.03, pair out +0.53/-0.43, terminals +0.96/-0.21
+F    8/6/0/10: fall -0.01, pick 14, Cab, window 0, -15 against -18 dBFS | rms/crest change, dB: Top Boost +0.37/-0.29, inverter in +0.97/+0.43, ahead of the pair +0.73/-0.12, pair out +0.48/-0.40, terminals +0.95/+0.20

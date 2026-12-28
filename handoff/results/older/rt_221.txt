@@ -1,0 +1,2 @@
+Volume Master Bass Treble Glass Cut Body Clip; the rest at the default amp's (Body 3 Cut 2 Glass 2 Clip 0), the pedal out, Sag 0
+221 | volume=10 master=7 bass=0 treble=0 glass=2 cut=2 body=3 clip=0 | engine -2.97 (red-rocks-riff 18.85 s, Cab, 0-20 ms, -9 dBFS, softer -24) | held at rest there -3.39, anywhere -3.39 | beyond, same place, worst -0.58 (shape-of-the-almost-rhythm 21.41 s, Cab, 0-20 ms, -6 dBFS: -0.60 against -0.02) | a) FAIL | second reading -3.38 | picks over .3: 5

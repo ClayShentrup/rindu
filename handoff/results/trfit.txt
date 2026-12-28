@@ -1,0 +1,34 @@
+0.897  1.4 3.4 5.3  lead (volume 9.22, master 6.76)
+0.897  1.2 3.4 5.3  lead (volume 9.22, master 6.76)
+0.898  1.4 3.4 5.5  lead (volume 9.22, master 6.76)
+0.898  1.2 3.4 5.5  lead (volume 9.22, master 6.76)
+0.898  1.6 3.4 5.3  lead (volume 9.22, master 6.76)
+0.899  1.6 3.4 5.5  lead (volume 9.22, master 6.76)
+0.900  1.8 3.4 5.3  lead (volume 9.22, master 6.76)
+0.900  1.8 3.4 5.5  lead (volume 9.22, master 6.76)
+base                               quarters 2.4 3.8 3.2 3.4  total 12.8  halves 49/51  biggest quarter 30 %
+crunch (volume 6.69, master 7.37)  quarters 1.9 2.3 1.6 1.6  total 7.5  halves 56/44  biggest quarter 31 %
+lead (volume 9.22, master 6.76)    quarters 2.1 2.5 1.6 1.6  total 7.8  halves 60/40  biggest quarter 33 %
+volume 10                          quarters 2.1 2.4 1.5 1.5  total 7.4  halves 60/40  biggest quarter 32 %
+master 10                          quarters 2.6 3.5 2.4 2.0  total 10.5  halves 58/42  biggest quarter 33 %
+clip 10                            quarters 2.7 3.9 2.7 2.7  total 11.9  halves 55/45  biggest quarter 33 %
+sag 10                             quarters 2.3 3.8 3.1 3.3  total 12.6  halves 49/51  biggest quarter 31 %
+volume 1.24 (clean)                quarters 2.5 3.6 3.8 5.3  total 15.2  halves 41/59  biggest quarter 35 %
+V1.24 M4                           quarters 2.7 3.9 2.8 2.9  total 12.3  halves 54/46  biggest quarter 32 %
+V1.24 M7                           quarters 2.5 3.6 3.8 5.3  total 15.2  halves 41/59  biggest quarter 35 %
+V1.24 M10                          quarters 2.3 4.1 3.4 2.7  total 12.6  halves 51/49  biggest quarter 33 %
+V3 M4                              quarters 2.7 3.9 2.7 2.8  total 12.1  halves 55/45  biggest quarter 32 %
+V3 M7                              quarters 2.4 3.8 3.2 3.4  total 12.8  halves 49/51  biggest quarter 30 %
+V3 M10                             quarters 2.6 3.5 2.4 2.0  total 10.5  halves 58/42  biggest quarter 33 %
+V5 M4                              quarters 2.7 3.9 2.6 2.6  total 11.7  halves 56/44  biggest quarter 33 %
+V5 M7                              quarters 2.0 2.8 2.0 1.9  total 8.7  halves 55/45  biggest quarter 32 %
+V5 M10                             quarters 1.8 2.4 1.9 1.8  total 7.9  halves 53/47  biggest quarter 30 %
+V6.69 M4                           quarters 2.7 3.9 2.6 2.5  total 11.6  halves 56/44  biggest quarter 33 %
+V6.69 M7                           quarters 2.0 2.5 1.7 1.6  total 7.8  halves 57/43  biggest quarter 32 %
+V6.69 M10                          quarters 1.4 1.9 1.5 1.8  total 6.7  halves 49/51  biggest quarter 28 %
+V8.5 M4                            quarters 2.7 3.9 2.6 2.5  total 11.5  halves 56/44  biggest quarter 33 %
+V8.5 M7                            quarters 2.0 2.4 1.5 1.6  total 7.5  halves 59/41  biggest quarter 32 %
+V8.5 M10                           quarters 1.6 1.7 1.2 1.6  total 6.1  halves 54/46  biggest quarter 28 %
+V10 M4                             quarters 2.7 3.8 2.6 2.4  total 11.5  halves 57/43  biggest quarter 33 %
+V10 M7                             quarters 2.1 2.4 1.5 1.5  total 7.4  halves 60/40  biggest quarter 32 %
+V10 M10                            quarters 1.7 1.7 1.1 1.3  total 5.7  halves 58/42  biggest quarter 29 %

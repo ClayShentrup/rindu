@@ -1,0 +1,22 @@
+[volume=10 master=6 glass=10 treble=7.5 bass=0] R drive=0 fuzz=0 clip=0 | FAIL -0.78 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 1 of 2: E4 hard -0.78 | from 2.53 V (+10 dB, E4 hard) | level -1.31
+[volume=6.5 master=5 glass=10 treble=7.5 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.62 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.68
+[volume=10 master=5 glass=5 treble=7.5 bass=0] R drive=0 fuzz=0 clip=0 | FAIL -0.72 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 1 of 2: E4 hard -0.72 | from 2.53 V (+10 dB, E4 hard) | level -1.01
+[volume=10 master=6 glass=10 treble=7 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.61 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -1.07
+[volume=6.5 master=5 glass=10 treble=7 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.45 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.53
+[volume=10 master=5 glass=5 treble=7 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.54 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.77
+[volume=10 master=6 glass=10 treble=6.5 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.48 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.89
+[volume=10 master=5 glass=5 treble=6.5 bass=0] R drive=0 fuzz=0 clip=0 | PASS -0.39 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.58
+[V10 M6 G10 T7.5 B0] 221 drive=0 fuzz=0 clip=0 | FAIL -0.80 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 1 of 2: E4 hard -0.80 | from 2.53 V (+10 dB, E4 hard) | level -1.29
+                             125   157   198   250   315   397   500   630   794  1000  1260  1587  2000  2520  3175  4000  5040  6350  8000 10079 12699
+Bass 2 V3: 10 -> 8           +2.5  +2.7  +2.8  +3.1  +3.6  +3.7  +2.4  +0.2  -0.9  -1.1  -1.1  -1.2  -1.4  -1.5  -1.8  -2.2  -2.6  -3.2  -3.9  -4.6  -5.2
+Bass 2 V3: 10 -> 7.5         +3.1  +3.3  +3.4  +3.9  +4.5  +4.6  +3.2  +0.5  -1.0  -1.3  -1.5  -1.6  -1.7  -1.9  -2.3  -2.7  -3.3  -3.9  -4.7  -5.5  -6.1
+Bass 2 V3: 10 -> 7           +3.7  +3.9  +4.1  +4.6  +5.3  +5.5  +4.0  +1.0  -1.0  -1.6  -1.8  -1.9  -2.1  -2.4  -2.8  -3.3  -3.9  -4.6  -5.5  -6.3  -7.0
+Bass 2 V3: 10 -> 6.5         +4.3  +4.6  +4.7  +5.3  +6.1  +6.3  +4.9  +1.5  -1.0  -1.8  -2.1  -2.3  -2.6  -2.8  -3.3  -3.9  -4.6  -5.3  -6.2  -7.1  -7.9
+Bass 0 V3: 10 -> 8           +2.5  +2.7  +2.8  +3.3  +4.2  +4.7  +3.3  -1.7  -2.2  -1.9  -1.7  -1.6  -1.6  -1.8  -2.0  -2.4  -2.8  -3.4  -4.1  -4.8  -5.4
+Bass 0 V3: 10 -> 7.5         +3.1  +3.3  +3.4  +4.0  +5.1  +5.7  +4.5  -1.5  -2.8  -2.5  -2.2  -2.1  -2.1  -2.3  -2.6  -3.0  -3.6  -4.2  -5.0  -5.7  -6.4
+Bass 0 V3: 10 -> 7           +3.7  +4.0  +4.1  +4.7  +6.0  +6.7  +5.7  -1.0  -3.4  -3.1  -2.8  -2.6  -2.7  -2.8  -3.2  -3.7  -4.3  -4.9  -5.8  -6.6  -7.4
+Bass 0 V3: 10 -> 6.5         +4.3  +4.6  +4.7  +5.5  +6.8  +7.7  +6.9  -0.3  -3.8  -3.8  -3.4  -3.2  -3.2  -3.4  -3.8  -4.3  -5.0  -5.7  -6.7  -7.5  -8.3
+Bass 0 V6.5: 10 -> 8           +2.5  +2.7  +3.0  +3.3  +4.2  +4.7  +3.3  -1.7  -2.2  -1.9  -1.7  -1.6  -1.6  -1.8  -2.0  -2.4  -2.8  -3.4  -4.1  -4.8  -5.4
+Bass 0 V6.5: 10 -> 7.5         +3.1  +3.3  +3.7  +4.0  +5.1  +5.7  +4.5  -1.5  -2.8  -2.5  -2.2  -2.1  -2.1  -2.3  -2.6  -3.0  -3.6  -4.2  -5.0  -5.7  -6.4
+Bass 0 V6.5: 10 -> 7           +3.7  +4.0  +4.4  +4.7  +6.0  +6.7  +5.7  -1.0  -3.4  -3.1  -2.8  -2.6  -2.7  -2.8  -3.2  -3.7  -4.3  -4.9  -5.8  -6.7  -7.4
+Bass 0 V6.5: 10 -> 6.5         +4.3  +4.6  +5.1  +5.5  +6.8  +7.7  +6.9  -0.3  -3.8  -3.8  -3.4  -3.2  -3.2  -3.4  -3.8  -4.3  -5.0  -5.7  -6.6  -7.5  -8.3

@@ -1,0 +1,45 @@
+== X8=35 X16=10 X29=3 X30=1 X28=-12 X9=8000 X24=11230 X27=1.16
+  Station/Blue  loudness +0.02 +0.02 +0.03 +0.02 | worst third +0.15 at 99 Hz | PDL -0.21 -0.06 -0.13 -0.22 | low E -36/-12 dBFS -0.03 -0.02, octave +0.07 +0.08
+  Dimension     loudness +0.04 +0.04 +0.05 +0.04 | worst third +0.18 at 99 Hz | PDL -0.20 -0.07 -0.13 -0.21 | low E -36/-12 dBFS -0.08 -0.08, octave +0.11 +0.11
+  Underwater    loudness +0.05 +0.06 +0.06 +0.05 | worst third -0.42 at 78 Hz | PDL -0.14 -0.09 -0.08 -0.13 | low E -36/-12 dBFS -0.37 -0.37, octave +0.14 +0.14
+  Tape          loudness +0.05 +0.06 +0.05 +0.04 | worst third -0.39 at 78 Hz | PDL -0.00 -0.00 -0.07 -0.00 | low E -36/-12 dBFS -0.02 +0.25, octave +0.08 +0.16
+  Honey         loudness +0.03 +0.02 +0.04 +0.03 | worst third +0.18 at 5039 Hz | PDL -0.01 -0.01 -0.04 -0.00 | low E -36/-12 dBFS -0.02 -0.02, octave +0.08 +0.08
+  Swell         loudness +0.07 +0.07 +0.08 +0.07 | worst third -0.38 at 78 Hz | PDL -0.11 -0.02 -0.16 -0.18 | low E -36/-12 dBFS -0.29 -0.29, octave +0.17 +0.18
+  Bare          loudness -0.01 -0.02 -0.01 -0.01 | worst third -0.07 at 4000 Hz | PDL -0.19 -0.05 -0.09 -0.20 | low E -36/-12 dBFS -0.06 -0.06, octave -0.02 -0.01
+  WORST: loudness 0.08, third 0.42, PDL 0.22, low E/octave 0.37
+== X8=35 X16=10 X29=3 X30=1 X28=-12 X9=6000 X24=9666 X27=1.44
+  Station/Blue  loudness +0.02 -0.00 +0.03 +0.02 | worst third +0.16 at 99 Hz | PDL -0.15 -0.07 -0.11 -0.16 | low E -36/-12 dBFS -0.03 -0.02, octave +0.08 +0.08
+  Dimension     loudness +0.04 +0.02 +0.05 +0.04 | worst third +0.20 at 99 Hz | PDL -0.19 -0.09 -0.15 -0.19 | low E -36/-12 dBFS -0.08 -0.07, octave +0.12 +0.12
+  Underwater    loudness +0.06 +0.07 +0.06 +0.06 | worst third +0.44 at 4000 Hz | PDL -0.30 -0.16 -0.25 -0.28 | low E -36/-12 dBFS -0.37 -0.37, octave +0.15 +0.15
+  Tape          loudness +0.05 +0.07 +0.05 +0.04 | worst third -0.38 at 78 Hz | PDL +0.02 +0.00 -0.09 -0.03 | low E -36/-12 dBFS -0.02 +0.25, octave +0.09 +0.16
+  Honey         loudness +0.03 +0.01 +0.03 +0.03 | worst third +0.19 at 5039 Hz | PDL -0.01 -0.01 -0.05 -0.01 | low E -36/-12 dBFS -0.02 -0.02, octave +0.09 +0.08
+  Swell         loudness +0.08 +0.07 +0.09 +0.07 | worst third -0.37 at 78 Hz | PDL -0.12 -0.01 -0.19 -0.17 | low E -36/-12 dBFS -0.29 -0.29, octave +0.18 +0.19
+  Bare          loudness -0.01 -0.07 -0.01 -0.01 | worst third -0.21 at 4000 Hz | PDL -0.09 -0.04 -0.03 -0.09 | low E -36/-12 dBFS -0.06 -0.06, octave -0.02 -0.01
+  WORST: loudness 0.09, third 0.44, PDL 0.30, low E/octave 0.37
+== X8=35 X16=10 X29=3 X30=1 X28=-12 X9=6000 X24=9666 X27=1.44 X7=1.25 X20=0.8
+  Station/Blue  loudness -0.00 -0.03 +0.03 +0.01 | worst third +0.16 at 99 Hz | PDL -0.14 -0.06 -0.11 -0.16 | low E -36/-12 dBFS -0.03 -0.03, octave +0.08 +0.04
+  Dimension     loudness +0.02 -0.00 +0.05 +0.03 | worst third +0.20 at 99 Hz | PDL -0.18 -0.08 -0.15 -0.19 | low E -36/-12 dBFS -0.08 -0.08, octave +0.12 +0.09
+  Underwater    loudness +0.04 +0.05 +0.06 +0.05 | worst third -0.42 at 78 Hz | PDL -0.30 -0.15 -0.25 -0.28 | low E -36/-12 dBFS -0.37 -0.37, octave +0.15 +0.14
+  Tape          loudness -0.73 -0.45 -0.19 -0.32 | worst third +1.01 at 1587 Hz | PDL +0.96 +0.39 +0.55 +0.59 | low E -36/-12 dBFS -0.02 -0.51, octave +0.09 -1.21
+  Honey         loudness +0.01 -0.01 +0.02 +0.02 | worst third +0.16 at 99 Hz | PDL -0.01 -0.01 -0.04 -0.00 | low E -36/-12 dBFS -0.02 -0.03, octave +0.09 +0.03
+  Swell         loudness +0.07 +0.07 +0.08 +0.07 | worst third -0.37 at 78 Hz | PDL -0.12 -0.01 -0.19 -0.17 | low E -36/-12 dBFS -0.29 -0.29, octave +0.18 +0.17
+  Bare          loudness -0.02 -0.08 -0.02 -0.02 | worst third -0.24 at 4000 Hz | PDL -0.09 -0.03 -0.03 -0.09 | low E -36/-12 dBFS -0.06 -0.07, octave -0.02 -0.03
+  WORST: loudness 0.73, third 1.01, PDL 0.96, low E/octave 1.21
+== X8=35 X16=10 X29=3 X30=1 X28=-12 X9=6000 X24=9666 X27=1.44 X7=1.6 X20=0.625
+  Station/Blue  loudness -0.07 -0.11 +0.02 +0.00 | worst third -0.32 at 3174 Hz | PDL -0.09 -0.04 -0.11 -0.16 | low E -36/-12 dBFS -0.03 -0.05, octave +0.08 -0.08
+  Dimension     loudness -0.03 -0.07 +0.04 +0.02 | worst third -0.23 at 3174 Hz | PDL -0.14 -0.07 -0.15 -0.19 | low E -36/-12 dBFS -0.08 -0.09, octave +0.12 +0.01
+  Underwater    loudness -0.01 -0.02 +0.06 +0.05 | worst third -0.42 at 78 Hz | PDL -0.28 -0.13 -0.25 -0.28 | low E -36/-12 dBFS -0.37 -0.37, octave +0.15 +0.12
+  Tape          loudness -1.79 -1.21 -0.67 -1.00 | worst third +2.44 at 1587 Hz | PDL +1.92 +0.96 +1.80 +1.58 | low E -36/-12 dBFS -0.02 -1.87, octave +0.08 -2.79
+  Honey         loudness -0.03 -0.05 +0.00 -0.01 | worst third -0.22 at 4000 Hz | PDL -0.00 -0.00 -0.02 +0.01 | low E -36/-12 dBFS -0.02 -0.06, octave +0.09 -0.15
+  Swell         loudness +0.06 +0.06 +0.08 +0.06 | worst third -0.37 at 78 Hz | PDL -0.11 -0.01 -0.19 -0.17 | low E -36/-12 dBFS -0.29 -0.29, octave +0.18 +0.15
+  Bare          loudness -0.04 -0.21 -0.02 -0.02 | worst third -0.37 at 4000 Hz | PDL -0.08 -0.02 -0.03 -0.09 | low E -36/-12 dBFS -0.06 -0.09, octave -0.02 -0.06
+  WORST: loudness 1.79, third 2.44, PDL 1.92, low E/octave 2.79
+== X8=3 X16=35 X29=3 X30=1 X28=-12 X9=6000 X24=9666 X27=1.44
+  Station/Blue  loudness +0.03 -0.00 +0.04 +0.02 | worst third +0.19 at 99 Hz | PDL -0.13 -0.05 -0.09 -0.13 | low E -36/-12 dBFS +0.03 +0.04, octave +0.09 +0.09
+  Dimension     loudness +0.04 +0.02 +0.06 +0.04 | worst third +0.24 at 99 Hz | PDL -0.17 -0.07 -0.14 -0.16 | low E -36/-12 dBFS -0.02 -0.01, octave +0.13 +0.13
+  Underwater    loudness +0.06 +0.07 +0.07 +0.06 | worst third +0.43 at 4000 Hz | PDL -0.29 -0.15 -0.24 -0.26 | low E -36/-12 dBFS -0.31 -0.31, octave +0.16 +0.17
+  Tape          loudness +0.05 +0.06 +0.05 +0.04 | worst third -0.31 at 78 Hz | PDL +0.04 +0.01 -0.07 -0.02 | low E -36/-12 dBFS +0.04 +0.29, octave +0.10 +0.17
+  Honey         loudness +0.03 +0.01 +0.04 +0.03 | worst third +0.19 at 99 Hz | PDL -0.01 -0.00 -0.05 -0.01 | low E -36/-12 dBFS +0.04 +0.04, octave +0.10 +0.10
+  Swell         loudness +0.09 +0.08 +0.10 +0.08 | worst third -0.36 at 78 Hz | PDL -0.12 +0.00 -0.20 -0.16 | low E -36/-12 dBFS -0.23 -0.22, octave +0.20 +0.26
+  Bare          loudness -0.01 -0.06 -0.01 -0.01 | worst third -0.23 at 4000 Hz | PDL -0.07 -0.02 -0.04 -0.06 | low E -36/-12 dBFS -0.01 -0.00, octave -0.00 -0.00
+  WORST: loudness 0.10, third 0.43, PDL 0.29, low E/octave 0.31

@@ -1,0 +1,69 @@
+bursts: volume 3.0 treble 7.0 bass 2 body 3 cut 2 master 7 clip 0 glass 0 sag 0
+   (Clip: the pot at 1000.00k in series with the strings)
+   (the plug-in's Clip-stage half-bands delay it 3.07 inner samples: aligned from the Clip node on)
+   V1 drain                       residual  -48.3 dB   (signal rms 1.73 V)
+   follower                       residual  -46.6 dB   (signal rms 3.03 V)
+   Clip node                      residual  -62.4 dB   (signal rms 2.91 V)
+   stack out                      residual  -63.0 dB   (signal rms 0.246 V)
+   phase inverter d1              residual  -59.6 dB   (signal rms 0.35 V)
+   phase inverter d2              residual  -59.5 dB   (signal rms 0.334 V)
+   power stage (across limiter)   residual  -56.2 dB   (signal rms 0.666 V)
+   speaker                        residual  -57.2 dB   (signal rms 0.22 V)
+   at -40 dBFS, each node's fundamental, the plug-in against ngspice: V1 drain +0.001 dB, follower +0.002 dB, Clip node +0.019 dB, stack out +0.020 dB, phase inverter d1 +0.024 dB, phase inverter d2 +0.025 dB, power stage (across limiter) +0.022 dB, speaker +0.022 dB
+   speaker before the rails: peak 0.96 / 0.96 (rails at 10.24)
+    -40 dBFS at the speaker: fundamental -38.50 / -38.48 dB (ngspice / plug-in, +0.02), THD   0.2% /   0.2%
+    -22 dBFS at the speaker: fundamental -20.51 / -20.50 dB (ngspice / plug-in, +0.01), THD   1.3% /   1.3%
+    -10 dBFS at the speaker: fundamental  -8.93 /  -8.93 dB (ngspice / plug-in, +0.00), THD   5.2% /   5.3%
+     -4 dBFS at the speaker: fundamental  -4.13 /  -4.13 dB (ngspice / plug-in, +0.00), THD  10.8% /  10.8%
+bursts: volume 6.69 treble 7.0 bass 2 body 3 cut 4.0 master 9.0 clip 0 glass 0 sag 0
+   (Clip: the pot at 1000.00k in series with the strings)
+   (the plug-in's Clip-stage half-bands delay it 3.01 inner samples: aligned from the Clip node on)
+   V1 drain                       residual  -48.3 dB   (signal rms 1.73 V)
+   follower                       residual  -40.9 dB   (signal rms 7.02 V)
+   Clip node                      residual  -44.5 dB   (signal rms 6.61 V)
+   stack out                      residual  -40.7 dB   (signal rms 0.623 V)
+   phase inverter d1              residual  -44.9 dB   (signal rms 1.14 V)
+   phase inverter d2              residual  -45.0 dB   (signal rms 1.08 V)
+   power stage (across limiter)   residual  -47.7 dB   (signal rms 1.45 V)
+   speaker                        residual  -44.4 dB   (signal rms 0.548 V)
+   at -40 dBFS, each node's fundamental, the plug-in against ngspice: V1 drain +0.001 dB, follower +0.002 dB, Clip node +0.005 dB, stack out +0.005 dB, phase inverter d1 +0.010 dB, phase inverter d2 +0.010 dB, power stage (across limiter) +0.008 dB, speaker +0.008 dB
+   speaker before the rails: peak 2.32 / 2.33 (rails at 10.24)
+    -40 dBFS at the speaker: fundamental -16.92 / -16.91 dB (ngspice / plug-in, +0.01), THD   0.9% /   0.9%
+    -22 dBFS at the speaker: fundamental  -2.03 /  -2.03 dB (ngspice / plug-in, +0.00), THD  12.1% /  12.1%
+    -10 dBFS at the speaker: fundamental  -1.59 /  -1.59 dB (ngspice / plug-in, +0.01), THD  18.6% /  18.7%
+     -4 dBFS at the speaker: fundamental  -1.87 /  -1.85 dB (ngspice / plug-in, +0.01), THD  27.3% /  27.3%
+bursts: volume 6.69 treble 7.0 bass 2 body 3 cut 4.0 master 9.0 clip 0 glass 0 sag 10.0
+   (Clip: the pot at 1000.00k in series with the strings)
+   (the plug-in's Clip-stage half-bands delay it 3.01 inner samples: aligned from the Clip node on)
+   V1 drain                       residual  -48.3 dB   (signal rms 1.73 V)
+   follower                       residual  -40.9 dB   (signal rms 7.02 V)
+   Clip node                      residual  -44.5 dB   (signal rms 6.61 V)
+   stack out                      residual  -40.7 dB   (signal rms 0.623 V)
+   phase inverter d1              residual  -44.9 dB   (signal rms 1.14 V)
+   phase inverter d2              residual  -45.0 dB   (signal rms 1.08 V)
+   power stage (across limiter)   residual  -47.2 dB   (signal rms 1.01 V)
+   speaker                        residual  -43.9 dB   (signal rms 0.375 V)
+   at -40 dBFS, each node's fundamental, the plug-in against ngspice: V1 drain +0.001 dB, follower +0.002 dB, Clip node +0.005 dB, stack out +0.005 dB, phase inverter d1 +0.010 dB, phase inverter d2 +0.010 dB, power stage (across limiter) +0.007 dB, speaker +0.007 dB
+   speaker before the rails: peak 1.40 / 1.41 (rails at 10.24)
+    -40 dBFS at the speaker: fundamental -17.16 / -17.15 dB (ngspice / plug-in, +0.01), THD   0.9% /   0.9%
+    -22 dBFS at the speaker: fundamental  -4.21 /  -4.21 dB (ngspice / plug-in, +0.00), THD  16.5% /  16.5%
+    -10 dBFS at the speaker: fundamental  -5.66 /  -5.65 dB (ngspice / plug-in, +0.00), THD  23.5% /  23.5%
+     -4 dBFS at the speaker: fundamental  -6.26 /  -6.25 dB (ngspice / plug-in, +0.01), THD  30.2% /  30.3%
+   sag rail: lowest 18.48 V / 18.47 V (ngspice / plug-in), largest difference 3 mV
+       -40 dBFS ngspice: droop  1.24 V, 63% of it after  61.5 ms; back to 37% of it > 50 ms after the note
+       -40 dBFS plug-in: droop  1.24 V, 63% of it after  61.5 ms; back to 37% of it > 50 ms after the note
+       -22 dBFS ngspice: droop  4.28 V, 63% of it after  42.7 ms; back to 37% of it > 50 ms after the note
+       -22 dBFS plug-in: droop  4.28 V, 63% of it after  42.7 ms; back to 37% of it > 50 ms after the note
+       -10 dBFS ngspice: droop  5.29 V, 63% of it after   0.0 ms; back to 37% of it > 50 ms after the note
+       -10 dBFS plug-in: droop  5.29 V, 63% of it after   0.0 ms; back to 37% of it > 50 ms after the note
+        -4 dBFS ngspice: droop  5.49 V, 63% of it after   0.0 ms; back to 37% of it > 50 ms after the note
+        -4 dBFS plug-in: droop  5.50 V, 63% of it after   0.0 ms; back to 37% of it > 50 ms after the note
+FAIL  binaries: hardware/verify/plugin_nodes: built from other sources (stamp 450cf601e3a1..., commit unknown; the checkout's 93821ea65c0a... over 17 files): rebuild it (stopped before measuring; rebuild, then stamp from the repo root: python3 tools/amp_sanity.py --stamp <binary> --spec tests/sanity/rindu.json)
+FAIL  binaries: hardware/verify/plugin_nodes: built from other sources (stamp 450cf601e3a1..., commit unknown; the checkout's 93821ea65c0a... over 17 files): rebuild it (stopped before measuring; rebuild, then stamp from the repo root: python3 tools/amp_sanity.py --stamp <binary> --spec tests/sanity/rindu.json)
+FAIL  binaries: hardware/verify/plugin_nodes: built from other sources (stamp 450cf601e3a1..., commit unknown; the checkout's 93821ea65c0a... over 17 files): rebuild it (stopped before measuring; rebuild, then stamp from the repo root: python3 tools/amp_sanity.py --stamp <binary> --spec tests/sanity/rindu.json)
+FAIL  binaries: hardware/verify/plugin_nodes: built from other sources (stamp 450cf601e3a1..., commit unknown; the checkout's 93821ea65c0a... over 17 files): rebuild it (stopped before measuring; rebuild, then stamp from the repo root: python3 tools/amp_sanity.py --stamp <binary> --spec tests/sanity/rindu.json)
+FAIL  binaries: hardware/verify/plugin_nodes: built from other sources (stamp 450cf601e3a1..., commit unknown; the checkout's 93821ea65c0a... over 17 files): rebuild it (stopped before measuring; rebuild, then stamp from the repo root: python3 tools/amp_sanity.py --stamp <binary> --spec tests/sanity/rindu.json)
+FAIL  binaries: hardware/verify/drive_nodes: built from other sources (stamp 450cf601e3a1..., commit unknown; the checkout's 93821ea65c0a... over 17 files): rebuild it (stopped before measuring; rebuild, then stamp from the repo root: python3 tools/amp_sanity.py --stamp <binary> --spec tests/sanity/rindu.json)
+FAIL  binaries: hardware/verify/drive_nodes: built from other sources (stamp 450cf601e3a1..., commit unknown; the checkout's 93821ea65c0a... over 17 files): rebuild it (stopped before measuring; rebuild, then stamp from the repo root: python3 tools/amp_sanity.py --stamp <binary> --spec tests/sanity/rindu.json)
+FAIL  binaries: hardware/verify/drive_nodes: built from other sources (stamp 450cf601e3a1..., commit unknown; the checkout's 93821ea65c0a... over 17 files): rebuild it (stopped before measuring; rebuild, then stamp from the repo root: python3 tools/amp_sanity.py --stamp <binary> --spec tests/sanity/rindu.json)
+FAIL  binaries: hardware/verify/drive_nodes: built from other sources (stamp 450cf601e3a1..., commit unknown; the checkout's 93821ea65c0a... over 17 files): rebuild it (stopped before measuring; rebuild, then stamp from the repo root: python3 tools/amp_sanity.py --stamp <binary> --spec tests/sanity/rindu.json)

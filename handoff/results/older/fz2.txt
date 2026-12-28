@@ -1,0 +1,7 @@
+today, rest -0.2 V             | F10 hot C10: 1.14! p2w1 -0.32 | F10 hot C0: 1.78! p0w3 -0.37 | F10 lead C0: 1.10! p0w2 -0.29
+today, rest -0.3 V             | F10 hot C10: 1.23! p2w1 -0.29 | F10 hot C0: 1.32! p2w1 -0.44 | F10 lead C0: 1.17! p0w2 -0.30
+C, rest -0.2 V                 | F10 hot C10: 0.99  p0w3 -0.24 | F10 hot C0: 1.79! p0w3 -0.42 | F10 lead C0: 0.62  p2w2 -0.17
+C, rest -0.3 V                 | F10 hot C10: 0.97  p2w1 -0.23 | F10 hot C0: 1.44! p2w1 -0.46 | F10 lead C0: 0.33  p2w1 -0.11
+D, rest as today               | F10 hot C10: 1.75! p0w3 -0.23 | F10 hot C0: 2.27! p0w3 -0.34 | F10 lead C0: 0.81  p0w2 -0.17
+D, rest -0.2 V                 | F10 hot C10: 1.92! p0w3 -0.22 | F10 hot C0: 2.18! p0w3 -0.25 | F10 lead C0: 0.09  p1w1 -0.06
+D, rest -0.3 V                 | F10 hot C10: 1.10! p0w2 -0.18 | F10 hot C0: 0.81  p0w3 -0.15 | F10 lead C0: 0.09  p1w1 -0.03

@@ -1,0 +1,36 @@
+== everything hot, Fuzz 0 to 10 in 0.1 s
+   today              silence: loudest 10 ms -182.7 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   1 uF               silence: loudest 10 ms  -61.7 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   3.3 uF             silence: loudest 10 ms  -71.8 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   10 uF              silence: loudest 10 ms  -81.4 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   10 uF, two-slope   silence: loudest 10 ms  -87.6 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+== everything hot, Fuzz 10 to 0 in 0.1 s
+   today              silence: loudest 10 ms -194.8 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   1 uF               silence: loudest 10 ms  -45.8 dB re the note, rest -232.9 | playing: above 3 kHz while turning +0.2 dB re the steady note
+   3.3 uF             silence: loudest 10 ms  -55.6 dB re the note, rest -232.9 | playing: above 3 kHz while turning +0.3 dB re the steady note
+   10 uF              silence: loudest 10 ms  -65.2 dB re the note, rest -232.9 | playing: above 3 kHz while turning +0.3 dB re the steady note
+   10 uF, two-slope   silence: loudest 10 ms  -66.0 dB re the note, rest -232.9 | playing: above 3 kHz while turning +0.3 dB re the steady note
+== everything hot, Fuzz 0 to 10 in 1 s
+   today              silence: loudest 10 ms -156.9 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   1 uF               silence: loudest 10 ms  -81.2 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   3.3 uF             silence: loudest 10 ms  -89.5 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   10 uF              silence: loudest 10 ms  -98.3 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   10 uF, two-slope   silence: loudest 10 ms -104.0 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+== default amp, Fuzz 0 to 10 in 0.1 s
+   today              silence: loudest 10 ms -208.3 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   1 uF               silence: loudest 10 ms  -83.4 dB re the note, rest -240.0 | playing: above 3 kHz while turning -0.0 dB re the steady note
+   3.3 uF             silence: loudest 10 ms  -93.4 dB re the note, rest -240.0 | playing: above 3 kHz while turning -0.0 dB re the steady note
+   10 uF              silence: loudest 10 ms -102.9 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   10 uF, two-slope   silence: loudest 10 ms -108.1 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+== default amp, Fuzz 10 to 0 in 0.1 s
+   today              silence: loudest 10 ms -207.5 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   1 uF               silence: loudest 10 ms  -75.2 dB re the note, rest -239.9 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   3.3 uF             silence: loudest 10 ms  -85.0 dB re the note, rest -239.9 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   10 uF              silence: loudest 10 ms  -94.6 dB re the note, rest -239.9 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   10 uF, two-slope   silence: loudest 10 ms  -95.4 dB re the note, rest -239.9 | playing: above 3 kHz while turning +0.0 dB re the steady note
+== default amp, Fuzz 0 to 10 in 1 s
+   today              silence: loudest 10 ms -185.2 dB re the note, rest -240.0 | playing: above 3 kHz while turning -0.0 dB re the steady note
+   1 uF               silence: loudest 10 ms -103.7 dB re the note, rest -240.0 | playing: above 3 kHz while turning -0.0 dB re the steady note
+   3.3 uF             silence: loudest 10 ms -111.3 dB re the note, rest -240.0 | playing: above 3 kHz while turning -0.0 dB re the steady note
+   10 uF              silence: loudest 10 ms -119.8 dB re the note, rest -240.0 | playing: above 3 kHz while turning +0.0 dB re the steady note
+   10 uF, two-slope   silence: loudest 10 ms -122.9 dB re the note, rest -240.0 | playing: above 3 kHz while turning -0.0 dB re the steady note

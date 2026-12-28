@@ -1,0 +1,5 @@
+PASS  Drive 10, Fuzz 0, amp defaults, Level 5, Clip 0: worst loss 0.15 dB (limit 1.27; 30-60 ms, the-puzzle-remains-lead 55.59 s), steepest -0.031 (limit -0.366; 300-500 ms, D3 hard, at +12)
+PASS  Drive 5, Fuzz 0, amp lead, Level 5, Clip 0: worst loss 0.95 dB (limit 1.22; 30-60 ms, red-rocks-riff 19.82 s), steepest -0.203 (limit -0.401; 30-60 ms, red-rocks-riff 19.82 s, at +9)
+FAIL  Drive 10, Fuzz 10, amp hot, Level 5, Clip 10: worst loss 2.04 dB (limit 1.05; 150-300 ms, red-rocks-riff 18.85 s), steepest -0.374 (limit -0.581; 150-300 ms, red-rocks-riff 18.85 s, at +12)
+FAIL  Drive 10, Fuzz 0, amp hot, Level 5, Clip 10: worst loss 1.11 dB (limit 1.27; 150-300 ms, red-rocks-riff 18.85 s), steepest -0.417 (limit -0.366; 150-300 ms, red-rocks-riff 18.85 s, at +5)
+PASS  Drive 10, Fuzz 10, amp lead, Level 5, Clip 0: worst loss 0.99 dB (limit 1.05; 60-100 ms, red-rocks-riff 18.85 s), steepest -0.234 (limit -0.581; 30-60 ms, red-rocks-riff 18.85 s, at +1)

@@ -1,0 +1,17 @@
+tree  volume=10 master=10 bass=10 treble=10 glass=10 clip=10 sag=10: 0 of 160 renders differ, largest difference 0
+C     volume=10 master=10 bass=10 treble=10 glass=10 clip=10 sag=10: 0 of 160 renders differ, largest difference 0
+D2    volume=10 master=10 bass=10 treble=10 glass=10 clip=10 sag=10: 0 of 160 renders differ, largest difference 0
+C2    volume=10 master=10 bass=10 treble=10 glass=10 clip=10 sag=10: 0 of 160 renders differ, largest difference 0
+E     volume=10 master=10 bass=10 treble=10 glass=10 clip=10 sag=10: 0 of 160 renders differ, largest difference 0
+tree  volume=6.5 master=6 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+C     volume=6.5 master=6 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+D2    volume=6.5 master=6 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+C2    volume=6.5 master=6 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+E     volume=6.5 master=6 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+tree  volume=8 master=5 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+C     volume=8 master=5 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+D2    volume=8 master=5 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+C2    volume=8 master=5 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+E     volume=8 master=5 bass=0 treble=10: 0 of 160 renders differ, largest difference 0
+PROOF: PASS
+PLANT caught, run stopped: RESET CHECK FAILED: the engine keeps something between picks: volume=6.5 master=6 bass=0 t

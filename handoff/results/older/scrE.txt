@@ -1,0 +1,3 @@
+S drive=0 fuzz=0 clip=0 | PASS -0.36 phon (red-rocks-riff 19.82 s, terminals, held, +12, 80 dB SPL); over .7: 0 of 16:  | level -0.93 | a) FAIL -0.18 beyond (red-rocks-riff 18.85 s, 20-100, +12: -0.69 against -0.51)
+S drive=0 fuzz=0 clip=5 | PASS -0.13 phon (red-rocks-riff 24.93 s, Cab, held, +12, 100 dB SPL); over .7: 0 of 16:  | level -0.36 | a) FAIL -0.26 beyond (red-rocks-riff 24.93 s, 20-100, +12: -0.36 against -0.09)
+S drive=0 fuzz=0 clip=10 | FAIL -1.03 phon (D3 medium, Mic SM57, held, +12, 100 dB SPL); over .7: 2 of 16: D3 medium -1.03, red-rocks-riff 19.82 s -0.84 | level -1.26 | a) FAIL -0.74 beyond (red-rocks-riff 18.85 s, 20-100, +2: -0.74 against +0.03)

@@ -1,0 +1,4 @@
+S drive=0 fuzz=0 clip=7.5 | PASS -0.37 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.67 | a) FAIL -0.34 beyond (E4 hard, 20-100, +12: -0.67 against -0.34)
+S drive=0 fuzz=0 clip=7 | PASS -0.17 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.46 | a) FAIL -0.33 beyond (E4 hard, 20-100, +10: -0.41 against -0.08)
+S drive=0 fuzz=0 clip=7.5 | PASS -0.22 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.46 | a) FAIL -0.29 beyond (E4 hard, 20-100, +12: -0.46 against -0.16)
+S drive=0 fuzz=0 clip=7 | PASS -0.07 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -0.31 | a) FAIL -0.28 beyond (E4 hard, 20-100, +12: -0.31 against -0.03)

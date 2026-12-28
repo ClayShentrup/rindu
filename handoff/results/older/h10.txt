@@ -1,0 +1,19 @@
+== Fuzz 0 Clip 10 the-puzzle-remains-lead 55.59 s terminals
+  engine                           -1.77 phon (held, +8, 100 dB SPL; held window -1.77) | level -1.18, held -1.18 dB
+  all held                         -1.32 phon (20-100, +12, 80 dB SPL; held window -1.12) | level -0.21, held -0.08 dB
+  only Clip-in held                -1.70 phon (held, +6, 100 dB SPL; held window -1.70) | level -1.16, held -1.16 dB
+  only LM3886 in held              -1.77 phon (held, +8, 100 dB SPL; held window -1.77) | level -1.18, held -1.18 dB
+  only power gates held            -1.68 phon (held, +8, 100 dB SPL; held window -1.68) | level -0.99, held -0.99 dB
+  only Clip strings held           -1.42 phon (held, +4, 100 dB SPL; held window -1.42) | level -1.02, held -1.02 dB
+  only V1/Volume held              -1.77 phon (held, +8, 100 dB SPL; held window -1.77) | level -1.18, held -1.18 dB
+  only source (fixed anyway) held  -1.77 phon (held, +8, 100 dB SPL; held window -1.77) | level -1.18, held -1.18 dB
+  only pedal X78=8 held            -1.40 phon (20-100, +12, 80 dB SPL; held window -1.13) | level -0.20, held -0.11 dB
+  only pedal X78=16 held           -1.30 phon (20-100, +12, 80 dB SPL; held window -1.10) | level -0.22, held -0.09 dB
+  all held but Clip-in             -1.27 phon (held, +4, 100 dB SPL; held window -1.27) | level -0.75, held -0.75 dB
+  all held but LM3886 in           -1.32 phon (20-100, +12, 80 dB SPL; held window -1.12) | level -0.21, held -0.09 dB
+  all held but power gates         -1.32 phon (20-100, +12, 80 dB SPL; held window -1.12) | level -0.21, held -0.09 dB
+  all held but Clip strings        -1.57 phon (held, +6, 100 dB SPL; held window -1.57) | level -0.87, held -0.87 dB
+  all held but V1/Volume           -1.34 phon (20-100, +12, 80 dB SPL; held window -1.13) | level -0.21, held -0.09 dB
+  all held but source (fixed anyway) -1.32 phon (20-100, +12, 80 dB SPL; held window -1.12) | level -0.21, held -0.08 dB
+  all held but pedal X78=8         -1.32 phon (20-100, +12, 80 dB SPL; held window -1.12) | level -0.23, held -0.08 dB
+  all held but pedal X78=16        -1.42 phon (20-100, +12, 80 dB SPL; held window -1.16) | level -0.20, held -0.11 dB

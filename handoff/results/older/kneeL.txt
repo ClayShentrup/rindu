@@ -1,0 +1,16 @@
+tanh at that point: p 2.55
+== volume=10 master=7 bass=0 treble=0 X8=33 X16=6 X32=1.39e-7 X29=3 X30=1 X36=33 X9=8000 X24=12293 X27=1.273 X51=11.85 X52=1e5 X53=10.1 X54=1e4
+  Top Boost (gate drive to follower): gain 57.67; upper ceiling 7.72, at the corner 0.794 of it: p 3.0; lower ceiling 14.71, at the corner 0.484 of it: p 1.0; loudest pick drives it 32.5 times past
+  inverter + pair (inverter's input to the drains before the limiter): gain 21.50; upper ceiling 2.93, at the corner 0.852 of it: p 4.3; lower ceiling 2.96, at the corner 0.859 of it: p 4.5; loudest pick drives it 3.1 times past
+  pair alone (gate to gate, before the limiter): gain 2.59; upper ceiling 2.93, at the corner 0.878 of it: p 5.3; lower ceiling 2.96, at the corner 0.884 of it: p 5.6; loudest pick drives it 1.7 times past
+  pair and limiter (gate to gate): gain 2.59; upper ceiling 2.36, at the corner 0.859 of it: p 4.6; lower ceiling 2.37, at the corner 0.865 of it: p 4.8; loudest pick drives it 2.2 times past
+== volume=10 master=7 bass=0 treble=0 X8=33 X16=6 X32=1.39e-7 X29=3 X30=1 X36=33 X9=8000 X24=12293 X27=1.273 X51=11 X52=7e4 X53=9.6 X54=6e3
+  Top Boost (gate drive to follower): gain 57.67; upper ceiling 7.72, at the corner 0.794 of it: p 3.0; lower ceiling 14.12, at the corner 0.508 of it: p 1.0; loudest pick drives it 33.9 times past
+  inverter + pair (inverter's input to the drains before the limiter): gain 21.50; upper ceiling 2.92, at the corner 0.850 of it: p 4.3; lower ceiling 2.95, at the corner 0.858 of it: p 4.5; loudest pick drives it 2.9 times past
+  pair alone (gate to gate, before the limiter): gain 2.59; upper ceiling 2.92, at the corner 0.876 of it: p 5.2; lower ceiling 2.95, at the corner 0.883 of it: p 5.6; loudest pick drives it 1.7 times past
+  pair and limiter (gate to gate): gain 2.59; upper ceiling 2.36, at the corner 0.858 of it: p 4.5; lower ceiling 2.37, at the corner 0.865 of it: p 4.8; loudest pick drives it 2.2 times past
+== volume=10 master=7 bass=0 treble=0 X8=33 X16=6 X32=1.39e-7 X29=3 X30=1 X36=33 X9=8000 X24=12293 X27=1.273 X51=12.5 X52=1.5e5 X53=10.8 X54=15e3
+  Top Boost (gate drive to follower): gain 57.67; upper ceiling 7.72, at the corner 0.794 of it: p 3.0; lower ceiling 14.87, at the corner 0.472 of it: p 0.9; loudest pick drives it 32.2 times past
+  inverter + pair (inverter's input to the drains before the limiter): gain 21.50; upper ceiling 2.93, at the corner 0.856 of it: p 4.5; lower ceiling 2.96, at the corner 0.862 of it: p 4.7; loudest pick drives it 3.1 times past
+  pair alone (gate to gate, before the limiter): gain 2.59; upper ceiling 2.93, at the corner 0.882 of it: p 5.5; lower ceiling 2.96, at the corner 0.887 of it: p 5.8; loudest pick drives it 1.8 times past
+  pair and limiter (gate to gate): gain 2.59; upper ceiling 2.36, at the corner 0.861 of it: p 4.6; lower ceiling 2.38, at the corner 0.866 of it: p 4.8; loudest pick drives it 2.2 times past

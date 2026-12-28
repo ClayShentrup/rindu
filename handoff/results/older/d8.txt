@@ -1,0 +1,6 @@
+link, 6 Hz     soft note, times its limit: C at Glass 10, 0: 0.07 0.41 | with the moved rest point: 0.01 0.08
+0.1u, 6 Hz     soft note, times its limit: C at Glass 10, 0: 0.25 0.18 | with the moved rest point: 1.11 0.31
+0.15u, 6 Hz    soft note, times its limit: C at Glass 10, 0: 0.68 0.35 | with the moved rest point: 2.06 0.18
+0.22u, 6 Hz    soft note, times its limit: C at Glass 10, 0: 1.56 0.86 | with the moved rest point: 3.07 0.11
+0.22u, 8 Hz    soft note, times its limit: C at Glass 10, 0: 0.54 0.29 | with the moved rest point: 2.35 0.13
+0.33u, 8 Hz    soft note, times its limit: C at Glass 10, 0: 1.53 0.83 | with the moved rest point: 2.89 0.09

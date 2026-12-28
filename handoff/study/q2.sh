@@ -1,0 +1,5 @@
+# slot 1, after the knob: fault 1's ten worst settings with all 28 picks TURNED, R and 2.2.1 at the same treble; then 2.2.1's pedal map at the new top
+while kill -0 $(cat knobrun.pid) 2>/dev/null; do sleep 20; done
+r(){ export HOTK="$2"; OUTSF=scr/outs.json ./run.sh fzscrT.py $1 t7 "drive=0 fuzz=0 clip=0" | sed "s/^/[$2] T16: /"; OUTSF=scr/outs24.json PICKS="A2 ;D3 ;E4 ;E5 chord" ALLOUT=1 ./run.sh fzscrT.py $1 t7s "drive=0 fuzz=0 clip=0" | sed "s/^/[$2] Tsynthetic: /"; }
+for a in R 221; do for h in "volume=10 master=6 glass=10 treble=6.9" "volume=10 master=5 glass=5 treble=6.9" "volume=6.5 master=5 glass=10 treble=6.9" "volume=7 master=6 glass=10 treble=6.9" "volume=6.5 master=6 glass=8 treble=6.9" "volume=6.5 master=6 glass=10 treble=6.9" "volume=6 master=6 glass=10 treble=6.9" "volume=6.5 master=6 glass=10 treble=6.2" "volume=6.5 master=7 glass=10 treble=6.9"; do r $a "$h bass=0"; done; r $a "volume=6.5 master=6 glass=10 treble=6.9 bass=5"; done > turn1.txt 2>&1
+zsh map68.sh 221 > map68g.txt 2>&1

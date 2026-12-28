@@ -1,0 +1,4 @@
+221 fuzz=10 clip=0 level=2 | PASS -0.47 phon (red-rocks-riff 24.93 s, Cab, held, +12, 100 dB SPL); over .7: 0 of 16:  | from none | level -1.03
+221 fuzz=10 clip=0 level=2 | PASS -0.64 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 0 of 12:  | from none | level -0.55
+221 fuzz=10 clip=10 level=2 | FAIL -1.49 phon (the-puzzle-remains-lead 72.25 s, terminals, held, +12, 80 dB SPL); over .7: 6 of 16: the-puzzle-remains-lead 72.25 s -1.49, the-puzzle-remains-lead 60.12 s -1.44, red-rocks-riff 19.82 s -1.40, red-rocks-riff 18.85 s -1.28, red-rocks-riff 17.47 s -1.19, red-rocks-riff 24.93 s -0.88 | from 0.65 V (+4 dB, the-puzzle-remains-lead 60.12 s) | level -1.30
+221 fuzz=10 clip=10 level=2 | FAIL -0.89 phon (E4 hard, terminals, held, +12, 80 dB SPL); over .7: 1 of 12: E4 hard -0.89 | from 2.01 V (+8 dB, E4 hard) | level -1.10

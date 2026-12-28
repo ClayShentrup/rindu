@@ -1,0 +1,52 @@
+rindu V10 M10 default tone     dry         compression  21.4 dB | drop to -6: -2.17 (terminals -0.05), to +6: -2.57 (-0.69) | picks over 0.3: 6 of 6
+rindu V10 M10 default tone     Fuzz 10     compression  22.3 dB | drop to -6: -0.41 (terminals -0.32), to +6: -1.09 (-1.09) | picks over 0.3: 6 of 6
+rindu V10 M10 default tone     Fuzz 0 (A)  compression  21.6 dB | drop to -6: -0.91 (terminals -0.28), to +6: -1.12 (-1.12) | picks over 0.3: 4 of 6
+rindu V10 M10 default tone     Fuzz 5 (A)  compression  21.1 dB | drop to -6: -0.62 (terminals -0.22), to +6: -0.94 (-0.94) | picks over 0.3: 4 of 6
+rindu amp at 10, Clip 0        dry         compression  19.6 dB | drop to -6: +0.00 (terminals +0.00), to +6: -0.40 (+0.00) | picks over 0.3: 1 of 6
+rindu amp at 10, Clip 0        Fuzz 10     compression  23.0 dB | drop to -6: -2.09 (terminals -1.82), to +6: -2.58 (-1.86) | picks over 0.3: 6 of 6
+rindu amp at 10, Clip 0        Fuzz 0 (A)  compression  21.8 dB | drop to -6: -1.39 (terminals -0.63), to +6: -1.67 (-1.67) | picks over 0.3: 4 of 6
+rindu amp at 10, Clip 0        Fuzz 5 (A)  compression  20.9 dB | drop to -6: -1.58 (terminals -0.69), to +6: -1.66 (-1.36) | picks over 0.3: 5 of 6
+rindu amp at 10, Clip 10       dry         compression  23.7 dB | drop to -6: -0.03 (terminals +0.00), to +6: -0.26 (-0.19) | picks over 0.3: 0 of 6
+rindu amp at 10, Clip 10       Fuzz 10     compression  27.2 dB | drop to -6: -3.37 (terminals -3.37), to +6: -3.55 (-3.55) | picks over 0.3: 6 of 6
+rindu amp at 10, Clip 10       Fuzz 0 (A)  compression  26.2 dB | drop to -6: -2.80 (terminals -2.80), to +6: -2.89 (-2.89) | picks over 0.3: 6 of 6
+rindu amp at 10, Clip 10       Fuzz 5 (A)  compression  25.2 dB | drop to -6: -2.58 (terminals -2.58), to +6: -2.77 (-2.77) | picks over 0.3: 6 of 6
+rindu V6.5 M8                  dry         compression  12.0 dB | drop to -6: -0.28 (terminals +0.00), to +6: -1.93 (-0.21) | picks over 0.3: 3 of 6
+rindu V6.5 M8                  Fuzz 10     compression  12.5 dB | drop to -6: -0.29 (terminals -0.18), to +6: -1.11 (-0.69) | picks over 0.3: 3 of 6
+rindu V6.5 M8                  Fuzz 0 (A)  compression  11.7 dB | drop to -6: -0.26 (terminals +0.00), to +6: -0.56 (-0.22) | picks over 0.3: 3 of 6
+rindu V6.5 M8                  Fuzz 5 (A)  compression  11.2 dB | drop to -6: -0.43 (terminals +0.00), to +6: -0.71 (-0.19) | picks over 0.3: 2 of 6
+hw    lead M9.5                dry         compression  25.7 dB | drop to -6: -0.02 (terminals +0.00), to +6: -0.30 (-0.29) | picks over 0.3: 0 of 6
+hw    lead M9.5                Fuzz 10     compression  26.9 dB | drop to -6: -0.81 (terminals -0.81), to +6: -1.16 (-1.07) | picks over 0.3: 4 of 6
+hw    lead M9.5                Fuzz 0 (A)  compression  26.1 dB | drop to -6: -0.33 (terminals -0.15), to +6: -0.94 (-0.69) | picks over 0.3: 1 of 6
+hw    lead M9.5                Fuzz 5 (A)  compression  25.6 dB | drop to -6: -0.30 (terminals -0.25), to +6: -0.97 (-0.52) | picks over 0.3: 2 of 6
+hw    all at 10                dry         compression  32.5 dB | drop to -6: -0.52 (terminals -0.28), to +6: -0.99 (-0.99) | picks over 0.3: 5 of 6
+hw    all at 10                Fuzz 10     compression  35.0 dB | drop to -6: -1.18 (terminals -1.18), to +6: -1.78 (-1.34) | picks over 0.3: 5 of 6
+hw    all at 10                Fuzz 0 (A)  compression  34.2 dB | drop to -6: -1.14 (terminals -0.65), to +6: -1.87 (-1.40) | picks over 0.3: 4 of 6
+hw    all at 10                Fuzz 5 (A)  compression  33.5 dB | drop to -6: -0.90 (terminals -0.60), to +6: -1.73 (-1.04) | picks over 0.3: 5 of 6
+hw    all at 10, Feedback 0    dry         compression  32.3 dB | drop to -6: -0.45 (terminals -0.24), to +6: -0.92 (-0.89) | picks over 0.3: 5 of 6
+hw    all at 10, Feedback 0    Fuzz 10     compression  34.7 dB | drop to -6: -1.06 (terminals -1.06), to +6: -1.70 (-1.19) | picks over 0.3: 5 of 6
+hw    all at 10, Feedback 0    Fuzz 0 (A)  compression  33.9 dB | drop to -6: -1.07 (terminals -0.51), to +6: -1.74 (-1.10) | picks over 0.3: 3 of 6
+hw    all at 10, Feedback 0    Fuzz 5 (A)  compression  33.3 dB | drop to -6: -0.83 (terminals -0.52), to +6: -1.62 (-0.79) | picks over 0.3: 4 of 6
+hw    all at 10, Clip 10       dry         compression  31.7 dB | drop to -6: -0.58 (terminals -0.30), to +6: -0.91 (-0.66) | picks over 0.3: 4 of 6
+hw    all at 10, Clip 10       Fuzz 10     compression  33.8 dB | drop to -6: -0.99 (terminals -0.99), to +6: -1.63 (-1.13) | picks over 0.3: 4 of 6
+hw    all at 10, Clip 10       Fuzz 0 (A)  compression  32.9 dB | drop to -6: -0.36 (terminals -0.16), to +6: -0.52 (-0.52) | picks over 0.3: 2 of 6
+hw    all at 10, Clip 10       Fuzz 5 (A)  compression  32.2 dB | drop to -6: -0.56 (terminals -0.35), to +6: -0.85 (-0.55) | picks over 0.3: 2 of 6
+hw    gain 4 M9.5              dry         compression  16.3 dB | drop to -6: +0.00 (terminals +0.00), to +6: -0.01 (+0.00) | picks over 0.3: 0 of 6
+hw    gain 4 M9.5              Fuzz 10     compression  16.7 dB | drop to -6: -0.27 (terminals -0.18), to +6: -1.15 (-0.95) | picks over 0.3: 4 of 6
+hw    gain 4 M9.5              Fuzz 0 (A)  compression  15.9 dB | drop to -6: -0.28 (terminals -0.02), to +6: -0.99 (-0.95) | picks over 0.3: 1 of 6
+hw    gain 4 M9.5              Fuzz 5 (A)  compression  15.4 dB | drop to -6: -0.26 (terminals -0.02), to +6: -0.96 (-0.79) | picks over 0.3: 1 of 6
+uh    V10 M10 all tone 10      dry         compression  29.0 dB | drop to -6: -0.06 (terminals +0.00), to +6: -0.25 (-0.00) | picks over 0.3: 0 of 6
+uh    V10 M10 all tone 10      Fuzz 10     compression  30.0 dB | drop to -6: -0.60 (terminals -0.08), to +6: -1.45 (-0.44) | picks over 0.3: 3 of 6
+uh    V10 M10 all tone 10      Fuzz 0 (A)  compression  29.3 dB | drop to -6: -0.39 (terminals -0.22), to +6: -1.01 (-0.39) | picks over 0.3: 3 of 6
+uh    V10 M10 all tone 10      Fuzz 5 (A)  compression  28.8 dB | drop to -6: -0.50 (terminals -0.30), to +6: -0.96 (-0.38) | picks over 0.3: 4 of 6
+uh    same, Clip 10            dry         compression  30.1 dB | drop to -6: -0.06 (terminals +0.00), to +6: -0.14 (+0.00) | picks over 0.3: 0 of 6
+uh    same, Clip 10            Fuzz 10     compression  31.2 dB | drop to -6: -0.89 (terminals -0.20), to +6: -1.36 (-0.85) | picks over 0.3: 3 of 6
+uh    same, Clip 10            Fuzz 0 (A)  compression  30.4 dB | drop to -6: -0.32 (terminals -0.13), to +6: -1.07 (-0.43) | picks over 0.3: 5 of 6
+uh    same, Clip 10            Fuzz 5 (A)  compression  30.0 dB | drop to -6: -0.62 (terminals -0.09), to +6: -1.08 (-0.55) | picks over 0.3: 3 of 6
+uh    V10 M10 default tone     dry         compression  20.7 dB | drop to -6: +0.00 (terminals +0.00), to +6: -0.08 (+0.00) | picks over 0.3: 0 of 6
+uh    V10 M10 default tone     Fuzz 10     compression  19.4 dB | drop to -6: -0.43 (terminals -0.26), to +6: -1.33 (-0.48) | picks over 0.3: 3 of 6
+uh    V10 M10 default tone     Fuzz 0 (A)  compression  18.9 dB | drop to -6: -0.41 (terminals -0.11), to +6: -1.00 (-0.34) | picks over 0.3: 3 of 6
+uh    V10 M10 default tone     Fuzz 5 (A)  compression  18.7 dB | drop to -6: -0.34 (terminals -0.17), to +6: -1.04 (-0.29) | picks over 0.3: 4 of 6
+uh    hot (Drive 9.47)         dry         compression  20.1 dB | drop to -6: -0.08 (terminals +0.00), to +6: -0.44 (-0.38) | picks over 0.3: 3 of 6
+uh    hot (Drive 9.47)         Fuzz 10     compression  18.7 dB | drop to -6: -1.57 (terminals -0.78), to +6: -1.78 (-1.08) | picks over 0.3: 4 of 6
+uh    hot (Drive 9.47)         Fuzz 0 (A)  compression  18.3 dB | drop to -6: -0.95 (terminals -0.32), to +6: -1.08 (-0.65) | picks over 0.3: 4 of 6
+uh    hot (Drive 9.47)         Fuzz 5 (A)  compression  18.1 dB | drop to -6: -1.00 (terminals -0.35), to +6: -1.39 (-0.79) | picks over 0.3: 4 of 6

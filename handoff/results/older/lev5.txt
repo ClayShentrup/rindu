@@ -1,0 +1,1 @@
+221 fuzz=10 clip=5 level=2 | PASS -0.43 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 0 of 12:  | from none | level -0.38

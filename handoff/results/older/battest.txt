@@ -1,0 +1,6 @@
+== 10/7/0/0: C -1.32 (2 picks over .3) | all held, own averages -6.00 (8; pick 13 Cab w0 -6); change of the level itself by holding: median -0.04, worst -11.41 dB
+   pick 14 Cab w0 -9 against -18: C -1.32 | both held at their own -3.43 | the harder with the softer's averages -2.57
+   pick 8 Cab w0 -6 against -12: C -0.35 | both held at their own +0.03 | the harder with the softer's averages -0.56
+== 10/8/0/10: C -0.62 (3 picks over .3) | all held, own averages -1.66 (6; pick 13 Cab w0 -6); change of the level itself by holding: median -0.00, worst -5.95 dB
+   pick 8 Cab w0 -6 against -15: C -0.62 | both held at their own -0.38 | the harder with the softer's averages -0.73
+   pick 15 Cab w1 -12 against -18: C -0.33 | both held at their own -0.34 | the harder with the softer's averages -0.36

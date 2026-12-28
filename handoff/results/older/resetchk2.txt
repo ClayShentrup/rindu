@@ -1,0 +1,8 @@
+pkI tree  volume=6.5 master=6 bass=0 treble=10: after a loud pick against alone, largest difference re its own peak: terminals 0, Top Boost 0, pair 0; level error up to 0.00 dB
+pkI tree  volume=8 master=5 bass=0 treble=10: after a loud pick against alone, largest difference re its own peak: terminals 0, Top Boost 0, pair 0; level error up to 0.00 dB
+pkI C2    volume=6.5 master=6 bass=0 treble=10: after a loud pick against alone, largest difference re its own peak: terminals 0, Top Boost 0, pair 0; level error up to 0.00 dB
+pkI C2    volume=8 master=5 bass=0 treble=10: after a loud pick against alone, largest difference re its own peak: terminals 0, Top Boost 0, pair 0; level error up to 0.00 dB
+pkI C     volume=6.5 master=6 bass=0 treble=10: after a loud pick against alone, largest difference re its own peak: terminals 0, Top Boost 0, pair 0; level error up to 0.00 dB
+pkI C     volume=8 master=5 bass=0 treble=10: after a loud pick against alone, largest difference re its own peak: terminals 0, Top Boost 0, pair 0; level error up to 0.00 dB
+pkI E     volume=6.5 master=6 bass=0 treble=10: after a loud pick against alone, largest difference re its own peak: terminals 0, Top Boost 0, pair 0; level error up to 0.00 dB
+pkI E     volume=8 master=5 bass=0 treble=10: after a loud pick against alone, largest difference re its own peak: terminals 0, Top Boost 0, pair 0; level error up to 0.00 dB

@@ -1,0 +1,27 @@
+control: cliR without the switch against 2.2.1, largest sample difference 0.0
+Drive 5 164+246 Hz at -24 dBFS: 82 Hz, 2.2.1 -16.4, held -16.4, tree -16.4 dB re the lower note | held against tree: tone +0.02, note +0.07 dB
+Drive 5 164+246 Hz at -18 dBFS: 82 Hz, 2.2.1 -12.8, held -12.8, tree -13.0 dB re the lower note | held against tree: tone +0.30, note +0.12 dB
+Drive 5 164+246 Hz at -12 dBFS: 82 Hz, 2.2.1 -9.2, held -9.4, tree -9.4 dB re the lower note | held against tree: tone +0.22, note +0.19 dB
+Drive 5 164+246 Hz at -6 dBFS: 82 Hz, 2.2.1 -0.5, held -4.0, tree -4.1 dB re the lower note | held against tree: tone +0.35, note +0.25 dB
+Drive 5 164+246 Hz at +0 dBFS: 82 Hz, 2.2.1 +1.9, held -4.4, tree -4.7 dB re the lower note | held against tree: tone +0.72, note +0.37 dB
+Drive 5 220+302 Hz at -24 dBFS: 82 Hz, 2.2.1 -12.9, held -12.9, tree -12.9 dB re the lower note | held against tree: tone +0.03, note +0.04 dB
+Drive 5 220+302 Hz at -18 dBFS: 82 Hz, 2.2.1 -11.5, held -11.5, tree -11.6 dB re the lower note | held against tree: tone +0.21, note +0.10 dB
+Drive 5 220+302 Hz at -12 dBFS: 82 Hz, 2.2.1 -12.9, held -9.6, tree -9.7 dB re the lower note | held against tree: tone +0.28, note +0.17 dB
+Drive 5 220+302 Hz at -6 dBFS: 82 Hz, 2.2.1 -12.1, held -10.3, tree -10.3 dB re the lower note | held against tree: tone +0.20, note +0.23 dB
+Drive 5 220+302 Hz at +0 dBFS: 82 Hz, 2.2.1 -3.4, held -10.5, tree -9.8 dB re the lower note | held against tree: tone -0.42, note +0.34 dB
+Drive 10 164+246 Hz at -24 dBFS: 82 Hz, 2.2.1 -14.3, held -14.3, tree -14.4 dB re the lower note | held against tree: tone +0.35, note +0.19 dB
+Drive 10 164+246 Hz at -18 dBFS: 82 Hz, 2.2.1 -3.6, held -7.2, tree -7.2 dB re the lower note | held against tree: tone +0.29, note +0.24 dB
+Drive 10 164+246 Hz at -12 dBFS: 82 Hz, 2.2.1 -0.7, held -6.4, tree -6.7 dB re the lower note | held against tree: tone +0.62, note +0.35 dB
+Drive 10 164+246 Hz at -6 dBFS: 82 Hz, 2.2.1 -0.2, held -6.0, tree -6.3 dB re the lower note | held against tree: tone +0.80, note +0.51 dB
+Drive 10 164+246 Hz at +0 dBFS: 82 Hz, 2.2.1 -1.2, held -6.5, tree -6.8 dB re the lower note | held against tree: tone +0.91, note +0.61 dB
+Drive 10 220+302 Hz at -24 dBFS: 82 Hz, 2.2.1 -9.4, held -8.3, tree -8.4 dB re the lower note | held against tree: tone +0.27, note +0.17 dB
+Drive 10 220+302 Hz at -18 dBFS: 82 Hz, 2.2.1 -28.8, held -9.0, tree -9.1 dB re the lower note | held against tree: tone +0.27, note +0.23 dB
+Drive 10 220+302 Hz at -12 dBFS: 82 Hz, 2.2.1 -7.4, held -10.5, tree -10.1 dB re the lower note | held against tree: tone -0.07, note +0.33 dB
+Drive 10 220+302 Hz at -6 dBFS: 82 Hz, 2.2.1 -4.7, held -13.9, tree -12.2 dB re the lower note | held against tree: tone -1.18, note +0.46 dB
+Drive 10 220+302 Hz at +0 dBFS: 82 Hz, 2.2.1 -2.5, held -13.1, tree -11.7 dB re the lower note | held against tree: tone -0.88, note +0.51 dB
+tree against 2.2.1:      FAIL Drive 5 Fuzz 0         loudness 0.14 PDL 0.13 | judged third -2.57 at 79 Hz (-8 dB under, terminals, red-rocks-riff); per output 2.57 0.25 0.25 0.26 | 20-40 dB under -2.48 at 79 Hz (-29 dB under, Mic classic, red-rocks-riff)
+tree against 2.2.1 held: FAIL Drive 5 Fuzz 0         loudness 0.11 PDL 0.11 | judged third +0.21 at 12699 Hz (-14 dB under, terminals, red-rocks-riff); per output 0.21 0.11 0.13 0.13 | 20-40 dB under +0.26 at 12699 Hz (-29 dB under, terminals, the-puzzle-remains-lead)
+tree against 2.2.1:      FAIL Drive 10 Fuzz 0        loudness 0.42 PDL 0.10 | judged third -3.82 at 50 Hz (-16 dB under, terminals, the-puzzle-remains-lead); per output 3.82 0.84 0.84 0.85 | 20-40 dB under -2.83 at 79 Hz (-28 dB under, Mic classic, shape-of-the-almost-chorus-lead)
+tree against 2.2.1 held: FAIL Drive 10 Fuzz 0        loudness 0.19 PDL 0.06 | judged third +0.27 at 12699 Hz (-8 dB under, terminals, red-rocks-riff); per output 0.27 0.17 0.20 0.20 | 20-40 dB under +0.30 at 16000 Hz (-27 dB under, terminals, shape-of-the-almost-chorus-lead)
+tree against 2.2.1:      FAIL Honey                  loudness 0.08 PDL 0.09 | judged third -1.66 at 50 Hz (-18 dB under, terminals, the-puzzle-remains-lead); per output 1.66 0.15 0.20 0.20 | 20-40 dB under -1.82 at 39 Hz (-24 dB under, terminals, the-puzzle-remains-lead)
+tree against 2.2.1 held: FAIL Honey                  loudness 0.08 PDL 0.06 | judged third +0.17 at 10079 Hz (-11 dB under, terminals, red-rocks-riff); per output 0.17 0.10 0.11 0.12 | 20-40 dB under +0.16 at 5040 Hz (-38 dB under, Cab, the-puzzle-remains-lead)

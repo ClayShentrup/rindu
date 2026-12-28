@@ -1,0 +1,5 @@
+trk_nom.npz (26, 5, 22)
+trk_potlo.npz (26, 5, 22)
+trk_pothi.npz (26, 5, 22)
+trk_caplo.npz (26, 5, 22)
+trk_caphi.npz (26, 5, 22)

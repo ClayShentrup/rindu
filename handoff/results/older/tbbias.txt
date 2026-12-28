@@ -1,0 +1,26 @@
+typical part today: drain 15.95 V, source 0.324 V, gain 58.6
+0.46 mA -0.60 V   trimmed gate -0.324 V
+   today 3.3k||10u      0 C: drain 16.8 gain 59.1 | 25 C: drain 15.9 gain 58.6 | 50 C: drain 15.2 gain 57.6
+   fixed voltage          0 C: drain 18.6 gain 51.1 | 25 C: drain 15.9 gain 58.6 | 50 C: drain 13.3 gain 63.2
+   with one diode, 2 mV/C 0 C: drain 15.7 gain 63.1 | 25 C: drain 15.9 gain 58.6 | 50 C: drain 16.2 gain 54.3
+   2.5 mV/C               0 C: drain 14.9 gain 66.0 | 25 C: drain 15.9 gain 58.6 | 50 C: drain 16.9 gain 52.0
+0.20 mA -0.30 V   trimmed gate -0.091 V
+   today 3.3k||10u      0 C: drain 21.0 gain 45.8 | 25 C: drain 20.1 gain 50.9 | 50 C: drain 19.2 gain 54.2
+   fixed voltage          0 C: drain 19.4 gain 58.8 | 25 C: drain 15.9 gain 75.5 | 50 C: drain 12.1 gain 86.1
+   with one diode, 2 mV/C 0 C: drain 15.9 gain 80.0 | 25 C: drain 15.9 gain 75.5 | 50 C: drain 16.0 gain 71.0
+   2.5 mV/C               0 C: drain 14.9 gain 85.0 | 25 C: drain 15.9 gain 75.5 | 50 C: drain 16.9 gain 67.0
+0.20 mA -1.50 V   trimmed gate -0.472 V
+   today 3.3k||10u      0 C: drain 14.5 gain 17.7 | 25 C: drain 14.5 gain 16.6 | 50 C: drain 14.6 gain 15.5
+   fixed voltage          0 C: drain 16.0 gain 16.4 | 25 C: drain 15.9 gain 15.4 | 50 C: drain 16.0 gain 14.4
+   with one diode, 2 mV/C 0 C: drain 15.1 gain 17.2 | 25 C: drain 15.9 gain 15.4 | 50 C: drain 16.7 gain 13.8
+   2.5 mV/C               0 C: drain 14.9 gain 17.3 | 25 C: drain 15.9 gain 15.4 | 50 C: drain 16.9 gain 13.7
+1.00 mA -0.30 V   trimmed gate -0.213 V
+   today 3.3k||10u      0 C: drain 19.4 gain 100.1 | 25 C: drain 18.3 gain 113.5 | 50 C: drain 17.1 gain 123.8
+   fixed voltage          0 C: drain 21.6 gain 60.5 | 25 C: drain 15.9 gain 142.7 | 50 C: drain 6.1 gain 218.0
+   with one diode, 2 mV/C 0 C: drain 16.8 gain 137.9 | 25 C: drain 15.9 gain 142.7 | 50 C: drain 15.2 gain 145.2
+   2.5 mV/C               0 C: drain 14.9 gain 160.6 | 25 C: drain 15.9 gain 142.7 | 50 C: drain 16.9 gain 126.6
+1.00 mA -1.50 V   trimmed gate -1.037 V
+   today 3.3k||10u      0 C: drain 5.1 gain 53.6 | 25 C: drain 4.7 gain 50.6 | 50 C: drain 4.5 gain 47.6
+   fixed voltage          0 C: drain 17.2 gain 33.9 | 25 C: drain 15.9 gain 34.4 | 50 C: drain 14.8 gain 34.4
+   with one diode, 2 mV/C 0 C: drain 15.4 gain 37.8 | 25 C: drain 15.9 gain 34.4 | 50 C: drain 16.5 gain 31.3
+   2.5 mV/C               0 C: drain 14.9 gain 38.8 | 25 C: drain 15.9 gain 34.4 | 50 C: drain 16.9 gain 30.6

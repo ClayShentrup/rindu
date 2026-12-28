@@ -1,0 +1,18 @@
+new law: 0.0000, 0.1946, 0.4005, 0.5074, 0.5995, 0.6757, 0.7292, 0.7597, 0.8075, 0.8448, 0.8694
+pot fraction by number: 0=0.0100 1=0.0280 2=0.0834 3=0.1469 4=0.2393 5=0.3583 6=0.4758 7=0.5593 8=0.7205 9=0.8781 10=1.0000
+new number = old: 0=0.00 1=0.45 2=1.06 3=1.77 4=2.58 5=3.40 6=4.22 7=5.00 8=5.67 9=6.26 10=6.78
+nominal  base halves 49/51; worst half 59.8 % (lead (volume 9.22, master 6.76)); biggest quarter 33 %, smallest 1.16 dB; total at least 5.7 dB
+middle of the law moved -0.8: base halves 35/65; worst half 69.6 % (volume 1.24 (clean)); biggest quarter 42 %, smallest 1.00 dB; total at least 5.8 dB
+middle of the law moved -0.4: base halves 42/58; worst half 64.8 % (volume 1.24 (clean)); biggest quarter 38 %, smallest 1.19 dB; total at least 5.8 dB
+middle of the law moved +0.4: base halves 55/45; worst half 65.5 % (lead (volume 9.22, master 6.76)); biggest quarter 37 %, smallest 1.03 dB; total at least 5.6 dB
+middle of the law moved +0.8: base halves 60/40; worst half 69.7 % (lead (volume 9.22, master 6.76)); biggest quarter 39 %, smallest 0.79 dB; total at least 5.6 dB
+pot x0.9: top = old 6.56; base halves 47/53; worst half 61.1 % (volume 1.24 (clean)); biggest quarter 36 %, smallest 1.15 dB; total at least 5.7 dB
+pot x1.1: top = old 6.97; base halves 51/49; worst half 61.5 % (lead (volume 9.22, master 6.76)); biggest quarter 34 %, smallest 1.14 dB; total at least 5.7 dB
+pot x0.8: top = old 6.31; 
+pot x1.2: top = old 7.14; base halves 52/48; worst half 62.9 % (lead (volume 9.22, master 6.76)); biggest quarter 35 %, smallest 1.06 dB; total at least 5.7 dB
+law -3 % of its track: base halves 45/55; worst half 62.1 % (volume 1.24 (clean)); biggest quarter 37 %, smallest 1.06 dB; total at least 5.7 dB
+law +3 % of its track: base halves 52/48; worst half 62.6 % (lead (volume 9.22, master 6.76)); biggest quarter 35 %, smallest 1.10 dB; total at least 5.7 dB
+old 0 -> new 0.0
+old 1.9 -> new 3.16
+old 3.6 -> new 5.27
+old 5 -> new 7.0

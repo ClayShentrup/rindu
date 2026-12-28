@@ -1,0 +1,36 @@
+== Volume 5 Clip 8 pick 18.85
+pkT S                            worst -1.07 at +12 dB | from +10 dB = 2.67 V | per step +0.00 +0.35 +0.34 +0.29 +0.23 +0.14 -0.03 -0.16 -0.10 -0.13 -0.37 -0.71 -1.07
+pkT Clip capacitor back to 1u    worst -0.99 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.35 +0.34 +0.30 +0.22 +0.15 -0.03 -0.15 -0.09 -0.10 -0.32 -0.63 -0.99
+pkT Clip-in back                 worst -1.01 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.36 +0.34 +0.30 +0.22 +0.15 -0.03 -0.15 -0.09 -0.10 -0.32 -0.65 -1.01
+pkT source not fixed             worst -1.10 at +12 dB | from +10 dB = 2.67 V | per step +0.00 +0.35 +0.33 +0.29 +0.23 +0.14 -0.03 -0.16 -0.11 -0.15 -0.39 -0.75 -1.10
+pkT 33 Hz pair back              worst -1.05 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.35 +0.34 +0.29 +0.23 +0.15 -0.03 -0.15 -0.09 -0.12 -0.35 -0.69 -1.05
+pkT LM3886 coupling back         worst -1.06 at +12 dB | from +10 dB = 2.67 V | per step +0.00 +0.36 +0.34 +0.30 +0.23 +0.14 -0.03 -0.16 -0.10 -0.13 -0.36 -0.70 -1.06
+pkT all back but gates and pedal worst -0.95 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.35 +0.34 +0.29 +0.22 +0.15 -0.02 -0.12 -0.06 -0.09 -0.30 -0.61 -0.95
+pkU 2.2.1                        worst -0.95 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.35 +0.34 +0.29 +0.22 +0.15 -0.02 -0.12 -0.06 -0.09 -0.30 -0.61 -0.95
+== Volume 6 Clip 5 pick 18.85
+pkT S                            worst -0.86 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.35 +0.32 +0.30 +0.24 +0.17 +0.03 -0.16 -0.13 -0.09 -0.29 -0.52 -0.86
+pkT Clip capacitor back to 1u    worst -0.82 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.35 +0.32 +0.30 +0.24 +0.17 +0.02 -0.15 -0.12 -0.06 -0.27 -0.49 -0.82
+pkT Clip-in back                 worst -0.82 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.35 +0.32 +0.30 +0.24 +0.16 +0.01 -0.16 -0.13 -0.06 -0.27 -0.49 -0.82
+pkT source not fixed             worst -0.90 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.34 +0.30 +0.28 +0.23 +0.16 +0.03 -0.14 -0.13 -0.12 -0.30 -0.58 -0.90
+pkT 33 Hz pair back              worst -0.82 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.35 +0.32 +0.30 +0.24 +0.17 +0.03 -0.15 -0.12 -0.08 -0.27 -0.50 -0.82
+pkT LM3886 coupling back         worst -0.85 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.35 +0.33 +0.30 +0.24 +0.17 +0.03 -0.15 -0.13 -0.09 -0.29 -0.52 -0.85
+pkT all back but gates and pedal worst -0.81 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.34 +0.30 +0.28 +0.22 +0.16 +0.03 -0.12 -0.11 -0.08 -0.27 -0.51 -0.81
+pkU 2.2.1                        worst -0.81 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.34 +0.30 +0.28 +0.22 +0.16 +0.03 -0.12 -0.11 -0.08 -0.27 -0.51 -0.81
+== Volume 6 Clip 0 pick 19.82
+pkT S                            worst -0.71 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.43 +0.41 +0.35 +0.27 +0.16 +0.02 -0.07 -0.14 -0.26 -0.41 -0.57 -0.71
+pkT Clip capacitor back to 1u    worst -0.70 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.43 +0.41 +0.35 +0.27 +0.17 +0.02 -0.07 -0.14 -0.26 -0.41 -0.57 -0.70
+pkT Clip-in back                 worst -0.67 at +12 dB | from none | per step +0.00 +0.43 +0.41 +0.35 +0.28 +0.17 +0.02 -0.06 -0.13 -0.24 -0.38 -0.54 -0.67
+pkT source not fixed             worst -0.72 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.41 +0.39 +0.34 +0.26 +0.16 +0.02 -0.09 -0.17 -0.28 -0.43 -0.59 -0.72
+pkT 33 Hz pair back              worst -0.65 at +12 dB | from none | per step +0.00 +0.45 +0.43 +0.37 +0.29 +0.18 +0.02 -0.06 -0.13 -0.23 -0.37 -0.52 -0.65
+pkT LM3886 coupling back         worst -0.70 at +12 dB | from none | per step +0.00 +0.43 +0.41 +0.35 +0.28 +0.17 +0.02 -0.07 -0.14 -0.26 -0.41 -0.57 -0.70
+pkT all back but gates and pedal worst -0.62 at +12 dB | from none | per step +0.00 +0.43 +0.41 +0.35 +0.29 +0.17 +0.02 -0.07 -0.15 -0.23 -0.36 -0.50 -0.62
+pkU 2.2.1                        worst -0.62 at +12 dB | from none | per step +0.00 +0.43 +0.41 +0.35 +0.29 +0.17 +0.02 -0.07 -0.15 -0.23 -0.36 -0.50 -0.62
+== Volume 8 Clip 5 pick 18.85
+pkT S                            worst -0.79 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.28 +0.28 +0.18 +0.14 +0.12 +0.02 -0.17 -0.18 +0.02 -0.23 -0.45 -0.79
+pkT Clip capacitor back to 1u    worst -0.75 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.28 +0.28 +0.17 +0.13 +0.12 +0.01 -0.16 -0.17 +0.04 -0.22 -0.44 -0.75
+pkT Clip-in back                 worst -0.76 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.28 +0.28 +0.18 +0.14 +0.12 +0.00 -0.16 -0.17 +0.04 -0.22 -0.44 -0.76
+pkT source not fixed             worst -0.93 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.29 +0.28 +0.23 +0.17 +0.10 +0.03 -0.11 -0.12 -0.06 -0.30 -0.52 -0.93
+pkT 33 Hz pair back              worst -0.77 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.30 +0.29 +0.18 +0.14 +0.12 +0.02 -0.17 -0.18 +0.02 -0.22 -0.45 -0.77
+pkT LM3886 coupling back         worst -0.79 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.28 +0.28 +0.18 +0.14 +0.12 +0.02 -0.17 -0.19 +0.01 -0.23 -0.45 -0.79
+pkT all back but gates and pedal worst -0.82 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.28 +0.26 +0.21 +0.15 +0.08 -0.00 -0.10 -0.09 -0.01 -0.24 -0.48 -0.82
+pkU 2.2.1                        worst -0.82 at +12 dB | from +12 dB = 3.37 V | per step +0.00 +0.28 +0.26 +0.21 +0.15 +0.08 -0.00 -0.10 -0.09 -0.01 -0.24 -0.48 -0.82

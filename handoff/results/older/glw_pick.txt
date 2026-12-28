@@ -1,0 +1,25 @@
+highest real speaker, |Z| at 1/5/10/20 kHz: 12.0 24.1 35.8 57.3 parts [ 0.     0.432 87.628  0.865  9.364]
+POT 1x3.3k   typical  wiper 0.952 loop 1.00 | wiper open 0.00x, top open 0.00x, bottom open 1.05x 49 deg, resistor 1 open 1.17x 42 deg
+POT 1x3.3k   hot      wiper 0.462 loop 1.00 | wiper open 0.00x, top open 0.00x, bottom open 1.45x 33 deg, resistor 1 open 1.76x 24 deg
+POT 1x3.3k   weak     wiper 0.890 loop 1.00 | wiper open 0.00x, top open 0.00x, bottom open 1.10x 46 deg, resistor 1 open 1.32x 36 deg
+POT 1x3.3k   weakest  wiper 1.000 loop 0.57 | wiper open 0.00x, top open 0.00x, bottom open 0.58x, resistor 1 open 0.59x
+POT 2x6.8k   typical  wiper 0.951 loop 1.00 | wiper open 0.00x, top open 0.00x, bottom open 1.05x 49 deg, resistor 1 open 1.08x 46 deg, resistor 2 open 1.08x 46 deg
+POT 2x6.8k   hot      wiper 0.455 loop 1.00 | wiper open 0.00x, top open 0.00x, bottom open 1.46x 33 deg, resistor 1 open 1.27x 39 deg, resistor 2 open 1.27x 39 deg
+POT 2x6.8k   weak     wiper 0.888 loop 1.00 | wiper open 0.00x, top open 0.00x, bottom open 1.10x 46 deg, resistor 1 open 1.14x 46 deg, resistor 2 open 1.14x 46 deg
+POT 2x6.8k   weakest  wiper 1.000 loop 0.57 | wiper open 0.00x, top open 0.00x, bottom open 0.58x, resistor 1 open 0.58x, resistor 2 open 0.58x
+POT 2x4.7k   typical  wiper 0.966 loop 1.00 | wiper open 0.00x, top open 0.00x, bottom open 1.04x 49 deg, resistor 1 open 1.08x 46 deg, resistor 2 open 1.08x 46 deg
+POT 2x4.7k   hot      wiper 0.543 loop 1.00 | wiper open 0.00x, top open 0.00x, bottom open 1.29x 39 deg, resistor 1 open 1.35x 36 deg, resistor 2 open 1.35x 36 deg
+POT 2x4.7k   weak     wiper 0.917 loop 1.00 | wiper open 0.00x, top open 0.00x, bottom open 1.07x 46 deg, resistor 1 open 1.15x 43 deg, resistor 2 open 1.15x 43 deg
+POT 2x4.7k   weakest  wiper 1.000 loop 0.56 | wiper open 0.00x, top open 0.00x, bottom open 0.57x, resistor 1 open 0.58x, resistor 2 open 0.58x
+RHEO 1x3.3k  typical  wiper 0.932 loop 1.00 | wiper open 0.30x, top open 0.00x, resistor 1 open 1.24x 39 deg
+RHEO 1x3.3k  hot      wiper 0.070 loop 1.00 | wiper open 0.95x, top open 0.00x, resistor 1 open 3.82x 0 deg
+RHEO 1x3.3k  weak     wiper 0.846 loop 1.00 | wiper open 0.37x, top open 0.00x, resistor 1 open 1.50x 33 deg
+RHEO 1x3.3k  weakest  wiper 1.000 loop 0.58 | wiper open 0.15x, top open 0.00x, resistor 1 open 0.60x
+RHEO 2x6.8k  typical  wiper 0.929 loop 1.00 | wiper open 0.31x, top open 0.00x, resistor 1 open 1.11x 46 deg, resistor 2 open 1.11x 46 deg
+RHEO 2x6.8k  hot      wiper 0.042 loop 1.00 | wiper open 0.97x, top open 0.00x, resistor 1 open 1.59x 30 deg, resistor 2 open 1.59x 30 deg
+RHEO 2x6.8k  weak     wiper 0.841 loop 1.00 | wiper open 0.38x, top open 0.00x, resistor 1 open 1.20x 42 deg, resistor 2 open 1.20x 42 deg
+RHEO 2x6.8k  weakest  wiper 1.000 loop 0.58 | wiper open 0.15x, top open 0.00x, resistor 1 open 0.59x, resistor 2 open 0.59x
+RHEO 2x7.5k  typical  wiper 0.921 loop 1.00 | wiper open 0.33x, top open 0.00x, resistor 1 open 1.11x 46 deg, resistor 2 open 1.11x 46 deg
+RHEO 2x7.5k  hot      wiper 0.000 loop 1.04 | wiper open 1.04x 49 deg, top open 0.00x, resistor 1 open 1.64x 27 deg, resistor 2 open 1.64x 27 deg
+RHEO 2x7.5k  weak     wiper 0.823 loop 1.00 | wiper open 0.41x, top open 0.00x, resistor 1 open 1.20x 42 deg, resistor 2 open 1.20x 42 deg
+RHEO 2x7.5k  weakest  wiper 1.000 loop 0.58 | wiper open 0.16x, top open 0.00x, resistor 1 open 0.59x, resistor 2 open 0.59x

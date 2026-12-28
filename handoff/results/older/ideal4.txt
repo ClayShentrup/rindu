@@ -1,0 +1,6 @@
+centered, treble +20 @3k last            to -6 -0.36/-0.27 to +6 -0.76/-0.71 per pick [-0.1, -0.3, -0.0, -0.0, -0.8, -0.7]
+same, amp's 1st clipper offset .5        to -6 -0.49/-0.22 to +6 -1.09/-0.80 per pick [-0.0, -0.2, -0.0, -0.1, -1.1, -0.7]
+same, fuzz offset .5 only                to -6 -0.14/-0.10 to +6 -1.24/-0.98 per pick [-0.1, -0.2, -0.0, -0.1, -1.2, -0.7]
+same, fuzz and amp offset .5             to -6 -0.09/-0.08 to +6 -1.19/-0.96 per pick [-0.1, -0.1, -0.0, -0.1, -1.2, -0.7]
+same, opposite offsets                   to -6 -0.27/-0.13 to +6 -1.13/-0.85 per pick [-0.1, -0.2, -0.0, -0.1, -1.1, -0.7]
+amp's 1st clipper offset 1               to -6 -0.41/-0.11 to +6 -1.21/-0.89 per pick [-0.0, -0.2, -0.0, -0.1, -1.2, -0.6]

@@ -1,0 +1,2 @@
+Volume/Master/Bass/Treble             uneven, p 3 both            even, p 3 both       even, p 20 low 3 up           even, p 20 both        reversed, p 3 both     reversed, 20 low 3 up
+10/7/0/0                          -1.21/-1.21 p14 ( 1)      -0.21/-0.37 p14 ( 0)      -0.41/-0.46 p14 ( 1)

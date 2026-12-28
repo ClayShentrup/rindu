@@ -1,0 +1,17 @@
+stamped ~/rindu-work/r29/cliC: 2 source files, sha256 09e6b62e3aaaa738..., commit 61480cca09d8
+Rindu: ~/rindu-work/r29/cliC (tier full)
+  PASS  fresh: every CLI's build stamp matches the checked-out engine sources (2 glob(s))
+cliffs: every knob in half steps, no sudden jump in level, distortion or tone anywhere in its travel
+  PASS  clip (base): per unit at most 0.9 LU, 0.00 THD (offset-log, c 1 %), 0.7 dB shape
+  FAIL  clip (crunch (volume 6.69, master 7.37)): THD jumps 2.3 from 0.5 to 1.5 (2.8x its median 0.8, 2.6x its larger neighbour)
+  FAIL  clip (lead (volume 9.22, master 6.76)): THD jumps 2.1 from 3 to 4 (2.8x its median 0.8, 1.8x its larger neighbour)
+  PASS  clip (volume 10): per unit at most 1.3 LU, 1.68 THD (offset-log, c 1 %), 0.6 dB shape
+  PASS  clip (master 10): per unit at most 0.5 LU, 0.00 THD (offset-log, c 1 %), 0.6 dB shape
+  PASS  clip (clip 10): per unit at most 0.9 LU, 0.00 THD (offset-log, c 1 %), 0.7 dB shape
+  PASS  clip (sag 10): per unit at most 0.6 LU, 0.00 THD (offset-log, c 1 %), 0.5 dB shape
+  PASS  clip (volume 1.24 (clean)): per unit at most 0.5 LU, 0.00 THD (offset-log, c 1 %), 0.4 dB shape
+  PASS  trips outside nan_recovery: none in 336 render(s) here (0 in nan_recovery, where they are the point)
+  PASS  every render reports its count: every render reported
+  PASS  rows skipped as muted: none skipped
+
+Rindu: 2 failed of 12 checks, tier full, 1864 s

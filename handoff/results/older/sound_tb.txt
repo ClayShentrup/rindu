@@ -1,0 +1,9 @@
+default amp, pedal out     loudness [1.49, 1.64, 1.56, 1.54] LU; residual [-28, -28, -28, -30] dB; bands from 80 Hz, mean [0.74, 1.56, 1.55, 1.54, 1.54, 1.54, 1.26], worst 1.66
+preset Kintsugi Station    loudness [1.49, 1.64, 1.56, 1.54] LU; residual [-28, -28, -28, -30] dB; bands from 80 Hz, mean [0.74, 1.56, 1.55, 1.54, 1.54, 1.54, 1.26], worst 1.66
+preset Dimension Wash      loudness [1.49, 1.65, 1.56, 1.54] LU; residual [-28, -28, -28, -30] dB; bands from 80 Hz, mean [0.75, 1.56, 1.56, 1.55, 1.55, 1.55, 1.24], worst 1.70
+preset Blue Cascade        loudness [1.49, 1.64, 1.56, 1.54] LU; residual [-28, -28, -28, -30] dB; bands from 80 Hz, mean [0.74, 1.56, 1.55, 1.54, 1.54, 1.54, 1.26], worst 1.66
+preset Underwater Glass    loudness [1.5, 1.65, 1.56, 1.54] LU; residual [-29, -29, -29, -31] dB; bands from 80 Hz, mean [0.73, 1.56, 1.56, 1.55, 1.55, 1.55, 1.26], worst 1.69
+preset Tape and Embers     loudness [0.71, 0.95, 1.26, 1.16] LU; residual [-21, -23, -26, -26] dB; bands from 80 Hz, mean [0.69, 1.09, 1.06, 1.04, 1.13, 1.05, 1.51], worst 1.75
+preset Honey and Fuzz      loudness [1.51, 1.59, 1.56, 1.55] LU; residual [-29, -29, -28, -30] dB; bands from 80 Hz, mean [1.35, 1.56, 1.55, 1.55, 1.5, 1.48, 1.47], worst 1.60
+preset Swell and Cathedral loudness [1.04, 1.12, 1.27, 1.16] LU; residual [-27, -27, -28, -28] dB; bands from 80 Hz, mean [1.41, 1.2, 1.16, 1.14, 1.22, 1.23, 1.22], worst 1.51
+preset Bare Chime          loudness [1.51, 1.6, 1.55, 1.54] LU; residual [-29, -31, -28, -30] dB; bands from 80 Hz, mean [1.08, 1.55, 1.55, 1.53, 1.54, 1.54, 1.43], worst 1.62

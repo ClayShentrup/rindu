@@ -1,0 +1,17 @@
+ M README.md
+ M hardware/README.md
+ M hardware/spice/drive.cir.tmpl
+ M hardware/spice/drive.topology.json
+ M hardware/verify/pedal_hiss.py
+ M hardware/verify/verify_drive.py
+ M source/dsp/Rindu.h
+ M tests/golden/pedal_blend.f32
+ M tests/golden/pedal_od.f32
+ M tests/golden/reference/pedal_blend.f32
+ M tests/golden/reference/pedal_od.f32
+ M tests/golden/reference/sag.f32
+ M tests/golden/reference/torn.f32
+ M tests/rindu_tests.cpp
+ M tools/pedal_ladder.py
+ M tools/pedal_ladder_ref.json
+?? hardware/verify/op_margin.py

@@ -1,0 +1,10 @@
+control: the linear chain against the engine at -80 dBFS: error -61 dB; the pair's ceiling 2.4 V
+V10 M10 B0 T0   T +0.00/-0.04 pick 0 terminals w0 | T x.5 +0.00/-0.18 | T x2 +0.00/+0.00 | P +0.00/+0.00 pick 0 terminals w0 | P x.5 +0.00/-0.00 | P x2 +0.00/+0.00 | TP -1.09/-1.09 pick 6 terminals w0
+V10 M7 B0 T0   T +0.00/-0.04 pick 0 terminals w0 | T x.5 +0.00/-0.18 | T x2 +0.00/+0.00 | P +0.00/+0.00 pick 0 terminals w0 | P x.5 +0.00/+0.00 | P x2 +0.00/+0.00 | TP -1.05/-1.05 pick 14 Cab w0
+V10 M8 B0 T0   T +0.00/-0.04 pick 0 terminals w0 | T x.5 +0.00/-0.18 | T x2 +0.00/+0.00 | P +0.00/+0.00 pick 0 terminals w0 | P x.5 +0.00/+0.00 | P x2 +0.00/+0.00 | TP -0.88/-0.88 pick 6 terminals w0
+V10 M6 B0 T0   T +0.00/-0.04 pick 0 terminals w0 | T x.5 +0.00/-0.18 | T x2 +0.00/+0.00 | P +0.00/+0.00 pick 0 terminals w0 | P x.5 +0.00/+0.00 | P x2 +0.00/+0.00 | TP -0.37/-0.37 pick 14 Cab w0
+V10 M9 B0 T0   T +0.00/-0.04 pick 0 terminals w0 | T x.5 +0.00/-0.18 | T x2 +0.00/+0.00 | P +0.00/+0.00 pick 0 terminals w0 | P x.5 +0.00/-0.00 | P x2 +0.00/+0.00 | TP -1.02/-1.02 pick 6 terminals w0
+V10 M5 B0 T0   T +0.00/-0.04 pick 0 terminals w0 | T x.5 +0.00/-0.17 | T x2 +0.00/+0.00 | P +0.00/+0.00 pick 0 terminals w0 | P x.5 +0.00/+0.00 | P x2 +0.00/+0.00 | TP -0.04/-0.14 pick 13 Cab w1
+V10 M10 B0 T5   T +0.00/+0.00 pick 0 terminals w0 | T x.5 +0.00/+0.00 | T x2 +0.00/+0.00 | P +0.00/+0.00 pick 0 terminals w0 | P x.5 +0.00/+0.00 | P x2 +0.00/+0.00 | TP -0.83/-0.88 pick 6 terminals w0
+V10 M7 B0 T5   T +0.00/+0.00 pick 0 terminals w0 | T x.5 +0.00/+0.00 | T x2 +0.00/+0.00 | P +0.00/+0.00 pick 0 terminals w0 | P x.5 +0.00/+0.00 | P x2 +0.00/+0.00 | TP -0.30/-0.51 pick 13 Cab w1
+V10 M8 B0 T5   T +0.00/+0.00 pick 0 terminals w0 | T x.5 +0.00/+0.00 | T x2 +0.00/+0.00 | P +0.00/+0.00 pick 0 terminals w0 | P x.5 +0.00/+0.00 | P x2 +0.00/+0.00 | TP -0.38/-0.65 pick 13 Cab w1

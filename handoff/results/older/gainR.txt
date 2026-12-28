@@ -1,0 +1,4 @@
+R drive=0 fuzz=0 clip=10 | FAIL -0.79 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 1 of 3: E4 hard -0.79 | from 2.01 V (+8 dB, E4 hard) | level -1.08 | a) FAIL -0.37 beyond (E4 hard, held, +12: -0.39 against -0.02)
+R drive=0 fuzz=0 clip=0 | FAIL -1.16 phon (E4 hard, Cab, 0-20, +12, 80 dB SPL); over .7: 1 of 4: E4 hard -1.16 | from 1.60 V (+6 dB, E4 hard) | level -1.19 | a) FAIL -0.60 beyond (A2 medium, 0-20, +8: -0.60 against +0.08)
+R drive=0 fuzz=0 clip=8 | PASS +0.00 phon (A2 medium, Mic classic, 0-20, -12, 100 dB SPL); over .7: 0 of 4:  | from none | level -0.16 | a) PASS +0.00 beyond (A2 medium, 0-20, -12: +0.00 against +0.00)
+R drive=0 fuzz=0 clip=0 | FAIL -2.69 phon (E4 hard, Cab, 20-100, +12, 100 dB SPL); over .7: 1 of 4: E4 hard -2.69 | from 1.01 V (+2 dB, E4 hard) | level -3.05 | a) PASS -0.10 beyond (D3 medium, 20-100, +12: -0.64 against -0.54)

@@ -1,0 +1,33 @@
+== Clip's capacitor 1e-7, 6 Hz ahead
+  default Clip 2.5 loudness -0.00 +0.01 +0.00 +0.01 | worst third +0.51 at 198 Hz | PDL +0.02 +0.02 +0.00 -0.03
+  default Clip 5   loudness +0.00 +0.02 +0.00 +0.01 | worst third -0.69 at 157 Hz | PDL +0.02 +0.03 +0.00 -0.07
+  default Clip 10  loudness +0.01 +0.02 +0.00 +0.02 | worst third +1.21 at 99 Hz | PDL -0.00 +0.02 -0.00 -0.10
+  V6.5 M8 Clip 2.5 loudness +0.06 +0.01 -0.01 +0.00 | worst third -0.50 at 78 Hz | PDL -0.10 -0.01 -0.01 -0.02
+  V6.5 M8 Clip 5   loudness +0.04 -0.00 -0.02 -0.01 | worst third -0.93 at 78 Hz | PDL -0.11 +0.02 +0.04 -0.04
+  V6.5 M8 Clip 10  loudness -0.03 +0.00 +0.01 -0.01 | worst third -0.95 at 78 Hz | PDL -0.04 +0.02 +0.04 -0.04
+  Glass 7 Clip 2.5 loudness -0.02 +0.00 +0.01 -0.00 | worst third +0.30 at 157 Hz | PDL -0.01 +0.03 +0.02 -0.00
+  Glass 7 Clip 5   loudness -0.02 +0.01 +0.02 -0.00 | worst third +0.63 at 125 Hz | PDL +0.00 +0.01 +0.03 -0.00
+  Glass 7 Clip 10  loudness -0.00 -0.05 +0.03 +0.01 | worst third +0.91 at 125 Hz | PDL -0.00 -0.01 +0.04 -0.03
+  Swell preset     worst third +0.47 +0.29 -0.02 -0.19 | PDL +0.04 +0.02 +0.00 -0.03
+== Clip's capacitor 2.2e-7, 6 Hz ahead
+  default Clip 2.5 loudness -0.00 +0.01 -0.00 +0.01 | worst third -0.31 at 157 Hz | PDL -0.03 -0.00 +0.00 -0.04
+  default Clip 5   loudness +0.00 +0.01 +0.00 +0.01 | worst third -0.58 at 157 Hz | PDL -0.03 +0.00 +0.00 -0.07
+  default Clip 10  loudness +0.00 +0.01 +0.00 +0.01 | worst third -0.86 at 157 Hz | PDL -0.02 -0.01 -0.00 -0.10
+  V6.5 M8 Clip 2.5 loudness +0.03 +0.00 -0.00 +0.00 | worst third -0.16 at 78 Hz | PDL -0.05 -0.01 -0.01 -0.02
+  V6.5 M8 Clip 5   loudness +0.02 -0.00 -0.01 -0.00 | worst third -0.29 at 78 Hz | PDL -0.05 -0.00 +0.01 -0.02
+  V6.5 M8 Clip 10  loudness -0.01 -0.00 +0.01 +0.00 | worst third -0.38 at 78 Hz | PDL -0.01 +0.00 +0.01 -0.02
+  Glass 7 Clip 2.5 loudness -0.01 +0.00 +0.01 -0.00 | worst third +0.14 at 157 Hz | PDL -0.02 +0.00 +0.01 -0.03
+  Glass 7 Clip 5   loudness -0.01 +0.01 +0.01 +0.00 | worst third -0.16 at 5039 Hz | PDL -0.01 -0.01 +0.01 -0.02
+  Glass 7 Clip 10  loudness +0.00 -0.07 +0.02 +0.01 | worst third +0.29 at 125 Hz | PDL -0.01 -0.02 +0.01 -0.03
+  Swell preset     worst third +0.13 +0.12 -0.02 -0.29 | PDL -0.00 -0.00 +0.00 -0.05
+== Clip's capacitor 4.7e-7, 6 Hz ahead
+  default Clip 2.5 loudness -0.00 +0.00 -0.00 +0.00 | worst third -0.14 at 157 Hz | PDL -0.03 -0.01 +0.00 -0.03
+  default Clip 5   loudness -0.00 +0.01 -0.00 +0.01 | worst third -0.30 at 157 Hz | PDL -0.03 -0.00 +0.00 -0.05
+  default Clip 10  loudness +0.00 +0.01 +0.00 +0.01 | worst third -0.49 at 157 Hz | PDL -0.02 -0.01 +0.00 -0.07
+  V6.5 M8 Clip 2.5 loudness +0.02 +0.00 -0.00 +0.00 | worst third +0.09 at 198 Hz | PDL -0.03 -0.01 -0.01 -0.01
+  V6.5 M8 Clip 5   loudness +0.01 -0.00 -0.00 -0.00 | worst third -0.11 at 78 Hz | PDL -0.03 -0.01 +0.00 -0.01
+  V6.5 M8 Clip 10  loudness -0.00 -0.00 +0.01 +0.00 | worst third -0.15 at 78 Hz | PDL -0.01 +0.00 +0.00 -0.01
+  Glass 7 Clip 2.5 loudness -0.00 +0.00 +0.00 -0.00 | worst third -0.07 at 157 Hz | PDL -0.02 -0.00 +0.01 -0.02
+  Glass 7 Clip 5   loudness -0.00 +0.00 +0.00 +0.00 | worst third -0.10 at 5039 Hz | PDL -0.01 -0.01 +0.00 -0.02
+  Glass 7 Clip 10  loudness +0.00 -0.07 +0.01 +0.00 | worst third -0.12 at 99 Hz | PDL -0.01 -0.02 +0.00 -0.02
+  Swell preset     worst third -0.05 +0.05 -0.03 -0.19 | PDL -0.01 +0.00 +0.00 -0.04
