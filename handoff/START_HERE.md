@@ -11,9 +11,9 @@ Read in this order:
 | Amp | Repo | Branch | Released | In work | Order |
 |---|---|---|---|---|---|
 | Rindu | ClayShentrup/rindu | `handoff/2.3.0` | 2.2.1 | 2.3.0 | 1, closest to done |
-| Hanwell | ClayShentrup/hanwell | `handoff/1.4` | 1.3.2 | 1.4 | 2 |
+| Hanwell | ClayShentrup/hanwell | `handoff/1.4` (the full plug-in project, older: `handoff/1.4-release-tree`) | 1.3.2 | 1.4 | 2 |
 | Rickhouse | ClayShentrup/rickhouse | `handoff/1.0` | none | 1.0 | 3 |
-| Unterholz UH-20 | ClayShentrup/unterholz-uh20 | `handoff/0.5.0` | 0.4.1 | 0.5.0 | 4 |
+| Unterholz UH-20 | ClayShentrup/unterholz-uh20 | `handoff/0.5.0` (preamp and engine: `handoff/0.5.0-preamp`) | 0.4.1 | 0.5.0 | 4 |
 
 Shared code: ClayShentrup/rootstock, branch `fast-j201-knee-tail` (UH-20 and Hanwell 1.4 need it; it has to be merged there before either is released).
 The newest shared test suite is in the Rickhouse branch under `handoff/engine/suite`.
