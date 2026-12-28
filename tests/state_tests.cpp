@@ -1,6 +1,7 @@
 // state_tests — the plug-in's state hooks (PluginProcessor.cpp get/setStateInformation) on the processor itself:
-//   a 2.2 state saved and reloaded gives back exactly the same knobs (no second migration), and saves the same bytes;
-//   a 2.1 state (no potLaws attribute) is moved once to 2.2's numbers (RinduMigrate.h) and then carries the attribute;
+//   a state of this version saved and reloaded gives back exactly the same knobs (no second migration), and saves the same bytes;
+//   a 2.2 state (potLaws="2.2") has its Treble moved once to the number with the same network, and nothing else moved;
+//   a 2.1 state (no potLaws attribute) is moved once to today's numbers (RinduMigrate.h) and then carries the attribute;
 //   a knob a 2.1 state lacks reads as 2.1.1's default; the knobs new in 2.2 take their defaults;
 //   the editor's 0.1-step knobs don't round a migrated value when it opens.
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -35,28 +36,28 @@ int main() {
     juce::ScopedJuceInitialiser_GUI gui;
     namespace mg = rnd::migrate;
 
-    {   // 2.2's own state: round trip
+    {   // this version's own state: round trip
         RinduProcessor a;
-        const std::pair<const char*, float> v[] = {{"volume", 4.637f}, {"bass", 2.37f}, {"body", 5.56f}, {"glass", 7.1234f}, {"clip", 3.3f}, {"sag", 2.2f},
+        const std::pair<const char*, float> v[] = {{"volume", 4.637f}, {"treble", 6.123f}, {"bass", 2.37f}, {"body", 5.56f}, {"glass", 7.1234f}, {"clip", 3.3f}, {"sag", 2.2f},
                                                    {"drive", 1.93f}, {"time", 412.f}, {"decay", 7.333f}, {"rate", 6.385f}, {"cabmode", 1.f}, {"output", -3.5f}};
         for (auto& [id, val] : v) set(a, id, val);
         const auto m1 = save(a);
         auto xml = juce::AudioProcessor::getXmlFromBinary(m1.getData(), (int)m1.getSize());
-        check(xml && xml->getStringAttribute("potLaws") == "2.2", "a 2.2 state is saved with potLaws=\"2.2\"", "%.0f%.0f", 0, 0);
+        check(xml && xml->getStringAttribute("potLaws") == "2.3", "a state is saved with potLaws=\"2.3\"", "%.0f%.0f", 0, 0);
         // the same knob set: each parameter within a float's step of its normalized value (JUCE keeps a parameter as a float in
         // 0..1, so a value set by number moves by an ulp on its way through; nothing moves more), and from then on bit-exact
         RinduProcessor b; load(b, m1);
         auto norm = [](RinduProcessor& p, const char* id) { return p.apvts.getParameter(id)->getValue(); };
         double worst = 0;
         for (auto& [id, val] : all(a)) worst = std::max(worst, (double)std::abs(norm(b, id.toRawUTF8()) - norm(a, id.toRawUTF8())));
-        check(worst <= 2.4e-7, "2.2 state reloaded: every parameter the same (normalized)", "%.2g apart at worst (limit %.1g, 4 float ulps at 1)", worst, 2.4e-7);
+        check(worst <= 2.4e-7, "state reloaded: every parameter the same (normalized)", "%.2g apart at worst (limit %.1g, 4 float ulps at 1)", worst, 2.4e-7);
         double kept = 0; for (auto& [id, val] : v) kept = std::max(kept, (double)std::abs(get(b, id) - val) / std::max(1.f, std::abs(val)));
-        check(kept < 1e-6, "2.2 state reloaded: the values set (off the 0.1 steps) kept", "%.2g relative (limit %.0g)", kept, 1e-6);
+        check(kept < 1e-6, "state reloaded: the values set (off the 0.1 steps) kept", "%.2g relative (limit %.0g)", kept, 1e-6);
         const auto m2 = save(b);
-        check(m1 == m2, "2.2 state reloaded and saved: the same bytes (no second migration)", "%.0f%.0f", 0, 0);
+        check(m1 == m2, "state reloaded and saved: the same bytes (no second migration)", "%.0f%.0f", 0, 0);
         RinduProcessor c; load(c, m2); load(c, save(c)); int diff2 = 0;
         for (auto& [id, val] : all(b)) if (get(c, id.toRawUTF8()) != val) { ++diff2; std::printf("        %s: %.9g then %.9g\n", id.toRawUTF8(), val, get(c, id.toRawUTF8())); }
-        check(diff2 == 0, "2.2 state reloaded twice more: bit-identical knobs", "%.0f differ%.0f", diff2, 0);
+        check(diff2 == 0, "state reloaded twice more: bit-identical knobs", "%.0f differ%.0f", diff2, 0);
     }
 
     {   // a 2.1 state: migrated once, then carries the attribute
@@ -74,7 +75,7 @@ int main() {
             {"time", p.delayMs}, {"repeats", p.feedback}, {"hall", p.hallMix}, {"decay", p.decay}, {"swell", p.swell}, {"sag", p.sag},
             {"output", p.trimDb}, {"involts", 1.6}};
         double worst = 0; for (auto& [id, val] : want) worst = std::max(worst, std::abs(get(a, id) - val));
-        check(worst < 2e-6, "2.1 state: every knob at its 2.2 number (RinduMigrate.h)", "%.2g off at worst (float; limit %.0g)", worst, 2e-6);
+        check(worst < 2e-6, "2.1 state: every knob at its new number (RinduMigrate.h)", "%.2g off at worst (float; limit %.0g)", worst, 2e-6);
         // on the circuit: the parameters are floats, so the circuit lands within a float's precision of 2.1.1's
         const double dv = std::abs(rnd::Pots::volumeA(get(a, "volume")) / mg::v211::volumeA(p211.volume) - 1);
         const double dc = std::abs(rnd::Pots::clipR(get(a, "clip")) / mg::v211::clipR(p211.clip) - 1);
@@ -84,7 +85,7 @@ int main() {
         check(def, "2.1 state: the knobs new in 2.2 at their defaults (Drive 0)", "%.0f%.0f", 0, 0);
         const auto m = save(a);
         auto xml = juce::AudioProcessor::getXmlFromBinary(m.getData(), (int)m.getSize());
-        check(xml && xml->getStringAttribute("potLaws") == "2.2", "2.1 state, saved again: carries potLaws=\"2.2\"", "%.0f%.0f", 0, 0);
+        check(xml && xml->getStringAttribute("potLaws") == "2.3", "2.1 state, saved again: carries potLaws=\"2.3\"", "%.0f%.0f", 0, 0);
         RinduProcessor b; load(b, m); int diff = 0;
         for (auto& [id, val] : all(a)) if (get(b, id.toRawUTF8()) != val) ++diff;
         check(diff == 0, "2.1 state, saved and reopened: not migrated a second time", "%.0f differ%.0f", diff, 0);
@@ -141,15 +142,44 @@ int main() {
         check(kept == 0, "2.1 state into a running instance: missing knobs at their defaults", "%.0f kept%.0f", kept, 0);
     }
 
-    {   // a state saved by a 2.2 build from before the potLaws attribute (it holds 2.2-only knobs): not migrated
+    {   // (2.3) a 2.2 state: Treble alone moved, once, to the number with the same network; 2.2's 6.78 and up open at 10
+        auto state22 = [](double treble) {
+            juce::XmlElement x("Rindu"); x.setAttribute("potLaws", "2.2");
+            const std::pair<const char*, double> v[] = {{"volume", 4.5}, {"treble", treble}, {"bass", 2.37}, {"body", 5.56}, {"cut", 1.7}, {"master", 6.4}, {"clip", 3.3},
+                                                        {"sag", 2.2}, {"glass", 4}, {"drive", 1.5}, {"fuzz", 2.4}, {"level", 6.1}, {"cabmode", 1}, {"output", -3.5}};
+            for (auto& [id, val] : v) { if (treble < 0 && !std::strcmp(id, "treble")) continue; auto* c = x.createNewChildElement("PARAM"); c->setAttribute("id", id); c->setAttribute("value", val); }
+            juce::MemoryBlock m; juce::AudioProcessor::copyXmlToBinary(x, m); return m;
+        };
+        double off = 0, net = 0, others = 0, again = 0;
+        for (double t = 0; t <= 10.001; t += 0.1) {
+            RinduProcessor a; load(a, state22(t));
+            off = std::max(off, std::abs(get(a, "treble") - mg::trebleFrom22(t)));
+            const double was = std::min(mg::v22::trebleT22(t), mg::v22::trebleDiv(10));   // (past the end: the end)
+            net = std::max(net, std::abs(20 * std::log10(mg::v22::trebleDiv(get(a, "treble")) / was)));
+            const std::pair<const char*, double> same[] = {{"volume", 4.5}, {"bass", 2.37}, {"body", 5.56}, {"cut", 1.7}, {"master", 6.4}, {"clip", 3.3}, {"sag", 2.2}, {"glass", 4},
+                                                           {"drive", 1.5}, {"fuzz", 2.4}, {"level", 6.1}, {"output", -3.5}};
+            for (auto& [id, val] : same) others = std::max(others, std::abs((double)get(a, id) - val));
+            RinduProcessor b; load(b, save(a)); again = std::max(again, (double)std::abs(get(b, "treble") - get(a, "treble")));
+        }
+        check(off < 2e-6, "2.2 state, Treble 0-10: at its new number", "%.2g off at worst (limit %.0g)", off, 2e-6);
+        check(net < 1e-4, "2.2 state, Treble 0-10: the same divide in the network", "%.2g dB at worst (limit %.0g)", net, 1e-4);
+        check(others < 2e-6, "2.2 state: every other knob where it was", "%.2g off at worst (limit %.0g)", others, 2e-6);
+        check(again < 2e-6, "2.2 state, saved and reopened: not moved again", "%.2g off at worst (limit %.0g)", again, 2e-6);
+        RinduProcessor d, e, f, fresh; load(d, state22(5)); load(e, state22(8)); load(f, state22(-1));
+        check(std::abs(get(d, "treble") - 7) < 2e-6 && get(fresh, "treble") == 7, "2.2's default Treble 5 opens at today's default, 7", "%.9g%.0f", get(d, "treble"), 0);
+        check(get(e, "treble") == 10, "2.2's Treble 8 opens at the end, 10", "%.9g%.0f", get(e, "treble"), 0);
+        check(std::abs(get(f, "treble") - 7) < 2e-6, "2.2 state without a Treble: the default", "%.9g%.0f", get(f, "treble"), 0);
+    }
+
+    {   // a state saved by a 2.2 build from before the potLaws attribute (it holds 2.2-only knobs): a 2.2 state, so only Treble moves
         juce::XmlElement x("Rindu");
-        const std::pair<const char*, double> v[] = {{"volume", 4.5}, {"bass", 2.37}, {"body", 5.56}, {"clip", 3.3}, {"sag", 2.2}, {"glass", 4},
+        const std::pair<const char*, double> v[] = {{"volume", 4.5}, {"treble", 3.6}, {"bass", 2.37}, {"body", 5.56}, {"clip", 3.3}, {"sag", 2.2}, {"glass", 4},
                                                     {"drive", 1.5}, {"cabmode", 1}};
         for (auto& [id, val] : v) { auto* c = x.createNewChildElement("PARAM"); c->setAttribute("id", id); c->setAttribute("value", val); }
         juce::MemoryBlock m; juce::AudioProcessor::copyXmlToBinary(x, m);
         RinduProcessor a; load(a, m);
-        double worst = 0; for (auto& [id, val] : v) worst = std::max(worst, std::abs((double)get(a, id) - val));
-        check(worst < 2e-6, "2.2 state without potLaws (holds Drive etc.): not migrated", "%.2g off at worst (limit %.0g)", worst, 2e-6);
+        double worst = 0; for (auto& [id, val] : v) worst = std::max(worst, std::abs((double)get(a, id) - (std::strcmp(id, "treble") ? val : mg::trebleFrom22(val))));
+        check(worst < 2e-6, "2.2 state without potLaws (holds Drive etc.): only Treble moved", "%.2g off at worst (limit %.0g)", worst, 2e-6);
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

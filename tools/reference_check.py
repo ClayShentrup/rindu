@@ -53,20 +53,20 @@ ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centers, 50 Hz .. 20 kHz
 
 # the amp's knobs at the plug-in's defaults (source/PluginProcessor.cpp) with every effect off; every render names every knob
-DEFAULTS = {"volume": 3, "treble": 5, "bass": 2, "body": 3, "cut": 2, "master": 7, "glass": 2, "clip": 0, "sag": 0,
+DEFAULTS = {"volume": 3, "treble": 7, "bass": 2, "body": 3, "cut": 2, "master": 7, "glass": 2, "clip": 0, "sag": 0,
             "drive": 0, "fuzz": 0, "level": 5,
             "chorus": 0, "rate": 3, "chfb": 0, "echo": 0, "time": 380, "repeats": 4, "age": 3, "reverb": 0, "decay": 5, "shimmer": 0,
             "swell": 0, "trim": 0, "involts": 1.6}
-TORN = {"volume": 7, "treble": 5, "bass": 4, "body": 3, "cut": 4, "master": 9, "glass": 0, "sag": 4}
-EMBER = {"volume": 7, "treble": 5, "bass": 5, "body": 9, "cut": 4, "master": 10, "glass": 3}
+TORN = {"volume": 7, "treble": 7, "bass": 4, "body": 3, "cut": 4, "master": 9, "glass": 0, "sag": 4}
+EMBER = {"volume": 7, "treble": 7, "bass": 5, "body": 9, "cut": 4, "master": 10, "glass": 3}
 def preset(vo, tr, ba, bo, cu, ma, gl, cl, sa, dr, fz, lv, ch, ra, cf, ec, ti, re, ag, rv, de, sh, sw):   # Presets.h's order
     return dict(volume=vo, treble=tr, bass=ba, body=bo, cut=cu, master=ma, glass=gl, clip=cl, sag=sa, drive=dr, fuzz=fz, level=lv,
                 chorus=ch, rate=ra, chfb=cf, echo=ec, time=ti, repeats=re, age=ag, reverb=rv, decay=de, shimmer=sh, swell=sw)
 HAND_SETTINGS = {
     "default": {},
-    "bare chime": {"volume": 2, "treble": 6, "bass": 4, "body": 2, "cut": 2, "glass": 0},
+    "bare chime": {"volume": 2, "treble": 8.58, "bass": 4, "body": 2, "cut": 2, "glass": 0},
     "torn chime": TORN,
-    "glass 9": {"volume": 4, "treble": 8, "bass": 3, "body": 7, "cut": 0, "master": 5, "glass": 9},
+    "glass 9": {"volume": 4, "treble": 10, "bass": 3, "body": 7, "cut": 0, "master": 5, "glass": 9},
     "ember pushed": EMBER,
     "clip 4.55": {"volume": 4, "body": 5, "clip": 4.55},
     "clip 6.82": {"volume": 4, "body": 5, "clip": 6.82},

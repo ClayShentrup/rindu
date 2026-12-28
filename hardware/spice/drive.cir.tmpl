@@ -1,10 +1,18 @@
-* Rindu 2.2: the pedal in front (Drive, Fuzz, Level), as built: J201 (the smooth-cutoff Parker-Skellern card, j201_ps.lib's J201X: the vendor model's channel above threshold and its gate junctions), a 9 V rail (78L09 in hardware), every pot
+* Rindu 2.2: the pedal in front (Drive, Fuzz, Level), as built: J201 (the smooth-cutoff Parker-Skellern card, j201_ps.lib's J201X: the vendor model's channel above threshold and its gate junctions), a 9 V rail (an LM317L in hardware), every pot
 * 100k or less. The blend and level stages are ideal buffers (E sources), as the amp's netlist treats its op-amp buffers.
 * Settings substituted by verify_drive.py: RT, RB (the Drive pot's two halves: 100k, a specific-taper pot on Rindu.h's divDb law, over 2k), BLEND (Fuzz pot
 * fraction), LEVEL (Level pot's divide); the input is a file read by the XSPICE filesource (guitar volts).
 .include j201_ps.lib
-VDD vdd 0 DC 9
-VB45 b45 0 DC 4.5
+* (2.3) the supply as built: an LM317L, trimmed for 9.00 V behind its filter, 22R into 1000u (a bare 78L09 adds 1.5 to 2 dB of hiss at
+* 5 kHz); 4.5 V from 100k + 100k with 10u. Against ideal supplies the output moves 0.011 dB at most, so the plug-in has ideal ones
+VREG vr0 0 DC 9.096
+RREG vr0 vr 1
+CRG vr 0 10u
+RSUP vr vdd 22
+CSUP vdd 0 1000u
+RB45A vdd b45 100k
+RB45B b45 0 100k
+CB45 b45 0 10u
 AIN %vd([in 0]) insrc
 .model insrc filesource (file="__PWL__" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)
 * input follower: 100n -> gate (1M to 4.5 V) -> J201, source 10k
@@ -31,7 +39,8 @@ RDA vdd da 15k
 RSSA sa 0 470
 XJFA vdd da fa J201MX
 RFA fa 0 10k
-* overdrive: 10k -> 27n -> gate B (100k) -> the same stage again (330R source) -> 820R + Drive's second gang (10k lin, RLO2) + 4.7n
+* overdrive: 10k -> 27n -> gate B (100k) -> the same stage again (330R source) -> 6.81k + Drive's second gang (47k lin, 4.7 RLO2)
+* + 1n (2.3; 820R + 10k and 4.7n before, which loaded the J201 follower: a weak part couldn't drive it)
 * (2.2, the switch-in fix) Drive's seventh module, a 100k rheostat (RSB2, Rindu.h stopB), in series with the 10k stopper: 100k
 * at the bottom of the knob, 0 from Drive 4.3 up (the pot's 0.58); the overdrive summer's gain (KOD) gives back its divide, less a trim (Rindu.h stopGain)
 RSB fa xb {10k+__RSB2__}
@@ -45,11 +54,11 @@ RDB2 vdd db 15k
 RSSB sb 0 330
 XJFB vdd db fb J201MX
 RFB fb 0 10k
-RLO fb lo {820+__RLO2__}
-CLO lo 0 4.7n
+RLO fb lo {6.81k+4.7*__RLO2__}
+CLO lo 0 1n
 * fuzz (2.2 voicing, Royal Jelly-style; 2.2.1's gains): its own first stage from the input follower, 1u -> 82k / (5.62k + Drive's third
 * gang, 30k lin) -> 10k -> 1n -> gate (1M) -> J201 15k / 470R -> follower; an OPA2192 inverter (RFI 100k, RFB2 332k: x3.32) -> 10k -> gate F
-* (1M) -> J201, 14.3k drain, source grounded (2.35 V at rest: a trimmer in the hardware, hardware/README.md) -> follower -> 10k + 4.7n ->
+* (1M) -> J201, 14.3k drain, source grounded (2.35 V at rest: a trimmer in the hardware, hardware/README.md) -> follower -> 49.9k + 1n (2.3; 10k + 4.7n before) ->
 * follower -> 1u -> an OPA2192 inverter (RDF2 100k, RFM 20k: x0.2). The makeup (x4 at Drive 6, a Drive gang) is in EOUT (2.2,
 * review: re-staged after Level, below). Both inverters: an ideal op-amp (gain 1e6) with its real resistors around it
 CFD s0 ftop 1u
@@ -76,8 +85,8 @@ XJF df gf 0 J201MX
 RDF vdd df 14.3k
 XJFF vdd df ff J201MX
 RFF ff 0 10k
-RLF ff lf 10k
-CLF lf 0 4.7n
+RLF ff lf 49.9k
+CLF lf 0 1n
 * each tone filter into a J201 follower, 1u into the blend pot (each side's DC removed), the Fuzz pot's blend, the Level pot
 XJOO vdd lo oo J201MX
 ROO oo 0 10k

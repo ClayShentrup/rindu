@@ -36,7 +36,7 @@ def pedal(net, blend, kod, ksh, kfz, pickup):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cli", default=os.path.join(H, "..", "..", "build", "rindu_cli")); ap.add_argument("knobs", nargs="*")
-    a = ap.parse_args(); kn = dict(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=2, sag=0); kn.update({k: float(v) for k, v in (x.split("=") for x in a.knobs)})
+    a = ap.parse_args(); kn = dict(volume=3, treble=7, bass=2, body=3, cut=2, master=7, clip=0, glass=2, sag=0); kn.update({k: float(v) for k, v in (x.split("=") for x in a.knobs)})
     net = V.build_net(**kn); f, own = N.count(net, "2.2", "OPA2192", 0.15 * 0.75, N.subs(net)); own = sum(v for k, v in own.items() if k != "LM3886 (max)")
     d = N.run(net, "ac dec 40 20 20k\nwrdata ac.txt v(spx)\n"); z = np.loadtxt(os.path.join(d, "ac.txt")); g2 = z[:, 1] ** 2 + z[:, 2] ** 2
     sr = 48000; t = np.arange(int(0.4 * sr)) / sr; amp = A.Amp(__import__("json").load(open(os.path.join(H, "..", "..", "tests", "sanity", "rindu.json"))), a.cli)

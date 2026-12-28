@@ -136,7 +136,11 @@ inline double law11(const double (&t)[11], double x, bool flat0 = false) {
 // default to a round number: Bass 4 -> 2, Cut 3 -> 2, Treble 6 -> 5 (the same circuit values, so the same sound)
 constexpr double kBassLaw[11] = {0.0, 0.4048, 0.5282, 0.6266, 0.6883, 0.7385, 0.7821, 0.8231, 0.8663, 0.9183, 1.0};
 constexpr double kCutLaw[11] = {0.0, 0.2026, 0.3148, 0.4506, 0.5594, 0.6488, 0.7238, 0.7919, 0.8575, 0.9247, 1.0};
-constexpr double kTrebleLaw[11] = {0.0, 0.3889, 0.5353, 0.64, 0.7191, 0.7597, 0.8305, 0.8793, 0.9223, 0.9612, 1.0};
+// (2.3) Treble ends where 6.78 was: 49.9k in the pot's top lead and a 50k pot stand where the 100k pot stood. With the treble full up
+// a harder pick on a hot amp came out quieter: the saturated Top Boost's steep edges went through as narrow spikes that used up the inverter
+// and carried no loudness. The law is made anew over the shorter travel, by the same measure; the default's sound is at 7 (5 before)
+constexpr double kTrebleTop = 49.9e3, kTreblePot = 50e3;
+constexpr double kTrebleLaw[11] = {0.0, 0.1946, 0.4005, 0.5074, 0.5995, 0.6757, 0.7292, 0.7597, 0.8075, 0.8448, 0.8694};
 // (2.2, review: the suite's stricter quarters rule, the lead's ruling) KNOB MAPS. Volume, Drive, Bass, Body and Sag are each read
 // through a map from the knob to the position on its 2.2 law (a monotone cubic through eleven points; each pot is a specific-taper
 // track made to the combined law), so every internal law and calibration (Clip's tables by Volume, the pedal's laws by Drive) stays where it
@@ -200,7 +204,7 @@ inline double taperMaster(double x) { return x >= 0.7 ? 0.1 + 1.8 * (x - 0.5) : 
 // (Defined after Engine.)
 struct Pots {
     static double volumeA(double k);     // Volume's divide (the 47k pot: its wiper over the input)
-    static double trebleT(double k);     // the stack's Treble wiper: the fraction of its 100k below the wiper
+    static double trebleT(double k);     // the stack's Treble wiper: the fraction of its 50k below the wiper (kTrebleTop stands above it)
     static double bassR(double k);       // the Bass rheostat, ohms
     static double bodyR(double k);       // the Body rheostat, ohms
     static double cutR(double k);        // the Cut rheostat, ohms
@@ -812,7 +816,7 @@ struct Reverb {
 
 // ---------------------------------------------------------------- parameters
 struct Params {
-    double volume = 3, treble = 5, bass = 2, body = 3, cut = 2, master = 7, glass = 2, clip = 0;
+    double volume = 3, treble = 7, bass = 2, body = 3, cut = 2, master = 7, glass = 2, clip = 0;
     double drive = 0, fuzz = 0, level = 5; // the pedal in front: 0..10 (drive 0 = out), overdrive..fuzz blend, its output
     // (the effects' levels default to off here, the renderer's and the tests' convention; every other default is the plug-in's)
     double chorus = 0, rate = 3, chorusFb = 0;          // chorus amount 0..10 (0 = off), rate 0..10, feedback 0..10
@@ -1620,14 +1624,14 @@ public:
         if (airK > 1) { airUp.prepare(airK, rsd::halfband::standard); airDnL.prepare(airK, rsd::halfband::standard); airDnR.prepare(airK, rsd::halfband::standard); }
         if (!sub) { chorus.prepare(fs * airK); echo.prepare(fs * airK); reverb.prepare(fs * airK); guardL.prepare(fs, 1e3, 64, 0.02); guardR.prepare(fs, 1e3, 64, 0.02); }
         pedal.prepare(FSI);
-        mixHP.hp1(3, FSI);
+        mixHP.hp1(kPiHP, FSI); fbHP.hp1(kPiHP, FSI);
         padOpen = jk::J201::openBelow(kPadR);
         { jk::CSStage a = v1; a.Rp = v1Rp(0); a.prepare(FSI); a.atRest(v1Id0); padC = a.inputCapacitance(0, v1Vb); const double fPad = 1 / (2 * kPi * kPadR * (padC + kPadC));
           // (2.2.0) the corner held under 0.46 of the inner rate, as the low-rate work holds every corner (the bilinear map's prewarp
           // can't place a pole past Nyquist: at a low pad resistance it went unstable); continuous in the resistance, and the 82k
           // pad's 50 kHz pole was always under it
           padLP.lp(std::min(fPad, 0.46 * FSI), FSI); }
-        clipIn.hp(1 / (2 * kPi * 3.947e6 * 100e-9), FSI);   // (2.2, review: 100n into 3.947M ahead of the buffer, so the buffer doesn't sit at the follower's +16 V)
+        clipIn.hp(1 / (2 * kPi * 3.947e6 * kClipInC), FSI);   // (2.2, review: a capacitor into 3.947M ahead of the buffer, so the buffer doesn't sit at the follower's +16 V; 2.3: 4.7n, 8.6 Hz, for 100n)
         // the Clip stage at twice the inner rate: the standard cascade's next half-band, or past Rootstock's 16x the same
         // stage designed at run time (as Oversampling's fifth) for the pedal's core at 16x
         clip2 = !RND_REFERENCE && OS < kMaxOS && rsd::detail::stagesFor(OS) >= 0;
@@ -1720,7 +1724,7 @@ public:
         // pair's bias): at 0 V the amp started 2-10 dB quiet and swelled in over 150 ms after every prepare
         for (auto* g : {&ga, &gb}) { g->reset(); g->vc = -g->Vb; g->ad.reset(); }
         stack.reset(); spk.reset(); vol.reset(); fbN.reset(); fbP.reset(); padLP.reset();
-        for (auto* b : {&cab3, &cab5, &cab6, &cutA, &cutB, &mixHP, &otHP, &otLP}) b->reset();
+        for (auto* b : {&cab3, &cab5, &cab6, &cutA, &cutB, &mixHP, &fbHP, &otHP, &otLP}) b->reset();
         vfb = 0; hP1 = hP2 = 0; gFb = fbOn ? 1 : 0; vSag = 24; iSense = 0; sagRun = sagOn; gSag = gSagT; gSagClamp = gSagCT; nSag = 0;
         pedal.reset(); cUp.reset(); cDn.reset();
     }
@@ -1950,7 +1954,7 @@ private:
         glRsM = o.glRsM; if (glRsS != o.glRsS) { glRsS = o.glRsS; setRs1(glRsS); }
         masS = o.masS; masM = o.masM; inS = o.inS; inM = o.inM; gFb = o.gFb; vfb = o.vfb; sGlMkA = o.sGlMkA; sGlMkB = o.sGlMkB; sBootKG = o.sBootKG; sBootWC = o.sBootWC; bootQG = o.bootQG; bootQ = o.bootQ; bootR = o.bootR; bootXp = o.bootXp; bootOn = o.bootOn; clipVpv = o.clipVpv;
         { const double r = o.FSI / FSI;   // the filters at the inner rate, from their last inputs and outputs
-          for (auto [a, b] : {std::pair{&cutA, &o.cutA}, {&cutB, &o.cutB}, {&mixHP, &o.mixHP}, {&otHP, &o.otHP}, {&otLP, &o.otLP},
+          for (auto [a, b] : {std::pair{&cutA, &o.cutA}, {&cutB, &o.cutB}, {&mixHP, &o.mixHP}, {&fbHP, &o.fbHP}, {&otHP, &o.otHP}, {&otLP, &o.otLP},
                               {&cab3, &o.cab3}, {&cab5, &o.cab5}, {&cab6, &o.cab6}, {&fbP, &o.fbP}}) a->takeState(*b, r);
           hP1 = o.hP1; hP2 = o.hP1 + (o.hP2 - o.hP1) * r; }
         adV1 = o.adV1; adV1.on = false; adTB = o.adTB;   // (V1's per-node previous inputs come from its own state: restarted) adLim = o.adLim; adLed = o.adLed; ga.ad = o.ga.ad; gb.ad = o.gb.ad;   // (their last inputs)
@@ -2013,10 +2017,10 @@ private:
     Oversampling ovs, ovsT, ovsX; bool tapOn = false; double tapY = 0, tapD = 0, detX = 0;   // (the pedal tap: see pedalTap; detX: the swell's detector input)
     jk::CSStage v1; jk::GainFollower tb; JPair pi, pp; CoupledGate ga, gb;
     jk::Network<3> vol; jk::Network<7> stack; jk::Network<3> spk; jk::Network<2> fbN;
-    Biquad cab0, cab1, cab2, cab4; TBiquad cutA, cutB, mixHP, otHP, otLP, cab3, cab5, cab6;   // (TBiquad: the inner rate's, for takeState)
+    Biquad cab0, cab1, cab2, cab4; TBiquad cutA, cutB, mixHP, fbHP, otHP, otLP, cab3, cab5, cab6;   // (TBiquad: the inner rate's, for takeState)
     double hP1 = 0, hP2 = 0, gFb = 0, fbStep = 1;   // the LM3886 coupling's last two outputs (the Glass loop's prediction); Glass's switch
     double spkNorm = 1, gAmp = 1, gOut = 1, vfb = 0, masA = 0.5, masS = 0.5; bool fbOn = false, clipHi = false;   // masS: Master, gliding (5 ms)
-    OnePole clipIn;   // Clip's input coupling (100n into 3.947M, ahead of the buffer: light enough not to load the follower)
+    OnePole clipIn;   // Clip's input coupling (4.7n into 3.947M, ahead of the buffer: light enough not to load the follower)
     // the fast path's precomputed pieces: the gate clamps' opening tests, the LED string and the limiter at their resistances
     OnePole padLP; double padC = 40e-12;   // V1's input capacitance against the pad (its Miller pole)
     double padOpen = 1; jk::DiodeString clipLeds, limiter; bool glideFast = false;
@@ -2088,7 +2092,12 @@ private:
                                ledIsD = std::exp((kLedN * std::log(kLedIs) + k4007N * std::log(k4007Is)) / (kLedN + k4007N));
     static constexpr double kStringRs = kLedRs + 1.5 * k4007Rs;   // (the two strings' bulk resistances, 12.07 and 12.03, as one: 0.02 R off)
     static constexpr double kSwing = 16.5;   // an op-amp's swing on +/-18 V (swing())
-    static constexpr double kClipRs = 22e3, kClipRb = 1e6, kClipC = 1e-6, kClipLim = 24;
+    static constexpr double kClipRs = 22e3, kClipRb = 1e6, kClipC = 0.22e-6, kClipLim = 24, kClipInC = 4.7e-9;
+    // (2.3, the hard-pick fix) which capacitor sets the amp's low end. Up to 2.2.1 the phase inverter's input coupling was 3 Hz and the LM3886's
+    // 35 Hz; now 47n into 100k (34 Hz) stands ahead of the inverter, on its input and on Glass's return alike, and the LM3886's is 4.7u into
+    // 10k (3.4 Hz): the same low end at the speaker, but what lies below it no longer moves the inverter's working point. Clip's coupling
+    // capacitor (kClipC, 1u before) and its input's (kClipInC, 100n before) keep a soft note after a loud one from being held down
+    static constexpr double kPiHP = 1 / (2 * 3.14159265358979323846 * 100e3 * 47e-9), kOtHP = 1 / (2 * 3.14159265358979323846 * 10e3 * 4.7e-6);
     // (2026-12-12, the lead's ruling) Clip's pot: a 1M specific-taper track (P11S class) with a 220R end, its law in log R
     // straight between these points (Pots::clipR); 2.1.1's 100k 10% log pot put Clip's whole effect in its top quarter at clean
     // settings. The points are the minimax of the suite's Clip halves over its contexts, holding Clip's first quarter (0.1 ->
@@ -2137,7 +2146,12 @@ private:
         if (bootQ != 0) bootOn = true;
         clipSetR();
     }
-    static constexpr double kGlR = 100, kGlC = 470e-9, kGlS = 1470, kGlT = 5 * 1.07;   // Glass: pickoff, series, law
+    static constexpr double kGlR = 100, kGlS = 1470, kGlT = 5 * 1.07;   // Glass: the law's pickoff, series, law
+    // (2.3) the pickoff as built, for a loop that stays stable with every J201 and speaker: 127R with a 10k trimmer across it, its wiper
+    // (two 4.7k to ground there) feeding the Glass buffer, and 390n + 10R across both (100R || 470n up to 2.2.1). The trimmer sets the loop's
+    // gain to the typical part's; with typical parts it stands at 0.966
+    static constexpr double kGlTr = 10e3, kGlTw = 0.966, kGlTl = 2350, kGlLo = kGlTr * kGlTw * kGlTl / (kGlTr * kGlTw + kGlTl), kGlHi = kGlTr * (1 - kGlTw);
+    static constexpr double kGlP = 127 * (kGlHi + kGlLo) / (127 + kGlHi + kGlLo), kGlW = kGlLo / (kGlHi + kGlLo), kGlC = 390e-9, kGlZ = 10;
     // (2.2 voicing, the lead's ruling: the glass voice is the JC-120's, measured on its own circuit) Glass's second gang
     // un-bypasses V1's source, the JC-120's own mechanism (its 2SK117 input stage has an unbypassed 1K source resistor): a
     // resistance kGlRs1 x gl between the source and the bypassed 100R || 470u, so V1 is degenerated progressively and its H2
@@ -2402,15 +2416,15 @@ private:
             gFb = fbOn ? std::min(1.0, gFb + fbStep) : std::max(0.0, gFb - fbStep);   // switched in and out over 10 ms
             const double hh = 2 * hP1 - hP2, va = otLP.b0 * hh + otLP.z1, vsh = rail(spk.outV(va) * spkNorm, kRail);
 #if RND_REFERENCE
-            vfb = gFb * gFb * (3 - 2 * gFb) * fbN.outV(vsh);
+            vfb = gFb * gFb * (3 - 2 * gFb) * kGlW * fbN.outV(vsh);
 #else
             vfb = gFb * gFb * (3 - 2 * gFb) * (fbP.b0 * vsh + fbP.z1);
 #endif
         } else vfb = 0;
 #if RND_REFERENCE
-        RND_TK(9, vfb); RND_TK(10, -kFbA * vfb); pi.solve(kPiBias + vg, kPiBias - kFbA * vfb);
+        vfb = fbHP.process(vfb); RND_TK(9, vfb); RND_TK(10, -kFbA * vfb); pi.solve(kPiBias + vg, kPiBias - kFbA * vfb);
 #else
-        RND_TK(9, vfb); RND_TK(10, -kFbA * vfb); pi.solveFast(kPiBias + vg, kPiBias - kFbA * vfb);
+        vfb = fbHP.process(vfb); RND_TK(9, vfb); RND_TK(10, -kFbA * vfb); pi.solveFast(kPiBias + vg, kPiBias - kFbA * vfb);
 #endif
         if (probe) { probe[4] = pi.d1(); probe[5] = pi.d2(); }
         RND_LAP(PI);
@@ -2622,19 +2636,19 @@ private:
             clipSetR();
           }
           if (kSn) {
-            // Top Boost stack, scaled (2.2): buffer -> 100R -> 500p -> treble 100k log; treble end B -> 124k -> node W; end B ->
+            // Top Boost stack, scaled (2.2): buffer -> 100R -> 500p -> 49.9k -> treble 50k (2.3; a 100k pot before, the same network); treble end B -> 124k -> node W; end B ->
             // 220n -> M -> 220n -> W; M -> 10k -> in; load 40k; W -> Bass (a 7.5k rheostat, custom law: 24R at 0, 500R at 2,
             // 7.5k at 10) -> Body (a 2.5k rheostat, custom law: 32R at 0, 330R at 3, 2.3k at 10) -> ground. Bass and Body are
             // the stack's resistance to ground below the bass cap, Bass the larger share of it: each spreads its effect over its
             // whole travel (2.0-2.2.0 had Body shunting the bass pot's wiper, so Bass did nearly all its work in its first
             // quarter and the treble pot's bottom shorted to Body at its top). The default (Bass 2, Body 3; Bass 4 on 2.2.0's
             // law) is the 2.2.0 stack within 0.01 dB. Each is a specific-taper rheostat made to its law (as Master's).
-            const double tt = Pots::trebleT(p.treble);   // 0.28 at 5 (where 6 was)
+            const double tp = Pots::trebleT(p.treble);   // (2.3) the 50k track's fraction below the wiper: 0.56 at 7 (the whole divide 0.28, where 5 was)
             const double rBass = Pots::bassR(p.bass), rBody = Pots::bodyR(p.body);
             stack.clear(); stack.rs = 100;
             stack.C(0, 1, 500e-12);
-            stack.R(1, 5, 100e3 * (1 - tt));
-            stack.R(5, 2, 100e3 * tt);
+            stack.R(1, 5, kTrebleTop + kTreblePot * (1 - tp));
+            stack.R(5, 2, kTreblePot * tp);
             stack.R(2, 4, 124e3);
             stack.R(4, 6, rBass);
             stack.R(6, -1, rBody);
@@ -2655,8 +2669,8 @@ private:
           }
             if (kMn) masA = Pots::masterA(p.master);
           if (force) {
-            // LM3886 stage: input coupling (35 Hz) and the amp's 16 kHz bandwidth limit, into 2 x Alnico Blue (open back)
-            otHP.hp1(35, FSL); otLP.lp2(16000, 0.6, FSL);
+            // LM3886 stage: input coupling (4.7u into 10k, 3.4 Hz; 35 Hz up to 2.2.1, see kPiHP) and the amp's 16 kHz bandwidth limit, into 2 x Alnico Blue (open back)
+            otHP.hp1(kOtHP, FSL); otLP.lp2(16000, 0.6, FSL);
             spk.clear(); spk.rs = 70;
             { const double Re = 6.4, Le = 0.45e-3, fsr = 75, Qms = 5.0, Qes = 0.9, Res = Re * Qms / Qes, wr = 2 * kPi * fsr;
               spk.R(0, 1, Re); spk.L(1, 2, Le); spk.R(2, -1, Res); spk.L(2, -1, Res / (wr * Qms)); spk.C(2, -1, Qms / (wr * Res)); }
@@ -2678,11 +2692,11 @@ private:
             // rises evenly with the knob (the speaker's resonance, where the current drive raises the loop gain about three times,
             // is damped evenly, and the level falls evenly). 2.2.0's even ratio of resistance per step put a cliff at each end:
             // the first number did three times the median's work on the resonance and the last moved the level 1.4 dB. The
-            // pickoff is 100R || 470n (for 470R || 100n) so the law's 101k at Glass 0.4 fits the 100k pot. The default (2) is 0.2
+            // pickoff was made 100R || 470n (for 470R || 100n) so the law's 101k at Glass 0.4 fits the 100k pot (2.3: see kGlP). The default (2) is 0.2
             // dB from 2.2.0's loop gain.
-            fbN.clear(); fbN.rs = Pots::glassR(p.glass); fbN.R(0, -1, kGlR); fbN.C(0, -1, kGlC); fbN.out = 0; fbN.build(FSL);
-            { const double rs = fbN.rs, k = kGlR / (rs + kGlR), tau = rs * kGlR / (rs + kGlR) * kGlC, lag = kGateLag / FSL;
-              fbT.firstOrder(k, k * lag, 1, tau, 2 * FSL); if (force) { fbP.b0 = fbT.b0; fbP.b1 = fbT.b1; fbP.a1 = fbT.a1; } }
+            fbN.clear(); fbN.rs = Pots::glassR(p.glass); fbN.R(0, -1, kGlP); fbN.R(0, 1, kGlZ); fbN.C(1, -1, kGlC); fbN.out = 0; fbN.build(FSL);
+            { const double rs = fbN.rs, k = kGlW * kGlP / (rs + kGlP), tau = (rs * kGlP / (rs + kGlP) + kGlZ) * kGlC, lag = kGateLag / FSL;
+              fbT.firstOrder(k, k * (kGlZ * kGlC + lag), 1, tau, 2 * FSL); if (force) { fbP.b0 = fbT.b0; fbP.b1 = fbT.b1; fbP.a1 = fbT.a1; } }
           }
             if (force) { setCab(kCab); setMic(); }
         }
@@ -2810,7 +2824,7 @@ inline double Pots::clipR(double k) {
     return R[i] * std::pow(R[i + 1] / R[i], (c - K[i]) / (K[i + 1] - K[i]));
 }
 inline double Pots::volumeA(double k) { return clampd(lawVolume(clampd(knobMap(kVolKnob, k) / 10, 0, 1)), 0.001, 0.999); }
-inline double Pots::trebleT(double k) { return clampd(std::exp(std::log(0.005) * (1 - law11(kTrebleLaw, clampd(k / 10, 0, 1)))), 0.001, 0.999); }
+inline double Pots::trebleT(double k) { return clampd(std::exp(std::log(0.005) * (1 - law11(kTrebleLaw, clampd(k / 10, 0, 1)))) * (kTrebleTop + kTreblePot) / kTreblePot, 0.001, 0.9995); }
 inline double Pots::bassR(double k) { return Engine::bassLaw(clampd(knobMap(kBassKnob, k) / 10, 0, 1)); }
 inline double Pots::bodyR(double k) { return Engine::bodyLaw(clampd(knobMap(kBodyKnob, k) / 10, 0, 1)); }
 inline double Pots::cutR(double k) { return 101e3 * std::exp(-std::log(101.0) * law11(kCutLaw, clampd(k / 10, 0, 1))); }

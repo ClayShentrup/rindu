@@ -11,8 +11,20 @@
 .model D1N4007 D(IS=7.02767n RS=0.0341512 N=1.80803 EG=1.05743 XTI=5 BV=1000 IBV=5e-08 CJO=1e-11 VJ=0.7 M=0.5 FC=0.5 TT=1e-07)
 .model JJ D(IS=114.5f N=1)
 .model DCLAMP D(IS=1e-12 N=0.05 RS=0.01)
-VDD dd 0 DC 24
-VB4 b4 0 DC 4
+* (2.3) the supply as built: an LM317 (0.1R out) at 24 V, and 100R into 470u for each of V1, the Top Boost with its follower and the
+* phase inverter (without them the regulator's own noise adds 28 dB of hiss: the inverter's drains and V1's stand on it); the inverter's
+* 4 V from 100k over 20k with 100u. Against ideal supplies the speaker moves 0.003 dB at most, so the plug-in has ideal ones
+VREG ddr 0 DC 24
+RREG ddr dd 0.1
+RSU1 dd dd1 100
+CSU1 dd1 0 470u
+RSU2 dd dd2 100
+CSU2 dd2 0 470u
+RSU3 dd dd3 100
+CSU3 dd3 0 470u
+RB4A dd b4 100k
+RB4B b4 0 20k
+CB4 b4 0 100u
 AIN %vd([in 0]) insrc
 .model insrc filesource (file="__PWL__" amploffset=[0] amplscale=[1] timeoffset=0 timescale=1 timerelative=false amplstep=false)
 * input pad (0.168, Thevenin 82k) and V1 (22k / 100R || 470u)
@@ -27,7 +39,7 @@ EPAD g1p vbg in 0 __KPAD__
 RPAD g1p g1 1112.4
 CPAD g1 vbg 2.7n
 XJ1 d1 g1 s1 J201MX
-RD1 dd d1 22k
+RD1 dd1 d1 22k
 * (2.2 voicing) Glass's second gang: an unbypassed source resistance, 0 below Glass 3 and 360R at 10 (Rindu.h glRs1). (2.2, DC on
 * the controls) The DC takes a fixed 390R (R0); the rheostat (RGLP = R0 glRs1 / (R0 - glRs1): 0 to 4.73k), in series with 220u, runs
 * from the source to the servo's node m, an OPA2192 follower of the source through 1M into 10u (10 s): m sits at the source's own DC,
@@ -63,30 +75,32 @@ CGW vw 0 62.4p
 .func gswing(u) {u - 0.02*ln(1+exp((u-17.64)/0.02)) + 0.02*ln(1+exp((-u-17.64)/0.02))}
 EG gbo 0 VALUE={gswing(V(vw))}
 RGS gbo tbg 10k
-* Top Boost stage (82k / 3.3k || 10u) DC-coupled into its follower (100k)
+* Top Boost stage (82k / 3.3k || 10u) DC-coupled into its follower (100k). (2.3) The 3.3k is 680R and a 20k trimmer (its free end tied to
+* the wiper), set for 15.95 V at the drain: the typical part's 3.3k and its rest, whatever J201 stands there
 XJ2 d2 tbg s2 J201MX
-RD2 dd d2 82k
+RD2 dd2 d2 82k
 RS2 s2 0 3.3k
 CS2 s2 0 10u
-XJ3 dd d2 f J201MX
+XJ3 dd2 d2 f J201MX
 RF f 0 100k
-* Clip (2.1.1's circuit), substituted by verify_rindu.py: CLIPIN is the buffer's output -> 1u -> 22k -> node X, 1M from X to
+* Clip (2.1.1's circuit), substituted by verify_rindu.py: CLIPIN is the buffer's output -> 0.22u (1u up to 2.2.1) -> 22k -> node X, 1M from X to
 * ground (the next buffer's DC path), and the Clip pot (1M specific taper, 220R at its end; no switch: at 0 it is at its 1M) in
 * series with the strings from X to ground (a TLHR5400 and two 1N4007, 1 mA at 2.62 V; a TLHR5400 and one 1N4007 the other way,
 * 1 mA at 2.07 V); X buffered into the stack
-* (2.2, review) the Top Boost follower rests at +16 V: a TL072 on +/-18 V can't follow it DC-coupled, so 100n into 3.947M (0.40 Hz,
-* the corner the Clip stage's 10u into 39.47k had) couples it (3.9M, so it hardly loads the follower's 100k: 394.7k under 1u
+* (2.2, review) the Top Boost follower rests at +16 V: a TL072 on +/-18 V can't follow it DC-coupled, so 4.7n into 3.947M (8.6 Hz;
+* 100n up to 2.2.1) couples it (3.9M, so it hardly loads the follower's 100k: 394.7k under 1u
 * did, and the follower then sagged on hot swings, -18 dB off the plug-in at Volume 6), and the buffer drives Clip's coupling
-CCL f clc 100n
+CCL f clc 4.7n
 RCLB clc 0 3.947Meg
 EBUF3 fb 0 clc 0 1
 __CLIPIN__
 EBUF2 sb 0 x 0 1
-* stack (scaled, 2.2): 100R in; 500p; treble 100k log; 124k from its bottom to W; 220n x2; 10k slope; 40k load; W -> Bass -> Body -> ground
+* stack (scaled, 2.2): 100R in; 500p; 49.9k and the treble pot, 50k (2.3; 100k alone up to 2.2.1: the same network, its top at the old 6.78); 124k from its bottom to W; 220n x2; 10k slope; 40k load; W -> Bass -> Body -> ground
 RSRC sb s0 100
 C1 s0 s1t 500p
-RT1 s1t s5 {100k*(1-__TT__)}
-RT2 s5 s2t {100k*__TT__}
+RTT s1t s1p 49.9k
+RT1 s1p s5 {50k*(1-__TT__)}
+RT2 s5 s2t {50k*__TT__}
 RB1x s2t s4 124k
 * Bass (2.2.0): a 5k specific-taper rheostat, its setting from the knob's law (24R to 5.0k)
 RB2x s4 s6b __RBASS__
@@ -96,17 +110,19 @@ RBODY s6b 0 __RBODY__
 RSL s3 s0 10k
 RLD s5 0 40k
 * Master and the divider (x kMix, 0.28 as in 2.1; x Glass's makeup gang B, the rest of V1's lost gain: a TL072 stage after the
-* divider, KMIX carries both), 3 Hz coupling into the first gate of the phase inverter
+* divider, KMIX carries both), 47n into 100k (34 Hz, 2.3; 3 Hz before, and the LM3886's 35 Hz) into the first gate of the phase inverter
 EMX mx 0 s5 0 {__MAS__*__KMIX__}
-CMX mx gpi 0.53u
+CMX mx gpi 47n
 RMX gpi b4 100k
-* phase inverter: J201 pair, 47k drains, 47R per side, 47k tail; second gate at 4 V less the Glass feedback (x kFbA)
-VB4G b4g 0 DC 4
-EG2 g2 b4g gfb 0 -__KFB__
+* phase inverter: J201 pair, 47k drains, 47R per side, 47k tail; second gate at the same 4 V behind 100k, the Glass feedback (x -kFbA)
+* coupled in through 47n (2.3: the same 34 Hz as the signal's)
+EG2 g2f 0 gfw 0 -__KFB__
+CG2 g2f g2 47n
+RG2 g2 b4 100k
 XJ4 pd1 gpi ps1 J201MX
 XJ5 pd2 g2 ps2 J201MX
-RPD1 dd pd1 47k
-RPD2 dd pd2 47k
+RPD1 dd3 pd1 47k
+RPD2 dd3 pd2 47k
 RPS1 ps1 pt 47
 RPS2 ps2 pt 47
 RPT pt 0 47k
@@ -176,11 +192,11 @@ DM1 qd2 m1 JJ
 DM2 m1 m2 JJ
 DM3 m2 m3 JJ
 DM4 m3 l0 JJ
-* LM3886 (behavioral, as in the plug-in): x kPP, 35 Hz input coupling, 16 kHz (Q 0.6, Sallen-Key) bandwidth, current drive through 70R
+* LM3886 (behavioral, as in the plug-in): x kPP, 3.4 Hz input coupling (4.7u into 10k), 16 kHz (Q 0.6, Sallen-Key) bandwidth, current drive through 70R
 * into the speaker's electrical model (Re 6.4, Le 0.45m, fs 75 Hz, Qms 5, Qes 0.9); the output is the speaker voltage x the
 * amp's scale, with the rails' soft limit (never reached since v2.1)
 BPR p0 0 V=__KPWR__*(V(qd1)-V(qd2))
-CHP p0 p1 {1/(2*3.14159265358979*35*10k)}
+CHP p0 p1 4.7u
 RHP p1 0 10k
 EBF p1b 0 p1 0 1
 RK1 p1b k1 828.9320
@@ -199,10 +215,18 @@ CES spb 0 {5/(2*3.14159265358979*75*35.5556)}
 BX spx 0 V=V(spk)*__SPKN__
 Brailf railf 0 V=1/pow(1+pow(abs(V(spx))/__KRAIL__,8),0.125)
 BVS vs 0 V=V(spx)*V(railf)
-* Glass (2.2): speaker -> 1.47k + 100k (a specific-taper pot on Rindu.h glassR's law) -> node gfb -> 100R || 470n
+* Glass (2.2): speaker -> 1.47k + 100k (a specific-taper pot on Rindu.h glassR's law) -> node gfb. (2.3) The
+* pickoff: 127R, and a 10k trimmer across it, its wiper (two 4.7k to ground there: one may come loose) feeding the Glass buffer; 390n + 10R across
+* both. The trimmer sets the loop's gain to the typical part's (hardware/README.md); with the typical parts it stands at 0.966. Up to
+* 2.2.1: 100R || 470n, whose loop could oscillate with a hot J201 pair or a 16 ohm speaker
 RGL vs gfb __RGLASS__
-RFB gfb 0 100
-CFB gfb 0 470n
+RFB gfb 0 127
+RGT gfb gfw {10k*(1-0.966)}
+RGU gfw 0 {10k*0.966}
+RGV gfw 0 4.7k
+RGX gfw 0 4.7k
+RFZ gfb gfz 10
+CFB gfz 0 390n
 * (2.2 fidelity, item 7) no rshunt: ngspice-47 holds the option's resistance at 2^31 - 1 ohm (2.147 G, whatever is asked: 1e12
 * and 1e30 alike), so every node had 2.1 G to ground: the PI's gates (4 V behind 100k) sagged 0.2 mV, the LM317's adjust node
 * 48 uV, each J201's drain lost 8 nA (0.02%). gmin (1e-12, across each junction) is all the solve needs

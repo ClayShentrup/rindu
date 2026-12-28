@@ -15,7 +15,8 @@
 // strings-idle gate compares Clip 10 with and without them.
 // --from211 (anywhere) reads the knobs as 2.1.1 numbers, as the plug-in loads a 2.1 session (source/dsp/RinduMigrate.h): the
 // knobs not given start at 2.1.1's renderer defaults (Treble 6, Bass 4, Cut 3, Rate 4, Decay 5, Time 250, the effects off), the
-// setting is moved to 2.2 (moves too), and the 2.2 knobs are printed on stderr; the knobs new in 2.2 keep their defaults.
+// setting is moved to today's laws (moves too), and the knobs are printed on stderr; the knobs new in 2.2 keep their defaults.
+// --from22 (anywhere) reads them as 2.2 numbers, as the plug-in loads a 2.2 session: Treble alone is moved (its default 5, now 7).
 #include "cli_params.h"
 #include "../source/dsp/RinduMigrate.h"
 #include "../source/Presets.h"
@@ -70,8 +71,13 @@ static void writeWav(const char* path, const std::vector<float>& L, const std::v
     std::fclose(f);
 }
 
-static bool gFrom211 = false; static rnd::Params gRaw;   // (--from211: the setting as given, in 2.1.1 numbers)
+static bool gFrom211 = false, gFrom22 = false; static rnd::Params gRaw;   // (--from211, --from22: the setting as given, in its own numbers)
 static rnd::Params parse(int argc, char** argv, int from) {
+    if (gFrom22) {
+        gRaw = rnd::Params(); gRaw.treble = 5;
+        for (int i = from; i < argc; ++i) applyKnob(gRaw, argv[i]);
+        rnd::Params p = gRaw; rnd::migrate::from22(p); std::fprintf(stderr, "from22: treble=%.6f\n", p.treble); return p;
+    }
     if (!gFrom211) return parseParams(argc, argv, from);
     gRaw = rnd::migrate::v211::cliDefaults();
     for (int i = from; i < argc; ++i) applyKnob(gRaw, argv[i]);
@@ -81,14 +87,14 @@ static rnd::Params parse(int argc, char** argv, int from) {
                  p.body, p.cut, p.master, p.glass, p.clip, p.sag, p.chorus, p.rate, p.delayMix, p.delayMs, p.feedback, p.hallMix, p.decay, p.swell);
     return p;
 }
-static void moveKnob(rnd::Params& p, const std::string& m) {   // a move: with --from211, in 2.1.1 numbers, and the setting moved again
-    if (!gFrom211) { applyKnob(p, m); return; }
-    applyKnob(gRaw, m); p = gRaw; rnd::migrate::from211(p);
+static void moveKnob(rnd::Params& p, const std::string& m) {   // a move: with --from211 or --from22, in the old numbers, and the setting moved again
+    if (!gFrom211 && !gFrom22) { applyKnob(p, m); return; }
+    applyKnob(gRaw, m); p = gRaw; if (gFrom22) rnd::migrate::from22(p); else rnd::migrate::from211(p);
 }
 
 int main(int argc, char** argv) {
-    {   // --from211 (anywhere): taken out of the arguments
-        int n = 0; for (int i = 0; i < argc; ++i) { if (!std::strcmp(argv[i], "--from211")) gFrom211 = true; else argv[n++] = argv[i]; }
+    {   // --from211, --from22 (anywhere): taken out of the arguments
+        int n = 0; for (int i = 0; i < argc; ++i) { if (!std::strcmp(argv[i], "--from211")) gFrom211 = true; else if (!std::strcmp(argv[i], "--from22")) gFrom22 = true; else argv[n++] = argv[i]; }
         argc = n;
     }
     if (argc >= 2 && !std::strcmp(argv[1], "--probe")) {

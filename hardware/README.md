@@ -235,8 +235,8 @@ python3 verify_rindu.py volume=5.04 master=8 sag=10
 python3 verify_rindu.py volume=3.98 body=6.57 master=5 glass=9
 python3 verify_rindu.py volume=7.6 master=9
 python3 verify_rindu.py glass=10 clip=10
-python3 verify_rindu.py volume=6.69 treble=5 cut=4 master=9 sag=10
-python3 verify_rindu.py pluck volume=6.69 treble=5 cut=4 master=9 sag=10
+python3 verify_rindu.py volume=6.69 treble=7 cut=4 master=9 sag=10
+python3 verify_rindu.py pluck volume=6.69 treble=7 cut=4 master=9 sag=10
 python3 verify_rindu.py volume=10 treble=10 bass=10 body=10 master=10 clip=10
 python3 verify_rindu.py volume=10 treble=10 bass=10 body=10 master=10 clip=10 glass=10 sag=10
 python3 verify_rindu.py fid
@@ -270,7 +270,7 @@ Each run feeds 440 Hz tone bursts (-40, -22, -10 and -4 dBFS), or with `pluck` a
 | glass 7 and 10, clip 2.5, 5 and 10 | -37 to -58 dB | within 0.03 dB, 0.2 points | |
 | volume 3.98, bass 10 | -46 to -59 dB | within 0.01 dB, 0.0 points |  |
 | volume 7.6, master 9 | -17 to -48 dB | within 0.01 dB, 0.8 points |  |
-| volume 6.69, treble 5, cut 4, master 9 | -31 to -48 dB | within 0.01 dB, 0.2 points |  |
+| volume 6.69, treble 7, cut 4, master 9 | -31 to -48 dB | within 0.01 dB, 0.2 points |  |
 | the same, sag 5.28 | -32 to -48 dB | within 0.01 dB, 0.1 points | 19.89 / 19.89 V |
 | the same, sag 10 | -33 to -48 dB | within 0.01 dB, 0.1 points | 18.51 / 18.51 V |
 | the same, sag 10, plucked | -10 to -19 dB |  | 18.82 / 18.82 V |

@@ -14,7 +14,7 @@ from scipy.signal import resample_poly
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
 import fresh, ngrun, verify_rindu as V
 SIG = os.path.join(H, "..", "..", "tests", "reference", "signals"); FS = 384000; SR = 48000
-DEF = dict(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=2, sag=0); LIMIT = 0.3
+DEF = dict(volume=3, treble=7, bass=2, body=3, cut=2, master=7, clip=0, glass=2, sag=0); LIMIT = 0.3
 GAINS = (-12, -6, 0, 6); WIN = ((0, .02), (.02, .1), (.1, .2)); PRE = .005
 
 

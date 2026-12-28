@@ -32,7 +32,7 @@ inline void applyKnob(rnd::Params& p, const std::string& a) {
     else if (m.count(k)) *m[k] = v; else { std::fprintf(stderr, "rindu_cli: unknown setting %s\n", k.c_str()); std::exit(2); }
 }
 // (2.2, the coordinator's guard, 2026-12-14) every knob as the render applied it, one line, for the caller to check against what
-// it asked for (tools/onset_ladder.py asserts it): "applied: volume=10 treble=5 ..."
+// it asked for (tools/onset_ladder.py asserts it): "applied: volume=10 treble=7 ..."
 inline std::string appliedLine(const rnd::Params& p) {
     const std::pair<const char*, double> kv[] = {{"volume", p.volume}, {"treble", p.treble}, {"body", p.body}, {"bass", p.bass}, {"glass", p.glass},
         {"clip", p.clip}, {"cut", p.cut}, {"master", p.master}, {"sag", p.sag}, {"drive", p.drive}, {"fuzz", p.fuzz}, {"level", p.level},

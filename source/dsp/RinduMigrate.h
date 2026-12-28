@@ -5,7 +5,9 @@
 //
 // What each knob is matched on (every law on both sides is monotone, so each map is a bisection, to double precision; a value
 // past 2.2's travel goes to the end of it, and the residual is reported by the tests):
-//   Volume   the 47k pot's divide (va), above 5 by its effect (volumeEffect211, below)      Treble   the treble pot's wiper fraction (tt)
+//   Volume   the 47k pot's divide (va), above 5 by its effect (volumeEffect211, below)      Treble   the divide of the whole treble
+//            network (tt), on 2.2's law, and the whole setting then goes on as a 2.2 one does (from22: 2.3's travel ends at
+//            2.2's 6.78, so brighter settings open at 10, the end). A 2.1 session so opens as it would by way of 2.2
 //   Cut      the shelf's time constant, the rheostat's resistance times the network's capacitor (2.2's network is 2.1.1's
 //            scaled by three, 7.32k and 50.8n for 22k and 16.9n: the same shelf for a third of the resistance)
 //   Master   the master pot's divide (its gain), less what the stack passes too much of with Bass above about 8 (masterFrom211)
@@ -30,7 +32,8 @@
 // Chorus feedback, Age, Shimmer, Speaker out) are not in a 2.1 setting and take their defaults (Drive 0: the pedal is out).
 // All of it runs once, when the state is loaded: a host's automation of a knob then plays its 2.1.1 numbers on 2.2's laws, and the
 // other knobs stay where the saved setting put them (they never follow an automated one).
-// Used by the plug-in (a state without potLaws="2.2", PluginProcessor.cpp) and the renderer (rindu_cli --from211).
+// (2.3) from22, at the end: a 2.2 setting, whose Treble alone has moved.
+// Used by the plug-in (PluginProcessor.cpp, by the state's potLaws) and the renderer (rindu_cli --from211, --from22).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "Rindu.h"
@@ -77,7 +80,14 @@ inline Params cliDefaults() {
 // ---- 2.2's, in the same terms (the effects' laws as Engine::update() and Echo/Reverb set them; tests/migrate_tests.cpp checks
 // each against an engine's own state, so a change there fails the tests rather than drifting)
 namespace v22 {
-constexpr double kGlPick = 100;   // Glass's pickoff resistor (Engine::kGlR, private there: the tests check it is the same)
+// (2.3) Treble's divide over the whole network, 49.9k in the pot's top lead included: what 2.2's 100k pot gave as its wiper fraction
+inline double trebleDiv(double k) { return Pots::trebleT(k) * kTreblePot / (kTrebleTop + kTreblePot); }
+// 2.2's own Treble law (2.2.0 to 2.2.1: a 100k pot alone), kept here for opening its settings (from22)
+inline double trebleT22(double k) {
+    constexpr double L[11] = {0.0, 0.3889, 0.5353, 0.64, 0.7191, 0.7597, 0.8305, 0.8793, 0.9223, 0.9612, 1.0};
+    return clampd(std::exp(std::log(0.005) * (1 - law11(L, clampd(k / 10, 0, 1)))), 0.001, 0.999);
+}
+constexpr double kGlPick = 100;   // Glass's pickoff in its law (Engine::kGlR, private there: the tests check it is the same; the built network, 2.3's, has the same divide at 1 kHz)
 inline double glassDiv(double k) { return kGlPick / (Pots::glassR(k) + kGlPick); }
 inline bool glassOn(double k) { return clampd(k / 10, 0, 1) > 0.01; }
 constexpr double kCutC = 50.8e-9, kCutRo = 7.32e3;   // Cut's network (update()'s locals: the tests check the shelf against the engine's)
@@ -128,7 +138,7 @@ inline Shape shape211(double treble, double bass, double body) {
     return {stackDb211(tt, bb, rb, 100) - r1, stackDb211(tt, bb, rb, 400) - r1};
 }
 inline Shape shape22(double treble, double bass, double body) {
-    const double tt = Pots::trebleT(treble), ra = Pots::bassR(bass), rb = Pots::bodyR(body), r1 = stackDb22(tt, ra, rb, 1000);
+    const double tt = v22::trebleT22(treble), ra = Pots::bassR(bass), rb = Pots::bodyR(body), r1 = stackDb22(tt, ra, rb, 1000);
     return {stackDb22(tt, ra, rb, 100) - r1, stackDb22(tt, ra, rb, 400) - r1};
 }
 // the loudness a stack passes (dB): the third octaves 198 Hz to 4 kHz weighted as a guitar reaches it (the mean spectrum of four
@@ -158,7 +168,7 @@ inline double old211(int w, double k) {
 }
 inline double now22(int w, double k) {
     switch (w) {
-        case Volume: return Pots::volumeA(k);   case Treble: return Pots::trebleT(k);   case Cut: return v22::cutTau(k);
+        case Volume: return Pots::volumeA(k);   case Treble: return v22::trebleT22(k);   case Cut: return v22::cutTau(k);
         case Master: return Pots::masterA(k);   case Glass: return v22::glassDiv(k);    case Clip: return Pots::clipR(k);
         case Sag: return Pots::sagG(k);         case Rate: return Pots::chorusRate(k);  case Echo: return v22::echoMix(k);
         case Repeats: return v22::repeatsK(k);  case Reverb: return v22::hallMix(k);    case Decay: return v22::decayT60(k);
@@ -230,7 +240,7 @@ inline double from211(int w, double k) {
 struct BassBody { double bass, body, err; Shape want, got; double level; };   // level: stackLevel's difference, 2.2 less 2.1.1 (dB)
 inline BassBody bassBodyFrom211(double treble211, double bass211, double body211) {
     const Shape want = shape211(treble211, bass211, body211);
-    const double treble = from211(Treble, treble211), tt = Pots::trebleT(treble);
+    const double treble = from211(Treble, treble211), tt = v22::trebleT22(treble);
     const double ra0 = Pots::bassR(0), ra1 = Pots::bassR(10), rb0 = Pots::bodyR(0), rb1 = Pots::bodyR(10);
     auto err = [&](double lr) {
         const double h = 0.5 * std::exp(lr), r1 = stackDb22(tt, h, h, 1000);   // (only the sum matters)
@@ -260,6 +270,11 @@ inline BassBody bassBodyFrom211(double treble211, double bass211, double body211
     o.level = stackLoudness([&](double f) { return stackDb22(tt, ra2, rb2, f); }) - stackLoudness([&](double f) { return stackDb211(t1, bb1, rb1_, f); });
     return o;
 }
+
+// (2.3) a 2.2 Treble number moved to today's: the same divide, so the same network and the same sound; 2.2's 6.78 and up open at 10
+inline double trebleFrom22(double k) { return Pots::knobFor([](double x) { return v22::trebleDiv(x); }, v22::trebleT22(k)); }
+// a whole 2.2 setting: Treble's is the only law that has changed since
+inline void from22(Params& p) { p.treble = trebleFrom22(p.treble); }
 
 // Master, which sits straight after the stack, takes the level the stack passes too much of (Bass above about 8, where 2.1.1's Bass
 // collapsed the lows and 2.2's only shape for it is 10 dB louder), so the stages after it see 2.1.1's level. Down only, past a dead band
@@ -318,6 +333,7 @@ inline void from211(Params& p) {
     double* v[NKnobs] = {&p.volume, &p.treble, &p.cut, &p.master, &p.glass, &p.clip, &p.sag, &p.rate, &p.delayMix, &p.feedback, &p.hallMix, &p.decay};
     for (int w = 0; w < NKnobs; ++w) *v[w] = from211(w, *v[w]);
     p.bass = bb.bass; p.body = bb.body; p.master = masterFrom211(o.master, bb.level); p.hallMix = reverbFrom211(o.hallMix, o.decay, o.chorus);
+    from22(p);   // (2.3) Treble on from 2.2's number
 }
 
 }  // namespace rnd::migrate

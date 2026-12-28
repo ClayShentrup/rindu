@@ -136,14 +136,16 @@ int main(int argc, char** argv) {
         check(dRev < 1e-12, "Reverb: the mix law is the engine's", "%.2g (limit %.0g)", dRev, 1e-12);
         check(dT60 < 1e-9, "Decay: the T60 law is the engine's", "%.2g relative (limit %.0g)", dT60, 1e-9);
         check(dRate < 1e-12, "Rate: Pots::chorusRate is the engine's LFO", "%.2g relative (limit %.0g)", dRate, 1e-12);
-        // Glass: the networks are one scaled by the other, so with the DC divide matched the pole matches too
+        // Glass: with the divide matched, the built network's response (2.3: 127R and the trimmer, 390n with 10R) stays by 2.1.1's
         double dPole = 0;
         for (int i = 2; i <= 100; ++i) {
             const double k = i * 0.1, n = mg::from211(mg::Glass, k), r1 = mg::v211::glassR(k), r2 = Pots::glassR(n);
-            const double t1 = r1 * 470 / (r1 + 470) * 100e-9, t2 = r2 * Engine::kGlR / (r2 + Engine::kGlR) * Engine::kGlC;
-            dPole = std::max(dPole, std::abs(t2 - t1) / t1);
+            for (double fr = 100; fr < 5100; fr *= std::pow(2.0, 1 / 3.0)) {
+                const std::complex<double> s(0, 2 * kPi * fr), z1 = 1.0 / (1 / 470.0 + s * 100e-9), z2 = 1.0 / (1 / Engine::kGlP + 1.0 / (Engine::kGlZ + 1.0 / (s * Engine::kGlC)));
+                dPole = std::max(dPole, std::abs(20 * std::log10(std::abs(Engine::kGlW * z2 / (r2 + z2) * (r1 + z1) / z1))));
+            }
         }
-        check(dPole < 1e-9, "Glass: the pickoff's pole lands with the divide", "%.2g relative (limit %.0g)", dPole, 1e-9);
+        check(dPole < 0.5, "Glass: the pickoff's response, 100 Hz to 5 kHz, by 2.1.1's", "%.2f dB (limit %.1f)", dPole, 0.5);
         // Cut: the series resistors scale with the capacitor (the shelf's second time constant)
         const double dRo = std::abs(mg::v22::kCutRo * mg::v22::kCutC - mg::v211::kCutRo * mg::v211::kCutC) / (mg::v211::kCutRo * mg::v211::kCutC);
         check(dRo < 5e-4, "Cut: the shelf's other time constant (series R x C)", "%.2g relative (limit %.0g)", dRo, 5e-4);
@@ -165,7 +167,7 @@ int main(int argc, char** argv) {
                     const double t = it, b = ib * 0.5, d = id;
                     const mg::BassBody r = mg::bassBodyFrom211(t, b, d); ++n;
                     // the best one resistance can do, by scan
-                    const double tt = Pots::trebleT(mg::from211(mg::Treble, t)), R0 = Pots::bassR(0) + Pots::bodyR(0), R1 = Pots::bassR(10) + Pots::bodyR(10);
+                    const double tt = mg::v22::trebleT22(mg::from211(mg::Treble, t)), R0 = Pots::bassR(0) + Pots::bodyR(0), R1 = Pots::bassR(10) + Pots::bodyR(10);
                     double best = 1e9;
                     for (int j = 0; j <= 4000; ++j) {
                         const double h = 0.5 * R0 * std::pow(R1 / R0, j / 4000.0), r1 = mg::stackDb22(tt, h, h, 1000);

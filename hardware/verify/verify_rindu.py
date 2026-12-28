@@ -106,18 +106,18 @@ def bootstrap(gl, cl=None):
     return k, 0.5 * (lo + hi), wc
 
 
-def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, tend=1.0, strings_cap=True, servo=True):
+def build_net(volume=3, treble=7, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, tend=1.0, strings_cap=True, servo=True):
     """the netlist (rindu.cir.tmpl with this setting's substitutions; the input file in.pwl, the probes to sp.txt); the knobs as the
     plug-in's, read through its knob maps"""
     vknob, sknob = volume, sag; volume, bass, body, sag = knob_map("volume", volume), knob_map("bass", bass), knob_map("body", body), knob_map("sag", sag)
     va = clamp(lawVolume(clamp(volume / 10, 0, 1)), 0.001, 0.999)
-    tt_ = clamp(np.exp(np.log(0.005) * (1 - law11(TREBLELAW, treble / 10))), 0.001, 0.999)
+    tt_ = clamp(np.exp(np.log(0.005) * (1 - law11(TREBLELAW, treble / 10))) * 99.9 / 50, 0.001, 0.9995)   # Rindu.h trebleT: the 50k track's fraction, 49.9k above it
     rbass = 7.5e3 * np.exp(5.743 * (law11(BASSLAW, bass / 10) - 1))   # Rindu.h bassLaw, bodyLaw: the network's resistance
     rbody = np.exp(3.4587 + 4.2709 * clamp(body / 10, 0, 1) ** 0.4962)
-    # Clip (Rindu.h clipNl): the buffer -> 1u -> 22k -> node X, 1M from X to ground, and the pot and the strings from X to ground,
+    # Clip (Rindu.h clipNl): the buffer -> 0.22u -> 22k -> node X, 1M from X to ground, and the pot and the strings from X to ground,
     # always (2.2: no switch; at Clip 0 the pot is at its 1M end), the parts themselves (a TLHR5400 and two 1N4007; a TLHR5400 and
     # one 1N4007 the other way)
-    clipin = ["CCLP fb fc 1u", "RCLP fc x 22k", "RCLX x 0 1Meg"]
+    clipin = ["CCLP fb fc 0.22u", "RCLP fc x 22k", "RCLX x 0 1Meg"]
     gl_ = clamp(glass / 10, 0, 1); kb, wb, wc = bootstrap(gl_, clamp(clip / 10, 0, 1)); ret = "xr" if kb * wc > 0 else "0"
     clipin += [f"RPOT x xl {clip_r(clip):.9g}", "DCLU1 xl clu1 TLHR5400", "DCLU2 clu1 clu2 D1N4007", f"DCLU3 clu2 {ret} D1N4007",
                f"DCLD1 {ret} cld1 TLHR5400", "DCLD2 cld1 xl D1N4007"]
@@ -145,7 +145,7 @@ def build_net(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass
     net = net.replace(".include j201_ps.lib", f".include {os.path.join(SP, 'j201_ps.lib')}")
     return topology.check(net, "rindu")   # (2.2.0) the wiring against its record: hardware/spice/topology.py
 
-def run(mode="bursts", volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, strings_cap=True):
+def run(mode="bursts", volume=3, treble=7, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0, strings_cap=True):
     fresh.require(os.path.join(H, "plugin_nodes"))   # (before ngspice runs)
     d = tempfile.mkdtemp()
     u, spans = pluck() if mode == "pluck" else bursts()

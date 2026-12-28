@@ -34,7 +34,7 @@
 "default": {},
 "bare chime": {
 "volume": 2,
-"treble": 6,
+"treble": 8.58,
 "bass": 4,
 "body": 2,
 "cut": 2,
@@ -42,7 +42,7 @@
 },
 "torn chime": {
 "volume": 7,
-"treble": 5,
+"treble": 7,
 "bass": 4,
 "body": 3,
 "cut": 4,
@@ -52,7 +52,7 @@
 },
 "glass 9": {
 "volume": 4,
-"treble": 8,
+"treble": 10,
 "bass": 3,
 "body": 7,
 "cut": 0,
@@ -61,7 +61,7 @@
 },
 "ember pushed": {
 "volume": 7,
-"treble": 5,
+"treble": 7,
 "bass": 5,
 "body": 9,
 "cut": 4,
@@ -80,7 +80,7 @@
 },
 "sag 5": {
 "volume": 7,
-"treble": 5,
+"treble": 7,
 "bass": 4,
 "body": 3,
 "cut": 4,
@@ -90,7 +90,7 @@
 },
 "sag 10": {
 "volume": 7,
-"treble": 5,
+"treble": 7,
 "bass": 5,
 "body": 9,
 "cut": 4,
@@ -174,7 +174,7 @@
 },
 "preset Kintsugi Station": {
 "volume": 3,
-"treble": 5,
+"treble": 7,
 "bass": 2,
 "body": 3,
 "cut": 2,
@@ -199,7 +199,7 @@
 },
 "preset Dimension Wash": {
 "volume": 3,
-"treble": 5,
+"treble": 7,
 "bass": 2,
 "body": 3,
 "cut": 2,
@@ -224,7 +224,7 @@
 },
 "preset Underwater Glass": {
 "volume": 3.9,
-"treble": 5,
+"treble": 7,
 "bass": 2,
 "body": 5.56,
 "cut": 1.1,
@@ -249,7 +249,7 @@
 },
 "preset Tape and Embers": {
 "volume": 3.9,
-"treble": 3.6,
+"treble": 5.27,
 "bass": 3.67,
 "body": 6.57,
 "cut": 2.7,
@@ -274,7 +274,7 @@
 },
 "preset Honey and Fuzz": {
 "volume": 3,
-"treble": 5,
+"treble": 7,
 "bass": 2,
 "body": 4.66,
 "cut": 2.7,
@@ -299,7 +299,7 @@
 },
 "preset Swell and Cathedral": {
 "volume": 3.9,
-"treble": 3.6,
+"treble": 5.27,
 "bass": 2,
 "body": 5.56,
 "cut": 2,
@@ -401,7 +401,7 @@
 },
 "cover: Torn chime + glass 0": {
 "volume": 6.1,
-"treble": 3.6,
+"treble": 5.27,
 "bass": 2,
 "body": 3,
 "cut": 2.7,
@@ -447,7 +447,7 @@
 },
 "cover: Torn chime + glass 10": {
 "volume": 6.1,
-"treble": 3.6,
+"treble": 5.27,
 "bass": 2,
 "body": 3,
 "cut": 2.7,
@@ -487,7 +487,7 @@
 },
 "defaults": {
 "volume": 3,
-"treble": 5,
+"treble": 7,
 "bass": 2,
 "body": 3,
 "cut": 2,
