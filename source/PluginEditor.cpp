@@ -91,7 +91,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         {"swell", "swell", 1, 10, "Swell: fades every new note in, like a volume pedal under your foot. 0 = off; higher = slower, longer swells."},
         {"drive", "drive", 2, 0, "Drive: a JFET overdrive pedal in front of the amp. Low is a light push and thickening; up is a warm, singing overdrive. 0 = the pedal is switched out and the amp is as it is."},
         {"fuzz", "fuzz", 2, 1, "Fuzz: blends from the overdrive (0) to a smooth, singing JFET fuzz (10): hard playing squares off and sustains, and soft notes and tails ring on through it. In between, the two together. It gets a little louder as it comes up."},
-        {"level", "level", 2, 2, "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder."},
+        {"level", "level", 2, 2, "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder. With the amp all the way up and Fuzz all the way up, keep Clip at 5 or lower and turn the pedal's Level down to about 2."},
     };
     for (auto& d : defs) {
         Knob k; k.id = d.id; k.label = d.label; k.help = d.help; k.row = d.row; k.col = d.col;

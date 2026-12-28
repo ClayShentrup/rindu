@@ -71,7 +71,7 @@ export const amp = {
     { key: "fuzz", cli: "fuzz", label: "fuzz", min: 0, max: 10, step: 0.1, def: 0, fmt: one,
       help: "Fuzz: blends from the overdrive (0) to a smooth, singing JFET fuzz (10): hard playing squares off and sustains, and soft notes and tails ring on through it. In between, the two together. It gets a little louder as it comes up." },
     { key: "level", cli: "level", label: "level", min: 0, max: 10, step: 0.1, def: 5, fmt: one,
-      help: "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder." },
+      help: "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder. With the amp all the way up and Fuzz all the way up, keep Clip at 5 or lower and turn the pedal's Level down to about 2." },
     { key: "chfb", cli: "chfb", label: "feedback", min: 0, max: 10, step: 0.1, def: 0, fmt: one,
       help: "Feedback: sends each chorus line back into itself, so the sweep starts to ring: a resonant, flanging shimmer. 0 = a plain chorus." },
     { key: "age", cli: "age", label: "age", min: 0, max: 10, step: 0.1, def: 3, fmt: one,

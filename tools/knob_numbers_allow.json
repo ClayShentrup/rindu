@@ -283,7 +283,7 @@
   },
   {
    "file": "hardware/README.md",
-   "snippet": "Treble 6 → 5, Bass 4 → 2",
+   "snippet": "Treble 6 \u2192 5, Bass 4 \u2192 2",
    "reason": "history: what an earlier version or design did, in its own numbers"
   },
   {
@@ -339,12 +339,12 @@
   },
   {
    "file": "hardware/README.md",
-   "snippet": "to ×1 at Drive 5",
+   "snippet": "to \u00d71 at Drive 5",
    "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
   },
   {
    "file": "hardware/README.md",
-   "snippet": "(×4 at Drive 6)",
+   "snippet": "(\u00d74 at Drive 6)",
    "reason": "a law position (the hardware README writes the pots' laws on their position; the knob reaches it through its taper)"
   },
   {
@@ -1019,6 +1019,281 @@
    "reason": "the top of the travel (2.2.1's fuzz, the op-amp audit and the pedal-on ladder)",
    "knob": "drive",
    "law": 10
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 8.5, treble 7, body 3.8, master 8, glass 1",
+   "reason": "2.3.0 sample 24-26 table (Treble 5 -> 7; Volume 8.5 is 2.1's Volume 9 on 2.2's taper)"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "volume 8.5, treble 7, body 3.8, master 8, glass 1",
+   "reason": "2.3.0 sample 24-26 table (Treble 5 -> 7; Volume 8.5 is 2.1's Volume 9 on 2.2's taper)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "everything on 10 with Clip, Glass and Sag 10",
+   "reason": "2.3.0 SPICE verification summary"
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 6.69, treble 7, cut 4, master 9",
+   "reason": "2.3.0 SPICE verification table (Torn chime)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "the same, sag 10 | -41 to -48 dB",
+   "reason": "2.3.0 SPICE verification table (Torn chime, sag 10)"
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 6.5, treble 10, bass 0, master 6, glass 10",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 10, treble 0, bass 0, master 10, glass 10",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "README.md",
+   "snippet": "volume 10, treble 10, bass 10, master 10",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "README.md",
+   "snippet": "across Drive 5 and Drive 10 with Fuzz 0, 5 and 10",
+   "reason": "2.3.0 pedal SPICE verification summary"
+  },
+  {
+   "file": "README.md",
+   "snippet": "At the default amp with Drive 10 and Fuzz 0",
+   "reason": "2.3.0 overdrive gate-buffer result"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Volume/Master/Glass 10, Treble 0, Bass 0 drops from",
+   "reason": "2.3.0 Treble 0 full-bank result"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Bass 2 from -5.11 / -5.30 to -0.68",
+   "reason": "2.3.0 Treble 0 full-bank result"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Volume 6.5 from -6.81 to -0.31",
+   "reason": "2.3.0 Treble 0 full-bank result"
+  },
+  {
+   "file": "README.md",
+   "snippet": "across all 11 pushed settings at Bass 0, 5 and 10",
+   "reason": "2.3.0 Treble top result"
+  },
+  {
+   "file": "README.md",
+   "snippet": "With the pedal at Drive 10, Fuzz 10, Level 5",
+   "reason": "2.3.0 known Fuzz 10 pedal-map exceptions"
+  },
+  {
+   "file": "README.md",
+   "snippet": "**Volume 8, Clip 5** (-0.98/-0.99 phon vs -0.85",
+   "reason": "2.3.0 known Fuzz 10 exception"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Volume 6 Clip 5 (-0.79 vs -0.69)",
+   "reason": "2.3.0 known Fuzz 10 exceptions"
+  },
+  {
+   "file": "README.md",
+   "snippet": "Volume 6 Clip 0 on the synthetic bank (-0.74/-0.75",
+   "reason": "2.3.0 known Fuzz 10 exceptions"
+  },
+  {
+   "file": "README.md",
+   "snippet": "and Volume 10 Clip 10 (-1.22 vs -1.18)",
+   "reason": "2.3.0 known Fuzz 10 exception"
+  },
+  {
+   "file": "README.md",
+   "snippet": "passes both banks at Volume 10, Clip 0 and 5",
+   "reason": "2.3.0 Level tip verification"
+  },
+  {
+   "file": "README.md",
+   "snippet": "**Tape and Embers** (Treble 5.27, Body 6.37, Glass 1.8",
+   "reason": "2.3.0 adjusted Tape and Embers preset"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "default amp, Drive 10, Fuzz 0 drops from -2.02",
+   "reason": "2.3.0 overdrive gate-buffer result"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "Volume/Master/Glass 10, Treble 0, Bass 0: -1.21",
+   "reason": "2.3.0 Treble 0 full-bank result"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "across all 11 pushed settings at Bass 0, 5 and 10",
+   "reason": "2.3.0 Treble top result"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "With Drive 10, Fuzz 10, Level 5 and Master, Glass",
+   "reason": "2.3.0 known Fuzz 10 pedal-map exceptions"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "<b>Volume 8, Clip 5</b> (-0.98/-0.99 phon vs -0.85",
+   "reason": "2.3.0 known Fuzz 10 exception"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "Volume 6 Clip 5 (-0.79 vs -0.69)",
+   "reason": "2.3.0 known Fuzz 10 exceptions"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "Volume 6 Clip 0 synthetic (-0.74/-0.75 vs -0.69)",
+   "reason": "2.3.0 known Fuzz 10 exception"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "and Volume 10 Clip 10 (-1.22 vs -1.18)",
+   "reason": "2.3.0 known Fuzz 10 exception"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "<b>Tape and Embers</b> (Treble 5.27, Body 6.37, Glass 1.8",
+   "reason": "2.3.0 adjusted Tape and Embers preset"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "volume 6.5, treble 10, bass 0, master 6, glass 10",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "volume 10, treble 0, bass 0, master 10, glass 10",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "volume 10, treble 10, bass 10, master 10",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "docs/index.html",
+   "snippet": "across Drive 5 and Drive 10 with Fuzz 0, 5 and 10",
+   "reason": "2.3.0 pedal SPICE verification summary"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Drive 2 | -69.0 dBV (48.2 dB)",
+   "reason": "2.3.0 pedal hiss table"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Drive 4.7 | -71.5 (55.1)",
+   "reason": "2.3.0 pedal hiss table"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Drive 8 | -71.9 (59.9)",
+   "reason": "2.3.0 pedal hiss table"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "| Drive 10 | -73.3 (62.3)",
+   "reason": "2.3.0 pedal hiss table"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "48.2 dB at Drive 2 with Fuzz at 0",
+   "reason": "2.3.0 pedal hiss floor"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "At the default amp with Drive 10 and Fuzz 0, the worst ISO 532-1",
+   "reason": "2.3.0 overdrive gate-buffer result"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "across all 11 pushed settings at Bass 0, 5 and 10",
+   "reason": "2.3.0 Treble top result"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "with Drive 10, Fuzz 10, Level 5 and Master, Glass",
+   "reason": "2.3.0 known Fuzz 10 pedal-map exceptions"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Volume 8 Clip 5 at -0.98/-0.99 phon",
+   "reason": "2.3.0 known Fuzz 10 exception"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Volume 6 Clip 5 at -0.79, Volume 5 Clip 10 at -0.91/-0.92",
+   "reason": "2.3.0 known Fuzz 10 exceptions"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Volume 6 Clip 0 synthetic at -0.74/-0.75, and Volume 10 Clip 10",
+   "reason": "2.3.0 known Fuzz 10 exceptions"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "Fuzz 0 and Drive 5 among them",
+   "reason": "2.3.0 pedal_ladder coverage"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "1.22 with Drive 5 and Fuzz 0",
+   "reason": "2.3.0 pedal_ladder limit"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "0 from Drive 4.3 up), Fuzz 100k specific taper",
+   "reason": "2.3.0 parts table (Drive 7th module)"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "into the amp turned up (Volume 10, Master 10; Volume 6.5, Master 8)",
+   "reason": "2.3.0 pick_level verification settings"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 6.69, treble 7, cut 4, master 9",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "the same, sag 10 | -41 to -48 dB",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 6.5, treble 10, bass 0, master 6, glass 10",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 10, treble 0, bass 0, master 10, glass 10",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "volume 10, treble 10, bass 10, master 10",
+   "reason": "2.3.0 SPICE verification table"
+  },
+  {
+   "file": "hardware/README.md",
+   "snippet": "across Drive 5 and Drive 10 with Fuzz 0, 5 and 10",
+   "reason": "2.3.0 pedal SPICE verification summary"
   }
  ],
  "presets": [
@@ -1027,6 +1302,12 @@
    "knob": "sag",
    "value": "1.35",
    "reason": "re-voiced on the final supply (the coordinator's ruling 2026-12-16): Sag 1.67 did up to 0.24 dB more than it was voiced for on 2026-11-29 (42ef1b2, Sag 2); 1.35 is the minimax over the four DIs (tools/preset_effects.py)"
+  },
+  {
+   "preset": "Tape and Embers",
+   "knob": "body",
+   "value": "6.37",
+   "reason": "re-voiced for 2.3.0 (ruling 2026-12-27): Body 6.37 and Glass 1.8 hold Tape and Embers' balance on the 2.3.0 circuit (handoff/study/LOG.md)"
   }
  ]
 }
