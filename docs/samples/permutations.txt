@@ -11,7 +11,7 @@
 11 Crunch, ember pushed, sag 0 - volume 6.7, body 8.8, master 10 - no effects|volume=6.7 treble=5.3 bass=4 body=8.8 cut=2.7 master=10 glass=3 clip=0 sag=0|group=ember
 12 Crunch, ember pushed, sag 5.28 - volume 6.7, body 8.8, master 10 - no effects|volume=6.7 treble=5.3 bass=4 body=8.8 cut=2.7 master=10 glass=3 clip=0 sag=5.28|group=ember
 13 Crunch, ember pushed, sag 10 - volume 6.7, body 8.8, master 10 - no effects|volume=6.7 treble=5.3 bass=4 body=8.8 cut=2.7 master=10 glass=3 clip=0 sag=10|group=ember
-14 Clean, Kintsugi Station - the default - chorus 3, echo 3 at 380 ms, age 3, reverb 4|volume=3 treble=7 bass=2 body=3 cut=2 master=7 glass=2 clip=0 chorus=3 rate=3 chfb=0 echo=3 time=380 repeats=4 age=3 reverb=4 decay=5
+14 Clean, Rindu - the default - chorus 3, echo 3 at 380 ms, age 3, reverb 4|volume=3 treble=7 bass=2 body=3 cut=2 master=7 glass=2 clip=0 chorus=3 rate=3 chfb=0 echo=3 time=380 repeats=4 age=3 reverb=4 decay=5
 15 Clean, Dimension wash - glass 3 - chorus 4 at rate 2, echo 2 at 420 ms, reverb 6, decay 7|volume=3 treble=7 bass=2 body=3 cut=2 master=7 glass=3 clip=0 chorus=4 rate=2 chfb=0 echo=2 time=420 repeats=3 age=2 reverb=6 decay=7
 16 Clean, blue cascade - body 3 - chorus 5, feedback 2, echo 6 at 440 ms, repeats 6, age 2, reverb 6, decay 8, shimmer 2|volume=3 treble=7 bass=2 body=3 cut=2 master=7 glass=2 clip=0 chorus=5 rate=3 chfb=2 echo=6 time=440 repeats=6 age=2 reverb=6 decay=8 shimmer=2
 17 Clean, underwater glass - volume 4.0, body 5.6, master 6, glass 7 - chorus 8 at rate 2.5, feedback 6, echo 3 at 300 ms, reverb 4|volume=4.0 treble=7 bass=2 body=5.6 cut=1.1 master=6 glass=7 clip=0 chorus=8 rate=2.5 chfb=6 echo=3 time=300 repeats=4 age=4 reverb=4 decay=6

@@ -1,5 +1,0 @@
-2.2.1's amp    over 0..+12: -0.55 phon (red-rocks-riff 32.49 s, held ms, at +12, 100 dB SPL) | over -24..+12: -0.73 phon (the-puzzle-remains-lead 67.69 s, held ms, at +12, 80 dB SPL) | picks over .7: 2 of 6 | level, family windows -0.94 dB
-S, no bias     over 0..+12: -0.49 phon (red-rocks-riff 18.85 s, held ms, at +12, 100 dB SPL) | over -24..+12: -0.65 phon (the-puzzle-remains-lead 67.69 s, held ms, at +12, 80 dB SPL) | picks over .7: 0 of 6 | level, family windows -1.25 dB
-S, -.10        over 0..+12: -0.84 phon (red-rocks-riff 18.85 s, held ms, at +12, 100 dB SPL) | over -24..+12: -0.84 phon (red-rocks-riff 18.85 s, held ms, at +12, 100 dB SPL) | picks over .7: 2 of 6 | level, family windows -1.37 dB
-S, -.295       over 0..+12: -1.03 phon (red-rocks-riff 18.85 s, held ms, at +12, 80 dB SPL) | over -24..+12: -1.12 phon (red-rocks-riff 18.85 s, held ms, at +12, 100 dB SPL) | picks over .7: 1 of 6 | level, family windows -0.97 dB
-S, -.32        over 0..+12: -0.85 phon (red-rocks-riff 18.85 s, held ms, at +12, 80 dB SPL) | over -24..+12: -1.01 phon (red-rocks-riff 18.85 s, held ms, at +12, 100 dB SPL) | picks over .7: 1 of 6 | level, family windows -0.97 dB

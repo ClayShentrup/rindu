@@ -1,4 +1,0 @@
-C | volume=8 master=6 bass=0 treble=10 | red-rocks-riff 10.43 s Mic classic w1 -6: engine -1.06, all held -0.43 | alone: Clip-in -1.05, LM3886 in -1.06, Top Boost 10u -0.47, power gates .39u -1.04, Clip .143u -1.06, V1 / servo -1.06
-C | volume=8 master=5 bass=0 treble=10 | red-rocks-riff 10.43 s Mic SM57 w1 -6: engine -0.79, all held -0.36 | alone: Clip-in -0.78, LM3886 in -0.79, Top Boost 10u -0.40, power gates .39u -0.79, Clip .143u -0.79, V1 / servo -0.80
-C | volume=10 master=10 bass=0 treble=0 | shape-of-the-almost-rhythm 41.12 s terminals w0 -9: engine -1.36, all held -1.03 | alone: Clip-in -1.23, LM3886 in -1.39, Top Boost 10u -1.13, power gates .39u -1.37, Clip .143u -1.33, V1 / servo -1.39
-C | volume=10 master=8 bass=0 treble=10 | red-rocks-riff 10.43 s Mic SM57 w1 -12: engine -0.36, all held -0.01 | alone: Clip-in -0.37, LM3886 in -0.36, Top Boost 10u +0.05, power gates .39u -0.38, Clip .143u -0.36, V1 / servo -0.36

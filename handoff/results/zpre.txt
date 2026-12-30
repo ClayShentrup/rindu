@@ -1,4 +1,0 @@
-Swell 16: Z drive=0 fuzz=0 clip=3.97 | PASS +0.00 phon (A2 medium, Mic classic, 0-20, -12, 100 dB SPL); over .7: 0 of 16:  | from none | level +0.00
-Swell synthetic: Z drive=0 fuzz=0 clip=3.97 | PASS +0.00 phon (A2 hard, Cab, 0-20, -12, 100 dB SPL); over .7: 0 of 12:  | from none | level +0.00
-Tape 16: Z drive=1.93 fuzz=0 sag=1.35 clip=0 | PASS +0.00 phon (A2 medium, Mic classic, 0-20, -12, 100 dB SPL); over .7: 0 of 16:  | from none | level +0.00
-Tape synthetic: Z drive=1.93 fuzz=0 sag=1.35 clip=0 | PASS +0.00 phon (A2 hard, Cab, 0-20, -12, 100 dB SPL); over .7: 0 of 12:  | from none | level +0.00

@@ -1,8 +1,0 @@
-T8 V5 221 fuzz=10 clip=5 | PASS -0.42 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.41
-T8 V5 R fuzz=10 clip=5 | PASS -0.53 phon (the-puzzle-remains-lead 72.25 s, Cab, held, +12, 80 dB SPL); over .7: 0 of 2:  | from none | level -0.54
-T8 V10 221 fuzz=10 clip=5 | FAIL -0.79 phon (the-puzzle-remains-lead 72.25 s, terminals, held, +12, 80 dB SPL); over .7: 1 of 2: the-puzzle-remains-lead 72.25 s -0.79 | from 1.64 V (+10 dB, the-puzzle-remains-lead 72.25 s) | level -0.31
-T8 V10 R fuzz=10 clip=5 | FAIL -0.82 phon (the-puzzle-remains-lead 72.25 s, Mic classic, 0-20, +12, 80 dB SPL); over .7: 1 of 2: the-puzzle-remains-lead 72.25 s -0.82 | from 2.07 V (+12 dB, the-puzzle-remains-lead 72.25 s) | level -0.33
-T7 V5 221 fuzz=10 clip=5 | PASS -0.33 phon (the-puzzle-remains-lead 72.25 s, Mic classic, held, +12, 80 dB SPL); over .7: 0 of 2:  | from none | level -0.27
-T7 V5 R fuzz=10 clip=5 | PASS -0.45 phon (the-puzzle-remains-lead 72.25 s, Mic classic, held, +12, 80 dB SPL); over .7: 0 of 2:  | from none | level -0.36
-T7 V10 221 fuzz=10 clip=5 | FAIL -0.84 phon (the-puzzle-remains-lead 72.25 s, terminals, held, +12, 80 dB SPL); over .7: 1 of 2: the-puzzle-remains-lead 72.25 s -0.84 | from 1.30 V (+8 dB, the-puzzle-remains-lead 72.25 s) | level -0.28
-T7 V10 R fuzz=10 clip=5 | FAIL -0.83 phon (the-puzzle-remains-lead 72.25 s, terminals, 0-20, +12, 80 dB SPL); over .7: 1 of 2: the-puzzle-remains-lead 72.25 s -0.83 | from 1.64 V (+10 dB, the-puzzle-remains-lead 72.25 s) | level -0.29

@@ -1,3 +1,0 @@
-== C, source at a fixed voltage 8=33,16=8.7,29=3,36=33,32=1.43e-7,34=1
-FAIL Station/Blue           loudness 0.13 PDL 0.01 | judged third +0.32 at 62 Hz (-17 dB under, terminals, red-rocks-riff); per output 0.32 0.08 0.14 0.08 | printed only (under 63 Hz or 20-40 dB under) +0.82 at 39 Hz (-37 dB under, terminals, shape-of-the-almost-chorus-lead)
-FAIL Dimension              loudness 0.13 PDL 0.01 | judged third +0.31 at 62 Hz (-18 dB under, terminals, red-rocks-riff); per output 0.31 0.08 0.13 0.08 | printed only (under 63 Hz or 20-40 dB under) +0.84 at 39 Hz (-37 dB under, terminals, shape-of-the-almost-chorus-lead)

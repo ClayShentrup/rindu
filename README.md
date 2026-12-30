@@ -45,7 +45,7 @@ Every sample uses one guitar part: the lead from Broken Ladder's *the puzzle rem
 | 11 | [Crunch, ember pushed, sag 0](docs/samples/11%20Crunch%2C%20ember%20pushed%2C%20sag%200%20-%20volume%206.7%2C%20body%208.8%2C%20master%2010%20-%20no%20effects.opus) | volume 6.7, body 8.8, master 10 - no effects |
 | 12 | [Crunch, ember pushed, sag 5.28](docs/samples/12%20Crunch%2C%20ember%20pushed%2C%20sag%205.28%20-%20volume%206.7%2C%20body%208.8%2C%20master%2010%20-%20no%20effects.opus) | volume 6.7, body 8.8, master 10 - no effects (-2.4 LU) |
 | 13 | [Crunch, ember pushed, sag 10](docs/samples/13%20Crunch%2C%20ember%20pushed%2C%20sag%2010%20-%20volume%206.7%2C%20body%208.8%2C%20master%2010%20-%20no%20effects.opus) | volume 6.7, body 8.8, master 10 - no effects (-4.4 LU) |
-| 14 | [Clean, Kintsugi Station](docs/samples/14%20Clean%2C%20Kintsugi%20Station%20-%20the%20default%20-%20chorus%203%2C%20echo%203%20at%20380%20ms%2C%20age%203%2C%20reverb%204.opus) | the default - chorus 3, echo 3 at 380 ms, age 3, reverb 4 |
+| 14 | [Clean, Rindu](docs/samples/14%20Clean%2C%20Rindu%20-%20the%20default%20-%20chorus%203%2C%20echo%203%20at%20380%20ms%2C%20age%203%2C%20reverb%204.opus) | the default - chorus 3, echo 3 at 380 ms, age 3, reverb 4 |
 | 15 | [Clean, Dimension wash](docs/samples/15%20Clean%2C%20Dimension%20wash%20-%20glass%203%20-%20chorus%204%20at%20rate%202%2C%20echo%202%20at%20420%20ms%2C%20reverb%206%2C%20decay%207.opus) | glass 3 - chorus 4 at rate 2, echo 2 at 420 ms, reverb 6, decay 7 |
 | 16 | [Clean, blue cascade](docs/samples/16%20Clean%2C%20blue%20cascade%20-%20body%203%20-%20chorus%205%2C%20feedback%202%2C%20echo%206%20at%20440%20ms%2C%20repeats%206%2C%20age%202%2C%20reverb%206%2C%20decay%208%2C%20shimmer%202.opus) | body 3 - chorus 5, feedback 2, echo 6 at 440 ms, repeats 6, age 2, reverb 6, decay 8, shimmer 2 |
 | 17 | [Clean, underwater glass](docs/samples/17%20Clean%2C%20underwater%20glass%20-%20volume%204.0%2C%20body%205.6%2C%20master%206%2C%20glass%207%20-%20chorus%208%20at%20rate%202.5%2C%20feedback%206%2C%20echo%203%20at%20300%20ms%2C%20reverb%204.opus) | volume 4.0, body 5.6, master 6, glass 7 - chorus 8 at rate 2.5, feedback 6, echo 3 at 300 ms, reverb 4 |
@@ -108,7 +108,7 @@ Each control, what it does to the sound, and the part of the circuit it is. The 
 - **Echo** is a 1 to 1.5 s ping-pong with tape wow and flutter. Analog would need 8 cascaded PT2399s or BBDs.
 - **Reverb** is a 16-line hall, 1.6 to 25 s, with an octave shimmer inside its loop. A spring tank gives 2 to 6 s and no shimmer.
 
-Eight presets are in your DAW's preset menu, starting with *Kintsugi Station*: Kintsugi Station, Dimension Wash, Blue Cascade, Underwater Glass, Tape and Embers, Honey and Fuzz, Swell and Cathedral, and Bare Chime (the amp alone, for a pedalboard). Each sets Output too, so they sit within about 3 LU of each other on a guitar DI.
+Eight presets are in your DAW's preset menu, starting with *Rindu*: Rindu, Dimension Wash, Blue Cascade, Underwater Glass, Tape and Embers, Honey and Fuzz, Swell and Cathedral, and Bare Chime (the amp alone, for a pedalboard). Each sets Output too, so they sit within about 3 LU of each other on a guitar DI.
 
 ## The circuit
 
@@ -285,4 +285,3 @@ Vox, AC30, Roland, Jazz Chorus, JC-120, Dimension, Boss, Orange, Marshall, JCM80
 
 Licensed under the [GNU AGPL v3](LICENSE).
 
-*for kintsugi station*

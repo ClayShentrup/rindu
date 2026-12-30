@@ -1,8 +1,0 @@
-2.2.1 bypassed [-29.0, -30.3, -29.6, -29.7]
-2.2.1 Level 2: against bypassed, Cab -1.4 +0.1 -0.7 -0.7 LU; terminals -1.7 +0.4 -0.4 -0.7
-2.2.1 Level 1: against bypassed, Cab -2.9 -1.2 -2.5 -2.5 LU; terminals -3.5 -1.7 -3.7 -3.4
-2.2.1 Level 0.5: against bypassed, Cab -5.2 -3.6 -5.3 -5.2 LU; terminals -6.1 -4.8 -7.6 -6.7
-S bypassed [-28.9, -30.3, -29.6, -29.7]
-S Level 2: against bypassed, Cab -1.6 -0.0 -0.8 -0.8 LU; terminals -2.1 +0.3 -0.7 -1.0
-S Level 1: against bypassed, Cab -3.1 -1.3 -2.6 -2.6 LU; terminals -3.7 -1.8 -3.9 -3.6
-S Level 0.5: against bypassed, Cab -5.3 -3.7 -5.4 -5.3 LU; terminals -6.2 -4.8 -7.7 -6.8

@@ -1,9 +1,0 @@
-today                          | F10 hot C10: 3.32! p0w3 -0.53 | F0 hot C10: 3.13! p0w4 -0.58 | F10 lead C0: 1.02  p2w3 -0.21
-all, no cap                    | F10 hot C10: 3.91! p0w3 -0.62 | F0 hot C10: 3.04! p0w4 -0.57 | F10 lead C0: 0.92  p2w3 -0.22
-end 5                          | F10 hot C10: 2.01! p0w3 -0.31 | F0 hot C10: 1.93! p0w4 -0.32 | F10 lead C0: 0.43  p0w4 -0.10
-all, end 5                     | F10 hot C10: 1.33! p0w3 -0.21 | F0 hot C10: 0.90  p0w4 -0.19 | F10 lead C0: 0.26  p0w4 -0.09
-all, end 6                     | F10 hot C10: 2.85! p0w3 -0.39 | F0 hot C10: 2.34! p0w4 -0.57 | F10 lead C0: 0.74  p2w3 -0.21
-corner swap                    | F10 hot C10: 3.28! p0w3 -0.52 | F0 hot C10: 3.14! p0w4 -0.59 | F10 lead C0: 0.95  p2w3 -0.19
-split                          | F10 hot C10: 4.00! p0w3 -0.69 | F0 hot C10: 3.05! p0w4 -0.57 | F10 lead C0: 1.01  p2w3 -0.24
-clip corner                    | F10 hot C10: 3.30! p0w3 -0.53 | F0 hot C10: 3.09! p0w4 -0.59 | F10 lead C0: 1.01  p2w3 -0.21
-all, end 5, M+3                | F10 hot C10: 0.97  p0w3 -0.29 | F0 hot C10: 1.16  p0w4 -0.24 | F10 lead C0: 0.26  p0w4 -0.09

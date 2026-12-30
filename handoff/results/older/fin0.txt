@@ -1,3 +1,0 @@
-stamped build/rindu_cli: 17 source files, sha256 82b9f9b8ba11d088..., commit 7932f075395d
-stamped hardware/verify/plugin_nodes: 17 source files, sha256 82b9f9b8ba11d088..., commit 7932f075395d
-stamped hardware/verify/drive_nodes: 17 source files, sha256 82b9f9b8ba11d088..., commit 7932f075395d

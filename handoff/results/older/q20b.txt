@@ -1,6 +1,0 @@
-== candidate C: 8=35,16=6,29=3,30=1,36=35,9=8000,24=12293,27=1.273
-FAIL  Drive 10, Fuzz 10, amp hot, Level 5, Clip 10: worst loss 2.21 dB (limit 1.05; 150-300 ms, red-rocks-riff 18.85 s), steepest -0.413 (limit -0.581; 300-500 ms, red-rocks-riff 18.85 s, at +7)
-FAIL  Drive 10, Fuzz 0, amp hot, Level 5, Clip 10: worst loss 1.37 dB (limit 1.27; 300-500 ms, red-rocks-riff 18.85 s), steepest -0.436 (limit -0.366; 300-500 ms, red-rocks-riff 18.85 s, at +3)
-== candidate B: 8=35,16=6,29=3,30=1,36=35,9=8000,24=12293,27=1.273,37=6
-FAIL  Drive 10, Fuzz 10, amp hot, Level 5, Clip 10: worst loss 2.72 dB (limit 1.05; 150-300 ms, red-rocks-riff 18.85 s), steepest -0.729 (limit -0.581; 30-60 ms, red-rocks-riff 18.85 s, at +12)
-FAIL  Drive 10, Fuzz 0, amp hot, Level 5, Clip 10: worst loss 2.10 dB (limit 1.27; 300-500 ms, red-rocks-riff 18.85 s), steepest -0.466 (limit -0.366; 150-300 ms, red-rocks-riff 18.85 s, at +2)

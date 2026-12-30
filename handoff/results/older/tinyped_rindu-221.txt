@@ -1,5 +1,0 @@
-rindu_cli spec_ped.json: 24 settings; change re output, loudest 50 ms: worst -46 dB, median -82 dB; over -60: 4
-   not falling at least 12 dB with 20 dB less noise, and over -90: [('r2', -57, np.float64(0.0))]
-   -46, 20 dB less noise gives -20.0 dB (whole -52) all 10 {'volume': 10, 'treble': 10, 'bass': 10, 'body': 10, 'cut': 10, 'master': 10, 'glass': 10, 'clip': 10, 'sag': 10, 'drive': 10, 'fuzz': 10, 'level': 10}
-   -57, 20 dB less noise gives +0.0 dB (whole -38) r2 {'volume': 0.0, 'treble': 10.0, 'bass': 0.0, 'body': 9.0, 'cut': 8.1, 'master': 0.0, 'glass': 10.0, 'clip': 6.6, 'sag': 10.0, 'drive': 7.2, 'fuzz': 8.7, 'level': 0.0}
-   -57, 20 dB less noise gives -20.0 dB (whole -61) r17 {'volume': 7.2, 'treble': 0.0, 'bass': 8.4, 'body': 0.0, 'cut': 0.0, 'master': 8.1, 'glass': 0.0, 'clip': 8.1, 'sag': 0.0, 'drive': 9.7, 'fuzz': 10.0, 'level': 6.5}

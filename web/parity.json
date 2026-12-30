@@ -2,7 +2,7 @@
   "about": "Settings tools/web_parity.mjs renders through the WebAssembly engine and the native CLI; knobs not named are at the plug-in's defaults (docs/play/amp.js). Keys are the plug-in's parameter ids.",
   "settings": [
     {
-      "name": "default (Kintsugi Station)",
+      "name": "default (Rindu)",
       "knobs": {}
     },
     {

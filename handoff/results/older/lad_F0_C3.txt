@@ -1,5 +1,0 @@
-Clip-in 8.7 Hz
-FAIL  Drive 10, Fuzz 0, amp hot, Level 5, Clip 10: worst loss 1.32 dB (limit 1.27; 300-500 ms, red-rocks-riff 18.85 s), steepest -0.386 (limit -0.366; 300-500 ms, red-rocks-riff 18.85 s, at +3)
-Clip-in 12.4 Hz
-/opt/homebrew/Cellar/python@3.10/3.10.22_1/Frameworks/Python.framework/Versions/3.10/lib/python3.10/multiprocessing/resource_tracker.py:224: UserWarning: resource_tracker: There appear to be 6 leaked semaphore objects to clean up at shutdown
-  warnings.warn('resource_tracker: There appear to be %d '

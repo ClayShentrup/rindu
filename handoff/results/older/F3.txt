@@ -1,6 +1,0 @@
-Volume/Master/Bass/Treble                 F2, 10u held          ideal same shape   F2+held+linear inverter
-10/7/0/0                           -0.10/-0.10 p4 ( 0)       -0.09/-0.09 p4 ( 0)       -0.13/-0.13 p4 ( 0)
-10/10/0/0                          -0.32/-0.32 p4 ( 1)       -0.35/-0.35 p4 ( 1)       -0.33/-0.33 p4 ( 1)
-10/8/0/10                          -0.47/-0.47 p2 ( 2)       -0.46/-0.46 p2 ( 2)       -0.34/-0.34 p2 ( 2)
-10/10/0/5                          -0.21/-0.21 p0 ( 0)       -0.17/-0.17 p0 ( 0)       -0.20/-0.20 p0 ( 0)
-WORST: F2, 10u held -0.47/-0.47, 2 of 4 settings over 0.3, ideal same shape -0.46/-0.46, 2 of 4 settings over 0.3, F2+held+linear inverter -0.34/-0.34, 2 of 4 settings over 0.3

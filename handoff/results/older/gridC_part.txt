@@ -1,3 +1,0 @@
-V10 M6 B0 T0     -1.18 -1.18 pick 14 FAIL | so far 1 of 1 over; worst -1.18 at V10 M6 B0 T0; to +6 dBFS -1.18 at V10 M6 B0 T0
-V10 M6 B0 T5     +0.00 -0.06 pick 0  | so far 1 of 2 over; worst -1.18 at V10 M6 B0 T0; to +6 dBFS -1.18 at V10 M6 B0 T0
-V10 M6 B0 T10    -0.70 -1.48 pick 15 FAIL | so far 2 of 3 over; worst -1.18 at V10 M6 B0 T0; to +6 dBFS -1.48 at V10 M6 B0 T10

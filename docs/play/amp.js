@@ -16,7 +16,6 @@ export const amp = {
   name: 'rindu',
   wasm: 'rindu.wasm',
   tagline: 'THREE LOVES, ONE AMP',
-  footer: 'for kintsugi station',
   site: '../',
   source: 'https://github.com/ClayShentrup/rindu',
   // the plug-in's palette (source/PluginEditor.h: kNight, kDeep, kLacquer, kIvory, kMist, kGold, kGoldHi, kGoldLo)
@@ -91,7 +90,7 @@ export const amp = {
   ],
   // the plug-in's presets (source/Presets.h), in its order; every preset names every knob
   presets: [
-    { name: "Kintsugi Station", values: { volume: 3, treble: 7, bass: 2, body: 3, cut: 2, master: 7, glass: 2, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 3, rate: 3, chfb: 0, echo: 3, time: 380, repeats: 4, age: 3, hall: 4, decay: 5, shimmer: 0, swell: 0, output: 0 } },
+    { name: "Rindu", values: { volume: 3, treble: 7, bass: 2, body: 3, cut: 2, master: 7, glass: 2, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 3, rate: 3, chfb: 0, echo: 3, time: 380, repeats: 4, age: 3, hall: 4, decay: 5, shimmer: 0, swell: 0, output: 0 } },
     { name: "Dimension Wash", values: { volume: 3, treble: 7, bass: 2, body: 3, cut: 2, master: 7, glass: 3, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 4, rate: 2, chfb: 0, echo: 2, time: 420, repeats: 3, age: 2, hall: 6, decay: 7, shimmer: 0, swell: 0, output: 0 } },
     { name: "Blue Cascade", values: { volume: 3, treble: 7, bass: 2, body: 3, cut: 2, master: 7, glass: 2, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 5, rate: 3, chfb: 2, echo: 6, time: 440, repeats: 6, age: 2, hall: 6, decay: 8, shimmer: 2, swell: 0, output: -1 } },
     { name: "Underwater Glass", values: { volume: 3.9, treble: 7, bass: 2, body: 5.56, cut: 1.1, master: 6, glass: 7, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 8, rate: 2.5, chfb: 6, echo: 3, time: 300, repeats: 4, age: 4, hall: 4, decay: 6, shimmer: 0, swell: 0, output: 0 } },

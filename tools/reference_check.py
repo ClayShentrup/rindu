@@ -88,7 +88,7 @@ HAND_SETTINGS = {
     "swell 10": {"swell": 10},
     "clip 5.58, volume 7 (Clip as character)": {"volume": 7, "clip": 5.58},
     # the presets (source/Presets.h, 2.3's knob numbers; their Output trims are left out: a level only)
-    "preset Kintsugi Station": preset(3, 7, 2, 3, 2, 7, 2, 0, 0, 0, 0, 5, 3, 3, 0, 3, 380, 4, 3, 4, 5, 0, 0),
+    "preset Rindu": preset(3, 7, 2, 3, 2, 7, 2, 0, 0, 0, 0, 5, 3, 3, 0, 3, 380, 4, 3, 4, 5, 0, 0),
     "preset Dimension Wash": preset(3, 7, 2, 3, 2, 7, 3, 0, 0, 0, 0, 5, 4, 2, 0, 2, 420, 3, 2, 6, 7, 0, 0),
     "preset Underwater Glass": preset(3.9, 7, 2, 5.56, 1.1, 6, 7, 0, 0, 0, 0, 5, 8, 2.5, 6, 3, 300, 4, 4, 4, 6, 0, 0),
     "preset Tape and Embers": preset(3.9, 5.27, 3.67, 6.37, 2.7, 8, 1.8, 0, 1.35, 1.93, 0, 5, 2, 2, 0, 4, 360, 5, 9, 3, 5, 0, 0),

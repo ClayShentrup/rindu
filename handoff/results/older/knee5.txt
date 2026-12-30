@@ -1,2 +1,0 @@
-Volume/Master/Bass/Treble                         p2.5                        p2                      p1.5    p2.5 + linear inverter
-10/8/0/10                          -0.39/-0.39 p2 ( 1)

@@ -1,5 +1,0 @@
-rindu_cli rindu.json: 40 settings; change re output, loudest 50 ms: worst -56 dB, median -86 dB; over -60: 2
-   not falling at least 12 dB with 20 dB less noise, and over -90: []
-   -56, 20 dB less noise gives -20.0 dB (whole -56) r11 {'volume': 10.0, 'treble': 10.0, 'bass': 8.7, 'body': 10.0, 'cut': 0.9, 'master': 10.0, 'glass': 10.0, 'clip': 10.0, 'sag': 6.7}
-   -59, 20 dB less noise gives -20.0 dB (whole -60) r37 {'volume': 10.0, 'treble': 9.3, 'bass': 7.7, 'body': 9.9, 'cut': 0.0, 'master': 10.0, 'glass': 10.0, 'clip': 5.6, 'sag': 4.4}
-   -63, 20 dB less noise gives -20.0 dB (whole -65) r31 {'volume': 10.0, 'treble': 10.0, 'bass': 3.9, 'body': 0.0, 'cut': 7.2, 'master': 9.6, 'glass': 6.1, 'clip': 9.4, 'sag': 0.0}

@@ -291,10 +291,8 @@ void Panel::paint(juce::Graphics& g) {
     g.setColour(kGold.withAlpha(0.35f)); g.drawHorizontalLine(kBand, 0, (float)W);
     g.setFont(serif(15.f, true)); g.setColour(kIvory.withAlpha(0.92f));
     g.drawFittedText(help, juce::Rectangle<int>(50, kBand + 12, W - 330, 64), juce::Justification::centredLeft, 3);
-    g.setFont(serif(12.5f, true)); g.setColour(kGold.withAlpha(0.75f));
-    g.drawText("for kintsugi station", juce::Rectangle<float>((float)W - 270, (float)kBand + 24, 220, 18), juce::Justification::centredRight);
     g.setFont(sans(10.5f));
-    spaced(g, kMist.withAlpha(0.8f), "CHRISTMAS 2026", juce::Rectangle<float>((float)W - 270, (float)kBand + 46, 220, 14), juce::Justification::right, 2.4f);
+    spaced(g, kMist.withAlpha(0.8f), "CHRISTMAS 2026", juce::Rectangle<float>((float)W - 270, (float)kBand + 37, 220, 14), juce::Justification::right, 2.4f);
 }
 
 void Panel::mouseEnter(const juce::MouseEvent& e) {

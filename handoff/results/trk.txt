@@ -1,6 +1,0 @@
-nom    total 5.8..15.2 (default 12.8); halves default 49/51, worst 59.9 % (lead (volume 9.22, master 6.76)); quarters smallest 1.15 dB (V10 M10), biggest share 34.0 %
-potlo  total 5.5..14.4 (default 12.3); halves default 48/52, worst 59.9 % (lead (volume 9.22, master 6.76)); quarters smallest 1.11 dB (V10 M10), biggest share 33.7 %
-pothi  total 5.9..16.0 (default 13.3); halves default 49/51, worst 60.1 % (lead (volume 9.22, master 6.76)); quarters smallest 1.18 dB (V10 M10), biggest share 34.1 %
-caplo  total 5.7..15.1 (default 12.6); halves default 49/51, worst 60.0 % (lead (volume 9.22, master 6.76)); quarters smallest 1.13 dB (V10 M10), biggest share 34.0 %
-caphi  total 5.8..15.4 (default 12.9); halves default 49/51, worst 60.0 % (lead (volume 9.22, master 6.76)); quarters smallest 1.16 dB (V10 M10), biggest share 33.8 %
-all together (root-sum-square): worst half 60.2 %, quarter share 34.1 %, smallest quarter 1.11 dB

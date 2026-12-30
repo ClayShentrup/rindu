@@ -1,5 +1,0 @@
-221 fuzz=10 clip=5 level=2 | PASS -0.43 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 0 of 12:  | from none | level -0.38
-221 fuzz=10 clip=0 | PASS -0.54 phon (red-rocks-riff 24.93 s, Cab, held, +12, 80 dB SPL); over .7: 0 of 16:  | from none | level -1.04
-221 fuzz=10 clip=5 | FAIL -0.82 phon (red-rocks-riff 24.93 s, Cab, held, +12, 80 dB SPL); over .7: 2 of 16: red-rocks-riff 24.93 s -0.82, E4 hard -0.73 | from 3.18 V (+12 dB, E4 hard) | level -1.36
-221 fuzz=10 clip=0 | FAIL -0.79 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 1 of 12: E4 hard -0.79 | from 2.53 V (+10 dB, E4 hard) | level -0.60
-221 fuzz=10 clip=5 | FAIL -0.97 phon (E4 hard, Mic classic, held, +12, 100 dB SPL); over .7: 1 of 12: E4 hard -0.97 | from 2.01 V (+8 dB, E4 hard) | level -0.98

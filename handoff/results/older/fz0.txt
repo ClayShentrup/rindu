@@ -1,8 +1,0 @@
-C                      loss 1.00 (pick 0 w3), steepest -0.276 (pick 0 w3 at +4) | loss per window 0.26 0.26 0.46 1.00 0.02
-C, link                loss 1.08 (pick 0 w3), steepest -0.225 (pick 0 w3 at +5) | loss per window 0.24 0.29 0.42 1.08 0.01
-all charges at rest    loss 2.02 (pick 0 w3), steepest -0.308 (pick 0 w3 at +3) | loss per window 0.20 0.13 0.54 2.02 0.47
-clipIn                 loss 1.00 (pick 0 w3), steepest -0.270 (pick 0 w3 at +4) | loss per window 0.26 0.25 0.45 1.00 0.01
-source                 loss 1.26 (pick 0 w3), steepest -0.243 (pick 0 w3 at +3) | loss per window 0.01 0.25 0.41 1.26 0.01
-power gates            loss 0.99 (pick 0 w3), steepest -0.280 (pick 0 w3 at +4) | loss per window 0.25 0.26 0.47 0.99 0.01
-Clip's                 loss 1.07 (pick 0 w3), steepest -0.225 (pick 0 w3 at +5) | loss per window 0.24 0.29 0.42 1.07 0.01
-tree                   loss 0.92 (pick 0 w3), steepest -0.197 (pick 0 w3 at +2) | loss per window 0.32 0.54 0.63 0.92 0.03

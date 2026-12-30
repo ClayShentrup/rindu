@@ -1,7 +1,0 @@
-0.46 mA -0.60 V: trimmer 149k of 500k, O -0.324 V | drain 0 C 16.2 | 25 C 15.9 | 50 C 15.8 | 60 C 15.7 | rail -1/+1 % 15.63 16.27
-0.20 mA -0.30 V: trimmer 318k of 500k, O -0.091 V | drain 0 C 17.1 | 25 C 16.0 | 50 C 15.1 | 60 C 14.8 | rail -1/+1 % 15.77 16.13
-0.20 mA -1.50 V: trimmer 106k of 500k, O -0.472 V | drain 0 C 15.3 | 25 C 16.0 | 50 C 16.6 | 60 C 16.8 | rail -1/+1 % 15.84 16.06
-1.00 mA -0.30 V: trimmer 202k of 500k, O -0.213 V | drain 0 C 18.0 | 25 C 15.9 | 50 C 13.8 | 60 C 13.0 | rail -1/+1 % 15.34 16.53
-1.00 mA -1.50 V: trimmer 36k of 500k, O -1.037 V | drain 0 C 15.7 | 25 C 15.9 | 50 C 16.3 | 60 C 16.4 | rail -1/+1 % 15.49 16.40
-hiss at the drain, new against today, by frequency: 20:+1.95 40:+0.60 80:+0.16 159:+0.04 317:+0.01 632:+0.00 1262:+0.00 2518:-0.00 5024:-0.00 10024:-0.00 20000:+0.00
-the -17.75 V rail into the bias: 20 Hz -84 dB 200 Hz -104 dB 2000 Hz -124 dB 20000 Hz -144 dB

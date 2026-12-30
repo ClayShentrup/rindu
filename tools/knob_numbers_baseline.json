@@ -2,7 +2,7 @@
  "ref": "88a805d",
  "about": "the pre-taper knob numbers (each one its circuit position on 2.2's laws), the baseline of tools/check_knob_numbers.py",
  "presets_h": {
-  "Kintsugi Station": {
+  "Rindu": {
    "volume": "3",
    "bass": "2",
    "body": "3",
@@ -60,7 +60,7 @@
   }
  },
  "amp_js": {
-  "Kintsugi Station": {
+  "Rindu": {
    "volume": "3",
    "drive": "0",
    "bass": "2",
@@ -118,7 +118,7 @@
   }
  },
  "reference_json": {
-  "preset Kintsugi Station": {
+  "preset Rindu": {
    "volume": "3",
    "bass": "2",
    "body": "3",
@@ -335,7 +335,7 @@
     "bass": "2",
     "body": "3"
    },
-   "name": "14 Clean, Kintsugi Station - the default - chorus 3, echo 3 at 380 ms, age 3, reverb 4",
+   "name": "14 Clean, Rindu - the default - chorus 3, echo 3 at 380 ms, age 3, reverb 4",
    "named": {}
   },
   "15": {

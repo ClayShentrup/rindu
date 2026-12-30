@@ -1,9 +1,0 @@
-[master=6 glass=10 treble=8 bass=0] W drive=0 fuzz=0 clip=0 X80=0 | PASS -0.67 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.93
-[master=6 glass=10 treble=6 bass=0] W drive=0 fuzz=0 clip=0 X80=0 | PASS -0.17 phon (E4 hard, Mic SM57, 20-100, +12, 100 dB SPL); over .7: 0 of 2:  | from none | level -0.32
-[master=6 glass=5 treble=10 bass=0] W drive=0 fuzz=0 clip=0 X80=0 | FAIL -3.16 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 2 of 2: E4 hard -3.16, E5 chord hard -1.62 | from 0.50 V (-4 dB, E4 hard) | level -3.58
-[master=6 glass=10 treble=10 bass=3] W drive=0 fuzz=0 clip=0 X80=0 | FAIL -1.89 phon (E4 hard, Mic classic, 20-100, +12, 100 dB SPL); over .7: 2 of 2: E4 hard -1.89, E5 chord hard -0.74 | from 1.27 V (+4 dB, E4 hard) | level -2.49
-[master=4 glass=10 treble=10 bass=0] W drive=0 fuzz=0 clip=0 X80=0 | FAIL -2.81 phon (E4 hard, Cab, 20-100, +12, 100 dB SPL); over .7: 2 of 2: E4 hard -2.81, E5 chord hard -1.56 | from 0.99 V (+2 dB, E5 chord hard) | level -2.59
-[master=3 glass=10 treble=10 bass=0] W drive=0 fuzz=0 clip=0 X80=0 | FAIL -2.35 phon (E4 hard, Cab, 0-20, +12, 100 dB SPL); over .7: 2 of 2: E4 hard -2.35, E5 chord hard -1.22 | from 1.01 V (+2 dB, E4 hard) | level -2.07
-W drive=0 fuzz=0 clip=0 X80=.3 X2=56e3 | FAIL -1.59 phon (E4 hard, Cab, 20-100, +12, 80 dB SPL); over .7: 1 of 2: E4 hard -1.59 | from 2.01 V (+8 dB, E4 hard) | level -1.76
-W drive=0 fuzz=0 clip=0 X80=-.3 X2=56e3 | FAIL -1.70 phon (E4 hard, Cab, 20-100, +12, 80 dB SPL); over .7: 1 of 2: E4 hard -1.70 | from 2.01 V (+8 dB, E4 hard) | level -1.79
-W drive=0 fuzz=0 clip=0 X80=-.3 X1=6800 | FAIL -1.77 phon (E4 hard, Cab, 20-100, +12, 80 dB SPL); over .7: 1 of 2: E4 hard -1.77 | from 2.01 V (+8 dB, E4 hard) | level -1.93

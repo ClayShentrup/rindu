@@ -1,3 +1,0 @@
-S drive=0 fuzz=0 clip=0 | PASS -0.01 phon (E4 hard, Cab, held, +12, 100 dB SPL); over .7: 0 of 16:  | level -0.48 | a) PASS +0.00 beyond (A2 medium, 0-20, -12: +0.00 against +0.00)
-S drive=0 fuzz=0 clip=5 | PASS -0.01 phon (E4 hard, Cab, held, +12, 100 dB SPL); over .7: 0 of 16:  | level -0.20 | a) PASS +0.00 beyond (A2 medium, 0-20, -12: +0.00 against +0.00)
-S drive=0 fuzz=0 clip=10 | PASS -0.65 phon (E4 hard, Cab, 20-100, +12, 100 dB SPL); over .7: 0 of 16:  | level -0.88 | a) FAIL -0.63 beyond (red-rocks-riff 18.85 s, 20-100, +12: -0.63 against +0.03)

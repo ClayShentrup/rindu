@@ -1,2 +1,0 @@
-221 fuzz=10 clip=10 level=1 | FAIL -0.75 phon (red-rocks-riff 24.93 s, Cab, held, +12, 80 dB SPL); over .7: 1 of 16: red-rocks-riff 24.93 s -0.75 | from 3.19 V (+12 dB, red-rocks-riff 24.93 s) | level -1.01
-221 fuzz=10 clip=10 level=.5 | PASS -0.11 phon (red-rocks-riff 24.93 s, Cab, held, +12, 80 dB SPL); over .7: 0 of 16:  | from none | level -0.54

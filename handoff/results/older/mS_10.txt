@@ -1,1 +1,0 @@
-S fuzz=10 clip=0 | FAIL -1.40 phon (red-rocks-riff 19.82 s, terminals, held, +12, 80 dB SPL); over .7: 2 of 6: red-rocks-riff 19.82 s -1.40, red-rocks-riff 18.85 s -0.76 | from 1.69 V (+6 dB, red-rocks-riff 19.82 s) | level -1.63 | a) PASS -0.11 beyond (red-rocks-riff 18.85 s, 20-100, +10: -1.38 against -1.27)

@@ -1,8 +1,0 @@
-Station/Blue the-puzzle-remains-lead: the meter +0.031 LU; blocks passing 57 and 57 of 57, differing 0; the same blocks for both +0.031; no gate +0.031; nearest block to the gate 1.144 LU
-Station/Blue red-rocks-riff: the meter +0.045 LU; blocks passing 50 and 50 of 57, differing 0; the same blocks for both +0.044; no gate +0.044; nearest block to the gate 0.199 LU
-Station/Blue shape-of-the-almost-rhythm: the meter +0.007 LU; blocks passing 57 and 57 of 57, differing 0; the same blocks for both +0.007; no gate +0.007; nearest block to the gate 4.260 LU
-Station/Blue shape-of-the-almost-chorus-lead: the meter +0.013 LU; blocks passing 52 and 52 of 57, differing 0; the same blocks for both +0.013; no gate +0.013; nearest block to the gate 0.198 LU
-Tape the-puzzle-remains-lead: the meter +0.088 LU; blocks passing 57 and 57 of 57, differing 0; the same blocks for both +0.088; no gate +0.088; nearest block to the gate 4.124 LU
-Tape red-rocks-riff: the meter +0.185 LU; blocks passing 51 and 51 of 57, differing 0; the same blocks for both +0.108; no gate +0.107; nearest block to the gate 0.040 LU
-Tape shape-of-the-almost-rhythm: the meter +0.044 LU; blocks passing 57 and 57 of 57, differing 0; the same blocks for both +0.043; no gate +0.043; nearest block to the gate 3.705 LU
-Tape shape-of-the-almost-chorus-lead: the meter +0.056 LU; blocks passing 54 and 54 of 57, differing 0; the same blocks for both +0.055; no gate +0.055; nearest block to the gate 0.209 LU

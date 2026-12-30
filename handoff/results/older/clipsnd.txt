@@ -1,9 +1,0 @@
-  default Clip 2.5 loudness -0.03 -0.01 -0.00 -0.02 | worst third -1.16 at 157 Hz | PDL -0.20 +0.02 +0.00 -0.07
-  default Clip 5   loudness -0.06 -0.02 -0.00 -0.03 | worst third +0.39 at 157 Hz | PDL -0.04 +0.03 +0.00 -0.03
-  default Clip 10  loudness -0.09 -0.03 -0.00 -0.05 | worst third +1.19 at 125 Hz | PDL +0.10 +0.06 +0.01 +0.06
-  V6.5 M8 Clip 2.5 loudness +0.01 +0.01 +0.01 +0.01 | worst third -0.16 at 157 Hz | PDL -0.10 -0.07 -0.08 -0.08
-  V6.5 M8 Clip 5   loudness +0.00 +0.01 +0.01 +0.00 | worst third -0.28 at 157 Hz | PDL -0.13 -0.08 -0.09 -0.07
-  V6.5 M8 Clip 10  loudness +0.00 +0.02 +0.03 +0.01 | worst third -0.41 at 1587 Hz | PDL -0.09 -0.04 -0.06 -0.04
-  Glass 7 Clip 2.5 loudness -0.02 -0.01 -0.01 -0.01 | worst third -0.87 at 157 Hz | PDL -0.21 -0.02 -0.02 -0.11
-  Glass 7 Clip 5   loudness -0.03 -0.01 -0.01 -0.01 | worst third -0.56 at 157 Hz | PDL -0.13 -0.00 -0.01 -0.04
-  Glass 7 Clip 10  loudness -0.06 -0.02 -0.01 -0.01 | worst third -0.50 at 250 Hz | PDL -0.05 +0.02 +0.00 +0.02
