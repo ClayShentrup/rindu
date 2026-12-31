@@ -16,7 +16,6 @@ export const amp = {
   name: 'rindu',
   wasm: 'rindu.wasm',
   tagline: 'THREE LOVES, ONE AMP',
-  footer: 'for kintsugi station',
   site: '../',
   source: 'https://github.com/ClayShentrup/rindu',
   // the plug-in's palette (source/PluginEditor.h: kNight, kDeep, kLacquer, kIvory, kMist, kGold, kGoldHi, kGoldLo)
@@ -31,7 +30,7 @@ export const amp = {
   params: [
     { key: "volume", cli: "volume", label: "volume", min: 0, max: 10, step: 0.1, def: 3, fmt: one,
       help: "Volume: how hard the first JFET stages are driven. Up to about 4 it rings clean even when you dig in; around 5 a hard pick starts to break up, by 6 its edges tear, and it still cleans up when you play softly. 0 is quiet, not off (Master at 0 is off)." },
-    { key: "treble", cli: "treble", label: "treble", min: 0, max: 10, step: 0.1, def: 5, fmt: one,
+    { key: "treble", cli: "treble", label: "treble", min: 0, max: 10, step: 0.1, def: 7, fmt: one,
       help: "Treble: the top of the Top Boost tone stack. Treble and bass lean on each other, so move them slowly." },
     { key: "bass", cli: "bass", label: "bass", min: 0, max: 10, step: 0.1, def: 2, fmt: one,
       help: "Bass: fills in the low mids and thickens the note, more than it adds deep lows. High bass with high volume blooms into a soft growl." },
@@ -71,7 +70,7 @@ export const amp = {
     { key: "fuzz", cli: "fuzz", label: "fuzz", min: 0, max: 10, step: 0.1, def: 0, fmt: one,
       help: "Fuzz: blends from the overdrive (0) to a smooth, singing JFET fuzz (10): hard playing squares off and sustains, and soft notes and tails ring on through it. In between, the two together. It gets a little louder as it comes up." },
     { key: "level", cli: "level", label: "level", min: 0, max: 10, step: 0.1, def: 5, fmt: one,
-      help: "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder." },
+      help: "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder. With the amp all the way up and Fuzz all the way up, keep Clip at 5 or lower and turn the pedal's Level down to about 2." },
     { key: "chfb", cli: "chfb", label: "feedback", min: 0, max: 10, step: 0.1, def: 0, fmt: one,
       help: "Feedback: sends each chorus line back into itself, so the sweep starts to ring: a resonant, flanging shimmer. 0 = a plain chorus." },
     { key: "age", cli: "age", label: "age", min: 0, max: 10, step: 0.1, def: 3, fmt: one,
@@ -91,14 +90,14 @@ export const amp = {
   ],
   // the plug-in's presets (source/Presets.h), in its order; every preset names every knob
   presets: [
-    { name: "Kintsugi Station", values: { volume: 3, treble: 5, bass: 2, body: 3, cut: 2, master: 7, glass: 2, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 3, rate: 3, chfb: 0, echo: 3, time: 380, repeats: 4, age: 3, hall: 4, decay: 5, shimmer: 0, swell: 0, output: 0 } },
-    { name: "Dimension Wash", values: { volume: 3, treble: 5, bass: 2, body: 3, cut: 2, master: 7, glass: 3, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 4, rate: 2, chfb: 0, echo: 2, time: 420, repeats: 3, age: 2, hall: 6, decay: 7, shimmer: 0, swell: 0, output: 0 } },
-    { name: "Blue Cascade", values: { volume: 3, treble: 5, bass: 2, body: 3, cut: 2, master: 7, glass: 2, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 5, rate: 3, chfb: 2, echo: 6, time: 440, repeats: 6, age: 2, hall: 6, decay: 8, shimmer: 2, swell: 0, output: -1 } },
-    { name: "Underwater Glass", values: { volume: 3.9, treble: 5, bass: 2, body: 5.56, cut: 1.1, master: 6, glass: 7, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 8, rate: 2.5, chfb: 6, echo: 3, time: 300, repeats: 4, age: 4, hall: 4, decay: 6, shimmer: 0, swell: 0, output: 0 } },
-    { name: "Tape and Embers", values: { volume: 3.9, treble: 3.6, bass: 3.67, body: 6.57, cut: 2.7, master: 8, glass: 2, clip: 0, sag: 1.35, drive: 1.93, fuzz: 0, level: 5, chorus: 2, rate: 2, chfb: 0, echo: 4, time: 360, repeats: 5, age: 9, hall: 3, decay: 5, shimmer: 0, swell: 0, output: -7 } },
-    { name: "Honey and Fuzz", values: { volume: 3, treble: 5, bass: 2, body: 4.66, cut: 2.7, master: 7, glass: 2, clip: 0, sag: 0, drive: 3.94, fuzz: 2.4, level: 5, chorus: 3, rate: 3, chfb: 0, echo: 4, time: 480, repeats: 5, age: 6, hall: 5, decay: 6, shimmer: 0, swell: 0, output: -3 } },
-    { name: "Swell and Cathedral", values: { volume: 3.9, treble: 3.6, bass: 2, body: 5.56, cut: 2, master: 6, glass: 6, clip: 3.97, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 3, rate: 2, chfb: 0, echo: 5, time: 520, repeats: 6, age: 3, hall: 8, decay: 9, shimmer: 4, swell: 6, output: 4.5 } },
-    { name: "Bare Chime", values: { volume: 1.75, treble: 5, bass: 2, body: 2, cut: 1.1, master: 7, glass: 0, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 0, rate: 3, chfb: 0, echo: 0, time: 380, repeats: 4, age: 3, hall: 0, decay: 5, shimmer: 0, swell: 0, output: 4 } },
+    { name: "Rindu", values: { volume: 3, treble: 7, bass: 2, body: 3, cut: 2, master: 7, glass: 2, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 3, rate: 3, chfb: 0, echo: 3, time: 380, repeats: 4, age: 3, hall: 4, decay: 5, shimmer: 0, swell: 0, output: 0 } },
+    { name: "Dimension Wash", values: { volume: 3, treble: 7, bass: 2, body: 3, cut: 2, master: 7, glass: 3, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 4, rate: 2, chfb: 0, echo: 2, time: 420, repeats: 3, age: 2, hall: 6, decay: 7, shimmer: 0, swell: 0, output: 0 } },
+    { name: "Blue Cascade", values: { volume: 3, treble: 7, bass: 2, body: 3, cut: 2, master: 7, glass: 2, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 5, rate: 3, chfb: 2, echo: 6, time: 440, repeats: 6, age: 2, hall: 6, decay: 8, shimmer: 2, swell: 0, output: -1 } },
+    { name: "Underwater Glass", values: { volume: 3.9, treble: 7, bass: 2, body: 5.56, cut: 1.1, master: 6, glass: 7, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 8, rate: 2.5, chfb: 6, echo: 3, time: 300, repeats: 4, age: 4, hall: 4, decay: 6, shimmer: 0, swell: 0, output: 0 } },
+    { name: "Tape and Embers", values: { volume: 3.9, treble: 5.27, bass: 3.67, body: 6.37, cut: 2.7, master: 8, glass: 1.8, clip: 0, sag: 1.35, drive: 1.93, fuzz: 0, level: 5, chorus: 2, rate: 2, chfb: 0, echo: 4, time: 360, repeats: 5, age: 9, hall: 3, decay: 5, shimmer: 0, swell: 0, output: -7.06 } },
+    { name: "Honey and Fuzz", values: { volume: 3, treble: 7, bass: 2, body: 4.66, cut: 2.7, master: 7, glass: 2, clip: 0, sag: 0, drive: 3.94, fuzz: 2.4, level: 5, chorus: 3, rate: 3, chfb: 0, echo: 4, time: 480, repeats: 5, age: 6, hall: 5, decay: 6, shimmer: 0, swell: 0, output: -3 } },
+    { name: "Swell and Cathedral", values: { volume: 3.9, treble: 5.27, bass: 2, body: 5.56, cut: 2, master: 6, glass: 6, clip: 3.97, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 3, rate: 2, chfb: 0, echo: 5, time: 520, repeats: 6, age: 3, hall: 8, decay: 9, shimmer: 4, swell: 6, output: 4.47 } },
+    { name: "Bare Chime", values: { volume: 1.75, treble: 7, bass: 2, body: 2, cut: 1.1, master: 7, glass: 0, clip: 0, sag: 0, drive: 0, fuzz: 0, level: 5, chorus: 0, rate: 3, chfb: 0, echo: 0, time: 380, repeats: 4, age: 3, hall: 0, decay: 5, shimmer: 0, swell: 0, output: 4 } },
   ],
   idleHelp: 'Hover over anything to hear what it does.',
 

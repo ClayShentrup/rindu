@@ -26,7 +26,7 @@ def spice(knobs, caps=True):
     return np.interp(FR, f, g) - np.interp(1000, f, g)
 
 def engine(knobs):
-    k = dict(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0); k.update(knobs)
+    k = dict(volume=3, treble=7, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0); k.update(knobs)
     fs = 384000; n = 1 << 20; x = np.random.default_rng(5).normal(0, 1e-3, n)
     d = tempfile.mkdtemp(); x.astype(np.float64).tofile(os.path.join(d, "in.f64"))
     fresh.require(os.path.join(H, "plugin_nodes")); subprocess.run([os.path.join(H, "plugin_nodes"), os.path.join(d, "in.f64"), os.path.join(d, "pl.f64")] + [str(k[a]) for a in ("volume", "treble", "bass", "body", "cut", "master", "clip", "glass", "sag")], check=True)

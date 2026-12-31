@@ -1,109 +1,109 @@
 {
  "_note": "tools/named_points.py record: the brief's points' stepped THD (dB re 100 %), H2-H5, cab on, at -36 / -18 dBFS",
  "points": {
-  "JC-120 glass, hard picking (bright clean, volume 3, glass 9) | {\"bass\": 1.35, \"body\": 6.57, \"clip\": 0, \"cut\": 0, \"glass\": 9, \"master\": 4.04, \"treble\": 7.2, \"volume\": 3}": {
-   "-18": -42.841,
-   "-36": -60.845
+  "JC-120 glass, hard picking (bright clean, volume 3, glass 9) | {\"bass\": 1.35, \"body\": 6.57, \"clip\": 0, \"cut\": 0, \"glass\": 9, \"master\": 4.04, \"treble\": 10, \"volume\": 3}": {
+   "-18": -42.808,
+   "-36": -60.812
   },
-  "JC-120 glass, soft picking (bright clean, volume 3, glass 9) | {\"bass\": 1.35, \"body\": 6.57, \"clip\": 0, \"cut\": 0, \"glass\": 9, \"master\": 4.04, \"treble\": 7.2, \"volume\": 3}": {
-   "-18": -42.841,
-   "-36": -60.845
+  "JC-120 glass, soft picking (bright clean, volume 3, glass 9) | {\"bass\": 1.35, \"body\": 6.57, \"clip\": 0, \"cut\": 0, \"glass\": 9, \"master\": 4.04, \"treble\": 10, \"volume\": 3}": {
+   "-18": -42.808,
+   "-36": -60.812
   },
   "Master 6.76 at least Master 6.04 (volume 10) | {\"clip\": 0, \"master\": 6.76, \"volume\": 10}": {
-   "-18": -13.354,
-   "-36": -36.537
+   "-18": -13.098,
+   "-36": -36.599
   },
   "Master 6.76 at least Master 6.04 (volume 6.27) | {\"clip\": 0, \"master\": 6.76, \"volume\": 6.27}": {
-   "-18": -20.261,
-   "-36": -45.093
+   "-18": -20.515,
+   "-36": -45.207
   },
   "Master 6.76 at least Master 6.04 (volume 7.13) | {\"clip\": 0, \"master\": 6.76, \"volume\": 7.13}": {
-   "-18": -15.34,
-   "-36": -42.228
+   "-18": -15.51,
+   "-36": -42.33
   },
   "Orange warmth (warm clean) | {\"body\": 6.57, \"clip\": 0, \"master\": 6.76, \"volume\": 3.98}": {
-   "-18": -34.366,
-   "-36": -52.305
+   "-18": -34.419,
+   "-36": -52.393
   },
   "Top Boost chime (volume 3, master 6.04) | {\"clip\": 0, \"master\": 6.04}": {
-   "-18": -38.591,
-   "-36": -56.568
+   "-18": -38.644,
+   "-36": -56.623
   },
   "Torn chime's tearing edge (volume 7.13, master 6.04) | {\"clip\": 0, \"master\": 6.04, \"volume\": 7.13}": {
-   "-18": -19.992,
-   "-36": -42.192
+   "-18": -20.147,
+   "-36": -42.261
   },
   "at the default: volume 10 | {\"clip\": 0, \"master\": 7, \"volume\": 10}": {
-   "-18": -12.653,
-   "-36": -36.477
+   "-18": -12.446,
+   "-36": -36.549
   },
   "at the default: volume 3 | {\"clip\": 0, \"master\": 7}": {
-   "-18": -38.537,
-   "-36": -56.524
+   "-18": -38.621,
+   "-36": -56.613
   },
-  "at the default: volume 3, bass 1.35, body 6.57, cut 0, glass 9, treble 7.2 | {\"bass\": 1.35, \"body\": 6.57, \"clip\": 0, \"cut\": 0, \"glass\": 9, \"master\": 7, \"treble\": 7.2, \"volume\": 3}": {
-   "-18": -42.75,
-   "-36": -60.754
+  "at the default: volume 3, bass 1.35, body 6.57, cut 0, glass 9, treble 10 | {\"bass\": 1.35, \"body\": 6.57, \"clip\": 0, \"cut\": 0, \"glass\": 9, \"master\": 7, \"treble\": 10, \"volume\": 3}": {
+   "-18": -42.788,
+   "-36": -60.792
   },
   "at the default: volume 3.98, body 6.57 | {\"body\": 6.57, \"clip\": 0, \"master\": 7, \"volume\": 3.98}": {
-   "-18": -34.341,
-   "-36": -52.305
+   "-18": -34.401,
+   "-36": -52.404
   },
   "at the default: volume 5.04 | {\"clip\": 0, \"master\": 7, \"volume\": 5.04}": {
-   "-18": -31.538,
-   "-36": -50.217
+   "-18": -31.656,
+   "-36": -50.35
   },
   "at the default: volume 6.27 | {\"clip\": 0, \"master\": 7, \"volume\": 6.27}": {
-   "-18": -18.402,
-   "-36": -45.101
+   "-18": -18.661,
+   "-36": -45.23
   },
   "at the default: volume 7.13 | {\"clip\": 0, \"master\": 7, \"volume\": 7.13}": {
-   "-18": -14.162,
-   "-36": -42.23
+   "-18": -14.303,
+   "-36": -42.345
   },
   "clean to about 5 (volume 5.04, master 6.04) | {\"clip\": 0, \"master\": 6.04, \"volume\": 5.04}": {
-   "-18": -32.149,
-   "-36": -50.191
+   "-18": -32.194,
+   "-36": -50.273
   },
   "crunch at the top (volume 10, master 6.04) | {\"clip\": 0, \"master\": 6.04, \"volume\": 10}": {
-   "-18": -16.514,
-   "-36": -36.55
+   "-18": -16.016,
+   "-36": -36.591
   },
   "edge at the top (volume 10, master 5.04) | {\"clip\": 0, \"master\": 5.04, \"volume\": 10}": {
-   "-18": -20.915,
-   "-36": -36.479
+   "-18": -20.128,
+   "-36": -36.5
   },
   "edges tearing past 6 (volume 6.27, master 6.04) | {\"clip\": 0, \"master\": 6.04, \"volume\": 6.27}": {
-   "-18": -25.808,
-   "-36": -45.056
+   "-18": -25.979,
+   "-36": -45.135
   },
   "overdrive arriving (drive 4.75) | {\"clip\": 0, \"drive\": 4.75, \"master\": 6.04}": {
-   "-18": -22.415,
-   "-36": -46.995
+   "-18": -22.199,
+   "-36": -46.88
   },
   "pedal push (drive 1.93) | {\"clip\": 0, \"drive\": 1.93, \"master\": 6.04}": {
-   "-18": -35.553,
-   "-36": -53.487
+   "-18": -35.588,
+   "-36": -53.532
   },
   "singing overdrive (drive 10) | {\"clip\": 0, \"drive\": 10, \"master\": 6.04}": {
-   "-18": -12.687,
-   "-36": -37.721
+   "-18": -12.966,
+   "-36": -37.572
   },
   "singing overdrive (drive 7.52) | {\"clip\": 0, \"drive\": 7.52, \"master\": 6.04}": {
-   "-18": -16.117,
-   "-36": -43.024
+   "-18": -15.843,
+   "-36": -42.863
   },
   "smooth fuzz (fuzz 10, drive 0.6) | {\"clip\": 0, \"drive\": 0.6, \"fuzz\": 10, \"master\": 6.04}": {
-   "-18": -15.091,
-   "-36": -44.384
+   "-18": -15.088,
+   "-36": -44.395
   },
   "smooth fuzz (fuzz 10, drive 10) | {\"clip\": 0, \"drive\": 10, \"fuzz\": 10, \"master\": 6.04}": {
-   "-18": -12.85,
-   "-36": -19.638
+   "-18": -12.871,
+   "-36": -19.636
   },
   "smooth fuzz (fuzz 10, drive 3.5) | {\"clip\": 0, \"drive\": 3.5, \"fuzz\": 10, \"master\": 6.04}": {
-   "-18": -13.464,
-   "-36": -24.517
+   "-18": -13.47,
+   "-36": -24.511
   }
  }
 }

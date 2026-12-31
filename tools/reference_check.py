@@ -53,20 +53,20 @@ ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centers, 50 Hz .. 20 kHz
 
 # the amp's knobs at the plug-in's defaults (source/PluginProcessor.cpp) with every effect off; every render names every knob
-DEFAULTS = {"volume": 3, "treble": 5, "bass": 2, "body": 3, "cut": 2, "master": 7, "glass": 2, "clip": 0, "sag": 0,
+DEFAULTS = {"volume": 3, "treble": 7, "bass": 2, "body": 3, "cut": 2, "master": 7, "glass": 2, "clip": 0, "sag": 0,
             "drive": 0, "fuzz": 0, "level": 5,
             "chorus": 0, "rate": 3, "chfb": 0, "echo": 0, "time": 380, "repeats": 4, "age": 3, "reverb": 0, "decay": 5, "shimmer": 0,
             "swell": 0, "trim": 0, "involts": 1.6}
-TORN = {"volume": 7, "treble": 5, "bass": 4, "body": 3, "cut": 4, "master": 9, "glass": 0, "sag": 4}
-EMBER = {"volume": 7, "treble": 5, "bass": 5, "body": 9, "cut": 4, "master": 10, "glass": 3}
+TORN = {"volume": 7, "treble": 7, "bass": 4, "body": 3, "cut": 4, "master": 9, "glass": 0, "sag": 4}
+EMBER = {"volume": 7, "treble": 7, "bass": 5, "body": 9, "cut": 4, "master": 10, "glass": 3}
 def preset(vo, tr, ba, bo, cu, ma, gl, cl, sa, dr, fz, lv, ch, ra, cf, ec, ti, re, ag, rv, de, sh, sw):   # Presets.h's order
     return dict(volume=vo, treble=tr, bass=ba, body=bo, cut=cu, master=ma, glass=gl, clip=cl, sag=sa, drive=dr, fuzz=fz, level=lv,
                 chorus=ch, rate=ra, chfb=cf, echo=ec, time=ti, repeats=re, age=ag, reverb=rv, decay=de, shimmer=sh, swell=sw)
 HAND_SETTINGS = {
     "default": {},
-    "bare chime": {"volume": 2, "treble": 6, "bass": 4, "body": 2, "cut": 2, "glass": 0},
+    "bare chime": {"volume": 2, "treble": 8.58, "bass": 4, "body": 2, "cut": 2, "glass": 0},
     "torn chime": TORN,
-    "glass 9": {"volume": 4, "treble": 8, "bass": 3, "body": 7, "cut": 0, "master": 5, "glass": 9},
+    "glass 9": {"volume": 4, "treble": 10, "bass": 3, "body": 7, "cut": 0, "master": 5, "glass": 9},
     "ember pushed": EMBER,
     "clip 4.55": {"volume": 4, "body": 5, "clip": 4.55},
     "clip 6.82": {"volume": 4, "body": 5, "clip": 6.82},
@@ -87,13 +87,13 @@ HAND_SETTINGS = {
     "swell 3": {"swell": 3},
     "swell 10": {"swell": 10},
     "clip 5.58, volume 7 (Clip as character)": {"volume": 7, "clip": 5.58},
-    # the presets (source/Presets.h, 2.2's knob numbers; their Output trims are left out: a level only)
-    "preset Kintsugi Station": preset(3, 5, 2, 3, 2, 7, 2, 0, 0, 0, 0, 5, 3, 3, 0, 3, 380, 4, 3, 4, 5, 0, 0),
-    "preset Dimension Wash": preset(3, 5, 2, 3, 2, 7, 3, 0, 0, 0, 0, 5, 4, 2, 0, 2, 420, 3, 2, 6, 7, 0, 0),
-    "preset Underwater Glass": preset(3.9, 5, 2, 5.56, 1.1, 6, 7, 0, 0, 0, 0, 5, 8, 2.5, 6, 3, 300, 4, 4, 4, 6, 0, 0),
-    "preset Tape and Embers": preset(3.9, 3.6, 3.67, 6.57, 2.7, 8, 2, 0, 1.35, 1.93, 0, 5, 2, 2, 0, 4, 360, 5, 9, 3, 5, 0, 0),
-    "preset Honey and Fuzz": preset(3, 5, 2, 4.66, 2.7, 7, 2, 0, 0, 3.94, 2.4, 5, 3, 3, 0, 4, 480, 5, 6, 5, 6, 0, 0),
-    "preset Swell and Cathedral": preset(3.9, 3.6, 2, 5.56, 2, 6, 6, 3.97, 0, 0, 0, 5, 3, 2, 0, 5, 520, 6, 3, 8, 9, 4, 6),
+    # the presets (source/Presets.h, 2.3's knob numbers; their Output trims are left out: a level only)
+    "preset Rindu": preset(3, 7, 2, 3, 2, 7, 2, 0, 0, 0, 0, 5, 3, 3, 0, 3, 380, 4, 3, 4, 5, 0, 0),
+    "preset Dimension Wash": preset(3, 7, 2, 3, 2, 7, 3, 0, 0, 0, 0, 5, 4, 2, 0, 2, 420, 3, 2, 6, 7, 0, 0),
+    "preset Underwater Glass": preset(3.9, 7, 2, 5.56, 1.1, 6, 7, 0, 0, 0, 0, 5, 8, 2.5, 6, 3, 300, 4, 4, 4, 6, 0, 0),
+    "preset Tape and Embers": preset(3.9, 5.27, 3.67, 6.37, 2.7, 8, 1.8, 0, 1.35, 1.93, 0, 5, 2, 2, 0, 4, 360, 5, 9, 3, 5, 0, 0),
+    "preset Honey and Fuzz": preset(3, 7, 2, 4.66, 2.7, 7, 2, 0, 0, 3.94, 2.4, 5, 3, 3, 0, 4, 480, 5, 6, 5, 6, 0, 0),
+    "preset Swell and Cathedral": preset(3.9, 5.27, 2, 5.56, 2, 6, 6, 3.97, 0, 0, 0, 5, 3, 2, 0, 5, 520, 6, 3, 8, 9, 4, 6),
 }
 # (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec
 # (every knob at both ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias

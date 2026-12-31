@@ -32,7 +32,7 @@ EN = {"OPA2192": 5.5e-9, "OPA1641": 5.1e-9, "TL072H": 37e-9, "TL072": 18e-9}   #
 def subs(net):
     kv = float(re.search(r"^EBUF1 b1 0 d1a 0 (\S+)$", net, flags=re.M).group(1))
     kmix = float(re.search(r"^EMX mx 0 s5 0 \{(\S+)\*(\S+)\}$", net, flags=re.M).group(2))
-    kfb = float(re.search(r"^EG2 g2 b4g gfb 0 -(\S+)$", net, flags=re.M).group(1))
+    kfb = float(re.search(r"^EG2 \S+ \S+ \S+ 0 -(\S+)$", net, flags=re.M).group(1))
     return dict(KVOL=kv, MK=kmix / 0.28, KFB=kfb)
 
 

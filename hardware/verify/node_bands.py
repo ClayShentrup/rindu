@@ -9,7 +9,7 @@ from scipy.signal import resample_poly
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
 import verify_rindu as vr
 knobs = {a: float(b) for a, b in (x.split("=") for x in sys.argv[1:])}
-k = dict(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0); k.update(knobs)
+k = dict(volume=3, treble=7, bass=2, body=3, cut=2, master=7, clip=0, glass=0, sag=0); k.update(knobs)
 x, sr = sf.read(os.path.join(H, "..", "..", "tests", "reference", "signals", "the-puzzle-remains-lead.flac"))
 x = x[int(18 * sr):int(18.6 * sr)]; x = resample_poly(x, 8, 1) if sr == 48000 else resample_poly(x, 384000, sr)
 x *= 1.6   # dBFS to the guitar's volts (Params::inputVolts)

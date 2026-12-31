@@ -36,7 +36,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RinduProcessor::createLayout
             AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1); })));
     };
     knob("volume", "Volume", 3.f);
-    knob("treble", "Treble", 5.f);
+    knob("treble", "Treble", 7.f);
     knob("bass", "Bass", 2.f);
     knob("body", "Body", 3.f);
     knob("cut", "Cut", 2.f);
@@ -127,8 +127,9 @@ void RinduProcessor::setCurrentProgram(int i) {
 
 juce::AudioProcessorEditor* RinduProcessor::createEditor() { return new RinduEditor(*this); }
 
-// (2.2) potLaws="2.2": the knobs are on 2.2's laws. A state without it, and without any knob new in 2.2, was saved by 2.1 (or
-// earlier): its knobs are moved once, on loading, to the 2.2 numbers that put the circuit where 2.1.1 had it (RinduMigrate.h),
+// (2.3) potLaws="2.3": the knobs are on today's laws. potLaws="2.2" (2.2.0 to 2.2.1): Treble alone is moved, once, on loading, to the
+// number with the same network (migrateFrom22). A state without the attribute, and without any knob new in 2.2, was saved by 2.1 (or
+// earlier): its knobs are moved once, on loading, to the numbers that put the circuit where 2.1.1 had it (RinduMigrate.h),
 // and it is saved with the attribute from then on. A knob the old state lacks reads as 2.1.1's default; the knobs new in 2.2
 // take their defaults (setStateInformation). Automation envelopes are not touched
 static void migrateFrom211(juce::ValueTree& tree) {
@@ -149,11 +150,17 @@ static void migrateFrom211(juce::ValueTree& tree) {
     }
 }
 
+// a 2.2 state: Treble to the number with the same network. A state without a Treble had 2.2's default, 5: that is today's default, 7
+static void migrateFrom22(juce::ValueTree& tree) {
+    for (auto c : tree)
+        if (c.getProperty("id").toString() == "treble" && c.hasProperty("value")) c.setProperty("value", rnd::migrate::trebleFrom22((double)c.getProperty("value")), nullptr);
+}
+
 void RinduProcessor::getStateInformation(juce::MemoryBlock& destData) {
-    if (auto xml = apvts.copyState().createXml()) { xml->setAttribute("potLaws", "2.2"); copyXmlToBinary(*xml, destData); }
+    if (auto xml = apvts.copyState().createXml()) { xml->setAttribute("potLaws", "2.3"); copyXmlToBinary(*xml, destData); }
 }
 // the parameters 2.1 never had: a state holding any of them was saved by 2.2 (a development build from before the potLaws
-// attribute included), so it is on 2.2's laws already and is not migrated
+// attribute included), so it is on 2.2's laws
 static bool has22Params(const juce::ValueTree& tree) {
     for (const char* id : {"drive", "fuzz", "level", "chfb", "age", "shimmer", "cabmode"})
         for (auto c : tree) if (c.getProperty("id").toString() == id) return true;
@@ -166,6 +173,7 @@ void RinduProcessor::setStateInformation(const void* data, int sizeInBytes) {
             const bool legacy = !xml->hasAttribute("potLaws") && !has22Params(tree);
             tree.removeProperty("potLaws", nullptr);
             if (legacy) migrateFrom211(tree);
+            else if (!xml->hasAttribute("potLaws") || xml->getStringAttribute("potLaws") == "2.2") migrateFrom22(tree);   // (2.2, a development build of it from before the attribute included)
             // a parameter the state lacks takes its default: replaceState alone would leave it at whatever this instance
             // had (an older state opened into a running instance would keep its Drive, Speaker out and so on)
             for (auto* p : getParameters())

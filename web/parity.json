@@ -2,7 +2,7 @@
   "about": "Settings tools/web_parity.mjs renders through the WebAssembly engine and the native CLI; knobs not named are at the plug-in's defaults (docs/play/amp.js). Keys are the plug-in's parameter ids.",
   "settings": [
     {
-      "name": "default (Kintsugi Station)",
+      "name": "default (Rindu)",
       "knobs": {}
     },
     {
@@ -27,7 +27,7 @@
       "name": "torn chime, sag 10",
       "knobs": {
         "volume": 7,
-        "treble": 5,
+        "treble": 7,
         "cut": 4,
         "master": 9,
         "glass": 0,
@@ -205,7 +205,7 @@
       "knobs": {
         "cabmode": 0,
         "volume": 6.4,
-        "treble": 3.6,
+        "treble": 5.27,
         "body": 3,
         "cut": 2.7,
         "master": 8
@@ -226,7 +226,7 @@
       "knobs": {
         "cabmode": 1,
         "volume": 3.8,
-        "treble": 7.2,
+        "treble": 10,
         "glass": 9
       }
     },

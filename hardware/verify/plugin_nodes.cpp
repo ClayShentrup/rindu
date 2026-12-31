@@ -6,13 +6,18 @@
 // (2.2 fidelity) plugin_nodes --fid WHAT: the engine's own numbers for verify_rindu.py fid, one row per line: j201 (the device's
 // terminal current on a grid: vgs vds id), gate (a gate junction's current: v ig), rest (the operating point after prepare: name value), power (the power pair driven
 // differentially about its bias, through the limiter: x, the exact Thevenin solve, the engine's table), rail (the LM3886's rail law).
-#define private public
-#include "../../source/dsp/Rindu.h"
-#undef private
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <vector>
+#define private public
+#include "../../source/dsp/Rindu.h"
+#undef private
 static int fid(const char* what) {
   if (!std::strcmp(what, "j201")) {
     for (int g = 0; g <= 20; ++g) for (int k = 0; k <= 600; ++k) { const double vgs = -0.8 + 0.05 * g, vds = 0.05 * k; std::printf("%.4f %.4f %.17g\n", vgs, vds, jk::J201::id(vgs, vds)); }

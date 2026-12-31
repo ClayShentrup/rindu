@@ -91,7 +91,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         {"swell", "swell", 1, 10, "Swell: fades every new note in, like a volume pedal under your foot. 0 = off; higher = slower, longer swells."},
         {"drive", "drive", 2, 0, "Drive: a JFET overdrive pedal in front of the amp. Low is a light push and thickening; up is a warm, singing overdrive. 0 = the pedal is switched out and the amp is as it is."},
         {"fuzz", "fuzz", 2, 1, "Fuzz: blends from the overdrive (0) to a smooth, singing JFET fuzz (10): hard playing squares off and sustains, and soft notes and tails ring on through it. In between, the two together. It gets a little louder as it comes up."},
-        {"level", "level", 2, 2, "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder."},
+        {"level", "level", 2, 2, "Level: the pedal's output into the amp. About 5 is the amp's own level; higher pushes the amp itself harder. With the amp all the way up and Fuzz all the way up, keep Clip at 5 or lower and turn the pedal's Level down to about 2."},
     };
     for (auto& d : defs) {
         Knob k; k.id = d.id; k.label = d.label; k.help = d.help; k.row = d.row; k.col = d.col;
@@ -291,10 +291,8 @@ void Panel::paint(juce::Graphics& g) {
     g.setColour(kGold.withAlpha(0.35f)); g.drawHorizontalLine(kBand, 0, (float)W);
     g.setFont(serif(15.f, true)); g.setColour(kIvory.withAlpha(0.92f));
     g.drawFittedText(help, juce::Rectangle<int>(50, kBand + 12, W - 330, 64), juce::Justification::centredLeft, 3);
-    g.setFont(serif(12.5f, true)); g.setColour(kGold.withAlpha(0.75f));
-    g.drawText("for kintsugi station", juce::Rectangle<float>((float)W - 270, (float)kBand + 24, 220, 18), juce::Justification::centredRight);
     g.setFont(sans(10.5f));
-    spaced(g, kMist.withAlpha(0.8f), "CHRISTMAS 2026", juce::Rectangle<float>((float)W - 270, (float)kBand + 46, 220, 14), juce::Justification::right, 2.4f);
+    spaced(g, kMist.withAlpha(0.8f), "CHRISTMAS 2026", juce::Rectangle<float>((float)W - 270, (float)kBand + 37, 220, 14), juce::Justification::right, 2.4f);
 }
 
 void Panel::mouseEnter(const juce::MouseEvent& e) {

@@ -25,6 +25,7 @@ def pedal(net, blend, kod, ksh, kfz, pickup):
     new = "EINV2" in net; pot = np.sqrt(q * 100e3 * blend * (1 - blend))
     ng = [("EINV", 3.0 if new else 2.0), ("ESB", 1.0), ("EOUT", kfz)]
     if new: ng.append(("EINV2", 1.316))
+    ng += [(e, 1.0) for e in ("EGA", "EGB") if f"\n{e} " in net]   # (2.2.2) the overdrive's gate buffers
     ebl = np.sqrt(en ** 2 * (1 + ((1 - blend) * kod * (2 + ksh) / kfz) ** 2 + (0 if new else (2 * blend) ** 2)) + pot ** 2)
     for el, g in ng: net = N.add_noise(net, el, en * g)
     net = N.add_noise(net, "EBL", ebl)
@@ -35,7 +36,7 @@ def pedal(net, blend, kod, ksh, kfz, pickup):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cli", default=os.path.join(H, "..", "..", "build", "rindu_cli")); ap.add_argument("knobs", nargs="*")
-    a = ap.parse_args(); kn = dict(volume=3, treble=5, bass=2, body=3, cut=2, master=7, clip=0, glass=2, sag=0); kn.update({k: float(v) for k, v in (x.split("=") for x in a.knobs)})
+    a = ap.parse_args(); kn = dict(volume=3, treble=7, bass=2, body=3, cut=2, master=7, clip=0, glass=2, sag=0); kn.update({k: float(v) for k, v in (x.split("=") for x in a.knobs)})
     net = V.build_net(**kn); f, own = N.count(net, "2.2", "OPA2192", 0.15 * 0.75, N.subs(net)); own = sum(v for k, v in own.items() if k != "LM3886 (max)")
     d = N.run(net, "ac dec 40 20 20k\nwrdata ac.txt v(spx)\n"); z = np.loadtxt(os.path.join(d, "ac.txt")); g2 = z[:, 1] ** 2 + z[:, 2] ** 2
     sr = 48000; t = np.arange(int(0.4 * sr)) / sr; amp = A.Amp(__import__("json").load(open(os.path.join(H, "..", "..", "tests", "sanity", "rindu.json"))), a.cli)
@@ -45,7 +46,7 @@ def main():
         ref = {}
         for fz in (0, 5, 10):
             x = V.clamp(V.knob_map("drive", dr) / 10, 0, 1) if hasattr(V, "clamp") else VD.clamp(VD.knob_map("drive", dr) / 10, 0, 1)
-            kfz = 4.0 * 10 ** (VD.law11(VD.FZMAKE, x) / 20); ar = VD.aRef(x); ksh = (1 - ar) * (1e6 / (115e3 + 1e6)) / ar; kod = VD.odMake(x) * VD.stopGain(x); out = []
+            kfz = 4.0 * 10 ** (VD.law11(VD.FZMAKE, x) / 20); ar = VD.aRef(x); ksh = (1 - ar) * (1e6 / (115e3 + 1e6)) / ar; kod = VD.odMake(x) * VD.stopGain(x) * VD.BUFTRIM; out = []
             for pk in (False, True):
                 fp, psd, gp = pedal(VD.build_net(dr, fz, 5, 1.0), fz / 10, kod, ksh, kfz, pk); assert np.allclose(fp, f)
                 h = N.a_db(f, psd * g2 + own)
